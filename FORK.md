@@ -8,11 +8,12 @@ This file is a jump start for developers and agents: what the fork adds, where i
 
 The fork is a stack of branches on top of `main`. Each branch holds one feature and builds on the branches above it in this table.
 
-| #   | Branch                    | Adds                                                                                 | Start reading at                                                                                             |
-| --- | ------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
-| 1   | `feat/offline-account`    | Offline account, no Getting started checklist                                        | `packages/app-lib/src/api/minecraft_auth.rs`, `apps/app-frontend/src/features/minecraft-accounts/`           |
-| 2   | `feat/curseforge`         | CurseForge as a content source                                                       | `packages/app-lib/src/curseforge/`, `apps/app-frontend/src/features/curseforge/`                             |
-| 3   | `feat/self-hosted-server` | Self-hosted servers over SSH: files, console, properties, content, backups, installs | `packages/app-lib/src/ssh/`, `packages/app-lib/src/api/ssh_*`, `apps/app-frontend/src/features/ssh-servers/` |
+| #   | Branch                     | Adds                                                                                 | Start reading at                                                                                              |
+| --- | -------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| 1   | `feat/offline-account`     | Offline account, no Getting started checklist                                        | `packages/app-lib/src/api/minecraft_auth.rs`, `apps/app-frontend/src/features/minecraft-accounts/`            |
+| 2   | `feat/curseforge`          | CurseForge as a content source                                                       | `packages/app-lib/src/curseforge/`, `apps/app-frontend/src/features/curseforge/`                              |
+| 3   | `feat/self-hosted-server`  | Self-hosted servers over SSH: files, console, properties, content, backups, installs | `packages/app-lib/src/ssh/`, `packages/app-lib/src/api/ssh_*`, `apps/app-frontend/src/features/ssh-servers/`  |
+| 4   | `feat/invites-and-updates` | Invite files, Play tab, update service, config bundle                                | `packages/app-lib/src/invite/`, `cloudflare/update-worker/`, `apps/app-frontend/src/features/server-invites/` |
 
 ## Layout
 
@@ -47,6 +48,11 @@ cloudflare/update-worker/    update service (Cloudflare Worker, no dependencies)
 - The loader and the Minecraft version are saved when a modpack is installed (Modrinth, CurseForge or a local file) or when the user sets them in the Installation tab. Monolith does not read them from the server files.
 - "Install on server" downloads Vanilla and Fabric jars. Paper, Purpur, Forge, NeoForge and Quilt can be chosen as the platform, but the user installs them. "Install from file" replaces the content with a local modpack.
 
+## Invites and updates
+
+- An invite is a player-only modpack with a `monolith-server.json` entry. The CurseForge content it cannot link is listed for the players to get by hand.
+- The content revision of an invite or an update is the `revision` of the manifest on the server. An update is pending while that revision is above the one published last. Publishing with nothing changed raises the manifest revision first, so players still see the update (for example after a config file changed).
+
 ## Build and check
 
 | Task                    | Command                                                                                                     |
@@ -55,6 +61,7 @@ cloudflare/update-worker/    update service (Cloudflare Worker, no dependencies)
 | Frontend lint and types | `pnpm prepr:frontend:app`, `pnpm prepr:frontend:lib`                                                        |
 | Rust lint               | `cargo clippy -p theseus -p theseus_gui --all-targets` (after `pnpm --filter @modrinth/app-frontend build`) |
 | Rust tests              | `cargo test -p theseus --lib`                                                                               |
+| Update worker tests     | `node --test "cloudflare/update-worker/*.test.js"`                                                          |
 
 Toolchain: Rust `1.95.0` (`rust-toolchain.toml`), `pnpm@12.11.2`.
 
@@ -76,9 +83,20 @@ The Tauri command lists in `apps/app/build.rs` and `apps/app/capabilities/plugin
 
 Both are optional, live in `packages/app-lib/.env` (gitignored) and are read by `packages/app-lib/build.rs` without `$` expansion. Adding a variable is a user step. Touch `.env` if cargo does not notice an edit.
 
-| Variable             | Feature    | Without it        |
-| -------------------- | ---------- | ----------------- |
-| `CURSEFORGE_API_KEY` | CurseForge | CurseForge is off |
+| Variable              | Feature        | Without it                           |
+| --------------------- | -------------- | ------------------------------------ |
+| `CURSEFORGE_API_KEY`  | CurseForge     | CurseForge is off                    |
+| `MONOLITH_UPDATE_URL` | Update service | Publishing and update checks are off |
+
+## Update service setup
+
+Done once by the owner:
+
+1. `pnpm dlx wrangler login`
+2. `pnpm dlx wrangler kv namespace create UPDATES`, then set the returned id as `id` of the `UPDATES` KV namespace in `cloudflare/update-worker/wrangler.toml`.
+3. Set `namespace_id` of the two `[[ratelimits]]` blocks to two different positive integers, as strings, that no other rate limit of your account uses.
+4. In `cloudflare/update-worker`: `pnpm dlx wrangler deploy`.
+5. Put the printed `https://...workers.dev` address in `.env` as `MONOLITH_UPDATE_URL`, then rebuild.
 
 ## Keeping up with upstream
 
