@@ -7,7 +7,9 @@
 use super::change::remove_entry;
 use super::install::{download_progress, primary_file};
 use super::modpack_update::{SafeChange, touched_by_pack, with_safety_backup};
-use super::refresh::{commit, level_name, load_server, lock, refresh};
+use super::refresh::{
+    commit, commit_or_warn, level_name, load_server, lock, refresh,
+};
 use super::share::import_pack_from;
 use super::{ProgressCallback, TransferProgress};
 use crate::api::pack::install_from::{
@@ -17,17 +19,25 @@ use crate::api::pack::install_mrpack::MrpackZipReader;
 use crate::api::pack_history::{
     self, Capture, Closing, LinkedPack, OpenedPack,
 };
+use crate::api::ssh_backups::{self, BackupTarget};
+use crate::api::ssh_files::with_client;
 use crate::api::ssh_install::{self, InstallationChange, UnsupportedReason};
+use crate::api::ssh_process::server_running;
 use crate::curseforge::modpack::{self as curseforge_pack, ManualDownload};
 use crate::curseforge::{self, ProjectKind, client as curseforge_client};
 use crate::error::input_error;
 use crate::modpack_history::model::{OwnerKind, OwnerRef, PackSourceKind};
 use crate::modpack_history::snapshot::PackFileIdentity;
+use crate::ssh::content::manifest::MANIFEST_PATH;
+use crate::ssh::content::ops;
 use crate::ssh::content::pack::loader_of;
 use crate::ssh::content::pack_io::read_index;
 use crate::ssh::content::progress::TransferReporter;
 use crate::ssh::content::reconcile::Entry;
-use crate::ssh::install::source::platform_for;
+use crate::ssh::fresh;
+use crate::ssh::install::run::needs_server_install;
+use crate::ssh::install::source::{InstallTarget, target_for};
+use crate::ssh::manager::Retry;
 use crate::ssh::sftp::check_cancelled;
 use crate::state::ssh_servers;
 use crate::state::ssh_servers::{
@@ -58,35 +68,29 @@ pub enum ModpackSourceRequest {
     File { path: PathBuf },
 }
 
-/// What happens to the content the server has before the pack is put on it.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ReplaceContent {
-    /// Everything stays; the pack is added on top.
-    #[default]
-    Keep,
-    /// The content that came with the linked modpack is removed, and what
-    /// the user added stays.
-    Modpack,
-    /// All mods, plugins, data packs, resource packs and shaders are
-    /// removed. Worlds and configuration are not touched.
-    All,
-}
-
 #[derive(Debug, Clone, Deserialize)]
 pub struct ModpackInstallRequest {
     pub source: ModpackSourceRequest,
-    #[serde(default)]
-    pub replace: ReplaceContent,
-    /// Also put the server jar of the pack's loader on the server, when that
-    /// can be done without running anything on it. A server that already
-    /// runs the pack's loader and versions keeps its jar.
+    /// Also put the server jar of the pack's loader on the server, or the
+    /// installer of Forge, NeoForge and Quilt. A server that already runs the
+    /// pack's loader and versions keeps its start file.
     #[serde(default = "default_true")]
     pub install_server: bool,
 }
 
 fn default_true() -> bool {
     true
+}
+
+/// How the server is prepared for the pack.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum InstallMode {
+    /// Everything but the settings, the lists and Monolith's state is
+    /// removed first, after a safety backup.
+    Fresh,
+    /// The server is already linked to this pack: only the content that came
+    /// with the pack is replaced.
+    UpdatePack,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -102,6 +106,13 @@ pub struct ModpackInstallReport {
     pub files: usize,
     /// The server jar that was written, when one was.
     pub server_jar: Option<String>,
+    /// The installer of Forge, NeoForge or Quilt that was downloaded, for the
+    /// owner to run on the host.
+    pub installer_jar: Option<String>,
+    /// Whether a `start.sh` for the server jar was written.
+    pub start_script: bool,
+    /// The safety backup that was made before the server was cleared.
+    pub backup: Option<String>,
     /// Set when the pack's loader cannot be installed from here, so the user
     /// has to install it on the server.
     pub loader_unsupported: Option<UnsupportedReason>,
@@ -375,24 +386,19 @@ pub(crate) async fn read_pack(
     read_index(&mut reader).await
 }
 
-/// Removes content before a pack is put on the server.
-async fn remove_existing(
+/// Removes the content that came with the linked modpack, except what is in
+/// `keep`.
+async fn remove_pack_content(
     state: &State,
     id: &str,
-    replace: ReplaceContent,
     keep: &[String],
 ) -> crate::Result<()> {
-    if replace == ReplaceContent::Keep {
-        return Ok(());
-    }
     let _guard = lock(id).await;
     let mut refreshed = refresh(state, id).await?;
     let targets: Vec<String> = refreshed
         .entries
         .iter()
-        .filter(|entry| {
-            replace == ReplaceContent::All || entry.row.from_modpack
-        })
+        .filter(|entry| entry.row.from_modpack)
         .map(|entry| entry.file.path.clone())
         .filter(|path| !keep.contains(path))
         .collect();
@@ -413,24 +419,17 @@ async fn remove_existing(
     result.and(committed)
 }
 
-/// The paths of the content that `replace` removes, as they are before the
-/// pack is put on the server.
-async fn replaced_paths(
+/// The paths of the content that came with the linked modpack.
+async fn pack_content_paths(
     state: &State,
     id: &str,
-    replace: ReplaceContent,
 ) -> crate::Result<Vec<String>> {
-    if replace == ReplaceContent::Keep {
-        return Ok(Vec::new());
-    }
     let _guard = lock(id).await;
     let refreshed = refresh(state, id).await?;
     Ok(refreshed
         .entries
         .iter()
-        .filter(|entry| {
-            replace == ReplaceContent::All || entry.row.from_modpack
-        })
+        .filter(|entry| entry.row.from_modpack)
         .map(|entry| entry.file.path.clone())
         .collect())
 }
@@ -512,6 +511,8 @@ pub(crate) struct PlatformOutcome {
     pub loader: String,
     pub loader_version: Option<String>,
     pub server_jar: Option<String>,
+    pub installer_jar: Option<String>,
+    pub start_script: bool,
     pub loader_unsupported: Option<UnsupportedReason>,
 }
 
@@ -562,9 +563,10 @@ pub(crate) fn server_jar_replaced(
     if !install_server || goal.is_recorded_for(server) {
         return None;
     }
-    platform_for(&goal.loader)
-        .ok()
-        .map(|platform| platform.jar_name())
+    match target_for(&goal.loader) {
+        Ok(InstallTarget::Jar(platform)) => Some(platform.jar_name()),
+        _ => None,
+    }
 }
 
 pub(crate) async fn apply_platform(
@@ -590,15 +592,30 @@ pub(crate) async fn apply_platform(
         loader_version: loader_version.clone(),
     };
     let mut server_jar = None;
+    let mut installer_jar = None;
+    let mut start_script = false;
     let mut loader_unsupported = None;
-    match platform_for(&loader) {
-        Ok(_) if install_server && !platform_unchanged => {
-            let installed =
-                ssh_install::install(id, change, progress, cancel).await?;
-            server_jar = Some(installed.file_name);
-        }
-        Ok(_) => {
-            ssh_install::set_installation(id, change).await?;
+    match target_for(&loader) {
+        Ok(target) => {
+            let start_file_present = install_server
+                && platform_unchanged
+                && ssh_install::start_file_present(id, target).await?;
+            if needs_server_install(
+                install_server,
+                platform_unchanged,
+                start_file_present,
+            ) {
+                let installed =
+                    ssh_install::install(id, change, progress, cancel).await?;
+                if installed.installer_only {
+                    installer_jar = Some(installed.file_name);
+                } else {
+                    server_jar = Some(installed.file_name);
+                    start_script = installed.start_script;
+                }
+            } else {
+                ssh_install::set_installation(id, change).await?;
+            }
         }
         Err(reason) => {
             loader_unsupported = Some(reason);
@@ -611,14 +628,75 @@ pub(crate) async fn apply_platform(
         loader,
         loader_version,
         server_jar,
+        installer_jar,
+        start_script,
         loader_unsupported,
     })
 }
 
-/// Sets the server up from a modpack. The pack is fetched first and the server
-/// jar is downloaded and checked before anything on the server is replaced.
-/// Then the content that is to be replaced is removed, the pack's content and
-/// files are put on the server, and the server is linked to the pack.
+async fn clear_server(
+    state: &State,
+    id: &str,
+    pack_name: &str,
+    progress: ProgressCallback,
+    cancel: &CancellationToken,
+) -> crate::Result<Option<String>> {
+    let folder = ssh_backups::server_folder(state, id);
+    let backup_name = parking_lot::Mutex::new(None);
+    with_client(id, Retry::Never, |client| {
+        let (folder, backup_name) = (&folder, &backup_name);
+        let progress = progress.clone();
+        async move {
+            fresh::wipe(
+                &client,
+                |_| async {
+                    let created = ssh_backups::create_on(
+                        &client,
+                        BackupTarget {
+                            pool: &state.pool,
+                            folder,
+                            server_id: id,
+                        },
+                        format!("Before installing {pack_name}"),
+                        progress.clone(),
+                        cancel,
+                    )
+                    .await?;
+                    if !created.skipped.is_empty() {
+                        return Err(input_error(
+                            "some files could not be read for the safety backup, so nothing was deleted",
+                        ));
+                    }
+                    *backup_name.lock() = Some(created.backup.name);
+                    Ok(())
+                },
+                progress.clone(),
+                cancel,
+            )
+            .await
+        }
+    })
+    .await?;
+    with_client(id, Retry::Never, |client| async move {
+        if client.file_status(MANIFEST_PATH).await?.is_some() {
+            ops::delete_file(&client, MANIFEST_PATH).await?;
+        }
+        Ok(())
+    })
+    .await?;
+
+    let _guard = lock(id).await;
+    let refreshed = refresh(state, id).await?;
+    commit_or_warn(state, id, &refreshed, &[]).await;
+    Ok(backup_name.into_inner())
+}
+
+/// Sets the server up from a modpack, from scratch. The pack is fetched
+/// first, and the server must not be running. Then a safety backup is made
+/// and everything but the settings, the lists of operators, whitelist and
+/// bans, and Monolith's own state is removed; if the backup fails, nothing is
+/// deleted. The server jar (or the installer) is put on the server, the
+/// pack's content and files follow, and the server is linked to the pack.
 #[tracing::instrument(skip(progress, cancel))]
 pub async fn install_modpack(
     id: &str,
@@ -626,13 +704,26 @@ pub async fn install_modpack(
     progress: ProgressCallback,
     cancel: &CancellationToken,
 ) -> crate::Result<ModpackInstallReport> {
-    install_modpack_as(id, request, Capture::Fresh, progress, cancel).await
+    install_modpack_as(id, request, InstallMode::Fresh, progress, cancel).await
+}
+
+/// Puts a new version of the linked modpack on the server without clearing
+/// it: only the content that came with the pack is replaced.
+#[tracing::instrument(skip(progress, cancel))]
+pub async fn update_modpack(
+    id: &str,
+    request: ModpackInstallRequest,
+    progress: ProgressCallback,
+    cancel: &CancellationToken,
+) -> crate::Result<ModpackInstallReport> {
+    install_modpack_as(id, request, InstallMode::UpdatePack, progress, cancel)
+        .await
 }
 
 pub(crate) async fn install_modpack_as(
     id: &str,
     request: ModpackInstallRequest,
-    capture: Capture,
+    mode: InstallMode,
     progress: ProgressCallback,
     cancel: &CancellationToken,
 ) -> crate::Result<ModpackInstallReport> {
@@ -641,6 +732,17 @@ pub(crate) async fn install_modpack_as(
     let prepared =
         prepare(&state, &request.source, progress.clone(), cancel).await?;
     let index = read_pack(&prepared.path).await?;
+    let link = linked_modpack(prepared.link.clone(), &index, &request.source);
+
+    let backup = match mode {
+        InstallMode::Fresh => {
+            fresh::refuse_when_running(server_running(&state, id).await?)?;
+            clear_server(&state, id, &link.name, progress.clone(), cancel)
+                .await?
+        }
+        InstallMode::UpdatePack => None,
+    };
+
     let platform = apply_platform(
         &state,
         id,
@@ -655,44 +757,55 @@ pub(crate) async fn install_modpack_as(
         loader,
         loader_version,
         server_jar,
+        installer_jar,
+        start_script,
         loader_unsupported,
     } = platform;
 
-    let replaced = replaced_paths(&state, id, request.replace).await?;
-    let work = async {
-        let imported = import_pack_from(
-            id,
-            prepared.path.clone(),
-            prepared.curseforge,
-            progress.clone(),
-            cancel,
-        )
-        .await?;
-        remove_existing(&state, id, request.replace, &imported.content_paths)
-            .await?;
-        Ok::<_, crate::Error>(imported)
-    };
-    let imported = if request.replace == ReplaceContent::Keep {
-        work.await?
-    } else {
-        let level_name = level_name(id).await?;
-        let touched =
-            touched_by_pack(&prepared.path, &level_name, &replaced).await?;
-        with_safety_backup(
-            SafeChange {
-                state: &state,
-                server_id: id,
-                backup_name: format!("Before modpack {}", index.name),
-                progress: progress.clone(),
+    let imported = match mode {
+        InstallMode::Fresh => {
+            import_pack_from(
+                id,
+                prepared.path.clone(),
+                prepared.curseforge,
+                progress,
                 cancel,
-                touched,
-            },
-            work,
-        )
-        .await?
+            )
+            .await?
+        }
+        InstallMode::UpdatePack => {
+            let work = async {
+                let imported = import_pack_from(
+                    id,
+                    prepared.path.clone(),
+                    prepared.curseforge,
+                    progress.clone(),
+                    cancel,
+                )
+                .await?;
+                remove_pack_content(&state, id, &imported.content_paths)
+                    .await?;
+                Ok::<_, crate::Error>(imported)
+            };
+            let replaced = pack_content_paths(&state, id).await?;
+            let level_name = level_name(id).await?;
+            let touched =
+                touched_by_pack(&prepared.path, &level_name, &replaced).await?;
+            with_safety_backup(
+                SafeChange {
+                    state: &state,
+                    server_id: id,
+                    backup_name: format!("Before modpack {}", index.name),
+                    progress: progress.clone(),
+                    cancel,
+                    touched,
+                },
+                work,
+            )
+            .await?
+        }
     };
 
-    let link = linked_modpack(prepared.link.clone(), &index, &request.source);
     ssh_servers::set_modpack(id, Some(&link), &state.pool).await?;
     {
         let _guard = lock(id).await;
@@ -703,6 +816,10 @@ pub(crate) async fn install_modpack_as(
         );
         commit(&state, id, &refreshed, &touched).await?;
     }
+    let capture = match mode {
+        InstallMode::Fresh => Capture::Fresh,
+        InstallMode::UpdatePack => Capture::Continue,
+    };
     pack_history::capture_server(
         id,
         &link,
@@ -720,6 +837,9 @@ pub(crate) async fn install_modpack_as(
         content: imported.content,
         files: imported.files,
         server_jar,
+        installer_jar,
+        start_script,
+        backup,
         loader_unsupported,
         manual_downloads: prepared.manual,
     })
@@ -746,4 +866,41 @@ pub async fn unlink_modpack(id: &str) -> crate::Result<()> {
     )
     .await;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_request_the_frontend_sends_is_understood() {
+        let request: ModpackInstallRequest = serde_json::from_str(
+            r#"{"source":{"type":"modrinth","project_id":"AANobbMI","version_id":"abc"},"install_server":false}"#,
+        )
+        .unwrap();
+        assert!(matches!(
+            request.source,
+            ModpackSourceRequest::Modrinth { ref project_id, .. } if project_id == "AANobbMI"
+        ));
+        assert!(!request.install_server);
+
+        let request: ModpackInstallRequest = serde_json::from_str(
+            r#"{"source":{"type":"file","path":"C:/packs/a.mrpack"}}"#,
+        )
+        .unwrap();
+        assert!(matches!(request.source, ModpackSourceRequest::File { .. }));
+        assert!(request.install_server);
+    }
+
+    #[test]
+    fn a_curseforge_modpack_is_understood() {
+        let request: ModpackInstallRequest = serde_json::from_str(
+            r#"{"source":{"type":"curseforge","project_id":"cf:1","version_id":"cf:2"}}"#,
+        )
+        .unwrap();
+        assert!(matches!(
+            request.source,
+            ModpackSourceRequest::Curseforge { ref version_id, .. } if version_id == "cf:2"
+        ));
+    }
 }

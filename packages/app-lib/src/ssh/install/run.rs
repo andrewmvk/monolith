@@ -120,3 +120,28 @@ pub async fn install_jar(
     report.file_done(hint * 2);
     Ok(bytes)
 }
+
+/// Whether the server already has one of `files`, which is how an
+/// installation that was only recorded is told from one that was done.
+pub async fn has_any_file(
+    client: &SftpClient,
+    files: &[String],
+) -> crate::Result<bool> {
+    for file in files {
+        if client.file_status(file).await?.is_some() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Whether a modpack install has to put the server jar on the server: when
+/// the user asked for it, unless the same platform is recorded and its start
+/// file is there.
+pub fn needs_server_install(
+    install_server: bool,
+    platform_unchanged: bool,
+    start_file_present: bool,
+) -> bool {
+    install_server && !(platform_unchanged && start_file_present)
+}

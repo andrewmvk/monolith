@@ -540,6 +540,32 @@ impl SftpClient {
         self.connection.open_tunnel(host, port).await
     }
 
+    /// Runs a command on the host over this session.
+    pub async fn exec(
+        &self,
+        command: &str,
+        limits: crate::ssh::exec::ExecLimits,
+        cancel: &CancellationToken,
+    ) -> crate::Result<crate::ssh::exec::ExecOutput> {
+        self.connection.exec(command, limits, cancel).await
+    }
+
+    /// Opens an interactive shell with a terminal on this session.
+    pub async fn open_terminal(
+        &self,
+        cols: u32,
+        rows: u32,
+    ) -> crate::Result<russh::Channel<russh::client::Msg>> {
+        self.connection.open_terminal(cols, rows).await
+    }
+
+    /// Asks the host again what it offers.
+    pub async fn probe_capabilities(
+        &self,
+    ) -> crate::ssh::connection::SshCapabilities {
+        self.connection.probe_capabilities().await
+    }
+
     pub async fn close(&self) {
         let _ = self.sftp.close().await;
         self.connection.disconnect().await;
@@ -1078,6 +1104,20 @@ impl SftpClient {
         validate_new_target(&display)?;
         let target = self.confine(relative, true).await?;
         self.write_replacing(&target, &display, None, contents)
+            .await
+    }
+
+    /// Like [`Self::write_file`], giving the file `mode` when it is created.
+    pub async fn write_file_with_mode(
+        &self,
+        relative: &str,
+        contents: &[u8],
+        mode: u32,
+    ) -> crate::Result<()> {
+        let display = normalize_relative(relative)?;
+        validate_new_target(&display)?;
+        let target = self.confine(relative, true).await?;
+        self.write_replacing(&target, &display, Some(mode), contents)
             .await
     }
 

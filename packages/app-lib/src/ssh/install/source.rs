@@ -1,11 +1,12 @@
-//! Which server jars can be put on a server without running anything on it,
-//! and what the official sources say about them.
+//! Which server jars can be put on a server, and what the official sources
+//! say about them.
 //!
-//! A host reached over SFTP has no shell, so a loader whose installer has to
-//! be run with Java (Forge, NeoForge, Quilt) cannot be installed, and a jar
-//! that has to be built (Spigot, Bukkit) cannot be downloaded. Paper and
-//! Purpur have a download but are not offered. Vanilla and Fabric each have a
-//! single jar that can be fetched and written.
+//! Vanilla and Fabric each have a single jar that can be fetched and written
+//! over SFTP. Forge, NeoForge and Quilt have an installer that has to be run
+//! with Java on the server, which Monolith only downloads. A jar that has to
+//! be built (Spigot, Bukkit) cannot be installed. Paper and Purpur have a
+//! download but are not offered.
+use super::installer::Installer;
 use serde::{Deserialize, Serialize};
 
 /// The name the server jar of vanilla gets, which is what hosting panels
@@ -52,8 +53,6 @@ impl InstallPlatform {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum UnsupportedReason {
-    /// Its installer has to be run with Java on the server.
-    NeedsInstaller,
     /// Its jar has to be built, and there is no download of it.
     NeedsBuild,
     /// It can be a server platform, but Monolith does not install its jar.
@@ -61,16 +60,39 @@ pub enum UnsupportedReason {
     Unknown,
 }
 
-/// Maps a loader id to what can be installed, or says why nothing can.
-pub fn platform_for(
-    loader: &str,
-) -> Result<InstallPlatform, UnsupportedReason> {
-    match loader.to_ascii_lowercase().as_str() {
-        "vanilla" => Ok(InstallPlatform::Vanilla),
-        "fabric" => Ok(InstallPlatform::Fabric),
-        "forge" | "neoforge" | "quilt" => {
-            Err(UnsupportedReason::NeedsInstaller)
+/// What putting a loader on a server involves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InstallTarget {
+    /// A single server jar is downloaded and written.
+    Jar(InstallPlatform),
+    /// The official installer jar is downloaded and written. The owner runs
+    /// it on the host.
+    Installer(Installer),
+}
+
+impl InstallTarget {
+    /// The files that start a server installed this way.
+    pub fn start_files(self) -> Vec<String> {
+        match self {
+            Self::Jar(platform) => vec![platform.jar_name().to_owned()],
+            Self::Installer(Installer::Quilt) => {
+                vec!["quilt-server-launch.jar".to_owned()]
+            }
+            Self::Installer(_) => {
+                vec!["run.sh".to_owned(), "start.sh".to_owned()]
+            }
         }
+    }
+}
+
+/// Maps a loader id to what installs it, or says why nothing can.
+pub fn target_for(loader: &str) -> Result<InstallTarget, UnsupportedReason> {
+    match loader.to_ascii_lowercase().as_str() {
+        "vanilla" => Ok(InstallTarget::Jar(InstallPlatform::Vanilla)),
+        "fabric" => Ok(InstallTarget::Jar(InstallPlatform::Fabric)),
+        "forge" => Ok(InstallTarget::Installer(Installer::Forge)),
+        "neoforge" => Ok(InstallTarget::Installer(Installer::NeoForge)),
+        "quilt" => Ok(InstallTarget::Installer(Installer::Quilt)),
         "spigot" | "bukkit" => Err(UnsupportedReason::NeedsBuild),
         "paper" | "purpur" => Err(UnsupportedReason::NotOffered),
         _ => Err(UnsupportedReason::Unknown),
@@ -84,17 +106,31 @@ pub struct PlatformSupport {
     pub loader: &'static str,
     /// `None` when the loader can be installed.
     pub unsupported: Option<UnsupportedReason>,
-    /// The name the installed jar gets, for the loaders that can be installed.
+    /// The name the installed jar gets, for the loaders that are a single jar.
     pub jar_name: Option<&'static str>,
+    /// Whether only the installer is downloaded, for the owner to run.
+    pub installer_only: bool,
 }
 
 pub fn platform_support() -> Vec<PlatformSupport> {
     KNOWN_LOADERS
         .into_iter()
-        .map(|loader| PlatformSupport {
-            loader,
-            unsupported: platform_for(loader).err(),
-            jar_name: platform_for(loader).ok().map(InstallPlatform::jar_name),
+        .map(|loader| {
+            let target = target_for(loader);
+            PlatformSupport {
+                loader,
+                unsupported: target.err(),
+                jar_name: match target {
+                    Ok(InstallTarget::Jar(platform)) => {
+                        Some(platform.jar_name())
+                    }
+                    _ => None,
+                },
+                installer_only: matches!(
+                    target,
+                    Ok(InstallTarget::Installer(_))
+                ),
+            }
         })
         .collect()
 }
@@ -198,32 +234,66 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_vanilla_and_fabric_are_installable() {
+    fn jars_and_installers_are_installable_and_the_rest_is_not() {
         for loader in ["vanilla", "fabric", "Fabric"] {
-            assert!(platform_for(loader).is_ok(), "{loader}");
+            assert!(matches!(target_for(loader), Ok(InstallTarget::Jar(_))));
         }
         for loader in ["forge", "neoforge", "quilt"] {
-            assert_eq!(
-                platform_for(loader),
-                Err(UnsupportedReason::NeedsInstaller),
+            assert!(
+                matches!(target_for(loader), Ok(InstallTarget::Installer(_))),
                 "{loader}"
             );
         }
         for loader in ["spigot", "bukkit"] {
-            assert_eq!(
-                platform_for(loader),
-                Err(UnsupportedReason::NeedsBuild),
-                "{loader}"
-            );
+            assert_eq!(target_for(loader), Err(UnsupportedReason::NeedsBuild));
         }
         for loader in ["paper", "purpur", "Paper"] {
-            assert_eq!(
-                platform_for(loader),
-                Err(UnsupportedReason::NotOffered),
-                "{loader}"
-            );
+            assert_eq!(target_for(loader), Err(UnsupportedReason::NotOffered));
         }
-        assert_eq!(platform_for("magic"), Err(UnsupportedReason::Unknown));
+        assert_eq!(target_for("magic"), Err(UnsupportedReason::Unknown));
+    }
+
+    #[test]
+    fn the_fabric_launcher_does_not_take_the_vanilla_jar_name() {
+        assert_eq!(InstallPlatform::Fabric.jar_name(), FABRIC_JAR_NAME);
+        assert_eq!(InstallPlatform::Vanilla.jar_name(), DEFAULT_JAR_NAME);
+    }
+
+    #[test]
+    fn support_lists_every_known_loader() {
+        let support = platform_support();
+        assert_eq!(support.len(), KNOWN_LOADERS.len());
+        let installable: Vec<_> = support
+            .iter()
+            .filter(|entry| entry.unsupported.is_none())
+            .map(|entry| entry.loader)
+            .collect();
+        assert_eq!(
+            installable,
+            ["vanilla", "fabric", "quilt", "forge", "neoforge"]
+        );
+        let download_only: Vec<_> = support
+            .iter()
+            .filter(|entry| entry.installer_only)
+            .map(|entry| entry.loader)
+            .collect();
+        assert_eq!(download_only, ["quilt", "forge", "neoforge"]);
+        assert!(
+            support
+                .iter()
+                .filter(|entry| entry.installer_only)
+                .all(|entry| entry.jar_name.is_none())
+        );
+    }
+
+    #[test]
+    fn each_target_names_the_files_that_start_it() {
+        let files = |loader: &str| target_for(loader).unwrap().start_files();
+        assert_eq!(files("fabric"), ["fabric-server-launch.jar"]);
+        assert_eq!(files("vanilla"), ["server.jar"]);
+        assert_eq!(files("neoforge"), ["run.sh", "start.sh"]);
+        assert_eq!(files("forge"), ["run.sh", "start.sh"]);
+        assert_eq!(files("quilt"), ["quilt-server-launch.jar"]);
     }
 
     #[test]

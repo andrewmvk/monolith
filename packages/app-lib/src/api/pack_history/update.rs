@@ -1,5 +1,5 @@
 use super::{
-    Capture, LinkedPack, NetworkPackSource, OwnerLink, PackSource, Reconciled,
+    LinkedPack, NetworkPackSource, OwnerLink, PackSource, Reconciled,
     capture_pack, follow_link, is_baseline_missing, lock_owner, now,
     pack_snapshot, read_owner_link, rebuild_baseline, reconcile_history,
     reconcile_history_full, reject_unsupported, snapshot_target,
@@ -10,8 +10,8 @@ use crate::api::instance::InstanceWorkspace;
 use crate::api::pack::install_from::CreatePackLocation;
 use crate::api::ssh_console;
 use crate::api::ssh_content::{
-    ModpackInstallReport, ModpackInstallRequest, ReplaceContent, SshWorkspace,
-    install_modpack_as, sync_platform,
+    ModpackInstallReport, ModpackInstallRequest, SshWorkspace, sync_platform,
+    update_modpack,
 };
 use crate::api::ssh_content::{
     Prepared, ServerUpdateRun, linked_modpack, prepare, prepare_modrinth,
@@ -527,7 +527,6 @@ fn modpack_install_request(
 ) -> ModpackInstallRequest {
     ModpackInstallRequest {
         source,
-        replace: ReplaceContent::Modpack,
         install_server,
     }
 }
@@ -575,10 +574,9 @@ pub async fn apply_server_update(
     let plan = merge.plan(&request.choices);
     if merge.journal_is_empty() {
         drop(guard);
-        let report = install_modpack_as(
+        let report = update_modpack(
             server_id,
             modpack_install_request(request.source, request.install_server),
-            Capture::Continue,
             progress,
             cancel,
         )

@@ -502,6 +502,17 @@ pub(crate) async fn connect_sftp(id: &str) -> crate::Result<SftpClient> {
         SshConnection::connect(saved_connection_params(&record, secret)?)
             .await?,
     );
+    let probed = connection.probe_capabilities().await;
+    if let Err(error) = crate::api::ssh_capabilities::store_capabilities(
+        &state,
+        id,
+        record.server.capabilities,
+        probed,
+    )
+    .await
+    {
+        tracing::warn!("could not keep what {id} allows: {error}");
+    }
     match SftpClient::open(connection.clone(), &record.server.remote_root).await
     {
         Ok(client) => Ok(client),

@@ -1,6 +1,8 @@
 //! Connecting to, authenticating with and probing a user-owned SSH server.
 use crate::ErrorKind;
+use crate::ssh::exec::{ExecLimits, ExecOutput, TailBuffer};
 use crate::ssh::fingerprint::fingerprint_of;
+use crate::ssh::shell::failure_detail;
 use parking_lot::Mutex;
 use russh::client::{self, KeyboardInteractiveAuthResponse};
 use russh::keys::{
@@ -19,6 +21,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::timeout;
+use tokio_util::sync::CancellationToken;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 const AUTH_TIMEOUT: Duration = Duration::from_secs(30);
@@ -29,6 +32,7 @@ const KEEPALIVE_MAX: usize = 3;
 const CHANNEL_WINDOW_SIZE: u32 = 4 * 1024 * 1024;
 const KEYBOARD_INTERACTIVE_ROUNDS: usize = 4;
 const EXEC_PROBE_COMMAND: &str = "true";
+const TERMINAL_TYPE: &str = "xterm-256color";
 
 pub enum SshAuth {
     Password(SecretString),
@@ -57,10 +61,13 @@ enum Credential {
 }
 
 /// What a server offers, as seen by [`SshConnection::probe_capabilities`].
+/// `pty` is whether an interactive shell with a terminal can be opened.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SshCapabilities {
     pub sftp: bool,
     pub exec: bool,
+    #[serde(default)]
+    pub pty: Option<bool>,
 }
 
 /// Verifies the host key against the pinned fingerprint and records the one
@@ -170,6 +177,43 @@ async fn wait_for_channel_reply(channel: &mut Channel<client::Msg>) -> bool {
         }
     }
     false
+}
+
+async fn collect_exec(
+    channel: &mut Channel<client::Msg>,
+    command: &str,
+    collected: &mut TailBuffer,
+) -> crate::Result<Option<u32>> {
+    channel
+        .exec(true, command)
+        .await
+        .map_err(|_| ErrorKind::SshDisconnected)?;
+    channel
+        .eof()
+        .await
+        .map_err(|_| ErrorKind::SshDisconnected)?;
+
+    let mut exit_code = None;
+    let mut ended = false;
+    while let Some(message) = channel.wait().await {
+        match message {
+            ChannelMsg::Data { data }
+            | ChannelMsg::ExtendedData { data, .. } => collected.push(&data),
+            ChannelMsg::ExitStatus { exit_status } => {
+                exit_code = Some(exit_status);
+            }
+            ChannelMsg::Eof => ended = true,
+            ChannelMsg::Failure => {
+                return Err(ErrorKind::SshExecUnavailable.into());
+            }
+            ChannelMsg::Close => break,
+            _ => {}
+        }
+        if ended && exit_code.is_some() {
+            break;
+        }
+    }
+    Ok(exit_code)
 }
 
 impl SshConnection {
@@ -418,6 +462,43 @@ impl SshConnection {
         }
     }
 
+    /// Runs `command` through the account's shell and collects what it prints.
+    /// Standard output and error arrive interleaved, and only the last
+    /// `max_output_bytes` are kept. Nothing is sent to its standard input.
+    /// When the command does not finish in time or `cancel` fires, the channel
+    /// is closed, which asks the server to end it.
+    pub async fn exec(
+        &self,
+        command: &str,
+        limits: ExecLimits,
+        cancel: &CancellationToken,
+    ) -> crate::Result<ExecOutput> {
+        let mut channel = self
+            .handle
+            .channel_open_session()
+            .await
+            .map_err(|_| ErrorKind::SshDisconnected)?;
+        let mut collected = TailBuffer::new(limits.max_output_bytes);
+        let outcome = {
+            let run = collect_exec(&mut channel, command, &mut collected);
+            tokio::select! {
+                biased;
+                () = cancel.cancelled() => None,
+                finished = timeout(limits.timeout, run) => Some(finished),
+            }
+        };
+        let _ = channel.close().await;
+        match outcome {
+            None => Err(ErrorKind::SshCancelled.into()),
+            Some(Ok(finished)) => Ok(collected.finish(finished?)),
+            Some(Err(_)) => Err(ErrorKind::SshExecTimedOut {
+                seconds: limits.timeout.as_secs(),
+                output: failure_detail(&collected.finish(None)),
+            }
+            .into()),
+        }
+    }
+
     async fn probe_exec(&self) -> bool {
         let Ok(mut channel) = self.handle.channel_open_session().await else {
             return false;
@@ -426,6 +507,55 @@ impl SshConnection {
             && wait_for_channel_reply(&mut channel).await;
         let _ = channel.close().await;
         accepted
+    }
+
+    async fn start_terminal(
+        &self,
+        cols: u32,
+        rows: u32,
+    ) -> Result<Channel<client::Msg>, ErrorKind> {
+        let mut channel = self
+            .handle
+            .channel_open_session()
+            .await
+            .map_err(|_| ErrorKind::SshDisconnected)?;
+        channel
+            .request_pty(true, TERMINAL_TYPE, cols, rows, 0, 0, &[])
+            .await
+            .map_err(|_| ErrorKind::SshDisconnected)?;
+        if !wait_for_channel_reply(&mut channel).await {
+            return Err(ErrorKind::SshPtyUnavailable);
+        }
+        channel
+            .request_shell(true)
+            .await
+            .map_err(|_| ErrorKind::SshDisconnected)?;
+        if !wait_for_channel_reply(&mut channel).await {
+            return Err(ErrorKind::SshPtyUnavailable);
+        }
+        Ok(channel)
+    }
+
+    /// Opens an interactive shell on a pseudo-terminal of `cols` by `rows`.
+    pub async fn open_terminal(
+        &self,
+        cols: u32,
+        rows: u32,
+    ) -> crate::Result<Channel<client::Msg>> {
+        timeout(PROBE_TIMEOUT, self.start_terminal(cols, rows))
+            .await
+            .map_err(|_| timed_out("opening the terminal"))?
+            .map_err(Into::into)
+    }
+
+    async fn probe_pty(&self) -> bool {
+        let Ok(Ok(channel)) =
+            timeout(PROBE_TIMEOUT, self.start_terminal(80, 24)).await
+        else {
+            return false;
+        };
+        let _ = channel.close().await;
+        true
     }
 
     /// Reports whether SFTP and command execution are available. Neither
@@ -446,6 +576,7 @@ impl SshConnection {
             exec: timeout(PROBE_TIMEOUT, self.probe_exec())
                 .await
                 .unwrap_or(false),
+            pty: Some(self.probe_pty().await),
         }
     }
 

@@ -1,17 +1,23 @@
 //! Making the loader and Minecraft version of a saved server real: putting
 //! the server jar on it and recording what the user picked.
 //!
-//! The host has no shell, so installing is limited to what a single jar
-//! download can do; see [`platforms`]. The server is never started or
-//! stopped from here: the user restarts it on their host.
+//! A single server jar is downloaded and written, with a `start.sh` that runs
+//! it. For Forge, NeoForge and Quilt only the official installer is
+//! downloaded, and the owner runs it on the host. The server is never started
+//! or stopped from here.
 use crate::ErrorKind;
+use crate::api::ssh_capabilities::can_run_commands;
 use crate::api::ssh_content::sync_platform;
 use crate::api::ssh_files::with_client;
 use crate::api::ssh_servers::{load_record, not_found, require};
-use crate::ssh::install::resolve::resolve_source;
-use crate::ssh::install::run::{HttpDownloader, install_jar};
-use crate::ssh::install::source::{InstallPlatform, platform_for};
+use crate::ssh::install::installer::download_installer;
+use crate::ssh::install::resolve::{resolve_installer, resolve_source};
+use crate::ssh::install::run::{HttpDownloader, has_any_file, install_jar};
+use crate::ssh::install::source::{
+    InstallTarget, label, platform_support, target_for,
+};
 use crate::ssh::manager::Retry;
+use crate::ssh::process::ensure_start_script;
 use crate::ssh::sftp::check_cancelled;
 use crate::ssh::validation::{
     invalid, validate_game_version, validate_loader, validate_loader_version,
@@ -26,8 +32,9 @@ pub use crate::ssh::sftp::{ProgressCallback, TransferProgress};
 pub use crate::state::ssh_servers::SshServer;
 
 /// Which loaders can be installed on a server, and why the others cannot.
+/// Forge, NeoForge and Quilt only get their installer downloaded.
 pub fn platforms() -> Vec<PlatformSupport> {
-    crate::ssh::install::source::platform_support()
+    platform_support()
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -43,18 +50,41 @@ pub struct InstallReport {
     pub loader: String,
     pub game_version: String,
     pub loader_version: Option<String>,
-    /// The jar that was written, relative to the server's folder.
+    /// The jar that was written, or the installer that was downloaded,
+    /// relative to the server's folder.
     pub file_name: String,
+    /// Whether `file_name` is an installer that the owner has to run.
+    pub installer_only: bool,
+    /// Whether a `start.sh` for the jar was written.
+    pub start_script: bool,
     pub bytes: u64,
 }
 
-fn installable(loader: &str) -> crate::Result<InstallPlatform> {
-    platform_for(loader).map_err(|_| {
-        ErrorKind::SshInstallUnsupported(crate::ssh::install::source::label(
-            loader,
-        ))
-        .into()
+fn installable(loader: &str) -> crate::Result<InstallTarget> {
+    target_for(loader)
+        .map_err(|_| ErrorKind::SshInstallUnsupported(label(loader)).into())
+}
+
+struct Performed {
+    loader: &'static str,
+    loader_version: Option<String>,
+    file_name: String,
+    installer_only: bool,
+    start_script: bool,
+    bytes: u64,
+}
+
+/// Whether the server already has a file that starts it as `target`.
+pub(crate) async fn start_file_present(
+    id: &str,
+    target: InstallTarget,
+) -> crate::Result<bool> {
+    let files = target.start_files();
+    with_client(id, Retry::Safe, |client| {
+        let files = &files;
+        async move { has_any_file(&client, files).await }
     })
+    .await
 }
 
 /// Records the loader and versions of a server, such as ones the user or a
@@ -86,7 +116,11 @@ pub async fn set_installation(
 /// Downloads the server jar of a loader and Minecraft version and writes it
 /// to the server's folder, then records the loader and versions for the
 /// server. The jar is `server.jar`, or `fabric-server-launch.jar` for Fabric.
-/// Nothing on the server changes when the download fails or is cancelled.
+/// A `start.sh` that runs the jar is written unless one exists, and only
+/// when the server runs commands. For Forge,
+/// NeoForge and Quilt the official installer jar is downloaded into the
+/// server's folder and not run. Nothing on the server changes when the
+/// download fails or is cancelled.
 #[tracing::instrument(skip(progress, cancel))]
 pub async fn install(
     id: &str,
@@ -95,48 +129,100 @@ pub async fn install(
     cancel: &CancellationToken,
 ) -> crate::Result<InstallReport> {
     let state = State::get().await?;
-    load_record(&state, id).await?;
+    let record = load_record(&state, id).await?;
+    let writes_start_script = can_run_commands(record.server.capabilities);
     let loader = validate_loader(change.loader.as_deref())?
         .ok_or_else(|| invalid("loader", "must be chosen"))?;
-    let platform = installable(&loader)?;
+    let target = installable(&loader)?;
     let game_version =
         validate_game_version(change.game_version.as_deref())?
             .ok_or_else(|| invalid("game version", "must be chosen"))?;
     let requested_loader_version =
         validate_loader_version(change.loader_version.as_deref())?;
 
-    let source = resolve_source(
-        &state,
-        platform,
-        &game_version,
-        requested_loader_version.as_deref(),
-    )
-    .await?;
-    check_cancelled(cancel)?;
-
-    let bytes = with_client(id, Retry::Never, |client| {
-        let (source, progress) = (&source, progress.clone());
-        async move {
-            install_jar(
-                &client,
-                &HttpDownloader,
-                source,
-                platform.jar_name(),
-                progress,
-                cancel,
+    let performed = match target {
+        InstallTarget::Jar(platform) => {
+            let source = resolve_source(
+                &state,
+                platform,
+                &game_version,
+                requested_loader_version.as_deref(),
             )
-            .await
+            .await?;
+            check_cancelled(cancel)?;
+            let (bytes, start_script) =
+                with_client(id, Retry::Never, |client| {
+                    let (source, progress) = (&source, progress.clone());
+                    async move {
+                        let bytes = install_jar(
+                            &client,
+                            &HttpDownloader,
+                            source,
+                            platform.jar_name(),
+                            progress,
+                            cancel,
+                        )
+                        .await?;
+                        let start_script = writes_start_script
+                            && ensure_start_script(
+                                &client,
+                                platform.jar_name(),
+                            )
+                            .await?;
+                        Ok((bytes, start_script))
+                    }
+                })
+                .await?;
+            Performed {
+                loader: platform.loader(),
+                loader_version: validate_loader_version(
+                    source.loader_version.as_deref(),
+                )?,
+                file_name: platform.jar_name().to_owned(),
+                installer_only: false,
+                start_script,
+                bytes,
+            }
         }
-    })
-    .await?;
+        InstallTarget::Installer(installer) => {
+            let source = resolve_installer(
+                &state,
+                installer,
+                &game_version,
+                requested_loader_version.as_deref(),
+            )
+            .await?;
+            check_cancelled(cancel)?;
+            let download = with_client(id, Retry::Never, |client| {
+                let (source, progress) = (&source, progress.clone());
+                async move {
+                    download_installer(
+                        &client,
+                        &HttpDownloader,
+                        source,
+                        progress,
+                        cancel,
+                    )
+                    .await
+                }
+            })
+            .await?;
+            Performed {
+                loader: installer.loader(),
+                loader_version: source.loader_version.clone(),
+                file_name: download.file_name,
+                installer_only: true,
+                start_script: false,
+                bytes: download.bytes,
+            }
+        }
+    };
 
-    let loader_version =
-        validate_loader_version(source.loader_version.as_deref())?;
     ssh_servers::set_installation(
         id,
-        Some(platform.loader()),
+        Some(performed.loader),
         Some(&game_version),
-        loader_version.as_deref(),
+        performed.loader_version.as_deref(),
         &state.pool,
     )
     .await?;
@@ -145,10 +231,12 @@ pub async fn install(
     }
 
     Ok(InstallReport {
-        loader: platform.loader().to_owned(),
+        loader: performed.loader.to_owned(),
         game_version,
-        loader_version,
-        file_name: platform.jar_name().to_owned(),
-        bytes,
+        loader_version: performed.loader_version,
+        file_name: performed.file_name,
+        installer_only: performed.installer_only,
+        start_script: performed.start_script,
+        bytes: performed.bytes,
     })
 }

@@ -23,13 +23,50 @@ pub(super) const PASSWORD: &str = "correct horse battery staple";
 const PASSPHRASE: &str = "key passphrase";
 
 #[derive(Clone)]
+pub(super) struct ExecReply {
+    pub output: Vec<u8>,
+    pub exit_status: u32,
+    pub hang: bool,
+}
+
+impl ExecReply {
+    pub fn ok(output: &str) -> Self {
+        Self::exiting(0, output)
+    }
+
+    pub fn exiting(exit_status: u32, output: &str) -> Self {
+        Self {
+            output: output.as_bytes().to_vec(),
+            exit_status,
+            hang: false,
+        }
+    }
+
+    pub fn hanging() -> Self {
+        Self::hanging_after("")
+    }
+
+    pub fn hanging_after(output: &str) -> Self {
+        Self {
+            output: output.as_bytes().to_vec(),
+            exit_status: 0,
+            hang: true,
+        }
+    }
+}
+
+pub(super) type ExecScript = Arc<dyn Fn(&str) -> ExecReply + Send + Sync>;
+
+#[derive(Clone)]
 pub(super) struct Behavior {
     pub authorized_key: Option<PublicKey>,
     pub keyboard_interactive_only: bool,
     pub allow_exec: bool,
+    pub allow_pty: bool,
     pub allow_sftp: bool,
     pub advertise_posix_rename: bool,
     pub allow_tcpip: bool,
+    pub exec_script: Option<ExecScript>,
 }
 
 impl Default for Behavior {
@@ -38,9 +75,11 @@ impl Default for Behavior {
             authorized_key: None,
             keyboard_interactive_only: false,
             allow_exec: true,
+            allow_pty: true,
             allow_sftp: true,
             advertise_posix_rename: true,
             allow_tcpip: true,
+            exec_script: None,
         }
     }
 }
@@ -51,6 +90,12 @@ pub(super) struct TestServer {
     pub fs: Arc<SftpFsState>,
     /// The targets of the tunnels that were requested, in order.
     pub tunnels: Arc<parking_lot::Mutex<Vec<(String, u16)>>>,
+    /// The commands that were executed, in order.
+    pub executed: Arc<parking_lot::Mutex<Vec<String>>>,
+    /// The last size of the terminal that the client asked for.
+    pub terminal_size: Arc<parking_lot::Mutex<Option<(u32, u32)>>>,
+    /// What the client typed into the terminal.
+    pub typed: Arc<parking_lot::Mutex<Vec<u8>>>,
     kill: Arc<parking_lot::Mutex<CancellationToken>>,
     _directory: tempfile::TempDir,
 }
@@ -68,6 +113,10 @@ struct TestHandler {
     behavior: Behavior,
     fs: Arc<SftpFsState>,
     tunnels: Arc<parking_lot::Mutex<Vec<(String, u16)>>>,
+    executed: Arc<parking_lot::Mutex<Vec<String>>>,
+    terminal_size: Arc<parking_lot::Mutex<Option<(u32, u32)>>>,
+    typed: Arc<parking_lot::Mutex<Vec<u8>>>,
+    shells: std::collections::HashSet<ChannelId>,
     channels: HashMap<ChannelId, Channel<Msg>>,
 }
 
@@ -184,13 +233,90 @@ impl server::Handler for TestHandler {
     async fn exec_request(
         &mut self,
         channel: ChannelId,
-        _data: &[u8],
+        data: &[u8],
         session: &mut Session,
     ) -> Result<(), Self::Error> {
-        if self.behavior.allow_exec {
+        if !self.behavior.allow_exec {
+            session.channel_failure(channel)?;
+            return Ok(());
+        }
+        session.channel_success(channel)?;
+        let Some(script) = &self.behavior.exec_script else {
+            return Ok(());
+        };
+        let command = String::from_utf8_lossy(data).into_owned();
+        let reply = script(&command);
+        self.executed.lock().push(command);
+        if !reply.output.is_empty() {
+            session.data(channel, reply.output)?;
+        }
+        if reply.hang {
+            return Ok(());
+        }
+        session.exit_status_request(channel, reply.exit_status)?;
+        session.eof(channel)?;
+        session.close(channel)?;
+        Ok(())
+    }
+
+    async fn pty_request(
+        &mut self,
+        channel: ChannelId,
+        _term: &str,
+        col_width: u32,
+        row_height: u32,
+        _pix_width: u32,
+        _pix_height: u32,
+        _modes: &[(russh::Pty, u32)],
+        session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        if self.behavior.allow_pty {
+            *self.terminal_size.lock() = Some((col_width, row_height));
             session.channel_success(channel)?;
         } else {
             session.channel_failure(channel)?;
+        }
+        Ok(())
+    }
+
+    async fn shell_request(
+        &mut self,
+        channel: ChannelId,
+        session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        if self.behavior.allow_pty {
+            self.shells.insert(channel);
+            session.channel_success(channel)?;
+            session.data(channel, "$ ".as_bytes().to_vec())?;
+        } else {
+            session.channel_failure(channel)?;
+        }
+        Ok(())
+    }
+
+    async fn window_change_request(
+        &mut self,
+        channel: ChannelId,
+        col_width: u32,
+        row_height: u32,
+        _pix_width: u32,
+        _pix_height: u32,
+        session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        *self.terminal_size.lock() = Some((col_width, row_height));
+        session.channel_success(channel)?;
+        Ok(())
+    }
+
+    async fn data(
+        &mut self,
+        channel: ChannelId,
+        data: &[u8],
+        session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        if self.shells.contains(&channel) {
+            self.typed.lock().extend_from_slice(data);
+            session.data(channel, data.to_vec())?;
         }
         Ok(())
     }
@@ -225,6 +351,9 @@ pub(super) async fn start_server(behavior: Behavior) -> TestServer {
     fs.advertise_posix_rename = behavior.advertise_posix_rename;
     let fs = Arc::new(fs);
     let tunnels = Arc::new(parking_lot::Mutex::new(Vec::new()));
+    let executed = Arc::new(parking_lot::Mutex::new(Vec::new()));
+    let terminal_size = Arc::new(parking_lot::Mutex::new(None));
+    let typed = Arc::new(parking_lot::Mutex::new(Vec::new()));
     let kill = Arc::new(parking_lot::Mutex::new(CancellationToken::new()));
 
     let host_key =
@@ -242,6 +371,9 @@ pub(super) async fn start_server(behavior: Behavior) -> TestServer {
     let port = listener.local_addr().unwrap().port();
     let accept_fs = fs.clone();
     let accept_tunnels = tunnels.clone();
+    let accept_executed = executed.clone();
+    let accept_size = terminal_size.clone();
+    let accept_typed = typed.clone();
     let accept_kill = kill.clone();
     tokio::spawn(async move {
         while let Ok((socket, _)) = listener.accept().await {
@@ -250,6 +382,10 @@ pub(super) async fn start_server(behavior: Behavior) -> TestServer {
                 behavior: behavior.clone(),
                 fs: accept_fs.clone(),
                 tunnels: accept_tunnels.clone(),
+                executed: accept_executed.clone(),
+                terminal_size: accept_size.clone(),
+                typed: accept_typed.clone(),
+                shells: std::collections::HashSet::new(),
                 channels: HashMap::new(),
             };
             let kill = accept_kill.lock().clone();
@@ -280,6 +416,9 @@ pub(super) async fn start_server(behavior: Behavior) -> TestServer {
         fingerprint,
         fs,
         tunnels,
+        executed,
+        terminal_size,
+        typed,
         kill,
         _directory: directory,
     }
@@ -404,7 +543,8 @@ async fn password_auth_with_a_pinned_host_key() {
         connection.probe_capabilities().await,
         SshCapabilities {
             sftp: true,
-            exec: true
+            exec: true,
+            pty: Some(true)
         }
     );
     connection.disconnect().await;
@@ -618,7 +758,8 @@ async fn probes_report_missing_capabilities() {
             connection.probe_capabilities().await,
             SshCapabilities {
                 sftp: allow_sftp,
-                exec: allow_exec
+                exec: allow_exec,
+                pty: Some(true)
             }
         );
         if !allow_sftp {
@@ -716,4 +857,32 @@ pub(super) fn zip_bytes(entries: &[(&str, &[u8])]) -> Vec<u8> {
         writer.write_all(contents).unwrap();
     }
     writer.finish().unwrap().into_inner()
+}
+
+#[tokio::test]
+async fn the_probe_reports_a_missing_terminal() {
+    let server = start_server(Behavior {
+        allow_pty: false,
+        ..Behavior::default()
+    })
+    .await;
+    let connection = SshConnection::connect(password_params(
+        &server,
+        PASSWORD,
+        Some(&server.fingerprint),
+    ))
+    .await
+    .unwrap();
+
+    assert_eq!(
+        connection.probe_capabilities().await,
+        SshCapabilities {
+            sftp: true,
+            exec: true,
+            pty: Some(false)
+        }
+    );
+    let error = connection.open_terminal(80, 24).await.unwrap_err();
+    assert!(matches!(error_kind(error), ErrorKind::SshPtyUnavailable));
+    connection.disconnect().await;
 }

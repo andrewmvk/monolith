@@ -145,6 +145,22 @@ pub(crate) async fn instance_exited(instance_id: &str, state: &State) {
     settle_run(&instance_owner(instance_id), state).await;
 }
 
+pub(crate) async fn server_launching(server_id: &str, state: &State) {
+    if let Err(error) = mark_launched(
+        &server_owner(server_id),
+        chrono::Utc::now().timestamp(),
+        &state.pool,
+    )
+    .await
+    {
+        tracing::warn!("could not start the first run of {server_id}: {error}");
+    }
+}
+
+pub(crate) async fn server_exited(server_id: &str, state: &State) {
+    settle_run(&server_owner(server_id), state).await;
+}
+
 pub(crate) async fn settle_stale(owner: &OwnerRef, state: &State) {
     let running = match owner.kind {
         OwnerKind::Instance => {
@@ -152,7 +168,9 @@ pub(crate) async fn settle_stale(owner: &OwnerRef, state: &State) {
                 .await
                 .ok()
         }
-        OwnerKind::SshServer => None,
+        OwnerKind::SshServer => {
+            crate::api::ssh_process::inspect_running(state, &owner.id).await
+        }
     };
     if running == Some(false) {
         settle_run(owner, state).await;

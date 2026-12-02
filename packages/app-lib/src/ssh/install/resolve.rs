@@ -1,14 +1,19 @@
 //! Asking the official sources which jar a loader and version stand for.
 //!
-//! The only requests made are to Modrinth's launcher metadata (the Minecraft
-//! versions and the loader versions of Fabric) and Fabric's meta server, for
-//! the version the user picked.
+//! The only requests made are to Modrinth's launcher metadata, Fabric's and
+//! Quilt's meta servers and the Forge, NeoForge and Quilt Maven repositories,
+//! for the version the user picked.
+use super::installer::{
+    Installer, QUILT_INSTALLER_VERSIONS_URL, installer_source, installer_url,
+    parse_sha1, pick_quilt_installer,
+};
 use super::source::{
-    FABRIC_META_URL, InstallPlatform, JarSource, fabric_source,
+    FABRIC_META_URL, InstallPlatform, JarSource, fabric_source, label,
     pick_fabric_installer, vanilla_source,
 };
 use crate::ErrorKind;
 use crate::ssh::content::pack::pick_loader_version;
+use crate::ssh::validation::{validate_game_version, validate_loader_version};
 use crate::state::State;
 use crate::util::fetch;
 use minecraft_meta_manifest::minecraft::VersionManifest;
@@ -127,4 +132,63 @@ async fn resolve_fabric(
         .await?;
     let installer = pick_fabric_installer(&installers)?;
     Ok(fabric_source(game_version, &loader_version, &installer))
+}
+
+/// Works out the installer jar of `installer` for `game_version`. When
+/// `loader_version` is missing, the newest stable loader for that Minecraft
+/// version is used.
+pub async fn resolve_installer(
+    state: &State,
+    installer: Installer,
+    game_version: &str,
+    loader_version: Option<&str>,
+) -> crate::Result<JarSource> {
+    let game_version = validate_game_version(Some(game_version))?
+        .ok_or_else(|| unavailable("a Minecraft version".to_owned()))?;
+    let loader_version = match validate_loader_version(loader_version)? {
+        Some(version) => version,
+        None => {
+            let manifest = crate::api::metadata::get_loader_versions(
+                installer.metadata_name(),
+            )
+            .await?;
+            crate::ssh::content::pack::pick_loader_version(
+                &manifest,
+                &game_version,
+            )
+            .ok_or_else(|| {
+                unavailable(format!(
+                    "{} for Minecraft {game_version}",
+                    label(installer.loader())
+                ))
+            })?
+        }
+    };
+
+    let artifact_version = match installer {
+        Installer::Quilt => {
+            let versions =
+                get_bytes(state, QUILT_INSTALLER_VERSIONS_URL, || {
+                    "the Quilt installer".to_owned()
+                })
+                .await?;
+            pick_quilt_installer(&versions)?
+        }
+        _ => loader_version.clone(),
+    };
+    let url = installer_url(installer, &game_version, &artifact_version);
+    let sha1 = get_bytes(state, &format!("{url}.sha1"), || {
+        format!(
+            "{} {loader_version} for Minecraft {game_version}",
+            label(installer.loader())
+        )
+    })
+    .await?;
+    let sha1 = parse_sha1(&sha1).ok_or_else(|| {
+        unavailable(format!(
+            "{} {loader_version}, which has no checksum",
+            label(installer.loader())
+        ))
+    })?;
+    installer_source(url, &loader_version, &sha1)
 }

@@ -25,6 +25,7 @@ pub fn init<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
             ssh_content_export_pack,
             ssh_content_preview_pack,
             ssh_content_install_modpack,
+            ssh_content_update_modpack,
             ssh_content_unlink_modpack,
         ])
         .build()
@@ -188,9 +189,10 @@ pub async fn ssh_content_preview_pack(path: PathBuf) -> Result<PackPreview> {
     Ok(theseus::ssh_content::preview_pack(path).await?)
 }
 
-/// Sets a server up from a Modrinth modpack or a `.mrpack` file: its
-/// loader and Minecraft version, the server jar when it can be installed,
-/// and the content.
+/// Sets a server up from a Modrinth modpack or a `.mrpack` file, from
+/// scratch: the server is cleared after a safety backup, then its loader and
+/// Minecraft version, the server jar when it can be installed, and the
+/// content are put on it.
 #[tauri::command]
 pub async fn ssh_content_install_modpack<R: Runtime>(
     window: tauri::Window<R>,
@@ -202,6 +204,26 @@ pub async fn ssh_content_install_modpack<R: Runtime>(
 ) -> Result<ModpackInstallReport> {
     let guard = OperationGuard::new(&window, &operations, operation_id);
     Ok(theseus::ssh_content::install_modpack(
+        server_id,
+        request,
+        progress_callback(on_progress),
+        &guard.cancel,
+    )
+    .await?)
+}
+
+/// Puts a new version of the linked modpack on a server without clearing it.
+#[tauri::command]
+pub async fn ssh_content_update_modpack<R: Runtime>(
+    window: tauri::Window<R>,
+    operations: tauri::State<'_, Operations>,
+    server_id: &str,
+    request: ModpackInstallRequest,
+    operation_id: String,
+    on_progress: Channel<TransferProgress>,
+) -> Result<ModpackInstallReport> {
+    let guard = OperationGuard::new(&window, &operations, operation_id);
+    Ok(theseus::ssh_content::update_modpack(
         server_id,
         request,
         progress_callback(on_progress),

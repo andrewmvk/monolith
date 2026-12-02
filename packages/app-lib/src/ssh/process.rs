@@ -1,0 +1,650 @@
+use crate::ssh::exec::{ExecLimits, ExecOutput, tail_lines};
+use crate::ssh::sftp::SftpClient;
+use crate::ssh::shell::{quote, run_script};
+use serde::Serialize;
+use std::time::Duration;
+use tokio::time::{Instant, sleep};
+use tokio_util::sync::CancellationToken;
+
+pub const PID_FILE: &str = ".monolith/server.pid";
+pub const OUTPUT_FILE: &str = "logs/monolith.out";
+pub const START_SCRIPT: &str = "start.sh";
+pub const START_SCRIPT_MODE: u32 = 0o755;
+pub const OUTPUT_TAIL_LINES: u32 = 20;
+const OUTPUT_TAIL_CHARS: usize = 1200;
+const OUTPUT_MARKER: &str = "MONOLITH-OUTPUT";
+const BOOTED_LINE: &str = "Done (";
+const EULA_LINE: &str = "agree to the eula";
+
+const START_SCRIPTS: [&str; 2] = [START_SCRIPT, "run.sh"];
+const START_JARS: [&str; 7] = [
+    "fabric-server-launch.jar",
+    "quilt-server-launch.jar",
+    "server.jar",
+    "paper.jar",
+    "purpur.jar",
+    "spigot.jar",
+    "minecraft_server.jar",
+];
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", content = "name", rename_all = "snake_case")]
+pub enum StartFile {
+    Script(String),
+    Jar(String),
+}
+
+impl StartFile {
+    pub fn name(&self) -> &str {
+        match self {
+            Self::Script(name) | Self::Jar(name) => name,
+        }
+    }
+}
+
+pub fn pick_start_file(names: &[String]) -> Option<StartFile> {
+    let has = |wanted: &str| names.iter().any(|name| name == wanted);
+    START_SCRIPTS
+        .into_iter()
+        .find(|name| has(name))
+        .map(|name| StartFile::Script(name.to_owned()))
+        .or_else(|| {
+            START_JARS
+                .into_iter()
+                .find(|name| has(name))
+                .map(|name| StartFile::Jar(name.to_owned()))
+        })
+}
+
+pub async fn find_start_file(
+    client: &SftpClient,
+) -> crate::Result<Option<StartFile>> {
+    let names: Vec<String> = client
+        .list("/")
+        .await?
+        .into_iter()
+        .filter(|entry| entry.is_file())
+        .map(|entry| entry.name)
+        .collect();
+    Ok(pick_start_file(&names))
+}
+
+pub fn start_script_text(jar_name: &str) -> String {
+    format!(
+        "#!/bin/sh\ncd \"$(dirname \"$0\")\" || exit 1\nexec java -jar {} nogui\n",
+        quote(jar_name)
+    )
+}
+
+/// Writes `start.sh` for a server jar unless one exists. Returns whether it
+/// was written.
+pub async fn ensure_start_script(
+    client: &SftpClient,
+    jar_name: &str,
+) -> crate::Result<bool> {
+    if client.file_status(START_SCRIPT).await?.is_some() {
+        return Ok(false);
+    }
+    client
+        .write_file_with_mode(
+            START_SCRIPT,
+            start_script_text(jar_name).as_bytes(),
+            START_SCRIPT_MODE,
+        )
+        .await?;
+    Ok(true)
+}
+
+fn run_command(start: &StartFile) -> String {
+    let inner = match start {
+        StartFile::Script(name) => {
+            let path = quote(&format!("./{name}"));
+            format!(
+                "if [ -x {path} ]; then exec {path}; else exec sh {path}; fi"
+            )
+        }
+        StartFile::Jar(name) => {
+            format!("exec java -jar {} nogui", quote(name))
+        }
+    };
+    format!("exec sh -c {}", quote(&inner))
+}
+
+/// The script that starts the server detached from the SSH session, through
+/// the login shell so that the PATH of the profile applies.
+pub fn launch_script(start: &StartFile) -> String {
+    let run = quote(&run_command(start));
+    let log = quote(OUTPUT_FILE);
+    let pid = quote(PID_FILE);
+    format!(
+        "mkdir -p .monolith logs && rm -f {pid}\n\
+         : > {log}\n\
+         login=\"${{SHELL:-sh}}\"\n\
+         run={run}\n\
+         if command -v setsid >/dev/null 2>&1; then\n\
+         setsid nohup \"$login\" -lc \"$run\" </dev/null >>{log} 2>&1 &\n\
+         else\n\
+         nohup \"$login\" -lc \"$run\" </dev/null >>{log} 2>&1 &\n\
+         fi\n\
+         echo $! > {pid}\n"
+    )
+}
+
+pub fn scan_script() -> String {
+    format!(
+        "here=$(pwd -P)\n\
+         pid=''\n\
+         if [ -f {pid_file} ]; then pid=$(cat {pid_file} 2>/dev/null); fi\n\
+         case \"$pid\" in ''|*[!0-9]*) pid='';; esac\n\
+         if [ -n \"$pid\" ] && kill -0 \"$pid\" 2>/dev/null; then\n\
+         if [ -d \"/proc/$pid\" ]; then\n\
+         [ \"$(readlink \"/proc/$pid/cwd\" 2>/dev/null)\" = \"$here\" ] && echo \"PID $pid\"\n\
+         else echo \"PID $pid\"; fi\n\
+         fi\n\
+         for d in /proc/[0-9]*; do\n\
+         [ -d \"$d\" ] && [ -O \"$d\" ] || continue\n\
+         [ \"$(readlink \"$d/cwd\" 2>/dev/null)\" = \"$here\" ] || continue\n\
+         printf 'PROC %s %s\\n' \"${{d#/proc/}}\" \"$(tr '\\000' ' ' < \"$d/cmdline\" 2>/dev/null)\"\n\
+         done\n\
+         true\n",
+        pid_file = quote(PID_FILE),
+    )
+}
+
+pub fn start_probe_script() -> String {
+    format!(
+        "{}printf '%s\\n' '{OUTPUT_MARKER}'\n\
+         tail -n {OUTPUT_TAIL_LINES} {} 2>/dev/null\n\
+         true\n",
+        scan_script(),
+        quote(OUTPUT_FILE)
+    )
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServerProcess {
+    pub pid: u32,
+    pub command: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ProcessScan {
+    pub pid_file: Option<u32>,
+    pub processes: Vec<ServerProcess>,
+}
+
+fn is_java(command: &str) -> bool {
+    command
+        .split_whitespace()
+        .next()
+        .and_then(|program| program.rsplit('/').next())
+        .is_some_and(|name| name.starts_with("java"))
+}
+
+pub fn parse_scan(output: &str) -> ProcessScan {
+    let mut scan = ProcessScan::default();
+    for line in output.lines() {
+        if let Some(pid) = line.strip_prefix("PID ") {
+            if let Ok(pid) = pid.trim().parse() {
+                scan.pid_file = Some(pid);
+            }
+        } else if let Some(rest) = line.strip_prefix("PROC ") {
+            let (pid, command) = rest.split_once(' ').unwrap_or((rest, ""));
+            if let Ok(pid) = pid.parse() {
+                scan.processes.push(ServerProcess {
+                    pid,
+                    command: command.trim().to_owned(),
+                });
+            }
+        }
+    }
+    scan
+}
+
+/// How a start is going, from the process and the end of what it printed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StartProgress {
+    Booting,
+    Booted,
+    Exited { output: String },
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct StartProbe {
+    pub targets: Targets,
+    pub output: String,
+}
+
+impl StartProbe {
+    pub fn progress(&self) -> StartProgress {
+        if !self.targets.is_running() {
+            return StartProgress::Exited {
+                output: self.output.clone(),
+            };
+        }
+        if self.output.lines().any(|line| line.contains(BOOTED_LINE)) {
+            StartProgress::Booted
+        } else {
+            StartProgress::Booting
+        }
+    }
+}
+
+pub fn parse_start_probe(text: &str) -> StartProbe {
+    let (scan_text, output) =
+        text.split_once(OUTPUT_MARKER).unwrap_or((text, ""));
+    StartProbe {
+        targets: targets_of(&parse_scan(scan_text)),
+        output: tail_lines(
+            output,
+            OUTPUT_TAIL_LINES as usize,
+            OUTPUT_TAIL_CHARS,
+        ),
+    }
+}
+
+/// Whether the server printed that it did not start because the EULA is not
+/// accepted.
+pub fn eula_refused(output: &str) -> bool {
+    output.to_lowercase().contains(EULA_LINE)
+}
+
+/// The processes that belong to the server: the one in the PID file, and the
+/// Java processes whose working folder is the server folder.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Targets {
+    pub group: Option<u32>,
+    pub java: Vec<u32>,
+}
+
+impl Targets {
+    pub fn is_running(&self) -> bool {
+        self.group.is_some() || !self.java.is_empty()
+    }
+
+    pub fn first_pid(&self) -> Option<u32> {
+        self.java.first().copied().or(self.group)
+    }
+}
+
+pub fn targets_of(scan: &ProcessScan) -> Targets {
+    let mut java: Vec<u32> = scan
+        .processes
+        .iter()
+        .filter(|process| is_java(&process.command))
+        .map(|process| process.pid)
+        .filter(|pid| Some(*pid) != scan.pid_file)
+        .collect();
+    java.sort_unstable();
+    java.dedup();
+    Targets {
+        group: scan.pid_file,
+        java,
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Signal {
+    Term,
+    Kill,
+}
+
+impl Signal {
+    fn flag(self) -> &'static str {
+        match self {
+            Self::Term => "-TERM",
+            Self::Kill => "-KILL",
+        }
+    }
+}
+
+pub fn signal_script(signal: Signal, targets: &Targets) -> String {
+    let flag = signal.flag();
+    let group = targets.group.map(|pid| {
+        format!(
+            "kill {flag} -- -{pid} 2>/dev/null || kill {flag} {pid} 2>/dev/null\n"
+        )
+    });
+    let java = targets
+        .java
+        .iter()
+        .map(|pid| format!("kill {flag} {pid} 2>/dev/null\n"));
+    group
+        .into_iter()
+        .chain(java)
+        .chain(["true\n".to_owned()])
+        .collect()
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StopMethod {
+    Rcon,
+    Signal,
+}
+
+pub fn stop_method(rcon_configured: bool) -> StopMethod {
+    if rcon_configured {
+        StopMethod::Rcon
+    } else {
+        StopMethod::Signal
+    }
+}
+
+pub async fn scan(client: &SftpClient) -> crate::Result<ProcessScan> {
+    let output = execute(client, &scan_script(), ExecLimits::PROBE).await?;
+    Ok(parse_scan(&output.text()))
+}
+
+pub async fn targets(client: &SftpClient) -> crate::Result<Targets> {
+    Ok(targets_of(&scan(client).await?))
+}
+
+async fn execute(
+    client: &SftpClient,
+    script: &str,
+    limits: ExecLimits,
+) -> crate::Result<ExecOutput> {
+    run_script(client, script, limits, &CancellationToken::new()).await
+}
+
+pub async fn launch(
+    client: &SftpClient,
+    start: &StartFile,
+) -> crate::Result<()> {
+    execute(client, &launch_script(start), ExecLimits::PROBE).await?;
+    Ok(())
+}
+
+pub async fn send_signal(
+    client: &SftpClient,
+    signal: Signal,
+    targets: &Targets,
+) -> crate::Result<()> {
+    if !targets.is_running() {
+        return Ok(());
+    }
+    execute(client, &signal_script(signal, targets), ExecLimits::PROBE).await?;
+    Ok(())
+}
+
+pub async fn probe_start(client: &SftpClient) -> crate::Result<StartProbe> {
+    let output =
+        execute(client, &start_probe_script(), ExecLimits::PROBE).await?;
+    Ok(parse_start_probe(&output.text()))
+}
+
+/// Polls `still_running` until it says no, or `cap` has passed. Returns
+/// whether the server is gone.
+pub async fn wait_until_gone<F, Fut>(
+    mut still_running: F,
+    cap: Duration,
+    interval: Duration,
+) -> crate::Result<bool>
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = crate::Result<bool>>,
+{
+    let deadline = Instant::now() + cap;
+    loop {
+        if !still_running().await? {
+            return Ok(true);
+        }
+        if Instant::now() >= deadline {
+            return Ok(false);
+        }
+        sleep(interval).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn unquote(text: &str) -> String {
+        let mut out = String::new();
+        let mut quoted = false;
+        let mut characters = text.chars();
+        while let Some(character) = characters.next() {
+            match (quoted, character) {
+                (false, '\'') => quoted = true,
+                (true, '\'') => quoted = false,
+                (false, '\\') => out.extend(characters.next()),
+                (_, other) => out.push(other),
+            }
+        }
+        out
+    }
+
+    fn names(list: &[&str]) -> Vec<String> {
+        list.iter().map(|name| (*name).to_owned()).collect()
+    }
+
+    #[test]
+    fn a_start_script_wins_over_a_run_script_and_jars() {
+        let all = names(&["server.jar", "run.sh", "start.sh", "mods"]);
+        assert_eq!(
+            pick_start_file(&all),
+            Some(StartFile::Script("start.sh".into()))
+        );
+        assert_eq!(
+            pick_start_file(&names(&["server.jar", "run.sh"])),
+            Some(StartFile::Script("run.sh".into()))
+        );
+    }
+
+    #[test]
+    fn jars_are_tried_in_a_fixed_order() {
+        assert_eq!(
+            pick_start_file(&names(&[
+                "server.jar",
+                "fabric-server-launch.jar"
+            ])),
+            Some(StartFile::Jar("fabric-server-launch.jar".into()))
+        );
+        assert_eq!(
+            pick_start_file(&names(&["spigot.jar", "server.jar"])),
+            Some(StartFile::Jar("server.jar".into()))
+        );
+        assert_eq!(
+            pick_start_file(&names(&["minecraft_server.jar"])),
+            Some(StartFile::Jar("minecraft_server.jar".into()))
+        );
+    }
+
+    #[test]
+    fn nothing_that_only_looks_like_a_start_file_counts() {
+        assert_eq!(
+            pick_start_file(&names(&["Start.sh", "my-server.jar", "mods"])),
+            None
+        );
+        assert_eq!(pick_start_file(&[]), None);
+    }
+
+    #[test]
+    fn a_script_is_run_directly_or_through_sh() {
+        let script = launch_script(&StartFile::Script("start.sh".into()));
+        assert!(script.contains("command -v setsid"));
+        assert!(script.contains("setsid nohup \"$login\" -lc \"$run\""));
+        assert!(script.contains("\nnohup \"$login\" -lc \"$run\""));
+        assert!(script.contains("</dev/null >>'logs/monolith.out' 2>&1 &"));
+        assert!(script.contains("echo $! > '.monolith/server.pid'"));
+        assert!(script.contains("'./start.sh'"));
+        assert!(script.contains("login=\"${SHELL:-sh}\""));
+    }
+
+    #[test]
+    fn a_jar_is_started_with_java() {
+        let script = launch_script(&StartFile::Jar("server.jar".into()));
+        assert!(script.contains("exec java -jar"));
+        assert!(script.contains("server.jar"));
+        assert!(script.contains("nogui"));
+    }
+
+    #[test]
+    fn the_run_command_is_one_quoted_argument_of_the_login_shell() {
+        let command = run_command(&StartFile::Script("run.sh".into()));
+        assert!(command.starts_with("exec sh -c '"));
+        assert!(command.ends_with('\''));
+        let name = "a'; rm -rf ~; '.jar";
+        let hostile = run_command(&StartFile::Jar(name.into()));
+        let inner = unquote(hostile.strip_prefix("exec sh -c ").unwrap());
+        assert_eq!(inner, format!("exec java -jar {} nogui", quote(name)));
+        assert_eq!(unquote(&quote(name)), name);
+    }
+
+    #[test]
+    fn the_scan_is_read_from_its_lines() {
+        let output = "Welcome to the host\nPID 4242\nPROC 4243 /usr/bin/java -Xmx2G -jar server.jar nogui\nPROC 4300 sh start.sh\nPROC x bad\nPID zzz\n";
+        let scan = parse_scan(output);
+        assert_eq!(scan.pid_file, Some(4242));
+        assert_eq!(scan.processes.len(), 2);
+        assert_eq!(scan.processes[0].pid, 4243);
+        assert!(scan.processes[0].command.starts_with("/usr/bin/java"));
+    }
+
+    #[test]
+    fn only_java_in_the_folder_and_the_saved_pid_are_targets() {
+        let scan = parse_scan(
+            "PID 10\nPROC 10 sh start.sh\nPROC 11 /opt/jdk/bin/java -jar a.jar\nPROC 12 bash\nPROC 11 java\n",
+        );
+        let found = targets_of(&scan);
+        assert_eq!(found.group, Some(10));
+        assert_eq!(found.java, vec![11]);
+        assert!(found.is_running());
+        assert_eq!(found.first_pid(), Some(11));
+
+        assert!(!targets_of(&parse_scan("PROC 12 bash\n")).is_running());
+        assert!(!targets_of(&parse_scan("")).is_running());
+        let by_hand = targets_of(&parse_scan("PROC 77 java -jar server.jar\n"));
+        assert_eq!(by_hand.group, None);
+        assert_eq!(by_hand.java, vec![77]);
+    }
+
+    #[test]
+    fn a_program_called_javascript_tooling_is_not_java_unless_it_starts_with_java()
+     {
+        assert!(is_java("java -jar a.jar"));
+        assert!(is_java("/usr/lib/jvm/java-21/bin/java -jar a.jar"));
+        assert!(!is_java("node java.js"));
+        assert!(!is_java(""));
+    }
+
+    #[test]
+    fn signals_name_only_the_matched_processes() {
+        let found = Targets {
+            group: Some(10),
+            java: vec![11, 12],
+        };
+        let term = signal_script(Signal::Term, &found);
+        assert_eq!(
+            term,
+            "kill -TERM -- -10 2>/dev/null || kill -TERM 10 2>/dev/null\nkill -TERM 11 2>/dev/null\nkill -TERM 12 2>/dev/null\ntrue\n"
+        );
+        let kill = signal_script(
+            Signal::Kill,
+            &Targets {
+                group: None,
+                java: vec![5],
+            },
+        );
+        assert_eq!(kill, "kill -KILL 5 2>/dev/null\ntrue\n");
+    }
+
+    #[test]
+    fn rcon_stops_when_it_is_configured_and_a_signal_otherwise() {
+        assert_eq!(stop_method(true), StopMethod::Rcon);
+        assert_eq!(stop_method(false), StopMethod::Signal);
+    }
+
+    #[test]
+    fn a_start_is_read_from_the_process_and_the_output() {
+        let booting = parse_start_probe(
+            "PID 10\nPROC 11 /usr/bin/java -jar server.jar\nMONOLITH-OUTPUT\nLoading libraries\n",
+        );
+        assert_eq!(booting.progress(), StartProgress::Booting);
+
+        let booted = parse_start_probe(
+            "PID 10\nMONOLITH-OUTPUT\nDone (4.2s)! For help, type \"help\"\n",
+        );
+        assert_eq!(booted.progress(), StartProgress::Booted);
+
+        let exited = parse_start_probe(
+            "MONOLITH-OUTPUT\nLoading libraries\nYou need to agree to the EULA\n",
+        );
+        assert_eq!(
+            exited.progress(),
+            StartProgress::Exited {
+                output: "Loading libraries\nYou need to agree to the EULA"
+                    .to_owned()
+            }
+        );
+    }
+
+    #[test]
+    fn a_start_without_output_marker_has_no_output() {
+        let probe = parse_start_probe("PID 10\n");
+        assert_eq!(probe.output, "");
+        assert_eq!(probe.progress(), StartProgress::Booting);
+    }
+
+    #[test]
+    fn the_eula_is_found_in_any_case() {
+        assert!(eula_refused(
+            "[ERROR] You need to agree to the EULA in order to run the server."
+        ));
+        assert!(eula_refused("you need to AGREE TO THE EULA"));
+        assert!(!eula_refused("Address already in use"));
+    }
+
+    #[test]
+    fn the_launch_clears_the_output_of_the_last_start() {
+        let script = launch_script(&StartFile::Script("start.sh".into()));
+        assert!(script.contains(": > 'logs/monolith.out'"));
+    }
+
+    #[test]
+    fn the_start_probe_reads_the_scan_and_the_end_of_the_output() {
+        let script = start_probe_script();
+        assert!(script.starts_with(&scan_script()));
+        assert!(script.contains("MONOLITH-OUTPUT"));
+        assert!(script.contains("tail -n 20 'logs/monolith.out'"));
+    }
+
+    #[test]
+    fn the_start_script_runs_the_jar_and_quotes_it() {
+        assert_eq!(
+            start_script_text("fabric-server-launch.jar"),
+            "#!/bin/sh\ncd \"$(dirname \"$0\")\" || exit 1\nexec java -jar 'fabric-server-launch.jar' nogui\n"
+        );
+    }
+
+    #[tokio::test]
+    async fn waiting_ends_when_the_server_is_gone() {
+        let polls = std::sync::atomic::AtomicU32::new(0);
+        let gone = wait_until_gone(
+            || {
+                let seen =
+                    polls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                async move { Ok(seen < 2) }
+            },
+            Duration::from_secs(5),
+            Duration::from_millis(5),
+        )
+        .await
+        .unwrap();
+        assert!(gone);
+        assert_eq!(polls.load(std::sync::atomic::Ordering::SeqCst), 3);
+    }
+
+    #[tokio::test]
+    async fn waiting_gives_up_after_the_cap() {
+        let gone = wait_until_gone(
+            || async { Ok(true) },
+            Duration::from_millis(30),
+            Duration::from_millis(10),
+        )
+        .await
+        .unwrap();
+        assert!(!gone);
+    }
+}
