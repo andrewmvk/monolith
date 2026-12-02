@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT service_synced_at FROM ssh_servers WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "service_synced_at",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "ssh_servers",
+            "name": "service_synced_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "4cb60230812fcf39fce04430393908f408396554f607805b8d7cabda131a589b"
+}

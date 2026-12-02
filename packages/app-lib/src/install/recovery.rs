@@ -103,7 +103,7 @@ pub(super) async fn prepare_instance_update_backup(
                 ))?;
             let file_status = state
                 .content_store
-                .check_instance_file(&metadata.instance, file, binding)
+                .check_instance_file_cached(&metadata.instance, file, binding)
                 .await?;
             file.missing = file_status
                 == crate::state::content_store::InstanceFileStatus::Missing;

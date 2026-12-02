@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\tUPDATE ssh_servers SET invite_id = COALESCE(invite_id, ?)\n\t\tWHERE id = ?\n\t\tRETURNING invite_id AS \"invite_id!: String\"\n\t\t",
+  "describe": {
+    "columns": [
+      {
+        "name": "invite_id!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ssh_servers",
+            "name": "invite_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "de37297d8bef2aa517a92ed748df0c716f3f48924a403d39e7c8fa66fec3c6da"
+}

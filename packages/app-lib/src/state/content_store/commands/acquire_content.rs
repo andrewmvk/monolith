@@ -98,6 +98,24 @@ impl ContentStore {
         self.save_staged_file(staged, &[]).await
     }
 
+    pub(crate) async fn store_instance_file(
+        &self,
+        source: &Path,
+    ) -> crate::Result<StoredFileHandle> {
+        if let Some(stored_file) = self.find_file_by_path(source).await? {
+            return Ok(stored_file);
+        }
+        let sha512 = self.verified_files.hash_file(source).await?;
+        let size = tokio::fs::metadata(source).await?.len();
+        if let Some(stored_file) =
+            self.lookup(Some(&sha512), Some(size)).await?
+        {
+            return Ok(stored_file);
+        }
+        let staged = self.stage_file(source).await?;
+        self.save_staged_file(staged, &[]).await
+    }
+
     pub(in crate::state::content_store) async fn save_staged_file(
         &self,
         staged: fetch::StagedDownload,

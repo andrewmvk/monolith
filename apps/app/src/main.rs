@@ -319,6 +319,7 @@ fn main() {
         .plugin(api::process::init())
         .plugin(api::curseforge::init())
         .plugin(api::reports::init())
+        .plugin(api::server_invites::init())
         .plugin(api::settings::init())
         .plugin(api::shortcuts::init())
         .plugin(api::ssh_backups::init())

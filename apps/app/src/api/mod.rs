@@ -14,6 +14,7 @@ pub mod minecraft_skins;
 pub mod mr_auth;
 pub mod process;
 pub mod reports;
+pub mod server_invites;
 pub mod settings;
 pub mod shortcuts;
 pub mod ssh_backups;

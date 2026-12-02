@@ -100,6 +100,7 @@
 		"cache:default",
 		"curseforge:default",
 		"files:default",
+		"server-invites:default",
 		"settings:default",
 		"shortcuts:default",
 		"ssh-backups:default",

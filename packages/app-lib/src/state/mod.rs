@@ -77,6 +77,7 @@ mod legacy_converter;
 
 pub mod attached_world_data;
 pub mod hidden_instances;
+pub mod server_invites;
 pub mod server_join_log;
 pub mod ssh_backups;
 pub mod ssh_content;

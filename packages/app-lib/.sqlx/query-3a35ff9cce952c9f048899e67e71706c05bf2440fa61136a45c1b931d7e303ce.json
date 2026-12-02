@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE ssh_servers SET service_synced_at = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "3a35ff9cce952c9f048899e67e71706c05bf2440fa61136a45c1b931d7e303ce"
+}

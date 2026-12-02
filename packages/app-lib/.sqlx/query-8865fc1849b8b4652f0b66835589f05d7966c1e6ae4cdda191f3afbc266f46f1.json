@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE server_invites SET config_state = ? WHERE instance_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "8865fc1849b8b4652f0b66835589f05d7966c1e6ae4cdda191f3afbc266f46f1"
+}

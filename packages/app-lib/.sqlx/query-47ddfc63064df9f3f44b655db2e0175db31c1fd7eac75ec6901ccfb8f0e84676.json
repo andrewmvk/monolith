@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT publish_key FROM ssh_servers WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "publish_key",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "ssh_servers",
+            "name": "publish_key"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "47ddfc63064df9f3f44b655db2e0175db31c1fd7eac75ec6901ccfb8f0e84676"
+}

@@ -15,6 +15,7 @@ mod curseforge;
 mod error;
 mod event;
 pub mod install;
+mod invite;
 mod launcher;
 mod logger;
 mod ssh;

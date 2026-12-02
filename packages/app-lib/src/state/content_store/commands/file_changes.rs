@@ -101,7 +101,7 @@ impl ContentStore {
                 let previous = if let Some(known) = previous_content {
                     known.clone()
                 } else {
-                    self.store_file(&source).await?
+                    self.store_instance_file(&source).await?
                 };
                 if let Some(binding) = &binding
                     && previous.metadata.sha512 != binding.blob_sha512
@@ -315,7 +315,10 @@ impl PendingFileChange {
                     &before.relative_path,
                 )
                 .await?;
-            match store.check_instance_path(&path, &before.sha512).await? {
+            match store
+                .check_instance_path_cached(&path, &before.sha512)
+                .await?
+            {
                 InstanceFileStatus::Healthy => {
                     *mutation_started = true;
                     remove_instance_file(&path).await?;

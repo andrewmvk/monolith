@@ -15,16 +15,19 @@ use crate::api::instance::{
 use crate::api::pack::install_from::{PackFile, PackFormat};
 use crate::api::pack::install_mrpack::MrpackZipReader;
 use crate::error::input_error;
+use crate::invite::manifest::{InviteManifest, MANIFEST_ENTRY};
 use crate::ssh::remote_path::join;
 use crate::ssh::sftp::{
     EntryKind, ProgressCallback, RemoteEntry, SftpClient, check_cancelled,
-    local_error,
+    is_disconnected, local_error,
 };
 use crate::state::content_store::ReadableContent;
+use crate::util::content_hash::hash_file;
 use crate::util::fetch::IoSemaphore;
 use async_trait::async_trait;
+use futures::StreamExt;
 use path_util::SafeRelativeUtf8UnixPathBuf;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
@@ -34,6 +37,7 @@ use tokio_util::sync::CancellationToken;
 const MAX_EXTRA_FILES: usize = 20_000;
 const MAX_FOLDERS: usize = 5_000;
 const MAX_INDEX_BYTES: u64 = 16 * 1024 * 1024;
+const STATUS_CONCURRENCY: usize = 8;
 
 /// Folders chosen by default in the export tree.
 const DEFAULT_SELECTED: [&str; 6] = [
@@ -203,6 +207,7 @@ pub async fn collect_extras(
                         extras.push(ExtraFile {
                             path,
                             size: entry.size.unwrap_or(0),
+                            pinned: false,
                         });
                     }
                 }
@@ -212,6 +217,51 @@ pub async fn collect_extras(
     }
     extras.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(extras)
+}
+
+async fn pinned_extra(
+    client: &SftpClient,
+    path: &str,
+) -> crate::Result<Option<ExtraFile>> {
+    match client.file_status(path).await {
+        Ok(Some(status)) => Ok(Some(ExtraFile {
+            path: path.to_owned(),
+            size: status.size,
+            pinned: true,
+        })),
+        Ok(None) => Ok(None),
+        Err(error) if is_disconnected(&error) => Err(error),
+        Err(error) => {
+            tracing::warn!("a chosen file is not shared: {path}: {error}");
+            Ok(None)
+        }
+    }
+}
+
+pub async fn pinned_extras(
+    client: &SftpClient,
+    paths: &[String],
+) -> crate::Result<Vec<ExtraFile>> {
+    let valid: Vec<String> = paths
+        .iter()
+        .filter(|path| {
+            is_shareable_file(path)
+                && SafeRelativeUtf8UnixPathBuf::try_from((*path).clone())
+                    .is_ok()
+        })
+        .cloned()
+        .collect();
+    let found: Vec<crate::Result<Option<ExtraFile>>> =
+        futures::stream::iter(valid)
+            .map(|path| async move { pinned_extra(client, &path).await })
+            .buffered(STATUS_CONCURRENCY)
+            .collect()
+            .await;
+    let mut chosen = Vec::new();
+    for file in found {
+        chosen.extend(file?);
+    }
+    Ok(chosen)
 }
 
 /// Copies the files the pack carries from the server, then writes the
@@ -227,6 +277,16 @@ pub async fn write_pack(
     let parent = destination
         .parent()
         .ok_or_else(|| input_error("the export destination is not valid"))?;
+    if plan.invite.is_some()
+        && plan
+            .overrides
+            .iter()
+            .any(|file| file.entry_name.starts_with("server-overrides/"))
+    {
+        return Err(input_error(
+            "an invite must not carry files for the server",
+        ));
+    }
     let staging = tempfile::tempdir().map_err(local_error)?;
     let total: u64 = plan.overrides.iter().map(|file| file.size).sum();
     let report = TransferReporter::new(
@@ -236,6 +296,7 @@ pub async fn write_pack(
     );
 
     let mut staged = Vec::new();
+    let mut embedded = BTreeMap::new();
     for (position, file) in plan.overrides.iter().enumerate() {
         check_cancelled(cancel)?;
         report.file_started(&file.entry_name);
@@ -254,6 +315,12 @@ pub async fn write_pack(
             .len();
         ensure_standard_zip_file_size(size)?;
         report.file_done(file.size);
+        if plan.invite.is_some() {
+            embedded.insert(
+                file.entry_name.clone(),
+                hash_file(&local).await?.sha512,
+            );
+        }
         staged.push((
             ReadableContent::Local(local),
             file.entry_name.clone(),
@@ -263,14 +330,29 @@ pub async fn write_pack(
 
     check_cancelled(cancel)?;
     let data = serde_json::to_vec_pretty(&plan.index)?;
+    let extra_entries = match &plan.invite {
+        Some(invite) => {
+            let invite = InviteManifest {
+                embedded,
+                ..invite.clone()
+            };
+            invite.validate()?;
+            vec![(MANIFEST_ENTRY.to_owned(), invite.to_bytes()?)]
+        }
+        None => Vec::new(),
+    };
     let parent = parent.to_path_buf();
     let destination = destination.to_path_buf();
     tokio::task::spawn_blocking(move || -> crate::Result<()> {
         let mut file =
             tempfile::NamedTempFile::new_in(&parent).map_err(local_error)?;
-        write_mrpack_archive(file.as_file_mut(), staged, &[], &data, |_| {
-            Ok(())
-        })?;
+        write_mrpack_archive(
+            file.as_file_mut(),
+            staged,
+            &extra_entries,
+            &data,
+            |_| Ok(()),
+        )?;
         file.persist(&destination)
             .map_err(|error| local_error(error.error))?;
         Ok(())

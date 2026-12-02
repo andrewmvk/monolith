@@ -1,0 +1,146 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\tSELECT\n\t\t\tinvite_id AS \"invite_id!: String\",\n\t\t\tinstance_id AS \"instance_id!: String\",\n\t\t\tserver_name AS \"server_name!: String\",\n\t\t\taddress AS \"address!: String\",\n\t\t\tservice_id,\n\t\t\tservice_key,\n\t\t\trevision AS \"revision!: u64\",\n\t\t\tauto_update AS \"auto_update!: bool\",\n\t\t\tlast_checked,\n\t\t\tinstalled AS \"installed!: String\",\n\t\t\tconfig_state AS \"config_state!: String\"\n\t\tFROM server_invites\n\t\tWHERE (?1 IS NULL OR instance_id = ?1) AND (?2 IS NULL OR invite_id = ?2)\n\t\tORDER BY created\n\t\t",
+  "describe": {
+    "columns": [
+      {
+        "name": "invite_id!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "server_invites",
+            "name": "invite_id"
+          }
+        }
+      },
+      {
+        "name": "instance_id!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "server_invites",
+            "name": "instance_id"
+          }
+        }
+      },
+      {
+        "name": "server_name!: String",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "server_invites",
+            "name": "server_name"
+          }
+        }
+      },
+      {
+        "name": "address!: String",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "server_invites",
+            "name": "address"
+          }
+        }
+      },
+      {
+        "name": "service_id",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "server_invites",
+            "name": "service_id"
+          }
+        }
+      },
+      {
+        "name": "service_key",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "server_invites",
+            "name": "service_key"
+          }
+        }
+      },
+      {
+        "name": "revision!: u64",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "server_invites",
+            "name": "revision"
+          }
+        }
+      },
+      {
+        "name": "auto_update!: bool",
+        "ordinal": 7,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "server_invites",
+            "name": "auto_update"
+          }
+        }
+      },
+      {
+        "name": "last_checked",
+        "ordinal": 8,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "server_invites",
+            "name": "last_checked"
+          }
+        }
+      },
+      {
+        "name": "installed!: String",
+        "ordinal": 9,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "server_invites",
+            "name": "installed"
+          }
+        }
+      },
+      {
+        "name": "config_state!: String",
+        "ordinal": 10,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "server_invites",
+            "name": "config_state"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "7c052f33b8e5ea157e547b723d44516acf32b42ddd3ce8f7d018b86269c9fea8"
+}

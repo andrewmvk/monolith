@@ -927,6 +927,8 @@ mod tests {
             loader: loader.map(str::to_owned),
             loader_version: None,
             modpack: None,
+            invite_id: None,
+            published_revision: None,
             created: DateTime::<Utc>::default(),
             modified: DateTime::<Utc>::default(),
         }

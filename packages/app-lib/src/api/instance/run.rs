@@ -336,7 +336,10 @@ pub async fn try_update_playtime_by_instance_id(
             "tried to update playtime for nonexistent instance {instance_id}"
         ))?;
     let updated_recent_playtime = context.instance.recent_time_played;
-    let res = if updated_recent_playtime > 0 {
+    let reported = updated_recent_playtime > 0
+        && !crate::api::server_invite::is_invite_instance(instance_id, &state)
+            .await?;
+    let res = if reported {
         let modrinth_pack_version_id = match &context.link {
             InstanceLink::ModrinthModpack { version_id, .. }
             | InstanceLink::ServerProjectModpack {

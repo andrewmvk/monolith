@@ -1,7 +1,8 @@
 //! Telling what a content file is: hashing it, looking it up on Modrinth and
 //! checking whether a newer version fits the server.
 use super::SshContentItem;
-use super::install::{curseforge_requires, modrinth_requires};
+use super::install::curseforge_requires;
+use super::invite::modrinth_requirements;
 use crate::ErrorKind;
 use crate::api::ssh_files::with_client;
 use crate::curseforge;
@@ -230,38 +231,6 @@ pub(super) async fn identify(
         }
     }
     changed
-}
-
-/// The projects the Modrinth versions of the pack need, by version. A
-/// version that cannot be looked up is left out, so what it brings in is
-/// not labelled instead of labelled wrongly.
-async fn modrinth_requirements(
-    state: &State,
-    version_ids: &[&str],
-) -> HashMap<String, Vec<String>> {
-    if version_ids.is_empty() {
-        return HashMap::new();
-    }
-    match CachedEntry::get_version_many(
-        version_ids,
-        None,
-        &state.pool,
-        &state.api_semaphore,
-    )
-    .await
-    {
-        Ok(versions) => versions
-            .into_iter()
-            .map(|version| {
-                let needed = modrinth_requires(&version);
-                (version.id, needed)
-            })
-            .collect(),
-        Err(error) => {
-            tracing::warn!("could not read what the content needs: {error}");
-            HashMap::new()
-        }
-    }
 }
 
 /// Records what the content identified on Modrinth or CurseForge needs, for

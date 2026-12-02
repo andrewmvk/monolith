@@ -6,6 +6,7 @@ use std::{env, fs};
 fn main() {
     println!("cargo::rerun-if-changed=.env");
     println!("cargo::rerun-if-env-changed=CURSEFORGE_API_KEY");
+    println!("cargo::rerun-if-env-changed=MONOLITH_UPDATE_URL");
     println!("cargo::rerun-if-changed=java/gradle");
     println!("cargo::rerun-if-changed=java/src");
     println!("cargo::rerun-if-changed=java/build.gradle.kts");
@@ -17,12 +18,16 @@ fn main() {
 }
 
 const CURSEFORGE_API_KEY: &str = "CURSEFORGE_API_KEY";
+const MONOLITH_UPDATE_URL: &str = "MONOLITH_UPDATE_URL";
 
 fn set_env() {
     for (var_name, var_value) in
         dotenvy::dotenv_iter().into_iter().flatten().flatten()
     {
-        if var_name == "DATABASE_URL" || var_name == CURSEFORGE_API_KEY {
+        if var_name == "DATABASE_URL"
+            || var_name == CURSEFORGE_API_KEY
+            || var_name == MONOLITH_UPDATE_URL
+        {
             // The sqlx database URL is a build-time detail that should not be exposed to the crate
             continue;
         }
@@ -30,7 +35,7 @@ fn set_env() {
         println!("cargo::rustc-env={var_name}={var_value}");
     }
 
-    for name in [CURSEFORGE_API_KEY] {
+    for name in [CURSEFORGE_API_KEY, MONOLITH_UPDATE_URL] {
         if let Some(value) = raw_env_value(name) {
             println!("cargo::rustc-env={name}={value}");
         }

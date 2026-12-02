@@ -15,6 +15,7 @@ use crate::api::pack::install_from::{
 };
 use crate::api::pack::install_mrpack::MrpackZipEntry;
 use crate::error::input_error;
+use crate::invite::manifest::InviteManifest;
 use crate::ssh::remote_path::validate_entry_name;
 use crate::state::ssh_content::ContentRow;
 use crate::state::{ModLoader, SideType};
@@ -143,7 +144,7 @@ fn first_segment(path: &str) -> &str {
     path.split('/').next().unwrap_or(path)
 }
 
-fn extension_of(path: &str) -> Option<String> {
+pub fn extension_of(path: &str) -> Option<String> {
     file_name(path)
         .rsplit_once('.')
         .filter(|(stem, _)| !stem.is_empty())
@@ -244,6 +245,21 @@ pub struct ExtraFile {
     /// The path on the server, relative to its root.
     pub path: String,
     pub size: u64,
+    pub pinned: bool,
+}
+
+pub fn pin_extras(
+    mut found: Vec<ExtraFile>,
+    chosen: Vec<ExtraFile>,
+) -> Vec<ExtraFile> {
+    for file in chosen {
+        match found.iter_mut().find(|other| other.path == file.path) {
+            Some(existing) => existing.pinned = true,
+            None => found.push(file),
+        }
+    }
+    found.sort_by(|a, b| a.path.cmp(&b.path));
+    found
 }
 
 #[derive(Debug, Clone)]
@@ -253,6 +269,10 @@ pub struct ExportMeta {
     pub summary: Option<String>,
     pub game_version: String,
     pub loader: Option<(PackDependency, String)>,
+    /// Leaves out everything players do not use: content for the server
+    /// only, plugins, switched off content and files that are not shared
+    /// with players. Such a pack has no `server-overrides`.
+    pub player_only: bool,
 }
 
 /// A file of the server that must be copied into the archive.
@@ -267,11 +287,52 @@ pub struct OverrideFile {
 pub struct ExportPlan {
     pub index: PackFormat,
     pub overrides: Vec<OverrideFile>,
+    /// The invite entry the archive gets, for packs that are invites.
+    pub invite: Option<InviteManifest>,
 }
 
 fn safe_path(path: &str) -> crate::Result<SafeRelativeUtf8UnixPathBuf> {
     SafeRelativeUtf8UnixPathBuf::try_from(path.to_owned())
         .map_err(|_| input_error(format!("{path} cannot be shared")))
+}
+
+/// Words in a file name that mark it as holding secrets or credentials.
+const SECRET_WORDS: [&str; 10] = [
+    "secret",
+    "password",
+    "passwd",
+    "token",
+    "credential",
+    "rcon",
+    "apikey",
+    "api-key",
+    "api_key",
+    "private",
+];
+
+/// File types that hold keys or databases, which players never get.
+const SECRET_EXTENSIONS: [&str; 10] = [
+    "pem", "key", "p12", "pfx", "env", "keystore", "jks", "sqlite", "db", "ppk",
+];
+
+/// Whether a file of the server may be put in a pack for players: only
+/// the shared folders, and never a file that looks like it holds secrets.
+pub fn is_player_file(path: &str) -> bool {
+    SHARED_ROOTS.contains(&first_segment(path)) && !has_secret_name(path)
+}
+
+fn has_secret_name(path: &str) -> bool {
+    let name = file_name(path).to_ascii_lowercase();
+    name.starts_with(".env")
+        || SECRET_WORDS.iter().any(|word| name.contains(word))
+        || extension_of(path).is_some_and(|extension| {
+            SECRET_EXTENSIONS.contains(&extension.as_str())
+        })
+}
+
+/// Whether content is part of what players get.
+fn for_players(item: &ExportItem) -> bool {
+    item.state.player_enabled() && item.kind != ContentKind::Plugin
 }
 
 /// Works out what the pack holds: content that Modrinth hosts is listed in
@@ -287,7 +348,10 @@ pub fn plan_export(
     let mut files = Vec::new();
     let mut overrides = Vec::new();
 
-    for item in items {
+    for item in items
+        .iter()
+        .filter(|item| !meta.player_only || for_players(item))
+    {
         let path = safe_path(&actual_path(
             &pack_path(item.kind, &item.path),
             !item.state.enabled,
@@ -314,7 +378,9 @@ pub fn plan_export(
             }),
         }
     }
-    for extra in extras {
+    for extra in extras.iter().filter(|extra| {
+        !meta.player_only || extra.pinned || is_player_file(&extra.path)
+    }) {
         safe_path(&extra.path)?;
         overrides.push(OverrideFile {
             remote_path: extra.path.clone(),
@@ -341,6 +407,7 @@ pub fn plan_export(
             dependencies,
         },
         overrides,
+        invite: None,
     })
 }
 
@@ -658,6 +725,7 @@ mod tests {
             summary: Some(String::new()),
             game_version: "1.21.1".to_owned(),
             loader: Some((PackDependency::FabricLoader, "0.16.0".to_owned())),
+            player_only: false,
         }
     }
 
@@ -784,6 +852,7 @@ mod tests {
         let extras = vec![ExtraFile {
             path: "config/sodium.json".to_owned(),
             size: 5,
+            pinned: false,
         }];
 
         let plan = plan_export(&meta(), &items, &extras).unwrap();
@@ -839,6 +908,7 @@ mod tests {
         let extras = vec![ExtraFile {
             path: "config/a.toml".to_owned(),
             size: 3,
+            pinned: false,
         }];
         let mut plan = plan_export(&meta(), &items, &extras).unwrap();
         plan.overrides.push(OverrideFile {
@@ -923,6 +993,93 @@ mod tests {
         assert_eq!(imported.skipped, 4);
         assert_eq!(imported.content.len(), 1);
         assert_eq!(imported.content[0].file_name, "ok.jar");
+    }
+
+    #[test]
+    fn files_that_look_like_secrets_are_not_for_players() {
+        assert!(is_player_file("config/sodium.json"));
+        for path in [
+            "server.properties",
+            "config/.env",
+            "config/.env.local",
+            "config/rcon.password",
+            "config/ApiKey.toml",
+            "config/discord-token.json",
+            "config/tls.PEM",
+            "config/data.sqlite",
+            "world/level.dat",
+        ] {
+            assert!(!is_player_file(path), "{path:?}");
+        }
+    }
+
+    fn extra(path: &str, pinned: bool) -> ExtraFile {
+        ExtraFile {
+            path: path.to_owned(),
+            size: 4,
+            pinned,
+        }
+    }
+
+    #[test]
+    fn a_pack_for_players_carries_the_files_the_user_chose() {
+        let mut for_players = meta();
+        for_players.player_only = true;
+        let extras = vec![
+            extra("config/a.toml", false),
+            extra("config/rcon-settings.toml", false),
+            extra("config/bot-token.toml", true),
+            extra("server.properties", false),
+            extra("config/ApiKey.toml", true),
+        ];
+
+        let plan = plan_export(&for_players, &[], &extras).unwrap();
+
+        let names: Vec<&str> = plan
+            .overrides
+            .iter()
+            .map(|file| file.entry_name.as_str())
+            .collect();
+        assert_eq!(
+            names,
+            vec![
+                "overrides/config/ApiKey.toml",
+                "overrides/config/a.toml",
+                "overrides/config/bot-token.toml",
+            ]
+        );
+
+        let everyone = plan_export(&meta(), &[], &extras).unwrap();
+        assert_eq!(everyone.overrides.len(), extras.len());
+    }
+
+    #[test]
+    fn a_chosen_file_that_the_selection_found_is_carried_once() {
+        let found =
+            vec![extra("config/a.toml", false), extra("config/b.toml", false)];
+        let chosen = vec![
+            extra("config/b.toml", true),
+            extra("config/c-token.toml", true),
+        ];
+
+        let merged = pin_extras(found, chosen);
+
+        let listed: Vec<(&str, bool)> = merged
+            .iter()
+            .map(|file| (file.path.as_str(), file.pinned))
+            .collect();
+        assert_eq!(
+            listed,
+            vec![
+                ("config/a.toml", false),
+                ("config/b.toml", true),
+                ("config/c-token.toml", true),
+            ]
+        );
+        let mut for_players = meta();
+        for_players.player_only = true;
+        let plan = plan_export(&for_players, &[], &merged).unwrap();
+        assert_eq!(plan.overrides.len(), 3);
     }
 
     #[test]

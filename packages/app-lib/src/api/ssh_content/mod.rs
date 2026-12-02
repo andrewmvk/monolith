@@ -9,6 +9,8 @@ mod change;
 mod curseforge;
 mod identify;
 mod install;
+mod invite;
+mod invite_config;
 mod list;
 mod modpack;
 mod platform;
@@ -26,6 +28,13 @@ pub use self::install::{
     InstallItem, ResolveRequest, UpdateItem, add_files, install, resolve,
     update,
 };
+pub use self::invite::{
+    InviteState, PublishReport, create_invite, invite_state, publish_update,
+    refresh_published_update, stage_own_invite,
+};
+pub use self::invite_config::{
+    ConfigCandidate, ConfigReview, config_review, save_config_selection,
+};
 pub use self::list::{ListMode, list};
 pub(crate) use self::modpack::modpack_icon_url;
 pub use self::modpack::{
@@ -33,6 +42,7 @@ pub use self::modpack::{
     ReplaceContent, install_modpack, unlink_modpack,
 };
 pub(crate) use self::platform::sync_platform;
+pub(crate) use self::share::ALLOWED_DOWNLOAD_PREFIXES;
 pub use self::share::{
     ExportRequest, PackExportCandidate, export_candidates, export_pack,
     preview_pack,
