@@ -316,6 +316,7 @@ fn main() {
         .plugin(api::jre::init())
         .plugin(api::metadata::init())
         .plugin(api::minecraft_skins::init())
+        .plugin(api::modpack_history::init())
         .plugin(api::process::init())
         .plugin(api::curseforge::init())
         .plugin(api::reports::init())

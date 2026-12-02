@@ -1312,7 +1312,7 @@ fn linked_modpack_source_kind(
     }
 }
 
-fn check_modpack_update(
+pub(crate) fn check_modpack_update(
     installed_version_id: &str,
     installed_version: &Version,
     all_versions: Option<Vec<Version>>,

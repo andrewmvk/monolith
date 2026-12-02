@@ -12,6 +12,7 @@ pub mod minecraft_auth;
 pub mod minecraft_skins;
 pub mod mr_auth;
 pub mod pack;
+pub mod pack_history;
 pub mod process;
 pub mod reports;
 pub mod server_address;

@@ -92,6 +92,7 @@
 		"logs:default",
 		"metadata:default",
 		"minecraft-skins:default",
+		"modpack-history:default",
 		"mr-auth:default",
 		"instance:default",
 		"install:default",

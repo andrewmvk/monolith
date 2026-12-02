@@ -419,6 +419,34 @@ pub enum ErrorKind {
 
     #[error("{0}")]
     InviteConfigReviewRequired(String),
+
+    #[error("no change history was found for this modpack")]
+    ModpackHistoryNotFound,
+
+    #[error("{0}")]
+    ModpackHistoryUnsupported(String),
+
+    #[error("the pack this history started from is not available")]
+    ModpackHistoryBaselineMissing,
+
+    #[error("the modpack update failed: {reason}. {}", apply_failed_outcome(.backup, *.restored))]
+    ModpackHistoryApplyFailed {
+        reason: String,
+        backup: Option<String>,
+        restored: bool,
+    },
+}
+
+fn apply_failed_outcome(backup: &Option<String>, restored: bool) -> String {
+    match (backup, restored) {
+        (Some(name), true) => {
+            format!("The backup \"{name}\" was restored and nothing changed.")
+        }
+        (Some(name), false) => format!(
+            "The backup \"{name}\" could not be restored. Restore it from the Backups tab."
+        ),
+        (None, _) => "No backup was needed.".to_owned(),
+    }
 }
 
 #[derive(Debug, derive_more::Display)]
@@ -563,6 +591,14 @@ impl ErrorKind {
             Self::InviteUpdateFailed(_) => "invite_update_failed",
             Self::InviteConfigReviewRequired(_) => {
                 "invite_config_review_required"
+            }
+            Self::ModpackHistoryNotFound => "modpack_history_not_found",
+            Self::ModpackHistoryUnsupported(_) => "modpack_history_unsupported",
+            Self::ModpackHistoryBaselineMissing => {
+                "modpack_history_baseline_missing"
+            }
+            Self::ModpackHistoryApplyFailed { .. } => {
+                "modpack_history_apply_failed"
             }
             Self::LauncherError(_) => "launcher_error",
             Self::JREError(_) => "java_error",

@@ -27,9 +27,9 @@ use crate::ssh::content::pack::{
     select_items,
 };
 use crate::ssh::content::pack_io::{
-    FetchedFile, ImportContext, ImportOutcome, PackDownloads, apply_import,
-    collect_extras, import_bytes, list_candidates, pinned_extras, read_index,
-    write_pack,
+    FetchedFile, ImportContext, ImportOutcome, ImportedContent, PackDownloads,
+    apply_import, collect_extras, import_bytes, list_candidates, pinned_extras,
+    read_index, write_pack,
 };
 use crate::ssh::content::progress::TransferReporter;
 use crate::ssh::content::reconcile::{Entry, new_row};
@@ -318,12 +318,12 @@ pub async fn preview_pack(path: PathBuf) -> crate::Result<PackPreview> {
     Ok(pack::preview(&index, reader.entries()))
 }
 
-struct ModrinthDownloads<'a> {
-    state: &'a State,
-    meta: DownloadMeta,
+pub(super) struct ModrinthDownloads<'a> {
+    pub(super) state: &'a State,
+    pub(super) meta: DownloadMeta,
     /// Also allow the hosts CurseForge serves files from, for packs made
     /// from a CurseForge modpack.
-    curseforge: bool,
+    pub(super) curseforge: bool,
 }
 
 #[async_trait]
@@ -368,8 +368,53 @@ impl PackDownloads for ModrinthDownloads<'_> {
     }
 }
 
+pub(super) async fn store_imported(
+    id: &str,
+    pool: &sqlx::SqlitePool,
+    content: Vec<ImportedContent>,
+    entries: &mut Vec<Entry>,
+) -> crate::Result<()> {
+    for item in content {
+        let scanned = ScannedFile {
+            kind: item.item.kind,
+            path: item.path.clone(),
+            disabled: item.disabled,
+            size: item.size,
+            modified: item.modified,
+        };
+        let existing = entries
+            .iter()
+            .find(|entry| entry.file.path == item.path)
+            .map(|entry| entry.row.clone());
+        let mut row = match existing {
+            Some(mut row) => {
+                if row.sha1 != item.item.sha1 {
+                    row.forget_contents();
+                }
+                row
+            }
+            None => new_row(&scanned),
+        };
+        row.kind = item.item.kind;
+        row.size = scanned.size;
+        row.modified = scanned.modified;
+        if let (Some(sha1), Some(sha512)) =
+            (item.item.sha1.clone(), item.item.sha512.clone())
+        {
+            row.sha1 = Some(sha1);
+            row.sha512 = Some(sha512);
+        }
+        row.source = SOURCE_MODRINTH.to_owned();
+        row.set_state(item.item.state);
+        row.side_locked = true;
+        ssh_content::upsert(id, &row, pool).await?;
+        put_entry(entries, Entry { file: scanned, row });
+    }
+    Ok(())
+}
+
 /// The sha1 of the content the server has, by active path.
-fn present_hashes(entries: &[Entry]) -> HashMap<String, String> {
+pub(super) fn present_hashes(entries: &[Entry]) -> HashMap<String, String> {
     entries
         .iter()
         .filter(|entry| {
@@ -453,43 +498,8 @@ pub(super) async fn import_pack_from(
         .iter()
         .map(|item| item.path.clone())
         .collect();
-    for item in outcome.content {
-        let scanned = ScannedFile {
-            kind: item.item.kind,
-            path: item.path.clone(),
-            disabled: item.disabled,
-            size: item.size,
-            modified: item.modified,
-        };
-        let existing = refreshed
-            .entries
-            .iter()
-            .find(|entry| entry.file.path == item.path)
-            .map(|entry| entry.row.clone());
-        let mut row = match existing {
-            Some(mut row) => {
-                if row.sha1 != item.item.sha1 {
-                    row.forget_contents();
-                }
-                row
-            }
-            None => new_row(&scanned),
-        };
-        row.kind = item.item.kind;
-        row.size = scanned.size;
-        row.modified = scanned.modified;
-        if let (Some(sha1), Some(sha512)) =
-            (item.item.sha1.clone(), item.item.sha512.clone())
-        {
-            row.sha1 = Some(sha1);
-            row.sha512 = Some(sha512);
-        }
-        row.source = SOURCE_MODRINTH.to_owned();
-        row.set_state(item.item.state);
-        row.side_locked = true;
-        ssh_content::upsert(id, &row, &state.pool).await?;
-        put_entry(&mut refreshed.entries, Entry { file: scanned, row });
-    }
+    store_imported(id, &state.pool, outcome.content, &mut refreshed.entries)
+        .await?;
     let committed = if content_paths.is_empty() {
         Ok(())
     } else {

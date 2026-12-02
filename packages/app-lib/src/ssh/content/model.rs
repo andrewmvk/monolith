@@ -18,7 +18,17 @@ pub const SOURCE_MODRINTH: &str = "modrinth";
 pub const SOURCE_CURSEFORGE: &str = "curseforge";
 
 #[derive(
-    Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize,
+    Debug,
+    Clone,
+    Copy,
+    Default,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    Serialize,
+    Deserialize,
 )]
 #[serde(rename_all = "lowercase")]
 pub enum ContentKind {

@@ -18,12 +18,14 @@ use crate::ErrorKind;
 use crate::api::pack::install_from::{
     EnvType, PackDependency, PackFile, PackFileHash, PackFormat,
 };
+use crate::modpack_history::model::ContentSource;
+use crate::modpack_history::snapshot::PackFileIdentity;
 use crate::ssh::content::pack::pack_dependency_for;
 use crate::state::{SideType, State};
 use crate::util::fetch::FetchProgressFn;
 use futures::StreamExt;
 use path_util::SafeRelativeUtf8UnixPathBuf;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::io::{BufReader, Read, Seek, Write};
 use std::path::Path;
@@ -43,11 +45,43 @@ pub struct ManualDownload {
     pub url: String,
 }
 
+pub(crate) const REFERENCE_ENTRY: &str = "monolith-curseforge.json";
+const MAX_FINGERPRINT_BYTES: u64 = 256 * 1024 * 1024;
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub(crate) struct PackReference {
+    #[serde(default)]
+    pub project_id: Option<String>,
+    #[serde(default)]
+    pub file_id: Option<String>,
+    #[serde(default)]
+    pub files: Vec<PackFileIdentity>,
+}
+
+async fn resolve_pack_ids(
+    client: &CurseForgeClient,
+    source: &Path,
+) -> Option<(String, String)> {
+    let size = tokio::fs::metadata(source).await.ok()?.len();
+    if size > MAX_FINGERPRINT_BYTES {
+        return None;
+    }
+    let bytes = tokio::fs::read(source).await.ok()?;
+    let fingerprint = super::fingerprint::fingerprint(&bytes);
+    let matches = client.fingerprint_matches(&[fingerprint]).await.ok()?;
+    let file = matches.exact_matches.into_iter().next()?.file;
+    let project = client.get_mod(file.mod_id).await.ok()?;
+    (project_kind(&project) == Some(ProjectKind::Modpack))
+        .then(|| (super::prefixed_id(file.mod_id), super::prefixed_id(file.id)))
+}
+
 pub(crate) struct PreparedPack {
     /// The pack in the form the existing installers read.
     pub mrpack: tempfile::TempPath,
     pub manifest: PackManifest,
     pub manual: Vec<ManualDownload>,
+    pub identities: Vec<PackFileIdentity>,
+    pub pack_ids: Option<(String, String)>,
 }
 
 /// How far the pack's files are.
@@ -161,15 +195,42 @@ async fn look_up(
 }
 
 enum Outcome {
-    Listed(Box<PackFile>),
-    Manual(ManualDownload),
+    Listed {
+        file: Box<PackFile>,
+        identity: PackFileIdentity,
+    },
+    Manual {
+        item: ManualDownload,
+        identity: PackFileIdentity,
+    },
+}
+
+fn identity_of(
+    project_id: u32,
+    file_id: u32,
+    path: Option<String>,
+    sha1: Option<String>,
+    available: bool,
+) -> PackFileIdentity {
+    PackFileIdentity {
+        path,
+        sha1,
+        source: ContentSource::Curseforge,
+        project_id: super::prefixed_id(project_id),
+        version_id: Some(super::prefixed_id(file_id)),
+        version_label: None,
+        available,
+    }
 }
 
 fn missing(project_id: u32, file_id: u32) -> Outcome {
-    Outcome::Manual(ManualDownload {
-        name: format!("project {project_id}, file {file_id}"),
-        url: format!("https://www.curseforge.com/projects/{project_id}"),
-    })
+    Outcome::Manual {
+        item: ManualDownload {
+            name: format!("project {project_id}, file {file_id}"),
+            url: format!("https://www.curseforge.com/projects/{project_id}"),
+        },
+        identity: identity_of(project_id, file_id, None, None, false),
+    }
 }
 
 async fn fetch_one(
@@ -184,10 +245,16 @@ async fn fetch_one(
     };
     let kind = project_kind(project).unwrap_or(ProjectKind::Mod);
     let manual = || {
-        Outcome::Manual(ManualDownload {
-            name: project.name.clone(),
-            url: file_page_url(project, file.id),
-        })
+        let path = (kind != ProjectKind::Modpack
+            && path_util::is_safe_file_name(&file.file_name))
+        .then(|| format!("{}/{}", folder_of(kind), file.file_name));
+        Outcome::Manual {
+            item: ManualDownload {
+                name: project.name.clone(),
+                url: file_page_url(project, file.id),
+            },
+            identity: identity_of(project.id, file.id, path, None, false),
+        }
     };
     if kind == ProjectKind::Modpack
         || !path_util::is_safe_file_name(&file.file_name)
@@ -216,16 +283,26 @@ async fn fetch_one(
         file.file_name
     ))
     .map_err(|_| invalid("a file has a name that cannot be used"))?;
-    Ok(Outcome::Listed(Box::new(PackFile {
-        path,
-        hashes: HashMap::from([
-            (PackFileHash::Sha1, downloaded.sha1.clone()),
-            (PackFileHash::Sha512, stored.metadata.sha512),
-        ]),
-        env: env_of(file),
-        downloads: vec![downloaded.url.clone()],
-        file_size: u32::try_from(downloaded.size).unwrap_or(u32::MAX),
-    })))
+    let identity = identity_of(
+        project.id,
+        file.id,
+        Some(path.to_string()),
+        Some(downloaded.sha1.clone()),
+        true,
+    );
+    Ok(Outcome::Listed {
+        file: Box::new(PackFile {
+            path,
+            hashes: HashMap::from([
+                (PackFileHash::Sha1, downloaded.sha1.clone()),
+                (PackFileHash::Sha512, stored.metadata.sha512),
+            ]),
+            env: env_of(file),
+            downloads: vec![downloaded.url.clone()],
+            file_size: u32::try_from(downloaded.size).unwrap_or(u32::MAX),
+        }),
+        identity,
+    })
 }
 
 fn index_of(manifest: &PackManifest, files: Vec<PackFile>) -> PackFormat {
@@ -263,6 +340,7 @@ fn write_pack(
     source: &Path,
     manifest: &PackManifest,
     index: &PackFormat,
+    reference: &PackReference,
 ) -> crate::Result<tempfile::TempPath> {
     let mut archive = open_archive(source)?;
     let output = tempfile::Builder::new().suffix(".mrpack").tempfile()?;
@@ -272,6 +350,8 @@ fn write_pack(
     let options = zip::write::SimpleFileOptions::default();
     writer.start_file(MODRINTH_INDEX, options)?;
     writer.write_all(&serde_json::to_vec(index)?)?;
+    writer.start_file(REFERENCE_ENTRY, options)?;
+    writer.write_all(&serde_json::to_vec(reference)?)?;
 
     let prefix = format!("{}/", manifest.overrides.trim_end_matches('/'));
     for position in 0..archive.len() {
@@ -299,11 +379,16 @@ fn write_pack(
 pub(crate) async fn prepare(
     state: &Arc<State>,
     source: &Path,
+    known_pack: Option<(String, String)>,
     on_progress: Arc<dyn Fn(PrepareProgress) + Send + Sync>,
     cancel: &CancellationToken,
     mut progress: Option<&mut FetchProgressFn<'_>>,
 ) -> crate::Result<PreparedPack> {
     let client = client::shared()?;
+    let pack_ids = match known_pack {
+        Some(ids) => Some(ids),
+        None => resolve_pack_ids(&client, source).await,
+    };
     let manifest = read_manifest(source).await?;
     let (files, projects) = look_up(&client, &manifest).await?;
     let total = manifest.files.len() as u64;
@@ -356,23 +441,37 @@ pub(crate) async fn prepare(
 
     let mut listed = Vec::new();
     let mut manual = Vec::new();
+    let mut identities = Vec::new();
     for (_, outcome) in outcomes {
         match outcome {
-            Outcome::Listed(file) => listed.push(*file),
-            Outcome::Manual(item) => manual.push(item),
+            Outcome::Listed { file, identity } => {
+                listed.push(*file);
+                identities.push(identity);
+            }
+            Outcome::Manual { item, identity } => {
+                manual.push(item);
+                identities.push(identity);
+            }
         }
     }
     let index = index_of(&manifest, listed);
     let source = source.to_path_buf();
     let manifest_for_pack = manifest.clone();
+    let reference = PackReference {
+        project_id: pack_ids.as_ref().map(|(project, _)| project.clone()),
+        file_id: pack_ids.as_ref().map(|(_, file)| file.clone()),
+        files: identities.clone(),
+    };
     let mrpack = tokio::task::spawn_blocking(move || {
-        write_pack(&source, &manifest_for_pack, &index)
+        write_pack(&source, &manifest_for_pack, &index, &reference)
     })
     .await??;
     Ok(PreparedPack {
         mrpack,
         manifest,
         manual,
+        identities,
+        pack_ids,
     })
 }
 
@@ -442,8 +541,12 @@ mod tests {
                 file_size: 3,
             }],
         );
-
-        let pack = write_pack(&source, &manifest, &index).unwrap();
+        let reference = PackReference {
+            project_id: Some("cf:7".to_owned()),
+            file_id: Some("cf:8".to_owned()),
+            files: Vec::new(),
+        };
+        let pack = write_pack(&source, &manifest, &index, &reference).unwrap();
 
         let mut archive = open_archive(&pack).unwrap();
         let written: PackFormat = serde_json::from_slice(
@@ -472,6 +575,7 @@ mod tests {
             names,
             vec![
                 "modrinth.index.json",
+                "monolith-curseforge.json",
                 "overrides/config/a.toml",
                 "overrides/mods/local.jar"
             ]
@@ -494,10 +598,13 @@ mod tests {
 
     #[test]
     fn a_missing_file_is_reported_with_where_to_look() {
-        let Outcome::Manual(item) = missing(10, 20) else {
+        let Outcome::Manual { item, identity } = missing(10, 20) else {
             panic!("a missing file is reported");
         };
         assert!(item.name.contains("10"));
         assert_eq!(item.url, "https://www.curseforge.com/projects/10");
+        assert_eq!(identity.project_id, "cf:10");
+        assert_eq!(identity.version_id.as_deref(), Some("cf:20"));
+        assert!(!identity.available);
     }
 }

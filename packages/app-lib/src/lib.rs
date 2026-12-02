@@ -18,6 +18,7 @@ pub mod install;
 mod invite;
 mod launcher;
 mod logger;
+mod modpack_history;
 mod ssh;
 mod state;
 

@@ -257,6 +257,8 @@ impl ProcessManager {
             writeln!(log_file).map_err(|e| IOError::with_path(e, &log_path))?;
         }
 
+        crate::api::pack_history::instance_launching(instance_id, state).await;
+
         let mut mc_proc = mc_command.spawn().map_err(IOError::from)?;
         let child_pid = mc_proc.id();
 
@@ -962,6 +964,15 @@ impl Process {
 
         state.process_manager.remove(uuid);
         clear_persisted_process(&state.pool, persisted_process).await;
+        let history_instance_id = instance_id.clone();
+        let history_state = Arc::clone(&state);
+        tokio::spawn(async move {
+            crate::api::pack_history::instance_exited(
+                &history_instance_id,
+                &history_state,
+            )
+            .await;
+        });
         let sync_instance_id = instance_id.clone();
         tokio::spawn(async move {
             if let Err(error) =

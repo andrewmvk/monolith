@@ -13,6 +13,9 @@ mod invite;
 mod invite_config;
 mod list;
 mod modpack;
+mod modpack_history;
+mod modpack_history_sync;
+mod modpack_update;
 mod platform;
 mod refresh;
 mod requires;
@@ -41,6 +44,25 @@ pub(crate) use self::modpack::modpack_icon_url;
 pub use self::modpack::{
     ModpackInstallReport, ModpackInstallRequest, ModpackSourceRequest,
     ReplaceContent, install_modpack, unlink_modpack,
+};
+pub(crate) use self::modpack::{
+    Prepared, fetch_linked_pack, install_modpack_as, linked_modpack, prepare,
+    prepare_modrinth, read_pack,
+};
+pub(crate) use self::modpack_history::SshWorkspace;
+#[cfg(test)]
+pub(crate) use self::modpack_history::content_items as ssh_content_items;
+pub(crate) use self::modpack_history_sync::sync_history;
+#[cfg(test)]
+pub(crate) use self::modpack_history_sync::{SIDECAR_PATH, read_sidecar};
+pub(crate) use self::modpack_update::{
+    ModpackMarks, ServerUpdateRun, apply_steps_to_server, run_server_update,
+};
+#[cfg(test)]
+pub(crate) use self::modpack_update::{
+    SafetyBackup, SafetyNet, SafetyPlan, ServerEnv, apply_server_steps,
+    change_with_safety, create_safety_backup, restore_safety_backup,
+    touched_server_paths,
 };
 pub(crate) use self::platform::sync_platform;
 pub(crate) use self::share::ALLOWED_DOWNLOAD_PREFIXES;
@@ -97,4 +119,11 @@ pub struct SshContentItem {
 #[derive(Debug, Clone, Serialize)]
 pub struct SshContent {
     pub items: Vec<SshContentItem>,
+    pub modpack: Option<SshContentModpack>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SshContentModpack {
+    pub name: String,
+    pub version: Option<String>,
 }

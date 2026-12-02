@@ -1,0 +1,18 @@
+// Client options
+{
+  /* general block */
+  "general": {
+    "render_distance": 12,
+    "name": "main",
+    "tags": [
+      "a",
+      "b",
+    ],
+  },
+  "mods": [
+    { "id": "alpha", "enabled": true },
+    { "id": "beta", "enabled": false },
+  ],
+  "odd/key": 1,
+  "empty": {},
+}

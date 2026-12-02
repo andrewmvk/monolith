@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\tINSERT INTO modpack_first_runs (history_id, state, launch)\n\t\tVALUES (?, ?, ?)\n\t\tON CONFLICT(history_id) DO UPDATE SET\n\t\t\tstate = excluded.state,\n\t\t\tlaunch = excluded.launch\n\t\t",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "c02759b3d7d515a71857e621d53806406075e74c4e73bfababf949f3f7c6f6ef"
+}

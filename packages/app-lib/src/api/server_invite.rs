@@ -283,6 +283,42 @@ pub async fn set_auto_update(
     Ok(())
 }
 
+/// Puts the update pack staged by [`check_update`] on the instance. The
+/// player's own changes to the content (mods removed, disabled or added) are
+/// kept through the change history when the instance has one; an instance
+/// without a baseline gets the plain install, which starts its history.
+#[tracing::instrument]
+pub async fn install_update(
+    instance_id: &str,
+    staged_path: PathBuf,
+) -> crate::Result<crate::install::InstallJobSnapshot> {
+    let state = State::get().await?;
+    if !staged_path.starts_with(state.directories.invites_dir()) {
+        return Err(input_error("this update was not made by the app"));
+    }
+    let location =
+        crate::api::pack::install_from::CreatePackLocation::FromFile {
+            path: staged_path,
+        };
+    match super::pack_history::default_customization(instance_id).await {
+        Some(customization) => {
+            crate::install::install_customized_pack_to_existing_instance(
+                instance_id.to_owned(),
+                location,
+                customization,
+            )
+            .await
+        }
+        None => {
+            crate::install::install_pack_update_to_existing_instance(
+                instance_id.to_owned(),
+                location,
+            )
+            .await
+        }
+    }
+}
+
 /// The content of an invite instance that the owner's server needs too,
 /// as paths in the instance without the `.disabled` suffix. Removing or
 /// disabling it can keep the player from joining.

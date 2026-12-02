@@ -438,14 +438,30 @@ pub async fn update_managed_modrinth_version(
         _ => bail!(unmanaged_pack_error(&metadata.instance.id)),
     };
 
-    crate::install::install_pack_to_existing_instance(
-        metadata.instance.id,
+    let location =
         crate::api::pack::install_from::CreatePackLocation::FromVersionId {
             project_id,
             version_id: version_id.to_string(),
             title: metadata.instance.name.clone(),
             icon_url: None,
-        },
+        };
+    if post_install_edit.is_none()
+        && let Some(customization) =
+            crate::api::pack_history::default_customization(
+                &metadata.instance.id,
+            )
+            .await
+    {
+        return crate::install::install_customized_pack_to_existing_instance(
+            metadata.instance.id,
+            location,
+            customization,
+        )
+        .await;
+    }
+    crate::install::install_pack_to_existing_instance(
+        metadata.instance.id,
+        location,
         post_install_edit,
     )
     .await

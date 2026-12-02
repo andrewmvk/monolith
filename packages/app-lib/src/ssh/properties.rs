@@ -87,6 +87,25 @@ pub struct PropertiesFile {
     newline: String,
 }
 
+pub(crate) struct IndexedEntry {
+    pub key: String,
+    pub value: String,
+    pub lines: std::ops::Range<usize>,
+}
+
+fn count_terminators(text: &str) -> usize {
+    let bytes = text.as_bytes();
+    bytes
+        .iter()
+        .enumerate()
+        .filter(|(index, byte)| match byte {
+            b'\n' => true,
+            b'\r' => bytes.get(index + 1) != Some(&b'\n'),
+            _ => false,
+        })
+        .count()
+}
+
 impl PropertiesFile {
     pub fn parse(text: &str) -> Self {
         let physical = split_physical_lines(text);
@@ -234,6 +253,23 @@ impl PropertiesFile {
             text,
             terminator: self.newline.clone(),
         });
+    }
+
+    pub(crate) fn indexed_entries(&self) -> Vec<IndexedEntry> {
+        let mut first_line = 0;
+        let mut entries = Vec::new();
+        for line in &self.lines {
+            let physical = 1 + count_terminators(&line.text);
+            if let Some(entry) = &line.entry {
+                entries.push(IndexedEntry {
+                    key: entry.key.clone(),
+                    value: entry.value.clone(),
+                    lines: first_line..first_line + physical,
+                });
+            }
+            first_line += physical;
+        }
+        entries
     }
 
     pub fn to_text(&self) -> String {

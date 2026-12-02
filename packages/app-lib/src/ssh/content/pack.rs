@@ -21,7 +21,7 @@ use crate::state::ssh_content::ContentRow;
 use crate::state::{ModLoader, SideType};
 use path_util::SafeRelativeUtf8UnixPathBuf;
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 pub const INDEX_ENTRY: &str = "modrinth.index.json";
 const FORMAT_VERSION: i32 = 1;
@@ -297,7 +297,7 @@ fn safe_path(path: &str) -> crate::Result<SafeRelativeUtf8UnixPathBuf> {
 }
 
 /// Words in a file name that mark it as holding secrets or credentials.
-const SECRET_WORDS: [&str; 10] = [
+pub(crate) const SECRET_WORDS: [&str; 10] = [
     "secret",
     "password",
     "passwd",
@@ -568,6 +568,15 @@ pub fn plan_import(
     entries: &[MrpackZipEntry],
     include_files: bool,
 ) -> ImportPlan {
+    plan_import_excluding(index, entries, include_files, &BTreeSet::new())
+}
+
+pub fn plan_import_excluding(
+    index: &PackFormat,
+    entries: &[MrpackZipEntry],
+    include_files: bool,
+    excluded: &BTreeSet<String>,
+) -> ImportPlan {
     let listed =
         index
             .files
@@ -609,27 +618,33 @@ pub fn plan_import(
                 kind,
                 file_name,
                 disabled,
-            } => plan.put_content(ImportContent {
-                kind,
-                file_name,
-                state: EntryState {
-                    side,
-                    enabled: !disabled,
+            } => {
+                if excluded.contains(&pack_path(kind, &file_name)) {
+                    continue;
                 }
-                .for_kind(kind),
-                source,
-                size,
-                sha1: hashes
-                    .and_then(|hashes| hashes.get(&PackFileHash::Sha1))
-                    .cloned(),
-                sha512: hashes
-                    .and_then(|hashes| hashes.get(&PackFileHash::Sha512))
-                    .cloned(),
-            }),
+                plan.put_content(ImportContent {
+                    kind,
+                    file_name,
+                    state: EntryState {
+                        side,
+                        enabled: !disabled,
+                    }
+                    .for_kind(kind),
+                    source,
+                    size,
+                    sha1: hashes
+                        .and_then(|hashes| hashes.get(&PackFileHash::Sha1))
+                        .cloned(),
+                    sha512: hashes
+                        .and_then(|hashes| hashes.get(&PackFileHash::Sha512))
+                        .cloned(),
+                });
+            }
             PackPath::Other => {
                 if include_files
                     && side != Side::Client
                     && is_shareable_file(path)
+                    && !excluded.contains(path)
                 {
                     plan.put_file(ImportFile {
                         path: path.to_owned(),

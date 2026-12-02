@@ -71,6 +71,11 @@ pub async fn patch(
             async move { client.write_file(PROPERTIES_FILE, bytes).await }
         })
         .await?;
+        crate::api::pack_history::note_server_written(
+            id,
+            &[PROPERTIES_FILE.to_owned()],
+        )
+        .await;
     }
     Ok(file.to_server_properties())
 }

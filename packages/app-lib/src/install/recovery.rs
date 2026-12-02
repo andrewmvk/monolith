@@ -199,6 +199,10 @@ pub(super) async fn prepare_instance_update_backup(
     Ok(staging_dir)
 }
 
+pub(crate) fn staged_instance_root(staging_dir: &Path) -> PathBuf {
+    staging_dir.join(SHARED_INSTANCE_ROLLBACK_INSTANCE_DIR)
+}
+
 fn instance_update_backup_dir(
     job_id: Uuid,
     directories: &DirectoryInfo,

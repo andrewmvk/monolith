@@ -180,6 +180,16 @@ pub enum CreatePackFile {
     Path(PathBuf),
 }
 
+impl CreatePackFile {
+    pub(crate) fn local_path(&self) -> Option<&Path> {
+        match self {
+            Self::Bytes(_) => None,
+            Self::Downloaded(file) => Some(file.path()),
+            Self::Path(path) => Some(path),
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct CreatePack {
     pub file: CreatePackFile,

@@ -1,0 +1,19 @@
+# Paper config
+_version: 29
+chunk-loading:
+  autoconfig-send-distance: true
+  max-concurrent-sends: 2
+messages:
+  kick:
+    flying-player: "Flying is not enabled"
+    authentication-servers-down: ""
+worlds:
+  - name: overworld
+    enabled: true
+  - name: nether
+    enabled: false
+motd: |
+  line one
+  line two
+tags: [a, b, c]
+after: 1 # trailing comment

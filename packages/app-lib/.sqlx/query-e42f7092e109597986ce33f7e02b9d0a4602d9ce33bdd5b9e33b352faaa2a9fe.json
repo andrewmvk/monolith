@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\tUPDATE modpack_histories\n\t\tSET active = ?1,\n\t\t\tdeactivated = CASE WHEN ?1 = 0 THEN ?2 ELSE NULL END,\n\t\t\tmodified = ?2\n\t\tWHERE id = ?3\n\t\t",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "e42f7092e109597986ce33f7e02b9d0a4602d9ce33bdd5b9e33b352faaa2a9fe"
+}

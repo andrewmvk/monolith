@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\t\tINSERT INTO modpack_baseline_items (history_id, path, item_kind, data, text)\n\t\t\tVALUES (?, ?, ?, ?, ?)\n\t\t\tON CONFLICT(history_id, path) DO UPDATE SET\n\t\t\t\titem_kind = excluded.item_kind,\n\t\t\t\tdata = excluded.data,\n\t\t\t\ttext = excluded.text\n\t\t\t",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "5537eb4be0e5955d364290e0fda179735477be920f7e3697b995b4fe45b1d415"
+}

@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\tSELECT data AS \"data!: String\"\n\t\tFROM modpack_history_records\n\t\tWHERE history_id = ?\n\t\tORDER BY id\n\t\t",
+  "describe": {
+    "columns": [
+      {
+        "name": "data!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "modpack_history_records",
+            "name": "data"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "5365b4beee90e608a3e73009a30414e3539dafa01d12f397e8fb5714f9a24675"
+}

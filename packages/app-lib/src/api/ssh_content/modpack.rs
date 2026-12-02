@@ -13,10 +13,15 @@ use crate::api::pack::install_from::{
     CreatePackFile, PackDependency, PackFormat,
 };
 use crate::api::pack::install_mrpack::MrpackZipReader;
+use crate::api::pack_history::{
+    self, Capture, Closing, LinkedPack, OpenedPack,
+};
 use crate::api::ssh_install::{self, InstallationChange, UnsupportedReason};
 use crate::curseforge::modpack::{self as curseforge_pack, ManualDownload};
 use crate::curseforge::{self, ProjectKind, client as curseforge_client};
 use crate::error::input_error;
+use crate::modpack_history::model::{OwnerKind, OwnerRef, PackSourceKind};
+use crate::modpack_history::snapshot::PackFileIdentity;
 use crate::ssh::content::pack::loader_of;
 use crate::ssh::content::pack_io::read_index;
 use crate::ssh::content::progress::TransferReporter;
@@ -103,26 +108,27 @@ pub struct ModpackInstallReport {
     pub manual_downloads: Vec<ManualDownload>,
 }
 
-struct Prepared {
-    path: PathBuf,
+pub(crate) struct Prepared {
+    pub(crate) path: PathBuf,
     /// The link to the pack when it was chosen on a site. A file on this
     /// computer is linked by what its index says.
-    link: Option<SshServerModpack>,
+    pub(crate) link: Option<SshServerModpack>,
     /// Whether the pack is a CurseForge one, which `path` is the converted
     /// form of.
-    curseforge: bool,
-    manual: Vec<ManualDownload>,
+    pub(crate) curseforge: bool,
+    pub(crate) manual: Vec<ManualDownload>,
+    pub(crate) identities: Vec<PackFileIdentity>,
     /// Keeps the downloaded and converted files until the install is done.
-    _keep_alive: Vec<Box<dyn Send + Sync>>,
+    pub(crate) _keep_alive: Vec<Box<dyn Send + Sync>>,
 }
 
-async fn prepare(
+pub(crate) async fn prepare(
     state: &Arc<State>,
     source: &ModpackSourceRequest,
     progress: ProgressCallback,
     cancel: &CancellationToken,
 ) -> crate::Result<Prepared> {
-    let (project_id, version_id) = match source {
+    match source {
         ModpackSourceRequest::File { path } => {
             if curseforge_pack::is_curseforge_pack(path).await {
                 return prepare_curseforge_file(
@@ -130,29 +136,39 @@ async fn prepare(
                 )
                 .await;
             }
-            return Ok(Prepared {
+            Ok(Prepared {
                 path: path.clone(),
                 link: None,
                 curseforge: false,
                 manual: Vec::new(),
+                identities: Vec::new(),
                 _keep_alive: Vec::new(),
-            });
+            })
         }
         ModpackSourceRequest::Curseforge {
             project_id,
             version_id,
         } => {
-            return prepare_curseforge(
-                state, project_id, version_id, progress, cancel,
-            )
-            .await;
+            prepare_curseforge(state, project_id, version_id, progress, cancel)
+                .await
         }
         ModpackSourceRequest::Modrinth {
             project_id,
             version_id,
-        } => (project_id, version_id),
-    };
+        } => {
+            prepare_modrinth(state, project_id, version_id, progress, cancel)
+                .await
+        }
+    }
+}
 
+pub(crate) async fn prepare_modrinth(
+    state: &Arc<State>,
+    project_id: &str,
+    version_id: &str,
+    progress: ProgressCallback,
+    cancel: &CancellationToken,
+) -> crate::Result<Prepared> {
     let version = CachedEntry::get_version(
         version_id,
         None,
@@ -161,7 +177,7 @@ async fn prepare(
     )
     .await?
     .ok_or_else(|| input_error("this modpack version was not found"))?;
-    if &version.project_id != project_id {
+    if version.project_id != project_id {
         return Err(input_error("this version is not of that modpack"));
     }
     let project = CachedEntry::get_project(
@@ -197,14 +213,15 @@ async fn prepare(
         path: downloaded.path().to_path_buf(),
         link: Some(SshServerModpack {
             source: SshModpackSource::Modrinth,
-            project_id: Some(project_id.clone()),
-            version_id: Some(version_id.clone()),
+            project_id: Some(project_id.to_owned()),
+            version_id: Some(version_id.to_owned()),
             name: project.title,
             version_number: Some(version.version_number),
             file_name: None,
         }),
         curseforge: false,
         manual: Vec::new(),
+        identities: Vec::new(),
         _keep_alive: vec![Box::new(downloaded)],
     })
 }
@@ -229,16 +246,25 @@ async fn prepare_curseforge_file(
                 current_file: update.current,
             });
         });
-    let prepared =
-        curseforge_pack::prepare(state, path, report, cancel, None).await?;
-    let link = linked.map(|(project_id, version_id)| SshServerModpack {
-        source: SshModpackSource::Curseforge,
-        project_id: Some(project_id),
-        version_id: Some(version_id),
-        name: prepared.manifest.name.clone(),
-        version_number: Some(prepared.manifest.version.clone())
-            .filter(|version| !version.is_empty()),
-        file_name: None,
+    let prepared = curseforge_pack::prepare(
+        state,
+        path,
+        linked.clone(),
+        report,
+        cancel,
+        None,
+    )
+    .await?;
+    let link = prepared.pack_ids.clone().map(|(project_id, version_id)| {
+        SshServerModpack {
+            source: SshModpackSource::Curseforge,
+            project_id: Some(project_id),
+            version_id: Some(version_id),
+            name: prepared.manifest.name.clone(),
+            version_number: Some(prepared.manifest.version.clone())
+                .filter(|version| !version.is_empty()),
+            file_name: None,
+        }
     });
     let mrpack_path = prepared.mrpack.to_path_buf();
     let mut keep_alive: Vec<Box<dyn Send + Sync>> =
@@ -251,6 +277,7 @@ async fn prepare_curseforge_file(
         link,
         curseforge: true,
         manual: prepared.manual,
+        identities: prepared.identities,
         _keep_alive: keep_alive,
     })
 }
@@ -307,7 +334,39 @@ async fn prepare_curseforge(
     .await
 }
 
-async fn read_pack(path: &std::path::Path) -> crate::Result<PackFormat> {
+pub(crate) async fn fetch_linked_pack(
+    state: &Arc<State>,
+    pack: &LinkedPack,
+) -> crate::Result<Option<OpenedPack>> {
+    let source = match (pack.source, &pack.project_id, &pack.version_id) {
+        (PackSourceKind::Modrinth, Some(project_id), Some(version_id)) => {
+            ModpackSourceRequest::Modrinth {
+                project_id: project_id.clone(),
+                version_id: version_id.clone(),
+            }
+        }
+        (PackSourceKind::Curseforge, Some(project_id), Some(version_id)) => {
+            ModpackSourceRequest::Curseforge {
+                project_id: project_id.clone(),
+                version_id: version_id.clone(),
+            }
+        }
+        _ => return Ok(None),
+    };
+    let progress: ProgressCallback = Arc::new(|_| {});
+    let prepared =
+        Box::pin(prepare(state, &source, progress, &CancellationToken::new()))
+            .await?;
+    Ok(Some(OpenedPack {
+        path: prepared.path,
+        identities: prepared.identities,
+        _keep_alive: prepared._keep_alive,
+    }))
+}
+
+pub(crate) async fn read_pack(
+    path: &std::path::Path,
+) -> crate::Result<PackFormat> {
     let mut reader =
         MrpackZipReader::new(&CreatePackFile::Path(path.to_path_buf())).await?;
     read_index(&mut reader).await
@@ -401,23 +460,43 @@ pub(crate) async fn modpack_icon_url(
     }
 }
 
-/// Sets the server up from a modpack. The pack is fetched first and the server
-/// jar is downloaded and checked before anything on the server is replaced.
-/// Then the content that is to be replaced is removed, the pack's content and
-/// files are put on the server, and the server is linked to the pack.
-#[tracing::instrument(skip(progress, cancel))]
-pub async fn install_modpack(
+pub(crate) fn linked_modpack(
+    link: Option<SshServerModpack>,
+    index: &PackFormat,
+    source: &ModpackSourceRequest,
+) -> SshServerModpack {
+    link.unwrap_or_else(|| SshServerModpack {
+        source: SshModpackSource::File,
+        project_id: None,
+        version_id: None,
+        name: index.name.clone(),
+        version_number: Some(index.version_id.clone()),
+        file_name: match source {
+            ModpackSourceRequest::File { path } => path
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned()),
+            _ => None,
+        },
+    })
+}
+
+pub(crate) struct PlatformOutcome {
+    pub game_version: String,
+    pub loader: String,
+    pub loader_version: Option<String>,
+    pub server_jar: Option<String>,
+    pub loader_unsupported: Option<UnsupportedReason>,
+}
+
+pub(crate) async fn apply_platform(
+    state: &State,
     id: &str,
-    request: ModpackInstallRequest,
+    index: &PackFormat,
+    install_server: bool,
     progress: ProgressCallback,
     cancel: &CancellationToken,
-) -> crate::Result<ModpackInstallReport> {
-    let state = State::get().await?;
-    let server = load_server(&state, id).await?;
-
-    let prepared =
-        prepare(&state, &request.source, progress.clone(), cancel).await?;
-    let index = read_pack(&prepared.path).await?;
+) -> crate::Result<PlatformOutcome> {
+    let server = load_server(state, id).await?;
     let game_version = index
         .dependencies
         .get(&PackDependency::Minecraft)
@@ -443,10 +522,9 @@ pub async fn install_modpack(
         && server.game_version.as_deref() == Some(game_version.as_str())
         && server.loader_version == loader_version;
     match platform_for(&loader) {
-        Ok(_) if request.install_server && !platform_unchanged => {
+        Ok(_) if install_server && !platform_unchanged => {
             let installed =
-                ssh_install::install(id, change, progress.clone(), cancel)
-                    .await?;
+                ssh_install::install(id, change, progress, cancel).await?;
             server_jar = Some(installed.file_name);
         }
         Ok(_) => {
@@ -458,6 +536,57 @@ pub async fn install_modpack(
         }
     }
     check_cancelled(cancel)?;
+    Ok(PlatformOutcome {
+        game_version,
+        loader,
+        loader_version,
+        server_jar,
+        loader_unsupported,
+    })
+}
+
+/// Sets the server up from a modpack. The pack is fetched first and the server
+/// jar is downloaded and checked before anything on the server is replaced.
+/// Then the content that is to be replaced is removed, the pack's content and
+/// files are put on the server, and the server is linked to the pack.
+#[tracing::instrument(skip(progress, cancel))]
+pub async fn install_modpack(
+    id: &str,
+    request: ModpackInstallRequest,
+    progress: ProgressCallback,
+    cancel: &CancellationToken,
+) -> crate::Result<ModpackInstallReport> {
+    install_modpack_as(id, request, Capture::Fresh, progress, cancel).await
+}
+
+pub(crate) async fn install_modpack_as(
+    id: &str,
+    request: ModpackInstallRequest,
+    capture: Capture,
+    progress: ProgressCallback,
+    cancel: &CancellationToken,
+) -> crate::Result<ModpackInstallReport> {
+    let state = State::get().await?;
+
+    let prepared =
+        prepare(&state, &request.source, progress.clone(), cancel).await?;
+    let index = read_pack(&prepared.path).await?;
+    let platform = apply_platform(
+        &state,
+        id,
+        &index,
+        request.install_server,
+        progress.clone(),
+        cancel,
+    )
+    .await?;
+    let PlatformOutcome {
+        game_version,
+        loader,
+        loader_version,
+        server_jar,
+        loader_unsupported,
+    } = platform;
 
     remove_existing(&state, id, request.replace).await?;
     let imported = import_pack_from(
@@ -469,19 +598,7 @@ pub async fn install_modpack(
     )
     .await?;
 
-    let link = prepared.link.unwrap_or_else(|| SshServerModpack {
-        source: SshModpackSource::File,
-        project_id: None,
-        version_id: None,
-        name: index.name.clone(),
-        version_number: Some(index.version_id.clone()),
-        file_name: match &request.source {
-            ModpackSourceRequest::File { path } => path
-                .file_name()
-                .map(|name| name.to_string_lossy().into_owned()),
-            _ => None,
-        },
-    });
+    let link = linked_modpack(prepared.link.clone(), &index, &request.source);
     ssh_servers::set_modpack(id, Some(&link), &state.pool).await?;
     {
         let _guard = lock(id).await;
@@ -492,6 +609,14 @@ pub async fn install_modpack(
         );
         commit(&state, id, &refreshed, &touched).await?;
     }
+    pack_history::capture_server(
+        id,
+        &link,
+        &prepared.path,
+        prepared.identities,
+        capture,
+    )
+    .await;
 
     Ok(ModpackInstallReport {
         name: link.name,
@@ -517,5 +642,14 @@ pub async fn unlink_modpack(id: &str) -> crate::Result<()> {
         return Err(crate::api::ssh_servers::not_found(id));
     }
     let touched = mark_modpack_content(&mut refreshed.entries, &[]);
-    commit(&state, id, &refreshed, &touched).await
+    commit(&state, id, &refreshed, &touched).await?;
+    pack_history::finish_owner(
+        &OwnerRef {
+            kind: OwnerKind::SshServer,
+            id: id.to_owned(),
+        },
+        Closing::WithFinalReconcile,
+    )
+    .await;
+    Ok(())
 }

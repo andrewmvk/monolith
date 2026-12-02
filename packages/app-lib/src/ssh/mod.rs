@@ -17,6 +17,14 @@ pub mod sftp;
 pub mod validation;
 
 #[cfg(test)]
+mod modpack_fixture;
+#[cfg(test)]
+mod modpack_history_tests;
+#[cfg(test)]
+mod modpack_sync_tests;
+#[cfg(test)]
+mod modpack_update_tests;
+#[cfg(test)]
 mod sftp_tests;
 #[cfg(test)]
 mod test_sftp;
