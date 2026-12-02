@@ -28,6 +28,7 @@
 		<ReadyTransition v-else :pending="initialLoad">
 			<ContentPageLayout :bottom-padding="false" :highlighted-item-id="highlightedItemId">
 				<template #itemTitleBadges="{ item }">
+					<PackChangeBadge :kinds="packChangesOf(item.id)" />
 					<ContentRelationsBadge :relations="relationEntriesOf(item.id)" @reveal="reveal" />
 				</template>
 				<template #modals>
@@ -37,14 +38,6 @@
 						:file-name="unknownFileName"
 						@cancel="cancelUnknownFile"
 						@continue="continueUnknownFile"
-					/>
-					<ManagedContentModal
-						ref="modpackContentModal"
-						:source-name="managedContent?.card.manager.name"
-						:source-icon-url="managedContent?.card.manager.iconUrl"
-						:header="formatMessage(messages.modpackContent)"
-						:get-project-link="(item) => projectPagePath(item.project.id)"
-						show-environment-warnings
 					/>
 					<ShareModal
 						ref="shareModal"
@@ -112,7 +105,6 @@ import {
 	ContentUpdaterModal,
 	defineMessages,
 	EmptyState,
-	ManagedContentModal,
 	provideContentManager,
 	ReadyTransition,
 	ShareModal,
@@ -121,7 +113,7 @@ import {
 } from '@modrinth/ui'
 import { computed, ref, watch } from 'vue'
 
-import { projectPagePath } from '@/features/curseforge/adapters'
+import PackChangeBadge from '@/features/modpack-history/pack-change-badge.vue'
 import ContentRelationsBadge from '@/shared/components/content-relations/content-relations-badge.vue'
 import ContentRelationsList from '@/shared/components/content-relations/content-relations-list.vue'
 import { useRelationText } from '@/shared/components/content-relations/use-relation-text'
@@ -149,10 +141,6 @@ const messages = defineMessages({
 	openSettings: {
 		id: 'app.ssh-servers.content.open-settings',
 		defaultMessage: 'Open installation settings',
-	},
-	modpackContent: {
-		id: 'app.ssh-servers.content.modpack-content',
-		defaultMessage: 'Modpack content',
 	},
 	shareTitle: {
 		id: 'app.ssh-servers.content.share-title',
@@ -197,8 +185,7 @@ const {
 	handleVersionHover,
 	resetUpdateState,
 	reload,
-	managedContent,
-	modpackContentModal,
+	packChangesOf,
 } = useSshContentManager(serverId, () => server.value, {
 	openInstallationSettings: () => serverPage.openSettings('installation'),
 })

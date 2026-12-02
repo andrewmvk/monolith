@@ -1,4 +1,13 @@
-import { LockIcon, MinusIcon, PlusIcon, RefreshCwIcon, UserIcon } from '@modrinth/assets'
+import {
+	BanIcon,
+	EyeIcon,
+	EyeOffIcon,
+	LockIcon,
+	MinusIcon,
+	PlusIcon,
+	RefreshCwIcon,
+	UserIcon,
+} from '@modrinth/assets'
 import { defineMessages } from '@modrinth/ui'
 import type { Component } from 'vue'
 
@@ -10,6 +19,12 @@ export const changeMessages = defineMessages({
 	removed: { id: 'server-invites.changes.change-removed', defaultMessage: 'Removed' },
 	yours: { id: 'server-invites.config.edited-by-you', defaultMessage: 'Edited by you' },
 	kept: { id: 'server-invites.changes.change-kept', defaultMessage: 'Kept' },
+	disabled: { id: 'modpack-history.changes.change-disabled', defaultMessage: 'Disabled' },
+	enabled: { id: 'modpack-history.changes.change-enabled', defaultMessage: 'Enabled' },
+	inapplicable: {
+		id: 'modpack-history.changes.change-inapplicable',
+		defaultMessage: 'Does not apply',
+	},
 })
 
 interface ChangeSymbol {
@@ -24,4 +39,7 @@ export const changeSymbols: Record<ChangeKind, ChangeSymbol> = {
 	removed: { icon: MinusIcon, tone: 'text-red', label: changeMessages.removed },
 	yours: { icon: UserIcon, tone: 'text-orange', label: changeMessages.yours },
 	kept: { icon: LockIcon, tone: 'text-secondary', label: changeMessages.kept },
+	disabled: { icon: EyeOffIcon, tone: 'text-orange', label: changeMessages.disabled },
+	enabled: { icon: EyeIcon, tone: 'text-green', label: changeMessages.enabled },
+	inapplicable: { icon: BanIcon, tone: 'text-secondary', label: changeMessages.inapplicable },
 }

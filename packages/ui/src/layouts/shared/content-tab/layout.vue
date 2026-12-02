@@ -203,6 +203,7 @@ const { selectedFilters, filterOptions, toggleFilter, applyFilters } = useConten
 const { selectedMetadataFilters, metadataFilterCategories, applyMetadataFilters } =
 	useContentMetadataFilters(ctx.items, ctx.filterPersistKey, {
 		showSharedContent: ctx.showSharedContentFilter,
+		showModpackContent: ctx.showModpackContentFilter,
 		showEnabledFor: !!ctx.setEnabledFor,
 		showEnvironmentWarnings: ctx.showEnvironmentWarnings,
 	})
@@ -1160,7 +1161,7 @@ const confirmUnlinkModal = ref<InstanceType<typeof ConfirmUnlinkModal>>()
 				<template v-if="ctx.items.value.length > 0">
 					<div class="flex flex-col gap-2">
 						<span v-if="ctx.managedContent.value" class="mb-2 text-xl font-semibold text-contrast">
-							{{ formatMessage(messages.additionalContent) }}
+							{{ ctx.contentListHeading?.value ?? formatMessage(messages.additionalContent) }}
 						</span>
 
 						<div class="flex flex-wrap items-center gap-2">

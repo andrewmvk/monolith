@@ -4,6 +4,7 @@ import {
 	ChevronRightIcon,
 	CodeIcon,
 	CoffeeIcon,
+	HistoryIcon,
 	InfoIcon,
 	ServerStackIcon,
 	Settings2Icon,
@@ -24,6 +25,7 @@ import type { PlatformTag } from '@modrinth/utils'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, nextTick, ref, watch } from 'vue'
 
+import { storedModpackHistoryQueryOptions } from '@/features/modpack-history/queries'
 import InviteSettings from '@/features/server-invites/invite-settings.vue'
 import { serverInviteLinkQueryOptions } from '@/features/server-invites/queries'
 import { get_project_v3 } from '@/helpers/cache'
@@ -32,6 +34,7 @@ import { get_loader_versions } from '@/helpers/metadata'
 import { get_game_versions, get_loaders } from '@/helpers/tags'
 import type { GameInstance } from '@/helpers/types'
 
+import CustomizationsSettings from './customizations-settings.vue'
 import GeneralSettings from './general-settings.vue'
 import HooksSettings from './hooks-settings.vue'
 import InstallationSettings from './installation-settings.vue'
@@ -57,6 +60,19 @@ const handleUnlinked = () => emit('unlinked')
 
 const instanceRef = computed(() => props.instance)
 const inviteLinkQuery = useQuery(computed(() => serverInviteLinkQueryOptions(props.instance.id)))
+const historyQuery = useQuery(
+	computed(() => storedModpackHistoryQueryOptions({ kind: 'instance', id: props.instance.id })),
+)
+const hasLinkedPack = computed(
+	() =>
+		props.instance.link?.type === 'modrinth_modpack' ||
+		props.instance.link?.type === 'imported_modpack',
+)
+const customizationsShown = computed(() => {
+	const stored = historyQuery.data.value
+	if (!historyQuery.isSuccess.value || !stored) return false
+	return hasLinkedPack.value || !!stored.current
+})
 const tabbedModal = ref<InstanceType<typeof TabbedModal> | null>(null)
 let onAfterClose: (() => void) | undefined
 
@@ -125,6 +141,16 @@ const tabs = computed<TabbedModalTab[]>(() => [
 		icon: WrenchIcon,
 		category: tabCategories.instance,
 		content: InstallationSettings,
+	},
+	{
+		name: defineMessage({
+			id: 'instance.settings.tabs.customizations',
+			defaultMessage: 'Customizations',
+		}),
+		icon: HistoryIcon,
+		category: tabCategories.instance,
+		content: CustomizationsSettings,
+		shown: customizationsShown.value,
 	},
 	{
 		name: defineMessage({

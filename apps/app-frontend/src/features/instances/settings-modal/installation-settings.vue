@@ -17,6 +17,8 @@ import { computed, ref } from 'vue'
 
 import { useManagedContentPolicy } from '@/composables/instances/use-managed-content-policy'
 import { useAppSettings } from '@/composables/use-app-settings.ts'
+import { invalidateModpackHistory } from '@/features/modpack-history/queries'
+import { useInstanceModpackUpdate } from '@/features/modpack-history/use-instance-modpack-update'
 import { trackEvent } from '@/helpers/analytics'
 import { get_project_versions, get_version } from '@/helpers/cache'
 import {
@@ -46,6 +48,7 @@ const appEvents = injectAppEvents()
 const filePicker = injectFilePicker()
 const { formatMessage } = useVIntl()
 const queryClient = useQueryClient()
+const { reviewBeforeUpdate } = useInstanceModpackUpdate()
 const debug = useDebugLogger('AppInstallationSettings')
 const appSettings = useAppSettings()
 
@@ -198,6 +201,12 @@ function getManifest(loader: string) {
 async function installLocalModpackFromPicker() {
 	const picked = await filePicker.pickModpackFile({ readFile: false })
 	if (!picked?.path) return false
+
+	const reviewed = await reviewBeforeUpdate(
+		{ id: instance.value.id, name: instance.value.name },
+		{ type: 'file', path: picked.path },
+	)
+	if (reviewed === 'handled') return false
 
 	const job = await install_pack_to_existing_instance(instance.value.id, {
 		type: 'fromFile',
@@ -435,6 +444,7 @@ provideInstallationSettings({
 		await queryClient.invalidateQueries({
 			queryKey: ['linkedModpackInfo', instance.value.id],
 		})
+		void invalidateModpackHistory(queryClient)
 		onUnlinked()
 		debug('unlinkModpack: done')
 	},
@@ -461,7 +471,17 @@ provideInstallationSettings({
 			versionId: version.id,
 			instanceId: instance.value.id,
 		})
-		await update_managed_modrinth_version(instance.value.id, version.id)
+		const link = instance.value.link
+		const reviewed =
+			link?.type === 'modrinth_modpack'
+				? await reviewBeforeUpdate(
+						{ id: instance.value.id, name: instance.value.name },
+						{ type: 'modrinth', project_id: link.project_id, version_id: version.id },
+					)
+				: 'proceed'
+		if (reviewed === 'proceed') {
+			await update_managed_modrinth_version(instance.value.id, version.id)
+		}
 		await queryClient.invalidateQueries({
 			queryKey: ['linkedModpackInfo', instance.value.id],
 		})

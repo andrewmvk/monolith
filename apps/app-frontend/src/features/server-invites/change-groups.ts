@@ -8,9 +8,17 @@ import { splitConfigPath } from './change-summary'
 
 type ItemKind = 'mod' | 'config' | 'game' | 'loader'
 
-export type ChangeKind = 'added' | 'updated' | 'removed' | 'yours' | 'kept'
+export type ChangeKind =
+	| 'added'
+	| 'updated'
+	| 'removed'
+	| 'yours'
+	| 'kept'
+	| 'disabled'
+	| 'enabled'
+	| 'inapplicable'
 
-export type GroupId = 'game' | 'mods' | 'configs'
+export type GroupId = 'game' | 'mods' | 'configs' | 'inapplicable'
 
 export interface ChangeRow {
 	id: string
@@ -23,9 +31,12 @@ export interface ChangeRow {
 	version: string | null
 	external: boolean
 	dependency: boolean
+	disabled: boolean
 	conflict: boolean
 	reason: ConfigConflictReason | null
 	configPath: string | null
+	choiceName?: string
+	detail?: string | null
 }
 
 export interface ChangeGroup {
@@ -34,17 +45,20 @@ export interface ChangeGroup {
 	choices: number
 }
 
-const GROUP_ORDER: GroupId[] = ['game', 'mods', 'configs']
+const GROUP_ORDER: GroupId[] = ['game', 'mods', 'configs', 'inapplicable']
 
 const CHANGE_ORDER: Record<ChangeKind, number> = {
 	yours: 0,
 	added: 1,
 	updated: 2,
-	removed: 3,
-	kept: 4,
+	enabled: 3,
+	disabled: 4,
+	removed: 5,
+	kept: 6,
+	inapplicable: 7,
 }
 
-const blankRow = {
+export const blankRow = {
 	name: '',
 	folder: '',
 	shortFolder: '',
@@ -52,6 +66,7 @@ const blankRow = {
 	version: null,
 	external: false,
 	dependency: false,
+	disabled: false,
 	conflict: false,
 	reason: null,
 	configPath: null,
@@ -115,7 +130,7 @@ function configRow(change: ConfigChange): ChangeRow {
 	}
 }
 
-function compareRows(a: ChangeRow, b: ChangeRow) {
+export function compareRows(a: ChangeRow, b: ChangeRow) {
 	return (
 		Number(b.external) - Number(a.external) ||
 		CHANGE_ORDER[a.change] - CHANGE_ORDER[b.change] ||

@@ -30,6 +30,7 @@ interface MetadataFilterDefinition {
 
 interface ContentMetadataFilterConfig {
 	showSharedContent?: Ref<boolean> | Readonly<Ref<boolean>>
+	showModpackContent?: Ref<boolean> | Readonly<Ref<boolean>>
 	showEnvironmentWarnings?: boolean
 	showEnabledFor?: boolean
 	showUpdates?: boolean
@@ -155,6 +156,14 @@ const messages = defineMessages({
 		id: 'content.metadata-filter.shared-content',
 		defaultMessage: 'Shared content',
 	},
+	modpackContent: {
+		id: 'content.metadata-filter.modpack-content',
+		defaultMessage: 'From modpack',
+	},
+	ownContent: {
+		id: 'content.metadata-filter.own-content',
+		defaultMessage: 'Added by you',
+	},
 })
 
 export function useContentMetadataFilters(
@@ -185,6 +194,10 @@ export function useContentMetadataFilters(
 	function isOpenSource(item: ContentItem) {
 		const licenseId = item.project?.license?.id.replace(/-(?:only|or-later)$/, '')
 		return !!licenseId && openSourceLicenseIds.has(licenseId)
+	}
+
+	function isModpackContent(item: ContentItem) {
+		return item.source_kind === 'modrinth_modpack' || item.source_kind === 'imported_modpack'
 	}
 
 	function isExternal(item: ContentItem) {
@@ -301,6 +314,28 @@ export function useContentMetadataFilters(
 			values: (item) =>
 				isExternal(item) ? [option('external', formatMessage(messages.external))] : [],
 		},
+		...(config?.showModpackContent?.value
+			? [
+					{
+						key: 'modpack_content',
+						label: formatMessage(messages.modpackContent),
+						direct: true,
+						values: (item: ContentItem) =>
+							isModpackContent(item)
+								? [option('modpack_content', formatMessage(messages.modpackContent))]
+								: [],
+					},
+					{
+						key: 'own_content',
+						label: formatMessage(messages.ownContent),
+						direct: true,
+						values: (item: ContentItem) =>
+							isModpackContent(item)
+								? []
+								: [option('own_content', formatMessage(messages.ownContent))],
+					},
+				]
+			: []),
 		...(config?.showSharedContent?.value
 			? [
 					{

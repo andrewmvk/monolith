@@ -87,6 +87,7 @@
 							<span class="hidden truncate @[600px]:inline">{{ row.folder }}</span>
 						</template>
 					</span>
+					<span v-if="row.detail" class="truncate text-xs text-secondary">{{ row.detail }}</span>
 				</div>
 				<span
 					v-if="row.version"
@@ -95,6 +96,9 @@
 				>
 					{{ row.version }}
 				</span>
+				<div v-if="$slots['row-action']" class="ml-auto shrink-0">
+					<slot name="row-action" :row="row" />
+				</div>
 				<div
 					v-if="row.conflict && row.configPath"
 					class="basis-full pl-8 @[560px]:basis-auto @[560px]:pl-0"
@@ -104,7 +108,9 @@
 						:items="choiceItems"
 						:neutral-items="neutralChoices"
 						:format-label="choiceLabel"
-						:aria-label="formatMessage(messages.choiceFor, { path: row.configPath })"
+						:aria-label="
+							formatMessage(messages.choiceFor, { path: row.choiceName ?? row.configPath })
+						"
 						@update:model-value="setChoice(row.configPath, $event)"
 					/>
 				</div>
@@ -114,7 +120,14 @@
 </template>
 
 <script setup lang="ts">
-import { CircleAlertIcon, FileCogIcon, GameIcon, PackageIcon, PencilIcon } from '@modrinth/assets'
+import {
+	BanIcon,
+	CircleAlertIcon,
+	FileCogIcon,
+	GameIcon,
+	PackageIcon,
+	PencilIcon,
+} from '@modrinth/assets'
 import { defineMessages, type MessageDescriptor, SegmentedControl, useVIntl } from '@modrinth/ui'
 import { type Component, computed } from 'vue'
 
@@ -124,7 +137,7 @@ import type { ChangeGroup, ChangeRow, GroupId } from './change-groups'
 import { changeSymbols } from './change-symbols'
 import type { ConfigChoice } from './config-apply'
 
-const props = defineProps<{ group: ChangeGroup }>()
+const props = defineProps<{ group: ChangeGroup; theirsLabel?: string }>()
 
 const choices = defineModel<Record<string, ConfigChoice>>({ required: true })
 
@@ -147,6 +160,7 @@ const messages = defineMessages({
 		defaultMessage: 'Not published on Modrinth',
 	},
 	dependency: { id: 'server-invites.changes.dependency', defaultMessage: 'Dependency' },
+	disabled: { id: 'server-invites.changes.disabled', defaultMessage: 'Disabled' },
 	keptDetail: {
 		id: 'server-invites.changes.kept-detail',
 		defaultMessage: 'You edited it, so it stays',
@@ -195,12 +209,17 @@ const groupMessages = defineMessages({
 	game: { id: 'server-invites.changes.group.game', defaultMessage: 'Game and loader' },
 	mods: { id: 'server-invites.changes.group.mods', defaultMessage: 'Mods' },
 	configs: { id: 'server-invites.changes.group.configs', defaultMessage: 'Configs' },
+	inapplicable: {
+		id: 'modpack-history.changes.group.inapplicable',
+		defaultMessage: 'Your changes that do not apply',
+	},
 })
 
 const groupIcons: Record<GroupId, Component> = {
 	game: GameIcon,
 	mods: PackageIcon,
 	configs: FileCogIcon,
+	inapplicable: BanIcon,
 }
 
 const externalStyle = {
@@ -255,6 +274,9 @@ function marker(row: ChangeRow) {
 	if (row.change === 'kept') {
 		return { text: formatMessage(messages.keptDetail), detail: undefined, tone: '' }
 	}
+	if (row.disabled) {
+		return { text: formatMessage(messages.disabled), detail: undefined, tone: '' }
+	}
 	if (row.dependency) {
 		return { text: formatMessage(messages.dependency), detail: undefined, tone: '' }
 	}
@@ -262,7 +284,8 @@ function marker(row: ChangeRow) {
 }
 
 function choiceLabel(choice: ConfigChoice) {
-	return formatMessage(choice === 'mine' ? messages.keepMine : messages.useOwners)
+	if (choice === 'mine') return formatMessage(messages.keepMine)
+	return props.theirsLabel ?? formatMessage(messages.useOwners)
 }
 
 function setChoice(path: string, choice: ConfigChoice | undefined) {

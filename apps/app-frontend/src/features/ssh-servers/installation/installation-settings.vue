@@ -102,7 +102,7 @@ const router = useRouter()
 const serverSettings = injectServerSettings()
 const closeModal = () => serverSettings.closeModal?.()
 const { installServer, saveInstallation } = useSshInstall()
-const { installModpack, unlinkModpack } = useSshModpackInstall()
+const { installModpack, unlinkModpack, reviewBeforeUpdate } = useSshModpackInstall()
 const { platforms, supportFor } = useSshInstallPlatforms()
 
 const layout = useTemplateRef<InstanceType<typeof InstallationSettingsLayout>>('layout')
@@ -190,7 +190,7 @@ const busy = ref(false)
 async function whileWorking<T>(task: () => Promise<T>) {
 	busy.value = true
 	try {
-		await task()
+		return await task()
 	} finally {
 		busy.value = false
 	}
@@ -271,6 +271,12 @@ async function replaceModpackContent(source: SshModpackSource) {
 	)
 }
 
+async function updateModpackContent(source: SshModpackSource) {
+	if (!modpack.value) return
+	const reviewed = await whileWorking(() => reviewBeforeUpdate(props.server, source))
+	if (reviewed === 'proceed') await replaceModpackContent(source)
+}
+
 async function reinstallModpack() {
 	const linked = modpack.value
 	if (linked?.source === 'file') {
@@ -286,7 +292,7 @@ async function reinstallModpack() {
 
 async function reinstallFromChosenFile() {
 	const [path] = await pickLocalPaths('files', ['mrpack'])
-	if (path) await replaceModpackContent({ type: 'file', path })
+	if (path) await updateModpackContent({ type: 'file', path })
 }
 
 provideInstallationSettings({
@@ -400,7 +406,7 @@ provideInstallationSettings({
 	async onModpackVersionConfirm(version) {
 		const linked = modpack.value
 		if (!linked?.project_id || linked.source === 'file') return
-		await replaceModpackContent({
+		await updateModpackContent({
 			type: linked.source,
 			project_id: linked.project_id,
 			version_id: version.id,

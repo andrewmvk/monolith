@@ -83,6 +83,12 @@ export interface SshContentItem {
 
 export interface SshContent {
 	items: SshContentItem[]
+	modpack: SshContentModpack | null
+}
+
+export interface SshContentModpack {
+	name: string
+	version: string | null
 }
 
 interface SshResolutionPreferences {

@@ -15,7 +15,6 @@ import {
 	isIncompatibleEnvironment,
 	isRequiredEnvironment,
 	type ManagedContentData,
-	type ManagedContentModal,
 	resolveDependencyChain,
 	type ShareModal,
 	summarizeManagedContent,
@@ -32,6 +31,8 @@ import {
 	isCurseForgeId,
 	projectPagePath,
 } from '@/features/curseforge/adapters'
+import { isModpackContentItem, usePackContentLabels } from '@/features/modpack-history/pack-content'
+import { usePackContentChanges } from '@/features/modpack-history/use-pack-content-changes'
 import {
 	deleteSshContent,
 	setSshContentEnabled,
@@ -90,6 +91,7 @@ const messages = defineMessages({
 		id: 'app.ssh-servers.content.change-sides-title',
 		defaultMessage: 'Change where {name} is enabled',
 	},
+
 	changeSidesDescription: {
 		id: 'app.ssh-servers.content.change-sides-description',
 		defaultMessage:
@@ -202,6 +204,10 @@ export function useSshContentManager(
 		}
 	}
 
+	const packSourceKind = computed(() =>
+		toValue(server)?.modpack?.source === modrinth ? modrinth_modpack : imported_modpack,
+	)
+
 	function toContentItem(item: SshContentItem): ContentItem {
 		const project = item.project
 		const progress = progressByPath.value[item.path]
@@ -252,12 +258,13 @@ export function useSshContentManager(
 			size: item.size,
 			date_added: new Date(item.modified * 1000).toISOString(),
 			project_type: item.kind,
-			has_update: item.has_update,
+			has_update: item.has_update && !item.from_modpack,
 			update_version_id: item.update_version_id,
 			environment: item.environment ?? undefined,
 			installing: progress !== undefined,
 			installProgress: progress,
 			embeddedIcon: embeddedIconOf(item),
+			source_kind: item.from_modpack ? packSourceKind.value : undefined,
 		}
 	}
 
@@ -266,9 +273,7 @@ export function useSshContentManager(
 	const modpackItems = computed(() =>
 		linkedModpack.value ? allItems.value.filter((item) => item.from_modpack) : [],
 	)
-	const rawItems = computed(() =>
-		linkedModpack.value ? allItems.value.filter((item) => !item.from_modpack) : allItems.value,
-	)
+	const rawItems = allItems
 	const contentItems = computed<ContentItem[]>(() => rawItems.value.map(toContentItem))
 	const itemsByPath = computed(() => new Map(allItems.value.map((item) => [item.path, item])))
 	const relations = computed(() => buildContentRelations(allItems.value))
@@ -299,7 +304,20 @@ export function useSshContentManager(
 	}
 
 	const modpackProject = useSshModpackProject(server)
-	const modpackContentModal = ref<InstanceType<typeof ManagedContentModal>>()
+	const packChanges = usePackContentChanges(() =>
+		linkedModpack.value ? { kind: 'ssh_server', id: toValue(serverId) } : null,
+	)
+	const packLabels = usePackContentLabels(() => {
+		const linked = linkedModpack.value
+		if (!linked) return null
+		const project = modpackProject.data.value
+		return {
+			id: linked.project_id ?? linked.name,
+			slug: project?.slug ?? linked.project_id ?? linked.name,
+			name: project?.title ?? linked.name,
+			iconUrl: project?.icon_url ?? undefined,
+		}
+	})
 	const managedContent = computed<ManagedContentData | null>(() => {
 		const linked = linkedModpack.value
 		if (!linked) return null
@@ -322,8 +340,9 @@ export function useSshContentManager(
 		}
 	})
 
-	function viewManagedContent() {
-		modpackContentModal.value?.show(modpackItems.value.map(toContentItem))
+	function packChangesOf(path: string) {
+		const raw = itemsByPath.value.get(path)
+		return raw?.from_modpack ? packChanges.changesOf(raw.project_id, raw.path) : []
 	}
 
 	const error = computed<Error | null>(() => {
@@ -333,6 +352,7 @@ export function useSshContentManager(
 	})
 
 	function reload() {
+		if (linkedModpack.value) packChanges.refreshSoon()
 		return queryClient.invalidateQueries({ queryKey: queryKey.value, exact: true })
 	}
 
@@ -550,6 +570,8 @@ export function useSshContentManager(
 			installProgress: item.installProgress,
 			hasUpdate: item.has_update,
 			embeddedIcon: item.embeddedIcon,
+			hideSwitchVersion: isModpackContentItem(item) || undefined,
+			source: item.source_kind ? packLabels.source.value : undefined,
 		}
 	}
 
@@ -559,7 +581,6 @@ export function useSshContentManager(
 		error,
 		managedContent,
 		isPackLocked: ref(false),
-		viewManagedContent,
 		openManagedContentSettings: options?.openInstallationSettings,
 		isBusy,
 		busyMessage,
@@ -594,6 +615,8 @@ export function useSshContentManager(
 		getItemId: (item) => item.id,
 		mapToTableItem,
 		filterPersistKey: `ssh-server:${toValue(serverId)}`,
+		showModpackContentFilter: computed(() => !!linkedModpack.value),
+		contentListHeading: packLabels.heading,
 	}
 
 	return {
@@ -615,6 +638,6 @@ export function useSshContentManager(
 		busyMessage,
 		reload,
 		managedContent,
-		modpackContentModal,
+		packChangesOf,
 	}
 }
