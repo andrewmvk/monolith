@@ -9,6 +9,7 @@ Only the desktop app is of interest to the fork: the Tauri shell (`apps/app`), t
 ### What is different from the original app
 
 - **Offline account.** Play with a username only, with no Microsoft, Mojang or Modrinth login. The Modrinth onboarding checklist is removed.
+- **CurseForge as a second content source.** Browse, search and install mods, modpacks, resource packs, shaders and data packs from CurseForge next to Modrinth. Optional, and it needs an API key at build time (see below).
 - **Shared UI additions.** Backward-compatible optional props, slots and providers in `packages/ui`. The website keeps working unchanged.
 - **Zero-telemetry direction.** The fork adds no telemetry of its own. Some upstream reporting and the ads window are still present.
 - **Still planned:** removing the remaining telemetry and ads, and a rebrand.
@@ -18,6 +19,16 @@ A guide for developers and agents is in [`FORK.md`](FORK.md).
 ### Keeping up with upstream
 
 The fork is meant to follow newer Modrinth commits without losing its features. [`FORK.md`](FORK.md) lists where the fork touches upstream code and how to regenerate generated files.
+
+### CurseForge API key (optional)
+
+CurseForge support is switched off unless the build has an API key.
+
+1. Get your own key from CurseForge for this app. Do not reuse a key that belongs to another application.
+2. Put `CURSEFORGE_API_KEY=<your key>` on its own line in `packages/app-lib/.env`. That file is gitignored. **Never commit the key or paste it into an issue, a log or a document.**
+3. Rebuild. The key is compiled into the binary, so share builds only with people you trust. If cargo does not notice an edit to `.env`, touch the file to force a rebuild.
+
+Without the key the app builds and runs normally, and the CurseForge source is disabled with an explanation.
 
 ## About the original project
 

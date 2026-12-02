@@ -11,6 +11,7 @@ The fork is a stack of branches on top of `main`. Each branch holds one feature 
 | #   | Branch                 | Adds                                          | Start reading at                                                                                   |
 | --- | ---------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | 1   | `feat/offline-account` | Offline account, no Getting started checklist | `packages/app-lib/src/api/minecraft_auth.rs`, `apps/app-frontend/src/features/minecraft-accounts/` |
+| 2   | `feat/curseforge`      | CurseForge as a content source                | `packages/app-lib/src/curseforge/`, `apps/app-frontend/src/features/curseforge/`                   |
 
 ## Layout
 
@@ -66,8 +67,9 @@ The Tauri command lists in `apps/app/build.rs` and `apps/app/capabilities/plugin
 
 Both are optional, live in `packages/app-lib/.env` (gitignored) and are read by `packages/app-lib/build.rs` without `$` expansion. Adding a variable is a user step. Touch `.env` if cargo does not notice an edit.
 
-| Variable | Feature | Without it |
-| -------- | ------- | ---------- |
+| Variable             | Feature    | Without it        |
+| -------------------- | ---------- | ----------------- |
+| `CURSEFORGE_API_KEY` | CurseForge | CurseForge is off |
 
 ## Keeping up with upstream
 
