@@ -10,6 +10,7 @@ Only the desktop app is of interest to the fork: the Tauri shell (`apps/app`), t
 
 - **Offline account.** Play with a username only, with no Microsoft, Mojang or Modrinth login. The Modrinth onboarding checklist is removed.
 - **CurseForge as a second content source.** Browse, search and install mods, modpacks, resource packs, shaders and data packs from CurseForge next to Modrinth. Optional, and it needs an API key at build time (see below).
+- **Self-hosted servers over SSH.** Add your own Minecraft server and manage it with the same pages as Modrinth Hosting, without a Modrinth account: files, console, `server.properties`, content, backups, server software and modpack installation.
 - **Shared UI additions.** Backward-compatible optional props, slots and providers in `packages/ui`. The website keeps working unchanged.
 - **Zero-telemetry direction.** The fork adds no telemetry of its own. Some upstream reporting and the ads window are still present.
 - **Still planned:** removing the remaining telemetry and ads, and a rebrand.

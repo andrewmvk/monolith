@@ -8,10 +8,11 @@ This file is a jump start for developers and agents: what the fork adds, where i
 
 The fork is a stack of branches on top of `main`. Each branch holds one feature and builds on the branches above it in this table.
 
-| #   | Branch                 | Adds                                          | Start reading at                                                                                   |
-| --- | ---------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| 1   | `feat/offline-account` | Offline account, no Getting started checklist | `packages/app-lib/src/api/minecraft_auth.rs`, `apps/app-frontend/src/features/minecraft-accounts/` |
-| 2   | `feat/curseforge`      | CurseForge as a content source                | `packages/app-lib/src/curseforge/`, `apps/app-frontend/src/features/curseforge/`                   |
+| #   | Branch                    | Adds                                                                                 | Start reading at                                                                                             |
+| --- | ------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| 1   | `feat/offline-account`    | Offline account, no Getting started checklist                                        | `packages/app-lib/src/api/minecraft_auth.rs`, `apps/app-frontend/src/features/minecraft-accounts/`           |
+| 2   | `feat/curseforge`         | CurseForge as a content source                                                       | `packages/app-lib/src/curseforge/`, `apps/app-frontend/src/features/curseforge/`                             |
+| 3   | `feat/self-hosted-server` | Self-hosted servers over SSH: files, console, properties, content, backups, installs | `packages/app-lib/src/ssh/`, `packages/app-lib/src/api/ssh_*`, `apps/app-frontend/src/features/ssh-servers/` |
 
 ## Layout
 
