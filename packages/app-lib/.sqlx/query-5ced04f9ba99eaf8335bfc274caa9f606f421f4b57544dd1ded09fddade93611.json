@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT OR IGNORE INTO ssh_server_modpack_content (server_id, path) VALUES (?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "5ced04f9ba99eaf8335bfc274caa9f606f421f4b57544dd1ded09fddade93611"
+}

@@ -12,6 +12,7 @@ use modrinth_content_management::{
     resolve_content,
 };
 use parking_lot::Mutex;
+use sha2::Digest;
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::net::SocketAddr;
@@ -491,6 +492,7 @@ async fn a_download_is_checked_against_its_hash_and_carries_no_key() {
         downloaded.sha1,
         sha1_smol::Sha1::from(&body[..]).digest().to_string()
     );
+    assert_eq!(downloaded.sha512.len(), sha2::Sha512::output_size() * 2);
     let requests = mock.requests.lock();
     assert!(!requests[0].headers.contains_key("x-api-key"));
 }
@@ -800,9 +802,43 @@ fn relation_types_map_to_dependency_types() {
 }
 
 #[tokio::test]
+async fn files_are_identified_by_their_fingerprints() {
+    let mock = serve(|request| {
+        let sent: serde_json::Value =
+            serde_json::from_str(&request.body).unwrap();
+        assert_eq!(request.path, "/v1/fingerprints/432");
+        assert_eq!(sent["fingerprints"], serde_json::json!([111, 222]));
+        Reply::json(
+            200,
+            r#"{"data":{"isCacheBuilt":true,"exactMatches":[
+                {"id":100,"file":{"id":1002,"modId":100,"fileFingerprint":111,"gameVersions":["1.20.1"]},"latestFiles":[]}
+            ],"unmatchedFingerprints":[222]}}"#,
+        )
+    })
+    .await;
+
+    let matches = client(&mock.url())
+        .fingerprint_matches(&[111, 222])
+        .await
+        .unwrap();
+
+    assert_eq!(matches.exact_matches.len(), 1);
+    assert_eq!(matches.exact_matches[0].file.mod_id, 100);
+    assert_eq!(matches.exact_matches[0].file.file_fingerprint, 111);
+}
+
+#[tokio::test]
 async fn nothing_is_asked_when_there_is_nothing_to_identify() {
     let mock = serve(|_| Reply::json(200, "{}")).await;
     let client = client(&mock.url());
+    assert!(
+        client
+            .fingerprint_matches(&[])
+            .await
+            .unwrap()
+            .exact_matches
+            .is_empty()
+    );
     assert!(client.get_mods(&[]).await.unwrap().is_empty());
     assert_eq!(mock.count(), 0);
 }

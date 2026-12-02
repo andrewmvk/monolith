@@ -132,18 +132,18 @@ impl<T: Read + Seek + Send> ZipReadSeek for T {}
 type MrpackZipArchive = zip::ZipArchive<Box<dyn ZipReadSeek>>;
 
 #[derive(Clone)]
-struct MrpackZipEntry {
-    name: String,
-    size: u64,
+pub(crate) struct MrpackZipEntry {
+    pub(crate) name: String,
+    pub(crate) size: u64,
 }
 
-struct MrpackZipReader {
+pub(crate) struct MrpackZipReader {
     archive: Arc<std::sync::Mutex<MrpackZipArchive>>,
     entries: Vec<MrpackZipEntry>,
 }
 
 impl MrpackZipReader {
-    async fn new(file: &CreatePackFile) -> crate::Result<Self> {
+    pub(crate) async fn new(file: &CreatePackFile) -> crate::Result<Self> {
         let source = match file {
             CreatePackFile::Bytes(bytes) => either::Either::Left(bytes.clone()),
             CreatePackFile::Downloaded(file) => {
@@ -180,11 +180,11 @@ impl MrpackZipReader {
         .await?
     }
 
-    fn entries(&self) -> &[MrpackZipEntry] {
+    pub(crate) fn entries(&self) -> &[MrpackZipEntry] {
         &self.entries
     }
 
-    async fn read_entry_to_string(
+    pub(crate) async fn read_entry_to_string(
         &mut self,
         index: usize,
     ) -> crate::Result<String> {
@@ -226,7 +226,7 @@ impl MrpackZipReader {
         task.await?
     }
 
-    async fn extract_entry(
+    pub(crate) async fn extract_entry(
         &mut self,
         index: usize,
         path: &Path,

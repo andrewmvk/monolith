@@ -3,7 +3,7 @@
 use super::client::CurseForgeClient;
 use super::model::{File, HASH_MD5, HASH_SHA1, Mod};
 use crate::ErrorKind;
-use crate::util::content_hash::{encode_hex, temporary_file};
+use crate::util::content_hash::{ContentHasher, encode_hex, temporary_file};
 use crate::util::fetch::FetchProgressFn;
 use reqwest::redirect;
 use sha2::Digest;
@@ -27,6 +27,17 @@ pub(crate) fn is_allowed_download_url(url: &Url) -> bool {
         && url
             .host_str()
             .is_some_and(|host| ALLOWED_DOWNLOAD_HOSTS.contains(&host))
+}
+
+/// Whether `address`, which is not parsed, starts with the address of one of
+/// the hosts CurseForge serves files from.
+pub(crate) fn is_allowed_download_address(address: &str) -> bool {
+    address.strip_prefix("https://").is_some_and(|rest| {
+        ALLOWED_DOWNLOAD_HOSTS.iter().any(|host| {
+            rest.strip_prefix(host)
+                .is_some_and(|path| path.starts_with('/'))
+        })
+    })
 }
 
 static DOWNLOAD_CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| {
@@ -59,6 +70,7 @@ pub(crate) struct DownloadedFile {
     pub url: String,
     pub size: u64,
     pub sha1: String,
+    pub sha512: String,
 }
 
 /// The page of a file on the CurseForge website, for what has to be
@@ -204,6 +216,7 @@ async fn download_once(
     }
     let total = response.content_length().unwrap_or(file.file_length);
     let (mut output, path) = temporary_file(None).await?;
+    let mut sha512 = ContentHasher::default();
     let mut sha1 = sha1_smol::Sha1::new();
     let mut md5 = <md5::Md5 as Digest>::new();
     let mut size = 0_u64;
@@ -213,6 +226,7 @@ async fn download_once(
     {
         let chunk = chunk.map_err(transport_failure)?;
         output.write_all(&chunk).await?;
+        sha512.update(&chunk);
         sha1.update(&chunk);
         Digest::update(&mut md5, &chunk);
         size += chunk.len() as u64;
@@ -231,6 +245,7 @@ async fn download_once(
         url: url.to_owned(),
         size,
         sha1,
+        sha512: sha512.finish(size).sha512,
     })
 }
 

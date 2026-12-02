@@ -1,0 +1,290 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\tSELECT\n\t\t\tid AS \"id!: String\",\n\t\t\tname AS \"name!: String\",\n\t\t\thost AS \"host!: String\",\n\t\t\tport AS \"port!: i64\",\n\t\t\tusername AS \"username!: String\",\n\t\t\tauth_method AS \"auth_method!: String\",\n\t\t\tprivate_key_path,\n\t\t\tencrypted_secret,\n\t\t\thost_key_fingerprint,\n\t\t\tremote_root AS \"remote_root!: String\",\n\t\t\tcapabilities,\n\t\t\tjoin_address,\n\t\t\tgame_version,\n\t\t\tloader,\n\t\t\tloader_version,\n\t\t\tmodpack_source,\n\t\t\tmodpack_project_id,\n\t\t\tmodpack_version_id,\n\t\t\tmodpack_name,\n\t\t\tmodpack_version,\n\t\t\tmodpack_file_name,\n\t\t\tcreated AS \"created!: i64\",\n\t\t\tmodified AS \"modified!: i64\"\n\t\tFROM ssh_servers\n\t\tWHERE ?1 IS NULL OR id = ?1\n\t\tORDER BY name COLLATE NOCASE, created\n\t\t",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ssh_servers",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "name!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ssh_servers",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "host!: String",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ssh_servers",
+            "name": "host"
+          }
+        }
+      },
+      {
+        "name": "port!: i64",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "ssh_servers",
+            "name": "port"
+          }
+        }
+      },
+      {
+        "name": "username!: String",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ssh_servers",
+            "name": "username"
+          }
+        }
+      },
+      {
+        "name": "auth_method!: String",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ssh_servers",
+            "name": "auth_method"
+          }
+        }
+      },
+      {
+        "name": "private_key_path",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ssh_servers",
+            "name": "private_key_path"
+          }
+        }
+      },
+      {
+        "name": "encrypted_secret",
+        "ordinal": 7,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "ssh_servers",
+            "name": "encrypted_secret"
+          }
+        }
+      },
+      {
+        "name": "host_key_fingerprint",
+        "ordinal": 8,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ssh_servers",
+            "name": "host_key_fingerprint"
+          }
+        }
+      },
+      {
+        "name": "remote_root!: String",
+        "ordinal": 9,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ssh_servers",
+            "name": "remote_root"
+          }
+        }
+      },
+      {
+        "name": "capabilities",
+        "ordinal": 10,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ssh_servers",
+            "name": "capabilities"
+          }
+        }
+      },
+      {
+        "name": "join_address",
+        "ordinal": 11,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ssh_servers",
+            "name": "join_address"
+          }
+        }
+      },
+      {
+        "name": "game_version",
+        "ordinal": 12,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ssh_servers",
+            "name": "game_version"
+          }
+        }
+      },
+      {
+        "name": "loader",
+        "ordinal": 13,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ssh_servers",
+            "name": "loader"
+          }
+        }
+      },
+      {
+        "name": "loader_version",
+        "ordinal": 14,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ssh_servers",
+            "name": "loader_version"
+          }
+        }
+      },
+      {
+        "name": "modpack_source",
+        "ordinal": 15,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ssh_servers",
+            "name": "modpack_source"
+          }
+        }
+      },
+      {
+        "name": "modpack_project_id",
+        "ordinal": 16,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ssh_servers",
+            "name": "modpack_project_id"
+          }
+        }
+      },
+      {
+        "name": "modpack_version_id",
+        "ordinal": 17,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ssh_servers",
+            "name": "modpack_version_id"
+          }
+        }
+      },
+      {
+        "name": "modpack_name",
+        "ordinal": 18,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ssh_servers",
+            "name": "modpack_name"
+          }
+        }
+      },
+      {
+        "name": "modpack_version",
+        "ordinal": 19,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ssh_servers",
+            "name": "modpack_version"
+          }
+        }
+      },
+      {
+        "name": "modpack_file_name",
+        "ordinal": 20,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ssh_servers",
+            "name": "modpack_file_name"
+          }
+        }
+      },
+      {
+        "name": "created!: i64",
+        "ordinal": 21,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "ssh_servers",
+            "name": "created"
+          }
+        }
+      },
+      {
+        "name": "modified!: i64",
+        "ordinal": 22,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "ssh_servers",
+            "name": "modified"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "1e7bd6aad888edec44c518578cc891bb0fb344e1c3d270a356b953d12466edfa"
+}

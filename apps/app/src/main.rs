@@ -321,6 +321,13 @@ fn main() {
         .plugin(api::reports::init())
         .plugin(api::settings::init())
         .plugin(api::shortcuts::init())
+        .plugin(api::ssh_backups::init())
+        .plugin(api::ssh_console::init())
+        .plugin(api::ssh_content::init())
+        .plugin(api::ssh_files::init())
+        .plugin(api::ssh_install::init())
+        .plugin(api::ssh_properties::init())
+        .plugin(api::ssh_servers::init())
         .plugin(api::tags::init())
         .plugin(api::users::init())
         .plugin(api::utils::init())
@@ -352,6 +359,12 @@ fn main() {
             app.run(|app, event| {
                 #[cfg(not(any(feature = "updater", target_os = "macos")))]
                 let _ = app;
+
+                if matches!(&event, tauri::RunEvent::Exit) {
+                    tauri::async_runtime::block_on(
+                        theseus::ssh_files::disconnect_all(),
+                    );
+                }
 
                 if matches!(&event, tauri::RunEvent::ExitRequested { .. })
                     && let Err(error) = tauri::async_runtime::block_on(

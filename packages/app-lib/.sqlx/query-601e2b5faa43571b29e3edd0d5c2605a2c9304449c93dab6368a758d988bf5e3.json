@@ -1,0 +1,62 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\tSELECT\n\t\t\tid AS \"id!: String\",\n\t\t\tname AS \"name!: String\",\n\t\t\tcreated AS \"created!: i64\",\n\t\t\tselection AS \"selection!: String\"\n\t\tFROM ssh_server_backups\n\t\tWHERE server_id = ? AND id = ?\n\t\t",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ssh_server_backups",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "name!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ssh_server_backups",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "created!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "ssh_server_backups",
+            "name": "created"
+          }
+        }
+      },
+      {
+        "name": "selection!: String",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ssh_server_backups",
+            "name": "selection"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "601e2b5faa43571b29e3edd0d5c2605a2c9304449c93dab6368a758d988bf5e3"
+}

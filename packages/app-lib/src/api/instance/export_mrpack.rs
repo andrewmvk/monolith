@@ -92,12 +92,44 @@ struct ExportSelectionNode {
 }
 
 #[derive(Default)]
-struct ExportSelection {
+pub(crate) struct ExportSelection {
     root: ExportSelectionNode,
 }
 
 impl ExportSelection {
-    fn new(included_paths: Vec<String>, excluded_paths: Vec<String>) -> Self {
+    pub(crate) fn new(
+        included_paths: Vec<String>,
+        excluded_paths: Vec<String>,
+    ) -> Self {
+        Self::with_rules(
+            false,
+            included_paths,
+            excluded_paths,
+            is_path_exportable,
+        )
+    }
+
+    /// A selection that is not limited to what an instance may share, and
+    /// that chooses everything not ruled out when `selected_by_default`.
+    pub(crate) fn unrestricted(
+        selected_by_default: bool,
+        included_paths: Vec<String>,
+        excluded_paths: Vec<String>,
+    ) -> Self {
+        Self::with_rules(
+            selected_by_default,
+            included_paths,
+            excluded_paths,
+            |_| true,
+        )
+    }
+
+    fn with_rules(
+        selected_by_default: bool,
+        included_paths: Vec<String>,
+        excluded_paths: Vec<String>,
+        allowed: impl Fn(&SafeRelativeUtf8UnixPathBuf) -> bool,
+    ) -> Self {
         let mut rules = HashMap::new();
 
         for (paths, selected) in
@@ -108,7 +140,7 @@ impl ExportSelection {
                 else {
                     continue;
                 };
-                if path.as_str().is_empty() || !is_path_exportable(&path) {
+                if path.as_str().is_empty() || !allowed(&path) {
                     continue;
                 }
                 rules.insert(path.as_str().to_string(), selected);
@@ -116,17 +148,21 @@ impl ExportSelection {
         }
 
         let mut selection = Self::default();
+        selection.root.selected = Some(selected_by_default);
         for (path, selected) in rules {
             selection.root.insert(&path, selected);
         }
         selection
     }
 
-    fn is_included(&self, path: &SafeRelativeUtf8UnixPathBuf) -> bool {
+    pub(crate) fn is_included(
+        &self,
+        path: &SafeRelativeUtf8UnixPathBuf,
+    ) -> bool {
         self.resolve(path).0
     }
 
-    fn should_visit_directory(
+    pub(crate) fn should_visit_directory(
         &self,
         path: &SafeRelativeUtf8UnixPathBuf,
     ) -> bool {
@@ -278,7 +314,11 @@ pub async fn export_mrpack(
             };
             let size = tokio::fs::metadata(content.path()).await?.len();
             ensure_standard_zip_file_size(size)?;
-            override_files.push((content, relative_path, size));
+            override_files.push((
+                content,
+                format!("overrides/{relative_path}"),
+                size,
+            ));
         }
     }
 
@@ -298,16 +338,22 @@ pub async fn export_mrpack(
     tokio::task::spawn_blocking(move || {
         let file = std::fs::File::create(&export_path)
             .map_err(|error| IOError::with_path(error, &export_path))?;
-        write_mrpack_archive(file, override_files, &data, |bytes_written| {
-            emit_loading(&loading_bar, bytes_written as f64, None)
-        })
+        write_mrpack_archive(
+            file,
+            override_files,
+            &[],
+            &data,
+            |bytes_written| {
+                emit_loading(&loading_bar, bytes_written as f64, None)
+            },
+        )
     })
     .await??;
 
     Ok(())
 }
 
-fn ensure_standard_zip_file_size(size: u64) -> crate::Result<()> {
+pub(crate) fn ensure_standard_zip_file_size(size: u64) -> crate::Result<()> {
     if size > zip::ZIP64_BYTES_THR {
         bail!(STANDARD_ZIP_FILE_SIZE_ERROR);
     }
@@ -315,9 +361,13 @@ fn ensure_standard_zip_file_size(size: u64) -> crate::Result<()> {
     Ok(())
 }
 
-fn write_mrpack_archive<W, F>(
+/// Writes a pack: the files of `override_files` under the archive names they
+/// come with, the entries of `extra_entries` that other launchers ignore,
+/// then the manifest `packfile_data`.
+pub(crate) fn write_mrpack_archive<W, F>(
     writer: W,
-    override_files: Vec<(ReadableContent, SafeRelativeUtf8UnixPathBuf, u64)>,
+    override_files: Vec<(ReadableContent, String, u64)>,
+    extra_entries: &[(String, Vec<u8>)],
     packfile_data: &[u8],
     mut emit_progress: F,
 ) -> crate::Result<()>
@@ -330,10 +380,10 @@ where
     let mut writer = ZipWriter::new(writer);
     let mut buffer = vec![0_u8; EXPORT_COPY_BUFFER_SIZE];
 
-    for (content, relative_path, _) in override_files {
+    for (content, entry_name, _) in override_files {
         let path = content.path();
         writer
-            .start_file(format!("overrides/{relative_path}"), options)
+            .start_file(entry_name, options)
             .map_err(std::io::Error::from)?;
         let mut source = std::fs::File::open(path)
             .map_err(|error| IOError::with_path(error, path))?;
@@ -347,6 +397,13 @@ where
             writer.write_all(&buffer[..bytes_read])?;
             emit_progress(bytes_read as u64)?;
         }
+    }
+
+    for (entry_name, data) in extra_entries {
+        writer
+            .start_file(entry_name, options)
+            .map_err(std::io::Error::from)?;
+        writer.write_all(data)?;
     }
 
     writer

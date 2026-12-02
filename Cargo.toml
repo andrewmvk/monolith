@@ -177,6 +177,9 @@ redis = "1.7.1"
 regex = "1.13.1"
 reqwest = { version = "0.13.5", default-features = false, features = ["form", "query"] }
 rgb = "0.8.53"
+ring = "0.17.14"
+russh = { version = "=0.65.1", default-features = false, features = ["ring", "rsa"] }
+russh-sftp = "=3.0.1"
 rust_decimal = { version = "1.43.0", features = ["serde-with-float", "serde-with-str"] }
 rust_iso3166 = "0.2.0"
 rust-s3 = { version = "0.38.0", default-features = false, features = [
@@ -271,6 +274,7 @@ woothee = "0.13.0"
 xredis = { path = "packages/xredis" }
 yaserde = "0.12.0"
 zbus = "6.0.0"
+zeroize = "1.9.1"
 zip = { version = "9.0.5", default-features = false, features = [
   "bzip2",
   "deflate",

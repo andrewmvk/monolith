@@ -18,6 +18,7 @@ use crate::ErrorKind;
 use crate::api::pack::install_from::{
     EnvType, PackDependency, PackFile, PackFileHash, PackFormat,
 };
+use crate::ssh::content::pack::dependency_of;
 use crate::state::{SideType, State};
 use crate::util::fetch::FetchProgressFn;
 use futures::StreamExt;
@@ -27,19 +28,6 @@ use std::collections::HashMap;
 use std::io::{BufReader, Read, Seek, Write};
 use std::path::Path;
 use std::sync::Arc;
-
-/// The pack dependency that a loader name stands for.
-fn dependency_of(loader: &str) -> Option<PackDependency> {
-    [
-        (PackDependency::FabricLoader, "fabric"),
-        (PackDependency::QuiltLoader, "quilt"),
-        (PackDependency::NeoForge, "neoforge"),
-        (PackDependency::Forge, "forge"),
-    ]
-    .into_iter()
-    .find(|(_, name)| name.eq_ignore_ascii_case(loader))
-    .map(|(dependency, _)| dependency)
-}
 use tokio_util::sync::CancellationToken;
 
 const MODRINTH_INDEX: &str = "modrinth.index.json";
@@ -60,6 +48,14 @@ pub(crate) struct PreparedPack {
     pub mrpack: tempfile::TempPath,
     pub manifest: PackManifest,
     pub manual: Vec<ManualDownload>,
+}
+
+/// How far the pack's files are.
+#[derive(Debug, Clone)]
+pub(crate) struct PrepareProgress {
+    pub files_done: u64,
+    pub files_total: u64,
+    pub current: Option<String>,
 }
 
 fn open_archive(
@@ -84,6 +80,21 @@ fn read_entry<R: Read + Seek>(
         return Err(invalid("a file inside it is too large"));
     }
     Ok(Some(bytes))
+}
+
+/// Whether the archive at `path` is a CurseForge modpack: it has a
+/// `manifest.json` and is not already a Modrinth pack.
+pub(crate) async fn is_curseforge_pack(path: &Path) -> bool {
+    let path = path.to_path_buf();
+    tokio::task::spawn_blocking(move || {
+        let Ok(mut archive) = open_archive(&path) else {
+            return false;
+        };
+        archive.by_name(MANIFEST_NAME).is_ok()
+            && archive.by_name(MODRINTH_INDEX).is_err()
+    })
+    .await
+    .unwrap_or(false)
 }
 
 async fn read_manifest(path: &Path) -> crate::Result<PackManifest> {
@@ -288,14 +299,20 @@ fn write_pack(
 pub(crate) async fn prepare(
     state: &Arc<State>,
     source: &Path,
+    on_progress: Arc<dyn Fn(PrepareProgress) + Send + Sync>,
     cancel: &CancellationToken,
     mut progress: Option<&mut FetchProgressFn<'_>>,
 ) -> crate::Result<PreparedPack> {
     let client = client::shared()?;
     let manifest = read_manifest(source).await?;
     let (files, projects) = look_up(&client, &manifest).await?;
-
     let total = manifest.files.len() as u64;
+    on_progress(PrepareProgress {
+        files_done: 0,
+        files_total: total,
+        current: None,
+    });
+
     let listed: Vec<_> = manifest
         .files
         .iter()
@@ -313,19 +330,25 @@ pub(crate) async fn prepare(
     let mut downloads = futures::stream::iter(listed)
         .map(|(position, ids, file, project)| async move {
             if cancel.is_cancelled() {
-                return (position, Err(ErrorKind::SshCancelled.into()));
+                return (position, Err(ErrorKind::SshCancelled.into()), None);
             }
             let outcome =
                 fetch_one(state, client, file.as_ref(), project.as_ref(), ids)
                     .await;
-            (position, outcome)
+            (position, outcome, project.map(|project| project.name))
         })
         .buffer_unordered(DOWNLOAD_CONCURRENCY);
     let mut outcomes = Vec::new();
-    while let Some((position, outcome)) = downloads.next().await {
+    while let Some((position, outcome, name)) = downloads.next().await {
         outcomes.push((position, outcome?));
+        let finished = outcomes.len() as u64;
+        on_progress(PrepareProgress {
+            files_done: finished,
+            files_total: total,
+            current: name,
+        });
         if let Some(progress) = progress.as_mut() {
-            progress(outcomes.len() as u64, total).await?;
+            progress(finished, total).await?;
         }
     }
     drop(downloads);
@@ -377,6 +400,23 @@ mod tests {
         "files": [{"projectID": 1, "fileID": 2, "required": true}],
         "overrides": "overrides"
     }"#;
+
+    #[tokio::test]
+    async fn a_pack_with_a_manifest_is_a_curseforge_pack() {
+        let curseforge = write_zip(&[
+            ("manifest.json", MANIFEST),
+            ("overrides/config/a.toml", b"a = 1"),
+        ]);
+        let modrinth = write_zip(&[
+            ("manifest.json", MANIFEST),
+            ("modrinth.index.json", b"{}"),
+        ]);
+        let neither = write_zip(&[("readme.txt", b"hi")]);
+        assert!(is_curseforge_pack(&curseforge).await);
+        assert!(!is_curseforge_pack(&modrinth).await);
+        assert!(!is_curseforge_pack(&neither).await);
+        assert!(!is_curseforge_pack(Path::new("missing.zip")).await);
+    }
 
     #[test]
     fn the_written_pack_lists_the_files_and_carries_the_overrides() {

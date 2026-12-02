@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM ssh_server_content WHERE server_id = ? AND path = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "53e928c6e1bf80f43c1d6be77a05ad8fd4651d26f30a5439062a46fdfae01d4a"
+}

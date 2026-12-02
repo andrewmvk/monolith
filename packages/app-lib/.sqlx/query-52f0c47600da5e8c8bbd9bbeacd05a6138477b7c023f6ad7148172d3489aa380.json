@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\tUPDATE ssh_servers\n\t\tSET modpack_source = ?, modpack_project_id = ?, modpack_version_id = ?,\n\t\t\tmodpack_name = ?, modpack_version = ?, modpack_file_name = ?\n\t\tWHERE id = ?\n\t\t",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": []
+  },
+  "hash": "52f0c47600da5e8c8bbd9bbeacd05a6138477b7c023f6ad7148172d3489aa380"
+}

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\tINSERT INTO ssh_server_content_state (server_id, revision, synced_revision)\n\t\tVALUES (?, ?, ?)\n\t\tON CONFLICT (server_id) DO UPDATE SET\n\t\t\trevision = excluded.revision,\n\t\t\tsynced_revision = excluded.synced_revision\n\t\t",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "6f7ebe9ed6156202b801153c5ba3e5e0266d40c70d9b13c929eddde2833b39cf"
+}

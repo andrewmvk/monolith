@@ -50,9 +50,9 @@ pub(crate) struct InstanceInstallProjectRequest {
     pub selected: ResolutionPreferences,
 }
 
-struct CachedEntryContentProvider<'a> {
-    state: &'a State,
-    cache_behaviour: Option<CacheBehaviour>,
+pub(crate) struct CachedEntryContentProvider<'a> {
+    pub(crate) state: &'a State,
+    pub(crate) cache_behaviour: Option<CacheBehaviour>,
 }
 
 #[async_trait]
