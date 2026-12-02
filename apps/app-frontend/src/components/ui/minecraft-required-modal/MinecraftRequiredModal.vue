@@ -88,12 +88,11 @@ const messages = defineMessages({
 	},
 	descriptionHeader: {
 		id: 'minecraft-required.description-header',
-		defaultMessage: 'Sign in to a Microsoft account',
+		defaultMessage: 'An account is required',
 	},
 	description: {
 		id: 'minecraft-required.description',
-		defaultMessage:
-			'You need a Microsoft account that owns Minecraft before you can launch and play.',
+		defaultMessage: 'You need an account before you can launch and play.',
 	},
 	getSupport: {
 		id: 'minecraft-required.get-support',

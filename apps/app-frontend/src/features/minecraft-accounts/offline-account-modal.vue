@@ -52,9 +52,7 @@ import { ref } from 'vue'
 import { offlineLogin } from '@/platform/app-lib/minecraft-accounts/commands'
 import type { MinecraftCredentials } from '@/platform/app-lib/minecraft-accounts/types'
 
-const SUBMIT_COOLDOWN_MS = 1000
 const OFFLINE_USERNAME_INVALID_CODE = 'offline_account_invalid_username'
-const OFFLINE_USERNAME_PATTERN = /^[A-Za-z0-9_]{3,16}$/
 
 const emit = defineEmits<{
 	created: [credentials: MinecraftCredentials]
@@ -91,7 +89,6 @@ const modal = ref<InstanceType<typeof NewModal>>()
 const username = ref('')
 const errorMessage = ref<string>()
 const submitting = ref(false)
-let lastSubmitAt = 0
 
 function show(event?: MouseEvent) {
 	username.value = ''
@@ -100,20 +97,13 @@ function show(event?: MouseEvent) {
 }
 
 async function submit() {
-	if (submitting.value || Date.now() - lastSubmitAt < SUBMIT_COOLDOWN_MS) return
-
-	const name = username.value.trim()
-	if (!OFFLINE_USERNAME_PATTERN.test(name)) {
-		errorMessage.value = formatMessage(messages.usernameInvalid)
-		return
-	}
+	if (submitting.value) return
 
 	errorMessage.value = undefined
 	submitting.value = true
-	lastSubmitAt = Date.now()
 
 	try {
-		const credentials = await offlineLogin(name)
+		const credentials = await offlineLogin(username.value)
 		modal.value?.hide()
 		emit('created', credentials)
 	} catch (error) {

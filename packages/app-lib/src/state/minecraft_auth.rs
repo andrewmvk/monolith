@@ -341,22 +341,6 @@ pub async fn login_offline(
     let name = validate_offline_username(name)?;
     let uuid = offline_uuid(&name);
 
-    let existing_type = sqlx::query_scalar::<_, String>(
-        "SELECT account_type FROM minecraft_users WHERE uuid = $1",
-    )
-    .bind(uuid.as_hyphenated().to_string())
-    .fetch_optional(exec)
-    .await?;
-
-    if existing_type.as_deref().is_some_and(|account_type| {
-        AccountType::from_db_str(account_type) != AccountType::Offline
-    }) {
-        return Err(ErrorKind::InputError(format!(
-            "a non-offline account already uses the UUID {uuid}"
-        ))
-        .into());
-    }
-
     let credentials = Credentials {
         account_type: AccountType::Offline,
         offline_profile: MinecraftProfile {

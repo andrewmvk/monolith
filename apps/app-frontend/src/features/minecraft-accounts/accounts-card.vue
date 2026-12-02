@@ -168,6 +168,9 @@ const accounts: Ref<MinecraftCredential[]> = ref([])
 const loginDisabled = ref(false)
 const defaultUser = ref<string | undefined>()
 const equippedSkin = ref<Skin | null>(null)
+const selectedAccount = computed(() =>
+	accounts.value.find((account) => account.profile.id === defaultUser.value),
+)
 const equippedHeadUrl = ref<string>()
 let headRequest = 0
 
@@ -193,7 +196,7 @@ async function refreshValues() {
 	accounts.value = Array.isArray(userList) ? [...userList] : []
 	accounts.value.sort((a, b) => (a.profile?.name ?? '').localeCompare(b.profile?.name ?? ''))
 
-	if (selectedAccountOf(defaultUser.value)?.account_type === 'offline') {
+	if (selectedAccount.value?.account_type === 'offline') {
 		equippedSkin.value = null
 		void updateHeadUrl(null)
 		return
@@ -220,10 +223,6 @@ async function setEquippedSkin(skin: Skin) {
 	}
 }
 
-function selectedAccountOf(id: string | undefined) {
-	return accounts.value.find((account) => account.profile.id === id)
-}
-
 function setLoginDisabled(value: boolean) {
 	loginDisabled.value = value
 }
@@ -236,10 +235,6 @@ defineExpose({
 })
 
 await refreshValues()
-
-const selectedAccount = computed(() =>
-	accounts.value.find((account) => account.profile.id === defaultUser.value),
-)
 
 const avatarUrl = computed(() => {
 	if (selectedAccount.value?.account_type === 'offline') {
@@ -281,8 +276,9 @@ async function setAccount(account: MinecraftCredential) {
 	emit('change')
 }
 
-async function onOfflineAccountCreated(credentials: MinecraftCredentials) {
-	await setAccount(credentials)
+async function onOfflineAccountCreated() {
+	await refreshValues()
+	emit('change')
 }
 
 function onAccountTypeChosen(accountType: MinecraftAccountType) {

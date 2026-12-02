@@ -4434,10 +4434,10 @@
     "message": "Select account"
   },
   "minecraft-required.description": {
-    "message": "You need a Microsoft account that owns Minecraft before you can launch and play."
+    "message": "You need an account before you can launch and play."
   },
   "minecraft-required.description-header": {
-    "message": "Sign in to a Microsoft account"
+    "message": "An account is required"
   },
   "minecraft-required.dont-have-account": {
     "message": "Don’t have an account?"

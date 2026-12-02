@@ -10,6 +10,7 @@ import {
 	WindowsIcon,
 } from '@modrinth/assets'
 import {
+	Admonition,
 	Button,
 	commonMessages,
 	ConfirmModal,
@@ -1127,19 +1128,12 @@ await Promise.all([loadCapes(), loadSkins()])
 		<h1 class="m-0 mb-4 text-2xl font-bold">
 			{{ formatMessage(appMessages.skinSelectorLabel) }}
 		</h1>
-		<div
-			class="flex w-full max-w-5xl items-start gap-3 rounded-[20px] border border-solid border-surface-5 bg-surface-3 p-4"
-		>
-			<InfoIcon class="size-6 shrink-0 text-blue" aria-hidden="true" />
-			<div class="flex min-w-0 flex-col gap-1">
-				<p class="m-0 text-lg font-semibold leading-6 text-contrast">
-					{{ formatMessage(messages.offlineAccountTitle) }}
-				</p>
-				<p class="m-0 text-base leading-6 text-primary">
-					{{ formatMessage(messages.offlineAccountDescription) }}
-				</p>
-			</div>
-		</div>
+		<Admonition
+			class="max-w-5xl"
+			type="info"
+			:header="formatMessage(messages.offlineAccountTitle)"
+			:body="formatMessage(messages.offlineAccountDescription)"
+		/>
 	</div>
 	<div v-else class="skin-layout box-border grow p-4" :class="{ 'pb-40': !currentUser }">
 		<div class="sticky top-6 self-start p-2 pt-0">
