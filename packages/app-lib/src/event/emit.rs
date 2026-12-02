@@ -8,7 +8,6 @@ use crate::event::{
     CommandPayload, EventError, InstancePayloadType, LoadingBar,
     LoadingBarType, ProcessPayloadType,
 };
-use crate::state::OnboardingChecklist;
 use futures::prelude::*;
 use serde_json::Value;
 #[cfg(feature = "tauri")]
@@ -233,18 +232,6 @@ pub async fn emit_instance_groups_changed(
                 instance_ids: instance_ids.to_vec(),
             },
         ))?;
-    }
-    Ok(())
-}
-
-#[allow(unused_variables)]
-pub async fn emit_onboarding_checklist(
-    checklist: OnboardingChecklist,
-) -> crate::Result<()> {
-    #[cfg(feature = "tauri")]
-    {
-        let event_state = crate::EventState::get();
-        event_state.send(AppEvent::OnboardingChecklist(checklist))?;
     }
     Ok(())
 }

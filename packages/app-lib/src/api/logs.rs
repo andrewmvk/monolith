@@ -59,23 +59,24 @@ impl CensoredString {
             .replace(&format!("/{username}/"), "/{COMPUTER_USERNAME}/")
             .replace(&format!("\\{username}\\"), "\\{COMPUTER_USERNAME}\\");
         for credentials in credentials_list {
+            if !credentials.is_online() {
+                continue;
+            }
+
             // Use the offline profile to guarantee that this function does not cause
             // Mojang API request, and is never delayed by a network request. The offline
             // profile is optimistically updated on upsert from time to time anyway
-            s = s
-                .replace(&credentials.access_token, "{MINECRAFT_ACCESS_TOKEN}")
-                .replace(
-                    &credentials.offline_profile.name,
-                    "{MINECRAFT_USERNAME}",
-                )
-                .replace(
-                    &credentials.offline_profile.id.as_simple().to_string(),
-                    "{MINECRAFT_UUID}",
-                )
-                .replace(
-                    &credentials.offline_profile.id.as_hyphenated().to_string(),
-                    "{MINECRAFT_UUID}",
-                );
+            let profile = &credentials.offline_profile;
+            for (pattern, placeholder) in [
+                (&credentials.access_token, "{MINECRAFT_ACCESS_TOKEN}"),
+                (&profile.name, "{MINECRAFT_USERNAME}"),
+                (&profile.id.as_simple().to_string(), "{MINECRAFT_UUID}"),
+                (&profile.id.as_hyphenated().to_string(), "{MINECRAFT_UUID}"),
+            ] {
+                if !pattern.is_empty() {
+                    s = s.replace(pattern.as_str(), placeholder);
+                }
+            }
         }
 
         Self(s)
@@ -565,4 +566,59 @@ pub async fn get_generic_live_log_cursor(
         new_file,
         output,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::{DateTime, Utc};
+
+    use super::*;
+    use crate::state::{AccountType, MinecraftProfile};
+
+    fn credentials(
+        account_type: AccountType,
+        name: &str,
+        token: &str,
+    ) -> Credentials {
+        Credentials {
+            account_type,
+            offline_profile: MinecraftProfile {
+                id: uuid::Uuid::from_u128(0x1234_5678),
+                name: name.to_owned(),
+                ..MinecraftProfile::default()
+            },
+            access_token: token.to_owned(),
+            refresh_token: String::new(),
+            expires: DateTime::<Utc>::UNIX_EPOCH,
+            active: true,
+        }
+    }
+
+    fn censored(text: &str, credentials: &[Credentials]) -> String {
+        CensoredString::censor(text.to_owned(), credentials).0
+    }
+
+    #[test]
+    fn offline_account_does_not_censor_logs() {
+        let text = "[info] log: loading info for 0 players";
+        let offline = credentials(AccountType::Offline, "log", "");
+        assert_eq!(censored(text, &[offline]), text);
+    }
+
+    #[test]
+    fn empty_microsoft_fields_do_not_corrupt_logs() {
+        let text = "[info] nothing secret here";
+        let microsoft = credentials(AccountType::Microsoft, "", "");
+        assert_eq!(censored(text, &[microsoft]), text);
+    }
+
+    #[test]
+    fn microsoft_account_is_still_censored() {
+        let microsoft =
+            credentials(AccountType::Microsoft, "Steve", "secret-token");
+        assert_eq!(
+            censored("Steve used secret-token", &[microsoft]),
+            "{MINECRAFT_USERNAME} used {MINECRAFT_ACCESS_TOKEN}"
+        );
+    }
 }

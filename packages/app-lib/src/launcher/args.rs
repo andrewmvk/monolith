@@ -236,6 +236,26 @@ fn parse_jvm_argument(
         .replace("${classpath}", class_paths))
 }
 
+/// Game versions whose authlib disables multiplayer when Mojang rejects the
+/// session token.
+const OFFLINE_MULTIPLAYER_FIX_VERSIONS: [&str; 2] = ["1.16.4", "1.16.5"];
+
+/// JVM arguments that point authlib at unreachable hosts so multiplayer stays
+/// usable offline. `game_version` is the vanilla version, not the loader jar id.
+pub fn get_offline_account_jvm_arguments(game_version: &str) -> Vec<String> {
+    if !OFFLINE_MULTIPLAYER_FIX_VERSIONS.contains(&game_version) {
+        return Vec::new();
+    }
+
+    let mut arguments = vec!["-Dminecraft.api.env=custom".to_string()];
+    for service in ["auth", "account", "session", "services"] {
+        arguments.push(format!(
+            "-Dminecraft.api.{service}.host=https://invalid.invalid"
+        ));
+    }
+    arguments
+}
+
 #[allow(clippy::too_many_arguments)]
 pub async fn get_minecraft_arguments(
     arguments: Option<&[Argument]>,
@@ -251,7 +271,7 @@ pub async fn get_minecraft_arguments(
     quick_play_type: &QuickPlayType,
     quick_play_version: QuickPlayVersion,
 ) -> crate::Result<Vec<String>> {
-    let access_token = credentials.access_token.clone();
+    let access_token = credentials.launch_access_token().to_owned();
     let profile = credentials.maybe_online_profile().await;
     let mut parsed_arguments = Vec::new();
 

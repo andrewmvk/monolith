@@ -34,18 +34,16 @@ pub async fn finish_login(
 ) -> crate::Result<Credentials> {
     let state = State::get().await?;
 
-    let credentials =
-        crate::state::login_finish(code, flow, &state.pool).await?;
+    crate::state::login_finish(code, flow, &state.pool).await
+}
 
-    if let Err(error) =
-        crate::onboarding_checklist::mark_logged_into_minecraft().await
-    {
-        tracing::warn!(
-            "Failed to mark Minecraft login in onboarding checklist: {error}"
-        );
-    }
+/// Creates or reuses the offline account for `name` and makes it active.
+/// Never contacts Mojang or Microsoft.
+#[tracing::instrument]
+pub async fn offline_auth(name: &str) -> crate::Result<Credentials> {
+    let state = State::get().await?;
 
-    Ok(credentials)
+    crate::state::login_offline(name, &state.pool).await
 }
 
 #[tracing::instrument]

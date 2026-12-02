@@ -247,6 +247,14 @@ pub enum ErrorKind {
     #[error("failed to fetch player profile")]
     NoMinecraftProfile,
 
+    #[error(
+        "offline usernames must be 3 to 16 characters long and only contain letters, numbers and underscores"
+    )]
+    InvalidOfflineUsername,
+
+    #[error("offline accounts cannot use Minecraft skins or capes")]
+    OfflineAccountUnsupported,
+
     #[error("moving app directory")]
     DirectoryMoveFailed,
 
@@ -335,6 +343,8 @@ impl ErrorKind {
             Self::NotLoggedIn => "not_logged_in",
             Self::NoLoaderVersion { .. } => "no_loader_version",
             Self::NoMinecraftProfile => "minecraft_auth_no_profile",
+            Self::InvalidOfflineUsername => "offline_account_invalid_username",
+            Self::OfflineAccountUnsupported => "offline_account_unsupported",
             Self::LauncherError(_) => "launcher_error",
             Self::JREError(_) => "java_error",
             Self::NoValueFor(_) | Self::MetadataError(_) => "metadata_error",
