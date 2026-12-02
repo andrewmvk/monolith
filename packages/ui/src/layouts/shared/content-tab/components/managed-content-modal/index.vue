@@ -65,6 +65,8 @@ interface Props {
 	filterMode?: 'content' | 'status'
 	/** Treats files without a Modrinth project as modpack overrides. */
 	overrideFiles?: boolean
+	/** Replaces the link to the project of an item, for projects that are not on Modrinth. */
+	getProjectLink?: (item: ContentItem) => ContentCardTableItem['projectLink']
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -83,6 +85,7 @@ const props = withDefaults(defineProps<Props>(), {
 	showEnvironmentWarnings: false,
 	filterMode: 'content',
 	overrideFiles: false,
+	getProjectLink: undefined,
 })
 
 const emit = defineEmits<{
@@ -299,7 +302,9 @@ const tableItems = computed<ContentCardTableItem[]>(() =>
 			icon_url: item.embedded_metadata?.icon_url ?? null,
 		},
 		projectLink:
-			!isExternalItem(item) && item.project?.id ? `/project/${item.project.id}` : undefined,
+			!isExternalItem(item) && item.project?.id
+				? (props.getProjectLink?.(item) ?? `/project/${item.project.id}`)
+				: undefined,
 		embeddedIcon: item.embeddedIcon,
 		version: props.showVersion
 			? (item.version ?? {

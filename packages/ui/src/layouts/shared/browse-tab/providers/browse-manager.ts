@@ -12,6 +12,12 @@ import type {
 	ServerModpackContent,
 } from '../types'
 
+export interface BrowseSourceOption {
+	value: string
+	label: string
+	disabled?: boolean
+}
+
 export interface BrowseManagerContext {
 	tags: Ref<{
 		gameVersions: Labrinth.Tags.v2.GameVersion[]
@@ -50,6 +56,8 @@ export interface BrowseManagerContext {
 	applySavedAdvancedPrefs: () => void
 
 	getProjectLink: (result: Labrinth.Search.v3.ResultSearchProject) => string | RouteLocationRaw
+	/** Where the author of a result links to. Results without a link show the name only. */
+	getAuthorLink?: (result: Labrinth.Search.v3.ResultSearchProject) => string | undefined
 	getServerProjectLink: (
 		result: Labrinth.Search.v3.ResultSearchProject,
 	) => string | RouteLocationRaw
@@ -95,6 +103,12 @@ export interface BrowseManagerContext {
 	offline?: Ref<boolean>
 
 	filtersMenuOpen?: Ref<boolean>
+
+	/** Where the results come from, for hosts that can browse more than one source. */
+	source?: Ref<string>
+	sourceOptions?: ComputedRef<BrowseSourceOption[]>
+	/** Explains why a source cannot be chosen. */
+	sourceTooltip?: ComputedRef<string | undefined>
 
 	lockedFilterMessages?: MaybeRef<{
 		gameVersion?: string

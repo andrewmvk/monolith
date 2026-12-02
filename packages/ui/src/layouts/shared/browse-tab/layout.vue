@@ -92,6 +92,10 @@ const messages = defineMessages({
 		id: 'browse.no-results',
 		defaultMessage: 'No results found for your query!',
 	},
+	sourceLabel: {
+		id: 'browse.source.label',
+		defaultMessage: 'Source:',
+	},
 	linkOverridingPreferences: {
 		id: 'browse.advanced-filters.link-overriding-preferences',
 		defaultMessage: "This link's filters differ from your saved advanced exclusions",
@@ -202,6 +206,20 @@ function getProjectCardTags(result: Labrinth.Search.v3.ResultSearchProject, disp
 	</Admonition>
 
 	<div class="flex flex-wrap items-center gap-2">
+		<div v-if="ctx.sourceOptions?.value.length && ctx.source" v-tooltip="ctx.sourceTooltip?.value">
+			<Combobox
+				:model-value="ctx.source.value"
+				:options="ctx.sourceOptions.value"
+				trigger-type="base"
+				class="!w-[15rem] min-w-max max-w-full"
+				@update:model-value="(val: string) => (ctx.source!.value = val)"
+			>
+				<template #prefix>
+					<span class="font-semibold text-primary">{{ formatMessage(messages.sourceLabel) }}</span>
+				</template>
+			</Combobox>
+		</div>
+
 		<Combobox
 			:model-value="ctx.effectiveCurrentSortType.value"
 			:options="sortOptions"
@@ -367,8 +385,9 @@ function getProjectCardTags(result: Labrinth.Search.v3.ResultSearchProject, disp
 					:icon-url="result.icon_url ?? undefined"
 					:author="{
 						name: result.organization == null ? result.author : result.organization,
-						link:
-							result.organization_id == null
+						link: ctx.getAuthorLink
+							? ctx.getAuthorLink(result)
+							: result.organization_id == null
 								? `/user/${encodeURIComponent(result.author_id ?? result.author)}`
 								: ctx.variant === 'web'
 									? `/organization/${result.organization_id}`

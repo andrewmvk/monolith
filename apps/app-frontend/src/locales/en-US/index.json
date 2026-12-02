@@ -272,6 +272,9 @@
   "app.browse.hide-installed-modpacks": {
     "message": "Hide already installed"
   },
+  "app.browse.open-in-curseforge": {
+    "message": "Open in CurseForge"
+  },
   "app.browse.project-actions.label": {
     "message": "Project actions"
   },
@@ -302,6 +305,18 @@
   "app.browse.server.installing": {
     "message": "Installing"
   },
+  "app.browse.source.curseforge": {
+    "message": "CurseForge"
+  },
+  "app.browse.source.curseforge.hosting-server": {
+    "message": "CurseForge content cannot be installed on Modrinth Hosting servers"
+  },
+  "app.browse.source.curseforge.unavailable": {
+    "message": "Add CURSEFORGE_API_KEY to packages/app-lib/.env and rebuild"
+  },
+  "app.browse.source.modrinth": {
+    "message": "Modrinth"
+  },
   "app.content-install.no-compatible-versions": {
     "message": "No available versions match {compatibilityLabel}. Select a version to install anyway. Dependencies will not be installed automatically."
   },
@@ -319,6 +334,33 @@
   },
   "app.content.sync-resource-packs-disabled": {
     "message": "Turn on resource pack syncing in app settings first."
+  },
+  "app.curseforge.modpack.manual-downloads-text": {
+    "message": "The authors of these files only allow downloading them from CurseForge, so they were left out: {files}"
+  },
+  "app.curseforge.modpack.manual-downloads-title": {
+    "message": "Some files need a manual download"
+  },
+  "app.curseforge.project.back-to-browse": {
+    "message": "Back to discover"
+  },
+  "app.curseforge.project.back-to-instance": {
+    "message": "Back to instance"
+  },
+  "app.curseforge.project.load-error": {
+    "message": "This project could not be loaded from CurseForge."
+  },
+  "app.curseforge.project.no-version": {
+    "message": "This project has no version for {target}."
+  },
+  "app.curseforge.project.open-on-curseforge": {
+    "message": "Open on CurseForge"
+  },
+  "app.curseforge.project.tab.description": {
+    "message": "Description"
+  },
+  "app.curseforge.project.tab.versions": {
+    "message": "Versions"
   },
   "app.debug-export.canceling": {
     "message": "Canceling export…"
