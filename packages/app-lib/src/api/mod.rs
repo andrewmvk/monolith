@@ -1,5 +1,6 @@
 //! API for interacting with Theseus
 pub mod cache;
+pub mod curseforge_content;
 pub mod debug_info;
 pub mod friends;
 pub mod handler;

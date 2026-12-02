@@ -894,6 +894,49 @@ pub(crate) async fn get_instance_file_by_relative_path(
     row.map(TryInto::try_into).transpose()
 }
 
+/// Remembers that the file of an instance was installed from CurseForge,
+/// which the content model of instances cannot say: it knows Modrinth
+/// projects only. The id keeps its `cf:` prefix.
+pub(crate) async fn record_curseforge_file(
+    file_id: &str,
+    project_id: &str,
+    pool: &SqlitePool,
+) -> crate::Result<()> {
+    sqlx::query!(
+        "
+		INSERT INTO instance_curseforge_content (file_id, project_id)
+		VALUES (?, ?)
+		ON CONFLICT (file_id) DO UPDATE SET project_id = excluded.project_id
+		",
+        file_id,
+        project_id,
+    )
+    .execute(pool)
+    .await?;
+
+    Ok(())
+}
+
+/// The CurseForge projects whose files are in the instance.
+pub(crate) async fn get_curseforge_project_ids(
+    instance_id: &str,
+    pool: &SqlitePool,
+) -> crate::Result<Vec<String>> {
+    let rows = sqlx::query!(
+        "
+		SELECT DISTINCT cf.project_id AS \"project_id!: String\"
+		FROM instance_curseforge_content cf
+		INNER JOIN instance_files file ON file.id = cf.file_id
+		WHERE file.instance_id = ? AND file.missing = 0
+		",
+        instance_id,
+    )
+    .fetch_all(pool)
+    .await?;
+
+    Ok(rows.into_iter().map(|row| row.project_id).collect())
+}
+
 pub(crate) async fn upsert_instance_file_from_parts(
     input: UpsertInstanceFile<'_>,
     tx: &mut Transaction<'_, Sqlite>,

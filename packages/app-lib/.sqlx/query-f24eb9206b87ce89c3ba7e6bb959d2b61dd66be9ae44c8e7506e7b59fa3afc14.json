@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\tINSERT INTO instance_curseforge_content (file_id, project_id)\n\t\tVALUES (?, ?)\n\t\tON CONFLICT (file_id) DO UPDATE SET project_id = excluded.project_id\n\t\t",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "f24eb9206b87ce89c3ba7e6bb959d2b61dd66be9ae44c8e7506e7b59fa3afc14"
+}

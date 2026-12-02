@@ -90,12 +90,18 @@ pub(crate) async fn get_installed_project_ids_for_instance(
 ) -> crate::Result<Vec<String>> {
     let projects =
         get_content_projects(instance_id, content_set_id, None, state).await?;
+    let curseforge = sqlite::content_rows::get_curseforge_project_ids(
+        instance_id,
+        &state.pool,
+    )
+    .await?;
 
     Ok(projects
         .into_iter()
         .filter_map(|(_, file)| {
             file.metadata.map(|metadata| metadata.project_id)
         })
+        .chain(curseforge)
         .collect::<HashSet<_>>()
         .into_iter()
         .collect())

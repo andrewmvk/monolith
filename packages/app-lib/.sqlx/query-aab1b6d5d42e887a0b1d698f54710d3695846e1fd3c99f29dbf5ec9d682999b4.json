@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\tSELECT DISTINCT cf.project_id AS \"project_id!: String\"\n\t\tFROM instance_curseforge_content cf\n\t\tINNER JOIN instance_files file ON file.id = cf.file_id\n\t\tWHERE file.instance_id = ? AND file.missing = 0\n\t\t",
+  "describe": {
+    "columns": [
+      {
+        "name": "project_id!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "instance_curseforge_content",
+            "name": "project_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "aab1b6d5d42e887a0b1d698f54710d3695846e1fd3c99f29dbf5ec9d682999b4"
+}

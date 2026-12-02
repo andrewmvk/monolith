@@ -88,28 +88,49 @@ pub async fn install_project_with_dependencies(
         .await?
         .ok_or(ErrorKind::InputError("unknown instance".to_string()))?;
     ensure_metadata_content_unlocked(&metadata)?;
-    let plan = crate::state::instances::commands::resolve_install_plan(
-        instance_id,
+    let from_curseforge =
+        crate::curseforge::is_curseforge_id(&request.project_id);
+    let install_request =
         crate::state::instances::commands::InstanceInstallProjectRequest {
             project_id: request.project_id,
             version_id: request.version_id,
             content_type: request.content_type,
             selected: request.selected,
-        },
-        &state,
-    )
-    .await?;
+        };
+    let plan = if from_curseforge {
+        crate::state::instances::commands::resolve_curseforge_plan(
+            instance_id,
+            install_request,
+            &state,
+        )
+        .await?
+    } else {
+        crate::state::instances::commands::resolve_install_plan(
+            instance_id,
+            install_request,
+            &state,
+        )
+        .await?
+    };
 
     let instance_id = metadata.instance.id;
     let project_ids = plan_project_ids(&plan);
     let install_plan = plan.clone();
     tokio::spawn(async move {
         let result = async {
-			let paths = crate::state::instances::commands::install_resolved_content_plan(
-				&instance_id,
-				&install_plan,
-				&state,
-			).await?;
+			let paths = if from_curseforge {
+				crate::state::instances::commands::install_curseforge_plan(
+					&instance_id,
+					&install_plan,
+					&state,
+				).await?
+			} else {
+				crate::state::instances::commands::install_resolved_content_plan(
+					&instance_id,
+					&install_plan,
+					&state,
+				).await?
+			};
 			for path in paths {
 				super::synced_packs::sync_new_pack(&instance_id, &path).await;
 			}
