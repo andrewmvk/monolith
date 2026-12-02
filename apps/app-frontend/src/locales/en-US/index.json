@@ -3752,8 +3752,50 @@
   "app.ssh-servers.connection.test-connection": {
     "message": "Test connection"
   },
+  "app.ssh-servers.console.cancel-start-description": {
+    "message": "{name} is still starting. Cancelling force stops it, and the latest changes to the world can be lost."
+  },
+  "app.ssh-servers.console.cancel-start-title": {
+    "message": "Cancel the start?"
+  },
+  "app.ssh-servers.console.kill-description": {
+    "message": "{name} did not stop in time. Force stopping ends it at once, and the latest changes to the world can be lost."
+  },
+  "app.ssh-servers.console.kill-proceed": {
+    "message": "Force stop"
+  },
+  "app.ssh-servers.console.kill-title": {
+    "message": "Force stop the server?"
+  },
+  "app.ssh-servers.console.restart": {
+    "message": "Restart"
+  },
+  "app.ssh-servers.console.restart-confirm-description": {
+    "message": "{name} will be restarted, and players will be disconnected."
+  },
+  "app.ssh-servers.console.restart-confirm-title": {
+    "message": "Restart the server?"
+  },
+  "app.ssh-servers.console.restart-failed": {
+    "message": "Failed to restart the server"
+  },
+  "app.ssh-servers.console.restarting": {
+    "message": "Restarting"
+  },
+  "app.ssh-servers.console.start": {
+    "message": "Start"
+  },
+  "app.ssh-servers.console.start-failed": {
+    "message": "Failed to start the server"
+  },
+  "app.ssh-servers.console.starting": {
+    "message": "Starting"
+  },
   "app.ssh-servers.console.stop-confirm-description": {
     "message": "{name} will save its world and shut down, and players will be disconnected. Monolith cannot start servers: you will need to start it again from your host."
+  },
+  "app.ssh-servers.console.stop-confirm-description-restartable": {
+    "message": "{name} will save its world and shut down, and players will be disconnected."
   },
   "app.ssh-servers.console.stop-confirm-title": {
     "message": "Stop the server?"
@@ -3761,8 +3803,14 @@
   "app.ssh-servers.console.stop-failed": {
     "message": "Failed to stop the server"
   },
-  "app.ssh-servers.console.stop-tooltip": {
+  "app.ssh-servers.console.stop-rcon-tooltip": {
     "message": "Stops the server with the RCON stop command. Monolith cannot start it again: use your host to do that."
+  },
+  "app.ssh-servers.console.stop-tooltip": {
+    "message": "Stops the server with the RCON stop command, or by signalling its process."
+  },
+  "app.ssh-servers.console.stopped-early": {
+    "message": "The server stopped while it was starting."
   },
   "app.ssh-servers.console.stopping": {
     "message": "Stopping"
@@ -3889,6 +3937,12 @@
   },
   "app.ssh-servers.error.rcon": {
     "message": "The server could not run the command. Check that RCON is on, the RCON password and that SSH port forwarding is allowed."
+  },
+  "app.ssh-servers.error.server-process": {
+    "message": "The server could not be started or stopped. Check that the folder has a start.sh, a run.sh or a server jar, that eula.txt says eula=true, and that the server is not already running."
+  },
+  "app.ssh-servers.error.shell": {
+    "message": "This SSH account is not allowed to run commands or open a terminal, so those features are off."
   },
   "app.ssh-servers.fields.join-address-help": {
     "message": "The address players type in Minecraft to join, with the port if it is not 25565. It can differ from the SSH host."
@@ -4064,9 +4118,6 @@
   "app.ssh-servers.host-key.unknown.header": {
     "message": "Trust this server?"
   },
-  "app.ssh-servers.install-modpack.backup-name": {
-    "message": "Before installing {name}"
-  },
   "app.ssh-servers.install-modpack.header": {
     "message": "Install modpack"
   },
@@ -4078,9 +4129,6 @@
   },
   "app.ssh-servers.install-modpack.install-server-needs-build": {
     "message": "This server software has no download that can be put on the server. Install it on your host."
-  },
-  "app.ssh-servers.install-modpack.install-server-needs-java": {
-    "message": "This loader is installed by running its installer with Java on the server, which Monolith cannot do. The modpack is still installed, and you install the loader on your host."
   },
   "app.ssh-servers.install-modpack.install-server-not-offered": {
     "message": "Monolith does not install this server software. Install it on your host."
@@ -4095,13 +4143,13 @@
     "message": "This modpack could not be read"
   },
   "app.ssh-servers.install-modpack.replace-description": {
-    "message": "{count, plural, one {# piece of content} other {# pieces of content}} on {server} will be deleted and replaced with the content of {name}. Worlds and other files are not deleted."
+    "message": "Everything on {server} is deleted: the world, logs, crash reports, and the old mods, configs and server jar. Only the settings, the EULA, operators, whitelist and bans stay. A backup is made first."
   },
   "app.ssh-servers.install-modpack.replace-proceed": {
-    "message": "Replace content"
+    "message": "Delete and install"
   },
   "app.ssh-servers.install-modpack.replace-title": {
-    "message": "Replace content?"
+    "message": "Install {name} from scratch?"
   },
   "app.ssh-servers.install-modpack.server-runs": {
     "message": "This server runs {platform} now"
@@ -4118,8 +4166,11 @@
   "app.ssh-servers.install-server.install-button": {
     "message": "Install"
   },
-  "app.ssh-servers.install-server.restart": {
-    "message": "Monolith cannot start or restart your server, so restart it on your host to run the new version."
+  "app.ssh-servers.install-server.installer-description": {
+    "message": "The official {platform} installer will be downloaded to {server}. You run it on your host."
+  },
+  "app.ssh-servers.install-server.script": {
+    "message": "A start.sh that runs the jar is added unless the server has one."
   },
   "app.ssh-servers.installation.browse-modpacks": {
     "message": "Browse modpacks"
@@ -4149,10 +4200,19 @@
     "message": "Install a modpack"
   },
   "app.ssh-servers.installation.installed-text": {
-    "message": "{file} was written to {server}. Restart the server on your host to start it, since Monolith cannot restart it."
+    "message": "{file} was written to {server}."
   },
   "app.ssh-servers.installation.installed-title": {
     "message": "{platform} installed"
+  },
+  "app.ssh-servers.installation.installed-with-script-text": {
+    "message": "{file} and start.sh were written to {server}."
+  },
+  "app.ssh-servers.installation.installer-downloaded-text": {
+    "message": "{file} is in the folder of {server}. Run it on your host to finish."
+  },
+  "app.ssh-servers.installation.installer-downloaded-title": {
+    "message": "{platform} installer downloaded"
   },
   "app.ssh-servers.installation.installing": {
     "message": "Installing {platform}"
@@ -4165,9 +4225,6 @@
   },
   "app.ssh-servers.installation.needs-build": {
     "message": "{platform} has no server jar to download, since it is built on your host. Build it there, then save its version here so content matches it."
-  },
-  "app.ssh-servers.installation.needs-java": {
-    "message": "{platform} is installed by running its installer with Java on the server, which Monolith cannot do over SFTP. Install it on your host, then save its version here so content matches it."
   },
   "app.ssh-servers.installation.not-offered": {
     "message": "Monolith does not install {platform}. Install it on your host, then save its version here so content matches it."
@@ -4187,6 +4244,9 @@
   "app.ssh-servers.installation.unknown-platform": {
     "message": "{platform} cannot be installed from here."
   },
+  "app.ssh-servers.modpack.backup-made": {
+    "message": " The old files were saved in the backup \"{name}\"."
+  },
   "app.ssh-servers.modpack.comparing": {
     "message": "Comparing your changes with {name}"
   },
@@ -4194,10 +4254,13 @@
     "message": "Failed to install the modpack"
   },
   "app.ssh-servers.modpack.installed-text": {
-    "message": "{name} is set up on {server} with {count, plural, one {# item} other {# items}}. Restart the server on your host to run it, since Monolith cannot restart it."
+    "message": "{name} is set up on {server} with {count, plural, one {# item} other {# items}}."
   },
   "app.ssh-servers.modpack.installed-title": {
     "message": "Modpack installed"
+  },
+  "app.ssh-servers.modpack.installer-downloaded": {
+    "message": " The installer {file} is in the server folder: run it on your host."
   },
   "app.ssh-servers.modpack.installing": {
     "message": "Installing {name}"
@@ -4210,6 +4273,9 @@
   },
   "app.ssh-servers.modpack.manual-downloads-title": {
     "message": "Some files need a manual download"
+  },
+  "app.ssh-servers.modpack.server-jar-written": {
+    "message": " {file} was written to the server."
   },
   "app.ssh-servers.modpack.unlink-failed": {
     "message": "Failed to unlink the modpack"
@@ -4240,6 +4306,9 @@
   },
   "app.ssh-servers.overview.server-offline-tooltip": {
     "message": "The server is offline, so it cannot take commands."
+  },
+  "app.ssh-servers.overview.terminal": {
+    "message": "Terminal"
   },
   "app.ssh-servers.pack.export-failed": {
     "message": "Failed to export the modpack"
@@ -4468,6 +4537,15 @@
   },
   "app.ssh-servers.settings.tabs.customizations": {
     "message": "Customizations"
+  },
+  "app.ssh-servers.terminal.closed": {
+    "message": "Session closed. Press any key to open a new one."
+  },
+  "app.ssh-servers.terminal.open-failed": {
+    "message": "Could not open the terminal"
+  },
+  "app.ssh-servers.terminal.server-log": {
+    "message": "Server log"
   },
   "app.survey.body": {
     "message": "Would you mind answering a few questions about your experience with Modrinth App?"

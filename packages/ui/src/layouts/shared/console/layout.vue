@@ -21,7 +21,7 @@
 			@dismiss="ctx.onDismissCrash?.()"
 		/>
 
-		<div class="flex shrink-0 flex-col gap-2">
+		<div v-if="!hostActive" class="flex shrink-0 flex-col gap-2">
 			<div class="flex items-center gap-2">
 				<Input
 					v-model="searchQuery"
@@ -71,7 +71,8 @@
 			ref="terminalRef"
 			class="flex-1"
 			:min-log-height="isFullscreen ? undefined : minLogHeight"
-			:show-input="resolvedShowInput"
+			:interactive="hostActive"
+			:show-input="resolvedShowInput && !hostActive"
 			:disable-input="resolvedInputDisabled"
 			:disable-input-tooltip="resolvedInputDisabledTooltip"
 			:disabled-input-placeholder="resolvedInputDisabledPlaceholder"
@@ -79,6 +80,8 @@
 			:empty-state-type="ctx.emptyStateType"
 			:loading="resolvedLoading"
 			@command="handleCommand"
+			@data="(data) => ctx.hostTerminal?.onData(data)"
+			@resize="(cols, rows) => hostActive && ctx.hostTerminal?.onResize(cols, rows)"
 			@ready="handleTerminalReady"
 		/>
 	</div>
@@ -176,6 +179,7 @@ const isApp =
 	typeof window !== 'undefined' && !!(window as Record<string, unknown>).__TAURI_INTERNALS__
 const isSharing = ref(false)
 const { activeFilters, toggleFilter, buildFilterPredicate } = useConsoleFilters()
+const hostActive = computed(() => ctx.hostTerminal?.active.value === true)
 const hasLogs = computed(() => ctx.logLines.value.length > 0)
 const presentLevels = computed(() => {
 	const levels = new Set<ConditionalLevel>()
@@ -286,9 +290,25 @@ const resolvedClearDisabledTooltip = computed(() =>
 	resolvedClearDisabled.value ? unwrapMaybeRef(ctx.clearDisabledTooltip) : undefined,
 )
 
-function handleTerminalReady(_terminal: Terminal) {
-	rewriteFiltered()
+function handleTerminalReady(terminal: Terminal) {
+	if (hostActive.value) ctx.hostTerminal?.attach(terminal)
+	else rewriteFiltered()
 }
+
+watch(hostActive, (active) => {
+	const term = terminalRef.value?.terminal
+	if (!term) return
+	terminalRef.value?.clearEmptyState()
+	terminalRef.value?.reset()
+	lastWrittenIndex = 0
+	if (active) {
+		ctx.hostTerminal?.attach(term)
+	} else {
+		ctx.hostTerminal?.detach()
+		rewriteFiltered()
+	}
+	nextTick(() => terminalRef.value?.fit())
+})
 
 function handleFilterToggle(value: LogLevel | 'all') {
 	toggleFilter(value)
@@ -301,7 +321,7 @@ function activeSearchQuery(): string {
 
 function rewriteFiltered() {
 	const term = terminalRef.value?.terminal
-	if (!term) return
+	if (!term || hostActive.value) return
 	const lines = ctx.logLines.value
 	if (resolvedLoading.value && lines.length === 0 && isLiveSource.value) {
 		terminalRef.value?.clearEmptyState()
@@ -355,7 +375,7 @@ function writeEmptyState() {
 
 watch(ctx.logLines, (lines, oldLines) => {
 	const term = terminalRef.value?.terminal
-	if (!term) return
+	if (!term || hostActive.value) return
 
 	if (lines.length === 0 && isLiveSource.value) {
 		if (resolvedLoading.value) {

@@ -46,7 +46,7 @@
 
 				<template #actions>
 					<PageHeaderActions>
-						<SshServerStopButton />
+						<SshServerPowerButtons />
 						<IconButton
 							v-tooltip="formatMessage(messages.settings)"
 							size="xl"
@@ -147,7 +147,7 @@ import { provideBreadcrumbParent, useBreadcrumb, useRootBreadcrumb } from '@/sha
 
 import { provideSshInlineBackup } from '../backups/provide-ssh-inline-backup'
 import { toSshBrowseServerId } from '../browse-context'
-import SshServerStopButton from '../console/server-stop-button.vue'
+import SshServerPowerButtons from '../console/server-power-buttons.vue'
 import { useSshPackTransfer } from '../content/use-ssh-pack-transfer'
 import { sshServerQueryOptions } from '../queries'
 import SshServerSettingsModal from '../settings-modal/index.vue'

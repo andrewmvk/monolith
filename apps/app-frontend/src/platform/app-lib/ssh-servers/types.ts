@@ -1,9 +1,10 @@
 export type SshAuthMethod = 'password' | 'key_file'
 
-/** What a server offers, as detected by the last connection test. */
+/** What a server offers, as found when the app last connected. `pty` is `null` until then. */
 export interface SshCapabilities {
 	sftp: boolean
 	exec: boolean
+	pty: boolean | null
 }
 
 /** A saved server. The secret itself is never returned, only whether one is set. */

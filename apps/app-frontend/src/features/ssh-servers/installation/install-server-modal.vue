@@ -8,14 +8,16 @@
 		<div v-if="change" class="flex w-[28rem] max-w-full flex-col gap-4">
 			<p class="m-0 text-primary">
 				{{
-					formatMessage(messages.description, {
+					formatMessage(installerOnly ? messages.installerDescription : messages.description, {
 						platform: platform,
 						file: jarName ?? '',
 						server: server.name,
 					})
 				}}
 			</p>
-			<p class="m-0 text-primary">{{ formatMessage(messages.restart) }}</p>
+			<p v-if="!installerOnly" class="m-0 text-primary">
+				{{ formatMessage(messages.script) }}
+			</p>
 			<InlineBackupCreator
 				ref="backupCreator"
 				:backup-name="formatMessage(messages.backupName, { platform })"
@@ -72,10 +74,14 @@ const messages = defineMessages({
 		defaultMessage:
 			'{platform} will be downloaded from its official source, checked, and written to {server} as {file}.',
 	},
-	restart: {
-		id: 'app.ssh-servers.install-server.restart',
+	installerDescription: {
+		id: 'app.ssh-servers.install-server.installer-description',
 		defaultMessage:
-			'Monolith cannot start or restart your server, so restart it on your host to run the new version.',
+			'The official {platform} installer will be downloaded to {server}. You run it on your host.',
+	},
+	script: {
+		id: 'app.ssh-servers.install-server.script',
+		defaultMessage: 'A start.sh that runs the jar is added unless the server has one.',
 	},
 	backupName: {
 		id: 'app.ssh-servers.install-server.backup-name',
@@ -93,6 +99,7 @@ const platform = computed(() =>
 	change.value ? platformLabel(change.value.loader, change.value.game_version) : '',
 )
 const jarName = computed(() => supportFor(change.value?.loader)?.jar_name ?? null)
+const installerOnly = computed(() => supportFor(change.value?.loader)?.installer_only === true)
 
 function show(requested: SshInstallationChange) {
 	change.value = requested

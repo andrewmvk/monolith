@@ -1,9 +1,18 @@
 import type { Mclogs } from '@modrinth/api-client'
+import type { Terminal } from '@xterm/xterm'
 import type { ComputedRef, Ref } from 'vue'
 
 import { createContext } from '#ui/providers/create-context'
 
 import type { LogLine, LogSource } from '../types'
+
+export interface ConsoleHostTerminal {
+	active: Ref<boolean> | ComputedRef<boolean>
+	attach: (terminal: Terminal) => void
+	detach: () => void
+	onData: (data: string) => void
+	onResize: (cols: number, rows: number) => void
+}
 
 export interface ConsoleManagerContext {
 	logLines: Ref<LogLine[]>
@@ -30,6 +39,8 @@ export interface ConsoleManagerContext {
 	hideShare?: boolean
 
 	emptyStateType?: 'server' | 'instance' | 'self-hosted'
+
+	hostTerminal?: ConsoleHostTerminal
 
 	crashAnalysis?: Ref<Mclogs.Insights.v1.InsightsResponse | null>
 	onDismissCrash?: () => void

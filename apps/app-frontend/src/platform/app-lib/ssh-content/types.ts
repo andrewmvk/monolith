@@ -163,9 +163,6 @@ export interface SshPackPreview {
 	shaders: number
 }
 
-/** What happens to the content a server has before a modpack is put on it. */
-export type SshReplaceContent = 'keep' | 'modpack' | 'all'
-
 export type SshModpackSource =
 	| { type: 'modrinth'; project_id: string; version_id: string }
 	| { type: 'curseforge'; project_id: string; version_id: string }
@@ -173,27 +170,28 @@ export type SshModpackSource =
 
 export interface SshModpackInstallRequest {
 	source: SshModpackSource
-	replace: SshReplaceContent
 	/** Also put the server jar of the pack's loader on the server, when that can be done. */
 	install_server: boolean
 }
 
 /** Why a loader cannot be installed on a server from here. */
-export type SshUnsupportedReason = 'needs_installer' | 'needs_build' | 'not_offered' | 'unknown'
+export type SshUnsupportedReason = 'needs_build' | 'not_offered' | 'unknown'
 
 export interface SshModpackInstallReport {
 	name: string
-	version_number: string | null
 	game_version: string
 	/** `vanilla` when the pack names no loader. */
 	loader: string
 	loader_version: string | null
 	content: number
 	files: number
-	skipped: number
-	/** Pieces of content that were removed first. */
-	removed: number
 	server_jar: string | null
+	/** The installer of Forge, NeoForge or Quilt that was downloaded, for the owner to run. */
+	installer_jar: string | null
+	/** Whether a `start.sh` for the server jar was written. */
+	start_script: boolean
+	/** The safety backup that was made before the server was cleared. */
+	backup: string | null
 	/** Set when the loader of the pack cannot be installed from here. */
 	loader_unsupported: SshUnsupportedReason | null
 	/** Files of a CurseForge pack that can only be downloaded from CurseForge, to add by hand. */

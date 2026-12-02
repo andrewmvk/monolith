@@ -5,6 +5,7 @@ import { startSshLogTail, stopSshLogTail } from '@/platform/app-lib/ssh-console/
 import type { SshEventError, SshLogTailEvent } from '@/platform/app-lib/ssh-console/types'
 
 import { toSshEventError } from '../error-messages'
+import { pushRecentLog } from './recent-log'
 
 type SshLogTailState = 'connecting' | 'live' | 'missing' | 'reconnecting' | 'failed'
 
@@ -32,11 +33,13 @@ export function useSshLogTail(options: {
 				break
 			case 'lines':
 				if (event.reset) consoleState.clear()
+				pushRecentLog(options.serverId.value, event.lines, event.reset)
 				if (event.lines.length > 0) consoleState.addLegacyLog(event.lines.join('\n'))
 				if (state.value !== 'failed') state.value = 'live'
 				break
 			case 'missing':
 				consoleState.clear()
+				pushRecentLog(options.serverId.value, [], true)
 				state.value = 'missing'
 				break
 			case 'reconnecting':

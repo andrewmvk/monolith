@@ -61,6 +61,14 @@ export const sshServerCachedIconQueryOptions = (id: string) => ({
 	staleTime: Infinity,
 })
 
+/** Reads a server again, to show what its host offers after the app checked it. */
+export function refreshSshServerCapabilities(queryClient: QueryClient, serverId: string) {
+	return Promise.all([
+		queryClient.invalidateQueries({ queryKey: sshServerKeys.list() }),
+		queryClient.invalidateQueries({ queryKey: sshServerKeys.detail(serverId) }),
+	])
+}
+
 /** Refreshes what depends on the loader and versions a server runs, and on what it holds. */
 export function invalidateSshServerInstallation(queryClient: QueryClient, serverId: string) {
 	return Promise.all([
