@@ -1,48 +1,71 @@
-<picture>
-	<source media="(prefers-color-scheme: light)" srcset=".github/assets/monorepo_cover_light.png">
-	<img alt="Modrinth Monorepo Cover" src=".github/assets/monorepo_cover.png">
-</picture>
+# Monolith
 
-![Issues](https://img.shields.io/github/issues-raw/Modrinth/code?color=c78aff&label=issues&style=for-the-badge)
-![Pull Requests](https://img.shields.io/github/issues-pr-raw/Modrinth/code?color=c78aff&label=PRs&style=for-the-badge)
-![Contributors](https://img.shields.io/github/contributors/Modrinth/code?color=c78aff&label=contributors&style=for-the-badge)
-![Lines of Code](https://img.shields.io/endpoint?url=https://loctopus.creeperkatze.dev/github/modrinth/code/badge?style=flat&logoColor=white&color=c78aff&style=for-the-badge)
-![Commit Activity](https://img.shields.io/github/commit-activity/m/Modrinth/code?color=c78aff&label=commits&style=for-the-badge)
-![Last Commit](https://img.shields.io/github/last-commit/Modrinth/code?color=c78aff&label=last%20commit&style=for-the-badge)
+## About this fork
 
-## Modrinth Monorepo
+Monolith is an **unofficial, personal, non-commercial fork** of the [Modrinth](https://modrinth.com) desktop app. It is **not affiliated with, endorsed by or supported by Modrinth or Rinth, Inc.** It is built and shared by one person for personal use and for the players they invite, free of charge. Modrinth is the work of its authors; this fork would not exist without it, and all credit for the original app, its code and its design goes to them. The upstream project is [Modrinth/code](https://github.com/Modrinth/code).
 
-Welcome to the Modrinth Monorepo, the primary codebase for the Modrinth website, app, API and documentation. It contains ![Lines of code](https://img.shields.io/endpoint?url=https://loctopus.creeperkatze.dev/github/modrinth/code/badge%3Fformat%3Dhuman&logoColor=white&color=black&label=) lines of code and has ![Contributors](https://img.shields.io/github/contributors/Modrinth/code?color=black&label=) contributors!
+Only the desktop app is of interest to the fork: the Tauri shell (`apps/app`), the Vue frontend (`apps/app-frontend`), the core library (`packages/app-lib`, crate `theseus`) and the shared packages the app uses (`packages/ui`, `packages/api-client`, `packages/modrinth-content-management`). The website, the backend API and the documentation site of the original monorepo are present but untouched.
 
-If you're not a developer and you've stumbled upon this repository, you can access the web interface on the [Modrinth website](https://modrinth.com) and download the latest release of the app [here](https://modrinth.com/app).
+### What is different from the original app
+
+- **Offline account.** Play with a username only, with no Microsoft, Mojang or Modrinth login. The Modrinth onboarding checklist is removed.
+- **Shared UI additions.** Backward-compatible optional props, slots and providers in `packages/ui`. The website keeps working unchanged.
+- **Zero-telemetry direction.** The fork adds no telemetry of its own. Some upstream reporting and the ads window are still present.
+- **Still planned:** removing the remaining telemetry and ads, and a rebrand.
+
+A guide for developers and agents is in [`FORK.md`](FORK.md).
+
+### Keeping up with upstream
+
+The fork is meant to follow newer Modrinth commits without losing its features. [`FORK.md`](FORK.md) lists where the fork touches upstream code and how to regenerate generated files.
+
+## About the original project
+
+The sections below come from the upstream Modrinth monorepo README and still describe the repository layout.
+
+### Modrinth monorepo
+
+The Modrinth monorepo is the primary codebase for the Modrinth website, app, API and documentation. If you are not a developer and you have found this repository, the original app can be downloaded from the [Modrinth website](https://modrinth.com/app). Monolith is not distributed there.
 
 ## Development
 
-This repository contains several projects. For detailed development information, please refer to their respective guides:
+This repository contains several projects. For detailed development information, refer to their guides (these are Modrinth's guides for the original projects):
 
-| Project       | Directory              | Guide                                                     |
-| ------------- | ---------------------- | --------------------------------------------------------- |
-| Website       | `apps/frontend`        | [Guide](https://docs.modrinth.com/contributing/knossos/)  |
-| App           | `apps/app`             | [Guide](https://docs.modrinth.com/contributing/theseus/)  |
-| API           | `apps/labrinth`        | [Guide](https://docs.modrinth.com/contributing/labrinth/) |
-| Documentation | `apps/docs`            | [Guide](https://docs.modrinth.com/contributing/docs/)     |
+| Project       | Directory       | Guide                                                     |
+| ------------- | --------------- | --------------------------------------------------------- |
+| Website       | `apps/frontend` | [Guide](https://docs.modrinth.com/contributing/knossos/)  |
+| App           | `apps/app`      | [Guide](https://docs.modrinth.com/contributing/theseus/)  |
+| API           | `apps/labrinth` | [Guide](https://docs.modrinth.com/contributing/labrinth/) |
+| Documentation | `apps/docs`     | [Guide](https://docs.modrinth.com/contributing/docs/)     |
 
 Shared libraries live in `packages/`.
 
-## Contributing
+### Building the app
 
-We welcome contributions! Before submitting any contributions, please read our [contributing guidelines](https://docs.modrinth.com/contributing/getting-started/).
+Prerequisites: the Rust toolchain pinned in `rust-toolchain.toml`, Node.js with pnpm, a JDK (the app library builds small Java helper jars with Gradle on the first build, which is slow), and the Tauri system dependencies for your platform.
 
-If you plan to fork this repository for your own purposes, please review our [copying guidelines](COPYING.md).
+```bash
+pnpm install
+# create packages/app-lib/.env from one of the tracked templates next to it
+# (.env.local, .env.staging, .env.prod, .env.prod-with-staging-archon); pick the one that fits
+pnpm app:dev      # development build
+pnpm app:build    # release build
+```
+
+Before changing anything, read [`AGENTS.md`](AGENTS.md) (and the one of the project you change). Lint and type checks for the frontend go through `pnpm prepr` (`pnpm prepr:frontend:app`, `pnpm prepr:frontend:lib`); Rust is checked with `cargo clippy -p theseus -p theseus_gui --all-targets` after `pnpm --filter @modrinth/app-frontend build`, and tested with `cargo test -p theseus --lib`.
+
+## Contributing and support
+
+This is a personal fork. For the original projects, see Modrinth's [contributing guidelines](https://docs.modrinth.com/contributing/getting-started/). If you fork this repository for your own purposes, review the [copying guidelines](COPYING.md).
+
+Problems with Monolith should not be reported to Modrinth. Support for the original app is at the [Modrinth support page](https://support.modrinth.com) and its [Discord server](https://discord.modrinth.com).
 
 ## Security
 
-If you discover a security vulnerability within our codebase, please follow our [responsible disclosure guidelines](https://modrinth.com/legal/security).
-
-## Support
-
-If you need help with the Modrinth web interface or app, please visit our [support page](https://support.modrinth.com). For general inquiries, you can also join our [Discord server](https://discord.modrinth.com).
+If you find a vulnerability in the upstream code, follow Modrinth's [responsible disclosure guidelines](https://modrinth.com/legal/security).
 
 ## License
 
-All packages in this repository are licensed under their respective licenses. See the [copying guidelines](COPYING.md) for details, including restrictions on Modrinth branding.
+The app packages of this repository (`apps/app`, `apps/app-frontend`, `packages/app-lib`, `packages/ui` and others) are licensed under the **GNU General Public License, version 3 only** (GPL-3.0-only); see the `LICENSE` file in each package (for example `apps/app/LICENSE` and `packages/ui/LICENSE`) and its `COPYING.md`. All packages in this repository are licensed under their respective licenses; see the [copying guidelines](COPYING.md) for details.
+
+Modrinth branding elements (including the wrench-in-labyrinth logo and the landing images) are the property of Rinth, Inc. (all rights reserved, 2020-2026) and are **not** licensed for use in forks; see [COPYING.md](COPYING.md). This fork's README therefore does not include Modrinth's cover images or statistics badges.
