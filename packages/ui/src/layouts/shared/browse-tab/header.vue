@@ -42,7 +42,9 @@ const selectedProjectsLeaveModal = ref<InstanceType<typeof SelectedProjectsLeave
 
 const serverId = computed(() => installContext.value?.serverId ?? '')
 const { config: serverIconConfig, image: serverIconImage } = useServerIcon(serverId, {
-	enabled: computed(() => !!installContext.value?.serverId),
+	enabled: computed(
+		() => !!installContext.value?.serverId && !installContext.value.skipServerIconLookup,
+	),
 })
 const serverIconGeneratedSrc = useGeneratedIconSrc(serverIconConfig)
 const fetchedIcon = computed(() => serverIconGeneratedSrc.value ?? serverIconImage.value)

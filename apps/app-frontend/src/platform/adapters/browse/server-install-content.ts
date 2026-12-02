@@ -1,9 +1,11 @@
 import type { Archon, Labrinth } from '@modrinth/api-client'
+import { MinecraftServerIcon } from '@modrinth/assets'
 import {
 	type BrowseInstallPlan,
 	type BrowseSelectedProject,
 	createContext,
 	type CreationFlowContextValue,
+	defineMessages,
 	flushStoredServerAddonInstallQueue,
 	getServerAddonInstallPlanProjectIds,
 	getStoredServerAddonInstallQueue,
@@ -18,15 +20,43 @@ import {
 	type UpdateChannelPolicy,
 	useServerContextRuntime,
 	useServerPanelSync,
+	useVIntl,
 	waitForServerContextRuntimeReady,
 	writeStoredServerInstallQueue,
 } from '@modrinth/ui'
-import { useQueryClient } from '@tanstack/vue-query'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, type ComputedRef, nextTick, type Ref, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { config as appConfig } from '@/config'
+import { isCurseForgeId } from '@/features/curseforge/adapters'
+import { parseSshBrowseServerId, SSH_BROWSE_WORLD_ID } from '@/features/ssh-servers/browse-context'
+import { confirmDuplicateInstall } from '@/features/ssh-servers/content/duplicate-install'
+import {
+	buildInstalledIndex,
+	type InstalledIndex,
+} from '@/features/ssh-servers/content/installed-elsewhere'
+import { sshContentKeys } from '@/features/ssh-servers/content/queries'
+import { sshErrorCode } from '@/features/ssh-servers/error-messages'
+import type { SshModpackTarget } from '@/features/ssh-servers/modpack/install-modpack-modal.vue'
+import { sshServerQueryOptions } from '@/features/ssh-servers/queries'
+import { useSshOperationTracker } from '@/features/ssh-servers/use-operation-progress'
+import { useSshServerIcon } from '@/features/ssh-servers/use-ssh-server-icon'
+import {
+	installSshContent,
+	listSshContent,
+	resolveSshContent,
+} from '@/platform/app-lib/ssh-content/commands'
+import type { SshContent, SshInstallItem } from '@/platform/app-lib/ssh-content/types'
+import type { SshServer } from '@/platform/app-lib/ssh-servers/types'
 import { useBreadcrumbServerId } from '@/shared/breadcrumbs'
+
+const messages = defineMessages({
+	installingContent: {
+		id: 'app.browse.server.installing-content',
+		defaultMessage: 'Installing {count, plural, one {# item} other {# items}}',
+	},
+})
 
 type ServerFlowFrom = 'onboarding' | 'reset-server'
 
@@ -43,14 +73,29 @@ export interface ServerModpackSelectionRequest {
 	iconUrl?: string
 }
 
+interface SshModpackModalHandle {
+	show: (target: SshModpackTarget) => void | Promise<void>
+}
+
 interface ServerSetupModalHandle {
 	show: () => void | Promise<void>
 	hide: () => void
 	ctx?: CreationFlowContextValue | null
 }
 
+/** What the browse pages show about the server they install into. */
+export type ServerContextData = Pick<Archon.Servers.v0.Server, 'name' | 'upstream' | 'is_medal'>
+
+function toSshContextData(server: SshServer | null | undefined): ServerContextData | null {
+	return server ? { name: server.name, upstream: null, is_medal: false } : null
+}
+
 export interface ServerInstallContentContext {
 	serverIdQuery: ComputedRef<string | null>
+	/** Whether the server is a self-hosted one, reached over SFTP instead of Modrinth Hosting. */
+	isSshServer: ComputedRef<boolean>
+	/** The id of the self-hosted server, or null for any other server. */
+	sshServerId: ComputedRef<string | null>
 	worldIdQuery: ComputedRef<string | null>
 	browseFrom: ComputedRef<string | null>
 	serverFlowFrom: ComputedRef<ServerFlowFrom | null>
@@ -58,9 +103,16 @@ export interface ServerInstallContentContext {
 	isServerContext: ComputedRef<boolean>
 	isSetupServerContext: ComputedRef<boolean>
 	effectiveServerWorldId: ComputedRef<string | null>
-	serverContextServerData: Ref<Archon.Servers.v0.Server | null>
+	serverContextServerData: ComputedRef<ServerContextData | null>
+	/**
+	 * The icon fields of the browse header. A self-hosted server supplies its own icon, which keeps
+	 * the header from looking the server up on Modrinth Hosting.
+	 */
+	serverContextHeaderIcon: ComputedRef<{ iconSrc: string | null; skipServerIconLookup: boolean }>
 	serverContextPlatform: ComputedRef<ServerPlatform>
 	serverContentProjectIds: Ref<Set<string>>
+	/** Installed content by slug and by title with author, for hints about the same mod from another site. */
+	serverInstalledIndex: Ref<InstalledIndex>
 	queuedServerInstallRootProjectIds: ComputedRef<Set<string>>
 	queuedServerInstallProjectIds: ComputedRef<Set<string>>
 	queuedServerInstallCount: ComputedRef<number>
@@ -105,13 +157,15 @@ function readQueryString(value: unknown): string | null {
 
 export function useServerInstallContent(opts: {
 	serverSetupModalRef: Ref<ServerSetupModalHandle | null>
+	/** The dialog that sets a self-hosted server up from a modpack. */
+	sshModpackModalRef?: Ref<SshModpackModalHandle | null>
 	/**
 	 * Falls back to the server in the breadcrumb trail when the route has no `sid`, so pages reached
 	 * from a server panel install to that server.
 	 */
 	inheritBreadcrumbServer?: boolean
 }) {
-	const { serverSetupModalRef } = opts
+	const { serverSetupModalRef, sshModpackModalRef } = opts
 	const breadcrumbServerId = opts.inheritBreadcrumbServer ? useBreadcrumbServerId() : null
 	const route = useRoute()
 	const router = useRouter()
@@ -119,6 +173,8 @@ export function useServerInstallContent(opts: {
 	const onboardingFlow = injectServerOnboardingFlow()
 	const { handleError } = injectNotificationManager()
 	const queryClient = useQueryClient()
+	const { formatMessage } = useVIntl()
+	const { runTracked } = useSshOperationTracker()
 
 	const serverIdQuery = computed(
 		() => readQueryString(route.query.sid) ?? breadcrumbServerId?.value ?? null,
@@ -134,7 +190,16 @@ export function useServerInstallContent(opts: {
 	const isFromWorlds = computed(() => browseFrom.value === 'worlds')
 	const isServerContext = computed(() => !!serverIdQuery.value)
 	const isSetupServerContext = computed(() => !!serverIdQuery.value && !!serverFlowFrom.value)
-	useServerContextRuntime(serverIdQuery)
+	const sshServerId = computed(() => parseSshBrowseServerId(serverIdQuery.value))
+	const isSshServer = computed(() => sshServerId.value !== null)
+	const hostingServerId = computed(() => (isSshServer.value ? null : serverIdQuery.value))
+	useServerContextRuntime(hostingServerId)
+	const sshServerQuery = useQuery(
+		computed(() => ({
+			...sshServerQueryOptions(sshServerId.value ?? ''),
+			enabled: isSshServer.value,
+		})),
+	)
 
 	const serverContextWorldId = ref<string | null>(worldIdQuery.value)
 
@@ -156,15 +221,33 @@ export function useServerInstallContent(opts: {
 		})
 	}
 
-	const initialServerId = serverIdQuery.value
-	const serverContextServerData = ref<Archon.Servers.v0.Server | null>(
+	const initialServerId = hostingServerId.value
+	const hostingServerData = ref<Archon.Servers.v0.Server | null>(
 		initialServerId ? getCachedServer(initialServerId) : null,
+	)
+	const serverContextServerData = computed<ServerContextData | null>(() =>
+		isSshServer.value ? toSshContextData(sshServerQuery.data.value) : hostingServerData.value,
+	)
+	const sshServerIcon = useSshServerIcon(sshServerId)
+	const serverContextHeaderIcon = computed(() =>
+		isSshServer.value
+			? {
+					iconSrc: sshServerIcon.value ?? MinecraftServerIcon,
+					skipServerIconLookup: true,
+				}
+			: { iconSrc: null, skipServerIconLookup: false },
 	)
 	const serverContextContent = ref<Archon.Content.v1.Addons | null>(null)
 	const serverContextPlatform = computed(() =>
-		resolveServerPlatform(serverContextServerData.value, serverContextContent.value),
+		isSshServer.value
+			? {
+					loader: sshServerQuery.data.value?.loader ?? null,
+					gameVersion: sshServerQuery.data.value?.game_version ?? null,
+				}
+			: resolveServerPlatform(hostingServerData.value, serverContextContent.value),
 	)
 	const serverContentProjectIds = ref<Set<string>>(new Set())
+	const serverInstalledIndex = ref<InstalledIndex>(new Map())
 	const queuedServerInstalls = ref<Map<string, BrowseInstallPlan<InstallableSearchResult>>>(
 		new Map(),
 	)
@@ -187,12 +270,14 @@ export function useServerInstallContent(opts: {
 	const queuedInstallProgress = ref({ completed: 0, total: 0 })
 	const effectiveServerWorldId = computed(() => worldIdQuery.value ?? serverContextWorldId.value)
 	useServerPanelSync({
-		serverId: serverIdQuery,
+		serverId: hostingServerId,
 		worldId: effectiveServerWorldId,
 	})
 	const serverBackUrl = computed(() => {
 		const sid = serverIdQuery.value
 		if (!sid) return '/hosting/manage'
+		if (sshServerId.value)
+			return `/hosting/manage/ssh/${encodeURIComponent(sshServerId.value)}/content`
 		if (serverFlowFrom.value === 'onboarding') {
 			return `/hosting/manage/${sid}?resumeModal=setup-type`
 		}
@@ -222,6 +307,7 @@ export function useServerInstallContent(opts: {
 	}
 
 	async function resolveServerContextWorldId(serverId: string) {
+		if (parseSshBrowseServerId(serverId)) return SSH_BROWSE_WORLD_ID
 		try {
 			const server = await ensureServerFull(serverId)
 			const activeWorld = server.worlds.find((world) => world.is_active)
@@ -232,7 +318,26 @@ export function useServerInstallContent(opts: {
 		}
 	}
 
+	async function refreshSshInstalledContent(serverId: string, sshId: string, worldId: string) {
+		try {
+			const content =
+				queryClient.getQueryData<SshContent>(sshContentKeys.list(sshId)) ??
+				(await listSshContent(sshId, 'local', crypto.randomUUID(), () => undefined))
+			if (serverIdQuery.value !== serverId || effectiveServerWorldId.value !== worldId) return
+			serverContentProjectIds.value = new Set(
+				content.items
+					.map((item) => item.project_id ?? item.project?.id)
+					.filter((projectId): projectId is string => !!projectId),
+			)
+			serverInstalledIndex.value = buildInstalledIndex(content.items)
+		} catch (err) {
+			handleError(err as Error)
+		}
+	}
+
 	async function refreshServerInstalledContent(serverId: string, worldId: string) {
+		const sshId = parseSshBrowseServerId(serverId)
+		if (sshId) return refreshSshInstalledContent(serverId, sshId, worldId)
 		try {
 			const content = await client.archon.content_v1.getAddons(serverId, worldId)
 			if (serverIdQuery.value !== serverId || effectiveServerWorldId.value !== worldId) {
@@ -255,9 +360,13 @@ export function useServerInstallContent(opts: {
 		if (!sid) return
 
 		try {
-			const server = await ensureServer(sid)
-			if (serverIdQuery.value === sid) {
-				serverContextServerData.value = server
+			if (sshServerId.value) {
+				await queryClient.ensureQueryData(sshServerQueryOptions(sshServerId.value))
+			} else {
+				const server = await ensureServer(sid)
+				if (serverIdQuery.value === sid) {
+					hostingServerData.value = server
+				}
 			}
 		} catch (err) {
 			handleError(err as Error)
@@ -284,7 +393,7 @@ export function useServerInstallContent(opts: {
 		watch([serverIdQuery, effectiveServerWorldId], async ([sid, wid], [prevSid, prevWid]) => {
 			if (!sid) {
 				serverContextWorldId.value = null
-				serverContextServerData.value = null
+				hostingServerData.value = null
 				serverContextContent.value = null
 				serverContentProjectIds.value = new Set()
 				setQueuedServerInstallPlans(new Map())
@@ -295,14 +404,16 @@ export function useServerInstallContent(opts: {
 				serverContextContent.value = null
 				serverContentProjectIds.value = new Set()
 				queuedServerInstalls.value = readStoredServerInstallQueue(sid, wid)
-				serverContextServerData.value = getCachedServer(sid)
-				try {
-					const server = await ensureServer(sid)
-					if (serverIdQuery.value === sid) {
-						serverContextServerData.value = server
+				if (!parseSshBrowseServerId(sid)) {
+					hostingServerData.value = getCachedServer(sid)
+					try {
+						const server = await ensureServer(sid)
+						if (serverIdQuery.value === sid) {
+							hostingServerData.value = server
+						}
+					} catch (err) {
+						handleError(err as Error)
 					}
-				} catch (err) {
-					handleError(err as Error)
 				}
 			}
 
@@ -341,6 +452,7 @@ export function useServerInstallContent(opts: {
 		const sid = serverIdQuery.value
 		const wid = effectiveServerWorldId.value
 		if (!sid) return undefined
+		if (sshServerId.value) return 'release'
 
 		const server = await ensureServerFull(sid)
 		const world =
@@ -357,6 +469,19 @@ export function useServerInstallContent(opts: {
 
 		activeServerModpackInstallProjectId.value = request.projectId
 		try {
+			if (sshServerId.value) {
+				const modal = sshModpackModalRef?.value
+				if (!modal) throw new Error('The modpack dialog is unavailable')
+				await modal.show({
+					type: isCurseForgeId(request.projectId) ? 'curseforge' : 'modrinth',
+					projectId: request.projectId,
+					versionId: request.versionId,
+					name: request.name,
+					iconUrl: request.iconUrl,
+				})
+				onServerFlowHide()
+				return
+			}
 			if (serverFlowFrom.value === 'onboarding') {
 				await onboardingFlow.open({
 					serverId: serverIdQuery.value,
@@ -442,6 +567,19 @@ export function useServerInstallContent(opts: {
 			},
 			plan.contentType,
 		)
+		if (sshServerId.value) {
+			const resolved = await resolveSshContent(sshServerId.value, {
+				project_id: plan.projectId,
+				version_id: plan.versionId,
+				content_type: plan.contentType as Labrinth.Content.v3.ContentType,
+				selected: toResolvePreferences(plan.preferences),
+				existing_project_ids: existingProjectIds,
+			})
+			return [resolved.primary, ...resolved.dependencies].map((item) => ({
+				projectId: item.project_id,
+				versionId: item.version_id,
+			}))
+		}
 		const resolved = await client.labrinth.content_v3.resolve({
 			project_id: plan.projectId,
 			version_id: plan.versionId,
@@ -490,11 +628,13 @@ export function useServerInstallContent(opts: {
 		const queuedPlans = getStoredServerAddonInstallQueue<InstallableSearchResult>(serverId, worldId)
 		if (queuedPlans.size === 0) return true
 
-		try {
-			await waitForServerContextRuntimeReady(client, serverId)
-		} catch (error) {
-			handleError(error as Error)
-			return false
+		if (!parseSshBrowseServerId(serverId)) {
+			try {
+				await waitForServerContextRuntimeReady(client, serverId)
+			} catch (error) {
+				handleError(error as Error)
+				return false
+			}
 		}
 
 		isInstallingQueuedServerInstalls.value = true
@@ -509,9 +649,38 @@ export function useServerInstallContent(opts: {
 				worldId,
 				install: async (plans) => {
 					const addons = await resolveQueuedAddonPlans(plans)
-					if (addons.length > 0) {
-						await client.archon.content_v1.addAddons(serverId, worldId, addons)
+					if (addons.length === 0) return
+					const sshId = parseSshBrowseServerId(serverId)
+					if (sshId) {
+						const installOnSsh = (items: SshInstallItem[]) =>
+							runTracked(
+								{
+									server: { id: sshId, name: sshServerQuery.data.value?.name ?? '' },
+									label: formatMessage(messages.installingContent, { count: items.length }),
+								},
+								(operationId, onProgress) =>
+									installSshContent(sshId, items, operationId, (progress) => {
+										queuedInstallProgress.value = {
+											completed: progress.files_done,
+											total: progress.files_total,
+										}
+										onProgress(progress)
+									}),
+							)
+						try {
+							await installOnSsh(addons satisfies SshInstallItem[])
+						} catch (error) {
+							if (sshErrorCode(error) !== 'ssh_content_duplicate') throw error
+							const items = (error as { message?: string }).message?.replace(
+								/ looks already installed$/,
+								'',
+							)
+							if (!(await confirmDuplicateInstall(items ?? ''))) return
+							await installOnSsh(addons.map((addon) => ({ ...addon, allow_duplicate: true })))
+						}
+						return
 					}
+					await client.archon.content_v1.addAddons(serverId, worldId, addons)
 				},
 				onQueueChange: (plans) => setStoredServerInstallPlans(serverId, worldId, plans),
 			})
@@ -530,7 +699,10 @@ export function useServerInstallContent(opts: {
 				...result.flushedPlans.map((plan) => plan.projectId),
 			])
 			if (result.flushedPlans.length > 0) {
-				await queryClient.invalidateQueries({ queryKey: ['content', 'list', 'v1', serverId] })
+				const sshId = parseSshBrowseServerId(serverId)
+				await queryClient.invalidateQueries({
+					queryKey: sshId ? sshContentKeys.all(sshId) : ['content', 'list', 'v1', serverId],
+				})
 			}
 
 			return true
@@ -614,6 +786,8 @@ export function useServerInstallContent(opts: {
 
 	return {
 		serverIdQuery,
+		isSshServer,
+		sshServerId,
 		worldIdQuery,
 		browseFrom,
 		serverFlowFrom,
@@ -622,8 +796,10 @@ export function useServerInstallContent(opts: {
 		isSetupServerContext,
 		effectiveServerWorldId,
 		serverContextServerData,
+		serverContextHeaderIcon,
 		serverContextPlatform,
 		serverContentProjectIds,
+		serverInstalledIndex,
 		queuedServerInstallRootProjectIds,
 		queuedServerInstallProjectIds,
 		queuedServerInstallCount,

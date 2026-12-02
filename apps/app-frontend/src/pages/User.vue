@@ -185,6 +185,7 @@ const serverContext = computed(() => {
 		loader: serverInstallContent.serverContextPlatform.value.loader ?? '',
 		gameVersion: serverInstallContent.serverContextPlatform.value.gameVersion ?? '',
 		serverId: serverInstallContent.serverIdQuery.value,
+		...serverInstallContent.serverContextHeaderIcon.value,
 		backUrl: serverInstallContent.serverBackUrl.value,
 		backLabel: serverInstallContent.serverBackLabel.value,
 		heading: serverInstallContent.serverBrowseHeading.value,

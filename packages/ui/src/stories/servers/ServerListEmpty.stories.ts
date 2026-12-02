@@ -29,6 +29,13 @@ export const LoggedIn: Story = {
 	},
 }
 
+export const Compact: Story = {
+	args: {
+		loggedIn: false,
+		compact: true,
+	},
+}
+
 export const Narrow: Story = {
 	args: {
 		loggedIn: false,

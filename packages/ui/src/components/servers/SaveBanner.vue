@@ -105,8 +105,9 @@ onBeforeUnmount(() => {
 })
 
 const client = injectModrinthClient()
+const injectedServerContext = injectModrinthServerContext(null)
 
-const { powerState } = injectModrinthServerContext()
+const powerState = computed(() => injectedServerContext?.powerState.value)
 
 const isStopped = computed(() => powerState.value === 'stopped' || powerState.value === 'crashed')
 

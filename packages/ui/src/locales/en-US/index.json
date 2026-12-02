@@ -1655,8 +1655,17 @@
   "files.delete-modal.deleting-name": {
     "defaultMessage": "Deleting \"{name}\""
   },
+  "files.delete-modal.description.file": {
+    "defaultMessage": "This permanently deletes \"{name}\". This action cannot be undone."
+  },
+  "files.delete-modal.description.folder": {
+    "defaultMessage": "This permanently deletes \"{name}\" and everything in it. This action cannot be undone."
+  },
   "files.delete-modal.header": {
     "defaultMessage": "Delete file"
+  },
+  "files.delete-modal.header.folder": {
+    "defaultMessage": "Delete folder"
   },
   "files.delete-modal.warning.file": {
     "defaultMessage": "This file will be permanently deleted. This action cannot be undone."
@@ -1805,6 +1814,12 @@
   "files.move-modal.header": {
     "defaultMessage": "Move {type}"
   },
+  "files.name-editor.file-name": {
+    "defaultMessage": "File name, e.g. config.yml"
+  },
+  "files.name-editor.folder-name": {
+    "defaultMessage": "Folder name"
+  },
   "files.navbar.back-to-home": {
     "defaultMessage": "Back to home"
   },
@@ -1837,6 +1852,9 @@
   },
   "files.navbar.upload-file": {
     "defaultMessage": "Upload file"
+  },
+  "files.navbar.upload-folder": {
+    "defaultMessage": "Upload folder"
   },
   "files.navbar.upload-from-zip": {
     "defaultMessage": "Upload from .zip file"
@@ -1943,6 +1961,15 @@
   "files.upload.drag-and-drop.drop-to-upload": {
     "defaultMessage": "Drop {type} here to upload"
   },
+  "files.validation.name-exists": {
+    "defaultMessage": "A file or folder named \"{name}\" already exists here."
+  },
+  "files.validation.name-has-slash": {
+    "defaultMessage": "Name cannot contain a slash."
+  },
+  "files.validation.name-invalid": {
+    "defaultMessage": "This name is not valid."
+  },
   "files.validation.name-invalid-directory": {
     "defaultMessage": "Name must contain only alphanumeric characters, dashes, underscores, or spaces."
   },
@@ -1954,6 +1981,9 @@
   },
   "files.validation.name-required": {
     "defaultMessage": "Name is required."
+  },
+  "files.validation.name-reserved": {
+    "defaultMessage": "\".\" and \"..\" cannot be used as names."
   },
   "files.zip-url-modal.backup-name": {
     "defaultMessage": "Before .zip URL upload"
@@ -6068,6 +6098,9 @@
   "servers.backups.history.column.name": {
     "defaultMessage": "Name"
   },
+  "servers.backups.history.column.size": {
+    "defaultMessage": "Size"
+  },
   "servers.backups.history.creator-avatar-alt": {
     "defaultMessage": "{username}'s avatar"
   },
@@ -6341,6 +6374,15 @@
   "servers.installing-banner.preparing.header": {
     "defaultMessage": "Preparing your server"
   },
+  "servers.labels.address.copied-text": {
+    "defaultMessage": "The server's address has been copied to your clipboard."
+  },
+  "servers.labels.address.copied-title": {
+    "defaultMessage": "Server address copied"
+  },
+  "servers.labels.address.copy-tooltip": {
+    "defaultMessage": "Copy server address"
+  },
   "servers.lift-suspension.duration": {
     "defaultMessage": "Duration"
   },
@@ -6400,6 +6442,12 @@
   },
   "servers.list-empty.already-have-server-label": {
     "defaultMessage": "Already have a server?"
+  },
+  "servers.list-empty.empty-description": {
+    "defaultMessage": "Connect your own server over SSH, or get a server hosted by Modrinth."
+  },
+  "servers.list-empty.empty-heading": {
+    "defaultMessage": "No servers yet"
   },
   "servers.list-empty.learn-more-link": {
     "defaultMessage": "Learn more"
@@ -6496,6 +6544,9 @@
   },
   "servers.listing.resubscribe-label": {
     "defaultMessage": "Resubscribe"
+  },
+  "servers.listing.self-hosted-tag": {
+    "defaultMessage": "Self-hosted"
   },
   "servers.listing.server-icon-alt": {
     "defaultMessage": "Server icon"
@@ -6694,6 +6745,15 @@
   },
   "servers.modpack-upload.file-label": {
     "defaultMessage": ".mrpack file"
+  },
+  "servers.new-server-modal.custom-tab": {
+    "defaultMessage": "Custom server"
+  },
+  "servers.new-server-modal.modrinth-tab": {
+    "defaultMessage": "Modrinth"
+  },
+  "servers.new-server-modal.title": {
+    "defaultMessage": "New server"
   },
   "servers.notice.dismiss": {
     "defaultMessage": "Dismiss"

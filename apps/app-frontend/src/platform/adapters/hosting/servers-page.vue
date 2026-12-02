@@ -6,6 +6,8 @@ import { useQuery } from '@tanstack/vue-query'
 import { computed } from 'vue'
 
 import { config } from '@/config'
+import AddSshServerForm from '@/features/ssh-servers/add-server-form.vue'
+import { useSelfHostedServers } from '@/features/ssh-servers/use-self-hosted-servers'
 import { useRootBreadcrumb } from '@/shared/breadcrumbs'
 
 const stripePublishableKey = (config.stripePublishableKey as string) || ''
@@ -26,11 +28,19 @@ const { data: products } = useQuery({
 })
 
 const resolvedProducts = computed<Labrinth.Billing.Internal.Product[]>(() => products.value ?? [])
+
+const { servers: selfHostedServers, loading: selfHostedLoading } = useSelfHostedServers()
 </script>
 
 <template>
 	<ServersManagePageIndex
 		:stripe-publishable-key="stripePublishableKey"
 		:products="resolvedProducts"
-	/>
+		:self-hosted-servers="selfHostedServers"
+		:self-hosted-loading="selfHostedLoading"
+	>
+		<template #custom-server="{ hide, setBusy }">
+			<AddSshServerForm @busy="setBusy" @cancel="hide" @saved="hide" />
+		</template>
+	</ServersManagePageIndex>
 </template>

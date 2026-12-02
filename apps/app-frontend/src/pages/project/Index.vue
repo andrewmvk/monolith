@@ -221,6 +221,7 @@
 		<CreationFlowModal
 			v-if="
 				serverInstallContent.isServerContext.value &&
+				!serverInstallContent.isSshServer.value &&
 				serverInstallContent.serverFlowFrom.value !== 'onboarding'
 			"
 			ref="serverSetupModalRef"
@@ -237,6 +238,16 @@
 			@hide="serverInstallContent.onServerFlowHide"
 			@browse-modpacks="() => {}"
 			@create="serverInstallContent.handleServerModpackFlowCreate"
+		/>
+		<SshInstallModpackModal
+			v-if="serverInstallContent.isSshServer.value"
+			ref="sshModpackModalRef"
+			:server-id="parseSshBrowseServerId(serverInstallContent.serverIdQuery.value)"
+			@installed="
+				router.push(
+					sshServerPath(parseSshBrowseServerId(serverInstallContent.serverIdQuery.value) ?? ''),
+				)
+			"
 		/>
 	</div>
 </template>
@@ -293,6 +304,9 @@ import InstanceIndicator from '@/components/ui/InstanceIndicator.vue'
 import { useAppEvent } from '@/composables/use-app-event'
 import { useAppSettings } from '@/composables/use-app-settings.ts'
 import { fetchCachedServerStatus, getFreshCachedServerStatus } from '@/features/servers/queries'
+import { parseSshBrowseServerId } from '@/features/ssh-servers/browse-context'
+import SshInstallModpackModal from '@/features/ssh-servers/modpack/install-modpack-modal.vue'
+import { sshServerPath } from '@/features/ssh-servers/use-ssh-server-details'
 import {
 	get_organization,
 	get_project,
@@ -437,8 +451,10 @@ const serverStatusOnline = ref(false)
 const serverInstancePath = ref(null)
 const serverPlaying = ref(false)
 const serverSetupModalRef = ref(null)
+const sshModpackModalRef = ref(null)
 const serverInstallContent = useServerInstallContent({
 	serverSetupModalRef,
+	sshModpackModalRef,
 	inheritBreadcrumbServer: true,
 })
 
@@ -524,7 +540,7 @@ const projectInstallContext = computed(() => {
 			gameVersion: serverInstallContent.serverContextPlatform.value.gameVersion ?? '',
 			serverId: serverInstallContent.serverIdQuery.value,
 			upstream: serverData.upstream,
-			iconSrc: null,
+			...serverInstallContent.serverContextHeaderIcon.value,
 			isMedal: serverData.is_medal,
 			backUrl: projectBrowseBackUrl.value,
 			backLabel: projectBackLabel.value,

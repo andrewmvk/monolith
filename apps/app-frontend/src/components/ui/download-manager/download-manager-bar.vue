@@ -260,7 +260,8 @@ defineExpose({ focus: () => trigger.value?.focus() })
 							<LoaderSpinnerIcon
 								v-else-if="appearance.icon === 'running'"
 								key="running"
-								class="absolute size-5 motion-safe:animate-spin"
+								class="absolute size-5"
+								:class="{ 'motion-safe:animate-spin': selectedJob }"
 								aria-hidden="true"
 							/>
 							<PauseIcon

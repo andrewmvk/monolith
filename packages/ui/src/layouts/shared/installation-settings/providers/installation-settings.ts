@@ -81,6 +81,22 @@ export interface InstallationSettingsContext {
 	lockPlatform?: boolean
 	hideLoaderVersion?: boolean
 
+	/**
+	 * Whether a platform has a loader version to choose. Defaults to every platform but vanilla.
+	 * A platform without one needs no loader version to be valid, and shows no loader version field.
+	 */
+	platformHasLoaderVersion?: (platform: string) => boolean
+
+	/** Disables the repair action, for platforms it cannot work on. */
+	repairDisabled?: Ref<boolean> | ComputedRef<boolean>
+	repairDisabledTooltip?: Ref<string | undefined> | ComputedRef<string | undefined>
+
+	/**
+	 * Replaces the warning shown under the installation info of an unlinked installation. `null`
+	 * hides it.
+	 */
+	editWarning?: Ref<string | null> | ComputedRef<string | null>
+
 	/** Bulk-disable all addons on the server (used before switching loaders). */
 	disableAllContent?: () => Promise<void>
 

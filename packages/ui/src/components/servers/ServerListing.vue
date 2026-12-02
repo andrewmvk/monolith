@@ -44,6 +44,17 @@
 					<h2 class="m-0 text-xl font-bold text-contrast" :class="{ 'opacity-50': isDisabled }">
 						{{ name }}
 					</h2>
+					<TagItem v-if="selfHosted" class="shrink-0">
+						<ServerStackIcon aria-hidden="true" />
+						{{ formatMessage(messages.selfHostedTag) }}
+					</TagItem>
+					<ServerCapabilityBadges
+						v-if="selfHosted?.capabilities"
+						:sftp="selfHosted.capabilities.sftp"
+						:commands="selfHosted.capabilities.commands"
+						:label="selfHosted.capabilities.description"
+						:class="{ 'opacity-50': isDisabled }"
+					/>
 					<div
 						v-if="owner"
 						v-tooltip="formatMessage(messages.ownerTooltip, { username: owner.username })"
@@ -93,6 +104,7 @@
 									loader,
 									loader_version,
 									net,
+									address: selfHosted?.address,
 									online,
 									players: playerCount
 										? { current: playerCount.current, max: playerCount.max }
@@ -269,6 +281,7 @@ import {
 	DownloadIcon,
 	LockIcon,
 	MessagesSquareIcon,
+	ServerStackIcon,
 	SparklesIcon,
 	SpinnerIcon,
 } from '@modrinth/assets'
@@ -291,9 +304,11 @@ import { useServerIcon } from '../../composables/use-server-icon'
 import { injectModrinthClient } from '../../providers/api-client'
 import Avatar from '../base/Avatar.vue'
 import IntlFormatted from '../base/IntlFormatted.vue'
+import TagItem from '../base/TagItem.vue'
 import ServersSpecs from '../billing/ServersSpecs.vue'
 import type { ServerListingOwner } from './access/types'
 import ServerIcon from './icons/ServerIcon.vue'
+import ServerCapabilityBadges from './labels/ServerCapabilityBadges.vue'
 import ServerInfoLabels from './labels/ServerInfoLabels.vue'
 
 const formatDate = useFormatDateTime({ dateStyle: 'long' })
@@ -303,6 +318,10 @@ const messages = defineMessages({
 	newLabel: {
 		id: 'servers.listing.new-label',
 		defaultMessage: 'New',
+	},
+	selfHostedTag: {
+		id: 'servers.listing.self-hosted-tag',
+		defaultMessage: 'Self-hosted',
 	},
 	serverIconAlt: {
 		id: 'servers.listing.server-icon-alt',
@@ -415,6 +434,37 @@ export type PendingChange = {
 	verb: string
 }
 
+/** What a self-hosted server can do, as shown by the capability icons next to its name. */
+export type SelfHostedCapabilities = {
+	sftp: boolean
+	commands: boolean
+	/** Describes both capabilities. Used for the icons' tooltip and for screen readers. */
+	description: string
+}
+
+/**
+ * Turns the listing into a server the user runs themselves instead of a Modrinth Hosting server:
+ * it shows a self-hosted tag, skips every Modrinth lookup and opens `to` when clicked.
+ */
+export type SelfHostedListing = {
+	to: string
+	/** The address players join with. Shown as a label and copied on click. */
+	address?: string
+	/** The server's image. The default server icon is used while it is missing. */
+	image?: string
+	/** Shown as small icons next to the name for each available capability. */
+	capabilities?: SelfHostedCapabilities
+}
+
+/** A self-hosted server as listed next to Modrinth Hosting servers. */
+export type SelfHostedServerListing = {
+	server_id: string
+	name: string
+	mc_version?: string | null
+	loader?: Archon.Servers.v0.Loader | null
+	selfHosted: SelfHostedListing
+}
+
 type ServerListingProps = {
 	server_id: string
 	name: string
@@ -439,6 +489,7 @@ type ServerListingProps = {
 	onResubscribe?: (() => void) | null
 	onDownloadWorld?: (() => void) | null
 	owner?: ServerListingOwner
+	selfHosted?: SelfHostedListing
 }
 
 const props = defineProps<ServerListingProps>()
@@ -534,10 +585,12 @@ const { data: projectData } = useQuery({
 
 const iconUrl = computed(() => projectData.value?.icon_url)
 
-const { config: iconConfig, image } = useServerIcon(() => props.server_id, {
+const { config: hostedIconConfig, image: hostedImage } = useServerIcon(() => props.server_id, {
 	icon: () => props.icon,
-	enabled: computed(() => props.status === 'available'),
+	enabled: computed(() => props.status === 'available' && !props.selfHosted),
 })
+const iconConfig = computed(() => (props.selfHosted ? null : hostedIconConfig.value))
+const image = computed(() => (props.selfHosted ? props.selfHosted.image : hostedImage.value))
 
 const copied = ref(false)
 
@@ -552,7 +605,7 @@ function navigateToServer(event: MouseEvent | KeyboardEvent) {
 		return
 	}
 
-	router.push(`/hosting/manage/${props.server_id}`)
+	router.push(props.selfHosted?.to ?? `/hosting/manage/${props.server_id}`)
 }
 
 async function copyToClipboard(text: string) {

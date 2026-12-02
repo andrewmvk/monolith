@@ -58,7 +58,30 @@ const props = defineProps({
 		type: Object,
 		required: true,
 	},
+	/**
+	 * Lists what the file tree shows inside a folder, or at its top for no path. Defaults to the
+	 * files of the instance, and is how other places, such as a self-hosted server, reuse this modal.
+	 */
+	loadCandidates: {
+		type: Function,
+		default: null,
+	},
+	/**
+	 * Writes the pack to `outputPath` with the paths and details the user chose, and resolves to
+	 * `false` when it was not written, having told the user why. Defaults to exporting the
+	 * instance.
+	 */
+	runExport: {
+		type: Function,
+		default: null,
+	},
 })
+
+function candidatesFor(path) {
+	return props.loadCandidates
+		? props.loadCandidates(path)
+		: get_pack_export_candidates(props.instance.id, path)
+}
 
 defineExpose({
 	show: () => {
@@ -82,7 +105,7 @@ const currentDirectory = ref('')
 
 async function initFiles() {
 	const loadId = ++filesLoadId.value
-	const exportCandidates = await get_pack_export_candidates(props.instance.id)
+	const exportCandidates = await candidatesFor(undefined)
 	if (loadId !== filesLoadId.value) return
 
 	files.value = exportCandidates
@@ -108,15 +131,30 @@ const exportPack = async () => {
 		exportModal.value.hide()
 
 		try {
-			await export_instance_mrpack(
-				props.instance.id,
-				outputPath,
-				includedFilePaths.value,
-				excludedFilePaths.value,
-				versionInput.value,
-				exportDescription.value,
-				nameInput.value,
-			)
+			let exported = true
+			if (props.runExport) {
+				exported =
+					(await props.runExport({
+						outputPath,
+						included: includedFilePaths.value,
+						excluded: excludedFilePaths.value,
+						version: versionInput.value,
+						description: exportDescription.value,
+						name: nameInput.value,
+					})) !== false
+			} else {
+				await export_instance_mrpack(
+					props.instance.id,
+					outputPath,
+					includedFilePaths.value,
+					excludedFilePaths.value,
+					versionInput.value,
+					exportDescription.value,
+					nameInput.value,
+				)
+			}
+
+			if (!exported) return
 
 			const fileName = outputPath.split(/[\\/]/).pop() ?? outputPath
 			popupNotificationManager.addPopupNotification({
@@ -163,10 +201,7 @@ async function loadExportDirectory(path) {
 	files.value = []
 
 	try {
-		const childItems = await get_pack_export_candidates(
-			props.instance.id,
-			normalizedPath || undefined,
-		)
+		const childItems = await candidatesFor(normalizedPath || undefined)
 		if (loadId !== filesLoadId.value) return
 
 		directoryEntries.set(normalizedPath, childItems)

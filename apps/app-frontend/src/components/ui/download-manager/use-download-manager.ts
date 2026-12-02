@@ -33,6 +33,11 @@ import {
 } from './external-file-downloads'
 import { createInstallJobProgressTracker } from './install-job-progress'
 import {
+	getServerOperationRate,
+	serverOperations,
+	type ServerOperationTask,
+} from './server-operations'
+import {
 	getSharedInstancePublishRate,
 	sharedInstancePublishes,
 	type SharedInstancePublishTask,
@@ -41,7 +46,7 @@ import { useInstallJobDisplay } from './use-install-job-display'
 
 export interface DownloadManagerJob {
 	id: string
-	kind?: 'external-file' | 'debug-export' | 'shared-instance-publish'
+	kind?: 'external-file' | 'debug-export' | 'shared-instance-publish' | 'server-operation'
 	serverId?: string
 	createdAt?: string
 	instanceId: string | null
@@ -71,6 +76,18 @@ const fileMessages = defineMessages({
 	waiting: { id: 'app.file-download.waiting', defaultMessage: 'Waiting for the server…' },
 	canceling: { id: 'app.file-download.canceling', defaultMessage: 'Canceling download…' },
 	canceled: { id: 'app.action-bar.install.summary.canceled', defaultMessage: 'Canceled' },
+})
+
+const serverOperationMessages = defineMessages({
+	preparing: {
+		id: 'app.download-manager.server-operation.preparing',
+		defaultMessage: 'Preparing…',
+	},
+	canceling: {
+		id: 'app.download-manager.server-operation.canceling',
+		defaultMessage: 'Canceling…',
+	},
+	done: { id: 'app.download-manager.server-operation.done', defaultMessage: 'Done' },
 })
 
 const debugExportMessages = defineMessages({
@@ -189,11 +206,15 @@ export function useDownloadManager() {
 	const publishRows = computed(() =>
 		[...sharedInstancePublishes.value.values()].map(buildPublishRow),
 	)
+	const serverOperationRows = computed(() =>
+		[...serverOperations.value.values()].map(buildServerOperationRow),
+	)
 	const allRows = computed(() => [
 		...rows.value,
 		...fileRows.value,
 		...debugExportRows.value,
 		...publishRows.value,
+		...serverOperationRows.value,
 	])
 
 	const activeJobs = computed(() =>
@@ -220,11 +241,14 @@ export function useDownloadManager() {
 			activeJobs.value.reduce((total, job) => {
 				const file = externalFileDownloads.value.get(job.id)
 				const publish = sharedInstancePublishes.value.get(job.id)
+				const operation = serverOperations.value.get(job.id)
 				const fileRate = file
 					? getExternalFileDownloadRate(file, now.value)
 					: publish
 						? getSharedInstancePublishRate(publish)
-						: null
+						: operation
+							? getServerOperationRate(operation, now.value)
+							: null
 				return total + (fileRate ?? transfer.get(job.id, now.value).rate ?? 0)
 			}, 0),
 		),
@@ -314,6 +338,53 @@ export function useDownloadManager() {
 				rate && uploading ? display.formatEta((task.totalBytes - task.uploadedBytes) / rate) : '',
 			canRetry: false,
 			canCopyDetails: !!task.error || (appSettings.alwaysShowCopyDetails && !!task.details),
+			copied: copiedJobs.value.has(task.id),
+			busy: busyJobs.value.has(task.id),
+		}
+	}
+
+	function describeServerOperation(task: ServerOperationTask) {
+		if (task.error) return task.error
+		if (task.canceling) return formatMessage(serverOperationMessages.canceling)
+		if (task.status === 'canceled') return formatMessage(fileMessages.canceled)
+		if (task.status === 'succeeded') return formatMessage(serverOperationMessages.done)
+		return task.currentFile ?? formatMessage(serverOperationMessages.preparing)
+	}
+
+	function buildServerOperationRow(task: ServerOperationTask): DownloadManagerJob {
+		const rate = getServerOperationRate(task, now.value)
+		const known = task.totalBytes > 0
+		const progress = known ? Math.min(0.99, task.doneBytes / task.totalBytes) : 0
+		return {
+			id: task.id,
+			kind: 'server-operation',
+			createdAt: task.createdAt,
+			instanceId: null,
+			status: task.status,
+			paused: false,
+			canceling: task.canceling,
+			canPause: false,
+			canCancel: task.status === 'running' && task.canCancel,
+			title: task.serverName,
+			iconUrl: task.iconUrl,
+			taskType: task.label,
+			text: describeServerOperation(task),
+			finishedAt: task.finishedAt,
+			progress,
+			overallProgress: task.status === 'succeeded' ? 1 : progress,
+			progressLabel:
+				task.status === 'running' && known
+					? [
+							`${formatBytes(task.doneBytes)} / ${formatBytes(task.totalBytes)}`,
+							display.formatRate(rate),
+						]
+							.filter(Boolean)
+							.join(' · ')
+					: '',
+			waiting: !known,
+			eta: rate && known ? display.formatEta((task.totalBytes - task.doneBytes) / rate) : '',
+			canRetry: false,
+			canCopyDetails: !!task.error,
 			copied: copiedJobs.value.has(task.id),
 			busy: busyJobs.value.has(task.id),
 		}
@@ -489,6 +560,11 @@ export function useDownloadManager() {
 			await runAction(id, file.cancel)
 			return
 		}
+		const operation = serverOperations.value.get(id)
+		if (operation) {
+			await runAction(id, operation.cancel)
+			return
+		}
 		if (!jobs.value.get(id)?.can_cancel) return
 		await runJobAction(id, () => install_job_cancel(id))
 	}
@@ -515,6 +591,11 @@ export function useDownloadManager() {
 			if (publish.status !== 'running') sharedInstancePublishes.value.delete(id)
 			return
 		}
+		const operation = serverOperations.value.get(id)
+		if (operation) {
+			if (operation.status !== 'running') serverOperations.value.delete(id)
+			return
+		}
 		const job = jobs.value.get(id)
 		if (!job || job.status === 'queued' || job.status === 'running') return
 		await runAction(id, async () => {
@@ -533,7 +614,10 @@ export function useDownloadManager() {
 	async function copyDetails(id: string) {
 		await runAction(id, async () => {
 			const publish = sharedInstancePublishes.value.get(id)
-			const file = externalFileDownloads.value.get(id) ?? debugInfoExports.value.get(id)
+			const file =
+				externalFileDownloads.value.get(id) ??
+				debugInfoExports.value.get(id) ??
+				serverOperations.value.get(id)
 			const details = publish
 				? (publish.details ?? publish.error ?? '')
 				: file

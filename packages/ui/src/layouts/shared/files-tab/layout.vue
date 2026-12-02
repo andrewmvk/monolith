@@ -1,7 +1,12 @@
 <template>
 	<slot name="modals" />
 	<FileUnsavedChangesModal ref="unsavedChangesModal" />
-	<FileCreateItemModal ref="createItemModal" :type="newItemType" @create="handleCreateNewItem" />
+	<FileCreateItemModal
+		v-if="!ctx.inlineNameEditing"
+		ref="createItemModal"
+		:type="newItemType"
+		@create="handleCreateNewItem"
+	/>
 	<FileCreateZipModal
 		ref="createZipModal"
 		:parent="ctx.currentPath.value"
@@ -15,14 +20,24 @@
 		:disabled="isBusy"
 		:disabled-tooltip="busyTooltip"
 	/>
-	<FileRenameItemModal ref="renameItemModal" :item="selectedItem" @rename="handleRenameItem" />
+	<FileRenameItemModal
+		v-if="!ctx.inlineNameEditing"
+		ref="renameItemModal"
+		:item="selectedItem"
+		@rename="handleRenameItem"
+	/>
 	<FileMoveItemModal
 		ref="moveItemModal"
 		:item="selectedItem"
 		:current-path="ctx.currentPath.value"
 		@move="handleMoveItem"
 	/>
-	<FileDeleteItemModal ref="deleteItemModal" :item="selectedItem" @delete="handleDeleteItem" />
+	<FileDeleteItemModal
+		ref="deleteItemModal"
+		:item="selectedItem"
+		:plain="ctx.plainConfirmations"
+		@delete="handleDeleteItem"
+	/>
 	<ContextMenu ref="contextMenuRef" :label="formatMessage(commonMessages.actionsLabel)" />
 	<div v-if="!(ctx.loading.value && items.length === 0)" class="contents">
 		<div class="relative flex w-full flex-col">
@@ -37,6 +52,7 @@
 					:search-query="searchQuery"
 					:show-refresh-button="showRefreshButton"
 					:show-install-from-url="ctx.showInstallFromUrl"
+					:show-upload-folder="!!ctx.pickUploadPaths && !!ctx.uploadPaths"
 					:base-id="baseId"
 					:disabled="isBusy"
 					:disabled-tooltip="busyTooltip"
@@ -46,6 +62,7 @@
 					@update:search-query="searchQuery = $event"
 					@create="showCreateModal"
 					@upload="initiateFileUpload"
+					@upload-folder="initiateFolderUpload"
 					@upload-zip="() => {}"
 					@unzip-from-url="showUnzipFromUrlModal"
 					@refresh="ctx.refresh"
@@ -58,8 +75,10 @@
 						ref="fileUploadRef"
 						class="@container relative flex flex-col overflow-clip rounded-[20px] border border-solid border-surface-4 shadow-sm"
 						:disabled="isBusy"
+						:native-paths="!!ctx.uploadPaths"
 						@drop-error="handleDropError"
 						@files-dropped="handleDroppedFiles"
+						@paths-dropped="handleDroppedPaths"
 					>
 						<FileTableHeader
 							:sort-field="sortField"
@@ -69,6 +88,25 @@
 							:is-stuck="isLabelBarStuck"
 							@sort="handleSort"
 							@toggle-all="toggleSelectAll"
+						/>
+						<FileTableRow
+							v-if="creating"
+							:key="creating.revision"
+							name=""
+							path=""
+							:type="creating.type"
+							:modified="0"
+							:created="0"
+							:index="0"
+							:is-last="filteredItems.length === 0"
+							:selected="false"
+							editing
+							is-new
+							:edit-error="inlineError"
+							:edit-pending="inlinePending"
+							@edit-submit="submitInlineEdit"
+							@edit-cancel="cancelInlineEdit"
+							@edit-input="clearInlineError"
 						/>
 						<div
 							v-if="filteredItems.length > 0"
@@ -94,6 +132,12 @@
 									:write-disabled-tooltip="
 										ctx.isReadOnly?.(item.path) ? ctx.readOnlyReason?.value : busyTooltip
 									"
+									:editing="renamingPath === item.path"
+									:edit-error="inlineError"
+									:edit-pending="inlinePending"
+									@edit-submit="submitInlineEdit"
+									@edit-cancel="cancelInlineEdit"
+									@edit-input="clearInlineError"
 									@extract="() => handleExtractItem(item)"
 									@delete="() => showDeleteModal(item)"
 									@rename="() => showRenameModal(item)"
@@ -112,7 +156,7 @@
 							</div>
 						</div>
 						<div
-							v-else-if="items.length === 0 && !ctx.error.value"
+							v-else-if="items.length === 0 && !ctx.error.value && !creating"
 							class="flex h-full w-full items-center justify-center rounded-b-[20px] bg-surface-2 p-20"
 						>
 							<div class="flex flex-col items-center gap-4 text-center">
@@ -237,6 +281,7 @@ import FileUnsavedChangesModal from './components/modals/FileUnsavedChangesModal
 import FileUploadConflictModal from './components/modals/FileUploadConflictModal.vue'
 import FileUploadZipUrlModal from './components/modals/FileUploadZipUrlModal.vue'
 import FileUploadDragAndDrop from './components/upload/FileUploadDragAndDrop.vue'
+import { useFileInlineEdit } from './composables/file-inline-edit'
 import { useFileSearch } from './composables/file-search'
 import { useFileSelection } from './composables/file-selection'
 import { useFileSorting } from './composables/file-sorting'
@@ -353,6 +398,28 @@ const { recordOperation, onKeydown } = useFileUndoRedo(
 	(title, text, type) => addNotification({ title, text, type }),
 )
 
+const {
+	creating,
+	renamingPath,
+	error: inlineError,
+	pending: inlinePending,
+	startCreate: startInlineCreate,
+	startRename: startInlineRename,
+	cancel: cancelInlineEdit,
+	clearError: clearInlineError,
+	submit: submitInlineEdit,
+	edit: inlineEdit,
+} = useFileInlineEdit({
+	items,
+	createItem: (name, type) => ctx.createItem(name, type),
+	renameItem: renameItemTo,
+})
+
+function handleDocumentKeydown(event: KeyboardEvent) {
+	if (inlineEdit.value) return
+	onKeydown(event)
+}
+
 // Virtual scroll
 const {
 	listContainer: virtualListContainer,
@@ -439,11 +506,7 @@ async function handleCreateNewItem(name: string) {
 	await ctx.createItem(name, newItemType.value)
 }
 
-async function handleRenameItem(newName: string) {
-	if (isBusy.value) return
-	const item = selectedItem.value
-	if (!item) return
-
+async function renameItemTo(item: FileItem, newName: string) {
 	const path = `${ctx.currentPath.value}/${item.name}`.replace('//', '/')
 	await ctx.renameItem(path, newName)
 	recordOperation({
@@ -454,6 +517,13 @@ async function handleRenameItem(newName: string) {
 		oldName: item.name,
 		newName,
 	})
+}
+
+async function handleRenameItem(newName: string) {
+	if (isBusy.value) return
+	const item = selectedItem.value
+	if (!item) return
+	await renameItemTo(item, newName)
 }
 
 async function handleMoveItem(destination: string) {
@@ -509,6 +579,8 @@ function handleDirectMove(moveData: {
 async function handleDownload(item: FileItem) {
 	if (item.type === 'file') {
 		await ctx.downloadFile(item.path, item.name)
+	} else if (item.type === 'directory') {
+		await ctx.downloadFolder?.(item.path, item.name)
 	}
 }
 
@@ -571,6 +643,10 @@ async function handleExtractConfirm(path: string) {
 // Modal show helpers
 function showCreateModal(type: 'file' | 'directory') {
 	if (isBusy.value) return
+	if (ctx.inlineNameEditing) {
+		startInlineCreate(type)
+		return
+	}
 	newItemType.value = type
 	createItemModal.value?.show()
 }
@@ -582,6 +658,10 @@ function showUnzipFromUrlModal() {
 
 function showRenameModal(item: FileItem) {
 	if (isBusy.value || ctx.isReadOnly?.(item.path)) return
+	if (ctx.inlineNameEditing) {
+		startInlineRename(item)
+		return
+	}
 	selectedItem.value = item
 	renameItemModal.value?.show(item)
 }
@@ -618,6 +698,30 @@ function handleDroppedFiles(files: File[]) {
 	ctx.uploadFiles(files)
 }
 
+function handleDroppedPaths(paths: string[]) {
+	if (isEditing.value || isBusy.value) return
+	ctx.uploadPaths?.(paths)
+}
+
+async function pickAndUploadPaths(kind: 'files' | 'folder') {
+	if (!ctx.pickUploadPaths || !ctx.uploadPaths) return
+	try {
+		const paths = await ctx.pickUploadPaths(kind)
+		if (paths.length > 0) ctx.uploadPaths(paths)
+	} catch (error) {
+		addNotification({
+			title: formatMessage(commonMessages.uploadFailedLabel),
+			text: error instanceof Error ? error.message : undefined,
+			type: 'error',
+		})
+	}
+}
+
+async function initiateFolderUpload() {
+	if (isBusy.value) return
+	await pickAndUploadPaths('folder')
+}
+
 function handleDropError(error: unknown) {
 	addNotification({
 		title: formatMessage(commonMessages.uploadFailedLabel),
@@ -628,6 +732,10 @@ function handleDropError(error: unknown) {
 
 async function initiateFileUpload() {
 	if (isBusy.value) return
+	if (ctx.pickUploadPaths && ctx.uploadPaths) {
+		await pickAndUploadPaths('files')
+		return
+	}
 	if (filePicker?.pickFiles) {
 		try {
 			const picked = await filePicker.pickFiles({ multiple: true })
@@ -697,16 +805,17 @@ watch(
 		searchQuery.value = ''
 		resetSort()
 		deselectAll()
+		cancelInlineEdit()
 	},
 )
 
 // Keyboard shortcuts
 onMounted(() => {
-	document.addEventListener('keydown', onKeydown)
+	document.addEventListener('keydown', handleDocumentKeydown)
 })
 
 onUnmounted(() => {
-	document.removeEventListener('keydown', onKeydown)
+	document.removeEventListener('keydown', handleDocumentKeydown)
 })
 </script>
 

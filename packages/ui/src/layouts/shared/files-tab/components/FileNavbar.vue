@@ -147,6 +147,12 @@
 							label: formatMessage(messages.uploadFile),
 							action: () => $emit('upload'),
 						},
+						{
+							id: 'upload-folder',
+							label: formatMessage(messages.uploadFolder),
+							shown: showUploadFolder ?? false,
+							action: () => $emit('uploadFolder'),
+						},
 						{ type: 'divider', shown: showInstallFromUrl ?? false },
 						{
 							id: 'upload-zip',
@@ -172,6 +178,9 @@
 					</template>
 					<template #upload>
 						<UploadIcon aria-hidden="true" /> {{ formatMessage(messages.uploadFile) }}
+					</template>
+					<template #upload-folder>
+						<UploadIcon aria-hidden="true" /> {{ formatMessage(messages.uploadFolder) }}
 					</template>
 					<template #upload-zip>
 						<FileArchiveIcon aria-hidden="true" /> {{ formatMessage(messages.uploadFromZip) }}
@@ -268,6 +277,10 @@ const messages = defineMessages({
 		id: 'files.navbar.upload-file',
 		defaultMessage: 'Upload file',
 	},
+	uploadFolder: {
+		id: 'files.navbar.upload-folder',
+		defaultMessage: 'Upload folder',
+	},
 	uploadFromZip: {
 		id: 'files.navbar.upload-from-zip',
 		defaultMessage: 'Upload from .zip file',
@@ -296,6 +309,7 @@ const props = defineProps<{
 	searchQuery: string
 	showRefreshButton?: boolean
 	showInstallFromUrl?: boolean
+	showUploadFolder?: boolean
 	baseId: string
 	disabled?: boolean
 	disabledTooltip?: string
@@ -308,6 +322,7 @@ const emit = defineEmits<{
 	'update:searchQuery': [value: string]
 	create: [type: 'file' | 'directory']
 	upload: []
+	uploadFolder: []
 	uploadZip: []
 	unzipFromUrl: []
 	refresh: []

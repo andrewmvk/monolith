@@ -2,7 +2,13 @@
 	<div
 		data-pyro-server-list-root
 		class="relative mx-auto flex w-full flex-col p-6"
-		:class="!showEmptyState ? 'min-h-screen mb-6' : 'min-h-[calc(100vh-14.5rem)] h-full py-0'"
+		:class="
+			fullPageEmptyState
+				? 'min-h-[calc(100vh-14.5rem)] h-full py-0'
+				: listEmptyState
+					? 'min-h-full'
+					: 'min-h-screen mb-6'
+		"
 	>
 		<ServersGuestPlanModal
 			ref="guestPlanModal"
@@ -10,7 +16,12 @@
 			:currency="selectedCurrency"
 			:logged-in="loggedIn"
 			@continue="handleGuestPlanContinue"
-		/>
+			@sign-in="handleSignIn"
+		>
+			<template v-if="$slots['custom-server']" #custom-server="slotProps">
+				<slot name="custom-server" v-bind="slotProps" />
+			</template>
+		</ServersGuestPlanModal>
 		<ModrinthServersPurchaseModal
 			v-if="customer && paymentMethods && regions"
 			ref="purchaseModal"
@@ -45,7 +56,7 @@
 		/>
 
 		<div
-			v-if="hasError"
+			v-if="hasError && !hasSelfHosted"
 			class="mx-auto flex h-full min-h-[calc(100vh-4rem)] flex-col items-center justify-center gap-4 text-left"
 		>
 			<div class="flex max-w-lg flex-col items-center rounded-3xl bg-bg-raised p-6 shadow-xl">
@@ -95,7 +106,7 @@
 
 		<template v-else>
 			<div
-				v-if="!showEmptyState"
+				v-if="!fullPageEmptyState"
 				class="relative flex h-fit w-full flex-col mb-4 items-center justify-between md:flex-row"
 			>
 				<h1 class="w-full text-2xl m-0 font-extrabold text-contrast">
@@ -109,11 +120,11 @@
 						type="search"
 						name="search"
 						autocomplete="off"
-						:disabled="showServersListLoading"
-						:placeholder="formatMessage(messages.searchPlaceholder, { count: filteredData.length })"
+						:disabled="showServersListLoading || showEmptyState"
+						:placeholder="formatMessage(messages.searchPlaceholder, { count: totalFilteredCount })"
 						wrapper-class="w-full md:w-72"
 					/>
-					<Button type="colored" color="brand" @click="openPurchaseModal">
+					<Button v-if="!listEmptyState" type="colored" color="brand" @click="openPurchaseModal">
 						<PlusIcon />
 						{{ formatMessage(messages.newServerButton) }}
 					</Button>
@@ -138,10 +149,12 @@
 				<div
 					v-else-if="showEmptyState"
 					key="empty"
-					class="flex h-full flex-col items-center justify-center gap-8 grow"
+					class="flex flex-col items-center justify-center"
+					:class="{ 'h-full grow gap-8': fullPageEmptyState }"
 				>
 					<ServerListEmpty
 						:logged-in="loggedIn"
+						:compact="listEmptyState"
 						@click-new-server="openPurchaseModal"
 						@click-sign-in="handleSignIn"
 					/>
@@ -165,12 +178,12 @@
 						</div>
 					</Transition>
 
-					<section v-if="ownedServerList.length > 0" class="flex flex-col gap-3">
+					<section v-if="ownedServerList.length > 0 || hasSelfHosted" class="flex flex-col gap-3">
 						<h2 class="m-0 text-xl font-semibold text-primary">
 							{{ formatMessage(messages.yourServersTitle) }}
 						</h2>
 						<TransitionGroup
-							v-if="ownedFilteredData.length > 0"
+							v-if="ownedFilteredData.length + selfHostedFilteredData.length > 0"
 							name="list"
 							tag="ul"
 							class="m-0 flex flex-col gap-3 p-0"
@@ -190,6 +203,13 @@
 								:is-provisioning="serverBillingMap.get(server.server_id)?.isProvisioning"
 								:on-resubscribe="serverBillingMap.get(server.server_id)?.onResubscribe"
 								:on-download-world="getWorldDownload(server.server_id, serverFullList)"
+							/>
+							<ServerListing
+								v-for="server in selfHostedFilteredData"
+								:key="`self-hosted-${server.server_id}`"
+								v-bind="server"
+								status="available"
+								:game="server.mc_version ? 'Minecraft' : undefined"
 							/>
 						</TransitionGroup>
 						<div v-else class="text-secondary">
@@ -224,7 +244,7 @@
 						</div>
 					</section>
 
-					<div v-if="filteredData.length === 0 && !isPollingForNewServers">
+					<div v-if="totalFilteredCount === 0 && !isPollingForNewServers">
 						{{ formatMessage(messages.noServersFound) }}
 					</div>
 				</div>
@@ -258,14 +278,16 @@ import { useIntervalFn } from '@vueuse/core'
 import dayjs from 'dayjs'
 import Fuse from 'fuse.js'
 import type Stripe from 'stripe'
-import { type ComponentPublicInstance, computed, ref, watch } from 'vue'
+import { type ComponentPublicInstance, computed, ref, useSlots, type VNode, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { Button, ButtonLink } from '#ui/components/base/buttons'
 import ServersUpgradeModalWrapper from '#ui/components/billing/ServersUpgradeModalWrapper.vue'
 import type { ServerListingOwner } from '#ui/components/servers/access'
 import MedalServerListing from '#ui/components/servers/marketing/MedalServerListing.vue'
-import ServerListing from '#ui/components/servers/ServerListing.vue'
+import ServerListing, {
+	type SelfHostedServerListing,
+} from '#ui/components/servers/ServerListing.vue'
 import { serverKeys, serverListQueryOptions } from '#ui/composables/server-queries'
 import { createHostingPurchaseIntentContext, provideHostingPurchaseIntent } from '#ui/providers'
 
@@ -273,8 +295,20 @@ const props = defineProps<{
 	stripePublishableKey: string
 	siteUrl?: string
 	products: Labrinth.Billing.Internal.Product[]
+	/** Servers the user runs themselves. They are listed with the Modrinth servers and searched with them. */
+	selfHostedServers?: SelfHostedServerListing[]
+	selfHostedLoading?: boolean
 }>()
 
+defineSlots<{
+	/**
+	 * Content for a "Custom server" tab in the new server modal, next to the Modrinth plans. It
+	 * receives `hide` to close the modal and `setBusy` to keep the modal open while it works.
+	 */
+	'custom-server'?: (props: { hide: () => void; setBusy: (busy: boolean) => void }) => VNode[]
+}>()
+
+const slots = useSlots()
 const router = useRouter()
 const route = useRoute()
 const auth = injectAuth()
@@ -501,8 +535,17 @@ const {
 
 const hasError = computed(() => loggedIn.value && !!fetchError.value)
 
-/** Logged-in initial fetch: avoid treating "no data yet" as an empty server list. */
-const showServersListLoading = computed(() => loggedIn.value && serversQueryPending.value)
+const hasSelfHosted = computed(() => (props.selfHostedServers?.length ?? 0) > 0)
+
+/**
+ * Logged-in initial fetch: avoid treating "no data yet" as an empty server list. Self-hosted
+ * servers do not wait for it.
+ */
+const showServersListLoading = computed(
+	() =>
+		props.selfHostedLoading === true ||
+		(loggedIn.value && serversQueryPending.value && !hasSelfHosted.value),
+)
 
 const serverList = computed<Archon.Servers.v0.Server[]>(() => {
 	if (!loggedIn.value || !serverResponse.value) return []
@@ -514,8 +557,17 @@ const showEmptyState = computed(
 		!showServersListLoading.value &&
 		ownedServerList.value.length === 0 &&
 		sharedServerList.value.length === 0 &&
+		!hasSelfHosted.value &&
 		!isPollingForNewServers.value,
 )
+
+/**
+ * Without a `custom-server` slot, as on the website, the empty state replaces the whole page.
+ * With it, the page header stays and the empty state takes the place of the list, with its own
+ * button to add a server instead of the one in the header.
+ */
+const fullPageEmptyState = computed(() => showEmptyState.value && !slots['custom-server'])
+const listEmptyState = computed(() => showEmptyState.value && !!slots['custom-server'])
 
 const searchInput = ref('')
 
@@ -604,10 +656,24 @@ const ownedFilteredData = computed<ServerWithOwner[]>(() =>
 const sharedFilteredData = computed<ServerWithOwner[]>(() =>
 	filterServersBySearch(sharedServerList.value),
 )
-const filteredData = computed<ServerWithOwner[]>(() => [
-	...ownedFilteredData.value,
-	...sharedFilteredData.value,
-])
+const selfHostedFilteredData = computed<SelfHostedServerListing[]>(() => {
+	const servers = props.selfHostedServers ?? []
+	const normalizedSearch = searchInput.value.trim()
+	if (!normalizedSearch) return servers
+
+	const fuse = new Fuse(servers, {
+		keys: ['name', 'loader', 'mc_version', 'selfHosted.address'],
+		includeScore: true,
+		threshold: 0.4,
+	})
+	return fuse.search(normalizedSearch).map((result) => result.item)
+})
+const totalFilteredCount = computed(
+	() =>
+		ownedFilteredData.value.length +
+		sharedFilteredData.value.length +
+		selfHostedFilteredData.value.length,
+)
 
 // Start polling only after initial data is available so the baseline is correct
 watch(serverResponse, (response) => {
@@ -622,6 +688,19 @@ watch(serverResponse, (response) => {
 })
 
 const { addNotification } = injectNotificationManager()
+
+watch(
+	() => hasError.value && hasSelfHosted.value,
+	(failedWithSelfHosted) => {
+		if (!failedWithSelfHosted) return
+		addNotification({
+			type: 'error',
+			title: formatMessage(messages.errorTitle),
+			text: formatMessage(messages.errorDescription),
+		})
+	},
+	{ immediate: true },
+)
 const queryClient = useQueryClient()
 const { getWorldDownload } = useServerWorldDownload()
 

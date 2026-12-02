@@ -27,6 +27,11 @@
 			:no-separator="column || (!showLoaderLabel && !showGameLabel)"
 			:is-link="linked"
 		/>
+		<ServerAddressLabel
+			v-if="serverData.address"
+			:address="serverData.address"
+			:no-separator="column || (!showLoaderLabel && !showGameLabel)"
+		/>
 		<ServerUptimeLabel
 			v-if="uptimeSeconds"
 			:uptime-seconds="uptimeSeconds"
@@ -36,6 +41,7 @@
 </template>
 
 <script setup lang="ts">
+import ServerAddressLabel from './ServerAddressLabel.vue'
 import ServerGameLabel from './ServerGameLabel.vue'
 import ServerLoaderLabel from './ServerLoaderLabel.vue'
 import ServerPlayerCount from './ServerPlayerCount.vue'

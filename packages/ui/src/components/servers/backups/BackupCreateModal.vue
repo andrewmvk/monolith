@@ -1,6 +1,6 @@
 <template>
 	<NewModal ref="modal" header="Create backup" width="500px" @show="focusInput">
-		<div class="flex flex-col gap-2 -mb-2">
+		<div class="flex flex-col gap-2" :class="$slots.options ? 'pb-2' : '-mb-2'">
 			<label for="backup-name-input">
 				<span class="text-lg font-semibold text-contrast">Name</span>
 			</label>
@@ -43,6 +43,7 @@
 					You're creating backups too fast. Please wait a moment before trying again.
 				</div>
 			</Transition>
+			<slot name="options" :disabled="createMutation.isPending.value" />
 		</div>
 		<template #actions>
 			<div class="flex gap-2 justify-end">
@@ -87,26 +88,38 @@ const { addNotification } = injectNotificationManager()
 const { formatMessage } = useVIntl()
 const client = injectModrinthClient()
 const queryClient = useQueryClient()
-const ctx = injectModrinthServerContext()
+const ctx = injectModrinthServerContext(null)
 
 const props = withDefaults(
 	defineProps<{
 		backups?: Archon.BackupsQueue.v1.BackupQueueBackup[]
 		canCreate?: boolean
 		permissionDeniedMessage?: string
+		/**
+		 * Creates the backup instead of the Modrinth Hosting API, for servers that are not hosted by
+		 * Modrinth. The modal closes once it resolves.
+		 */
+		create?: (name: string) => Promise<void>
 	}>(),
 	{
 		backups: undefined,
 		canCreate: true,
 		permissionDeniedMessage: undefined,
+		create: undefined,
 	},
 )
 
-const backupsQueryKey = ['backups', 'queue', ctx.serverId]
+const emit = defineEmits<{
+	show: []
+}>()
+
+const backupsQueryKey = ['backups', 'queue', ctx?.serverId]
 
 const createMutation = useMutation({
 	mutationFn: (name: string) =>
-		client.archon.backups_queue_v1.create(ctx.serverId, ctx.worldId.value!, { name }),
+		props.create
+			? props.create(name)
+			: client.archon.backups_queue_v1.create(ctx!.serverId, ctx!.worldId.value!, { name }),
 	onSuccess: () => queryClient.invalidateQueries({ queryKey: backupsQueryKey }),
 })
 
@@ -144,6 +157,7 @@ const focusInput = () => {
 function show() {
 	backupName.value = ''
 	isRateLimited.value = false
+	emit('show')
 	modal.value?.show()
 }
 

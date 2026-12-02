@@ -155,6 +155,7 @@ const showClearButton = computed(
 defineExpose({
 	focus: () => inputRef.value?.focus(),
 	select: () => inputRef.value?.select(),
+	setSelectionRange: (start: number, end: number) => inputRef.value?.setSelectionRange(start, end),
 })
 
 function controlAttrs() {

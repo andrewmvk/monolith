@@ -16,7 +16,7 @@ import {
 } from '@modrinth/assets'
 import { useQueryClient } from '@tanstack/vue-query'
 import { chunk } from 'es-toolkit'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, type VNode, watch } from 'vue'
 
 import { Button, TeleportOverflowMenu } from '#ui/components/base/buttons'
 import DropdownFilterBar from '#ui/components/base/DropdownFilterBar.vue'
@@ -74,6 +74,11 @@ const props = withDefaults(
 		bottomPadding: true,
 	},
 )
+
+defineSlots<{
+	modals?: () => VNode[]
+	itemTitleBadges?: (props: { item: ContentCardTableItem; index: number }) => VNode[]
+}>()
 
 const messages = defineMessages({
 	loadingContent: {
@@ -803,7 +808,12 @@ function getUpdateAllCandidates(items: ContentItem[]) {
 }
 
 async function loadRecommendedUpdateVersions(items: ContentItem[]) {
-	const ids = [...new Set(items.map((item) => item.update_version_id!))].sort()
+	const allIds = [...new Set(items.map((item) => item.update_version_id!))].sort()
+	const source = ctx.versionSource
+	const externalIds = source ? allIds.filter((id) => source.handles(id)) : []
+	const ids = allIds.filter((id) => !externalIds.includes(id))
+	const external =
+		source && externalIds.length > 0 ? await source.getVersions(externalIds).catch(() => []) : []
 	const batches = await Promise.all(
 		chunk(ids, 100).map(async (batch) => {
 			try {
@@ -822,7 +832,7 @@ async function loadRecommendedUpdateVersions(items: ContentItem[]) {
 			}
 		}),
 	)
-	return new Map(batches.flat().map((version) => [version.id, version]))
+	return new Map([...batches.flat(), ...external].map((version) => [version.id, version]))
 }
 
 async function openUpdateAll(items: ContentItem[]) {
@@ -859,9 +869,11 @@ async function openUpdateAll(items: ContentItem[]) {
 					const versions = await queryClient.fetchQuery({
 						queryKey: ['labrinth', 'versions', 'v2', projectId],
 						queryFn: () =>
-							client.labrinth.versions_v2.getProjectVersions(projectId, {
-								include_changelog: false,
-							}),
+							ctx.versionSource?.handles(projectId)
+								? ctx.versionSource.getProjectVersions(projectId)
+								: client.labrinth.versions_v2.getProjectVersions(projectId, {
+										include_changelog: false,
+									}),
 						staleTime: 5 * 60_000,
 					})
 					projectVersions.set(projectId, versions)
@@ -931,6 +943,7 @@ async function openUpdateAll(items: ContentItem[]) {
 
 function preloadUpdateAllChangelog(selection: UpdateAllSelection) {
 	if (selection.version.changelog != null) return
+	if (ctx.versionSource?.handles(selection.version.id)) return
 	void queryClient.prefetchQuery({
 		queryKey: ['labrinth', 'version', 'v2', selection.version.id],
 		queryFn: () => client.labrinth.versions_v2.getVersion(selection.version.id),
@@ -940,6 +953,7 @@ function preloadUpdateAllChangelog(selection: UpdateAllSelection) {
 
 async function loadUpdateAllChangelog(selection: UpdateAllSelection) {
 	if (selection.version.changelog != null) return
+	if (ctx.versionSource?.handles(selection.version.id)) return
 	const requestId = updateAllRequestId
 	loadingUpdateAllChangelog.value = true
 	try {
@@ -1208,6 +1222,9 @@ const confirmUnlinkModal = ref<InstanceType<typeof ConfirmUnlinkModal>>()
 							@update="handleUpdateById"
 							@switch-version="handleSwitchVersionById"
 						>
+							<template v-if="$slots.itemTitleBadges" #itemTitleBadges="slotProps">
+								<slot name="itemTitleBadges" v-bind="slotProps" />
+							</template>
 							<template #empty>
 								<span>{{ formatMessage(messages.noContentFound) }}</span>
 							</template>

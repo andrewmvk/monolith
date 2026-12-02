@@ -272,6 +272,9 @@
   "app.browse.hide-installed-modpacks": {
     "message": "Hide already installed"
   },
+  "app.browse.installed-from-other-source": {
+    "message": "Installed from {source}"
+  },
   "app.browse.open-in-curseforge": {
     "message": "Open in CurseForge"
   },
@@ -304,6 +307,9 @@
   },
   "app.browse.server.installing": {
     "message": "Installing"
+  },
+  "app.browse.server.installing-content": {
+    "message": "Installing {count, plural, one {# item} other {# items}}"
   },
   "app.browse.source.curseforge": {
     "message": "CurseForge"
@@ -352,6 +358,9 @@
   },
   "app.curseforge.project.open-on-curseforge": {
     "message": "Open on CurseForge"
+  },
+  "app.curseforge.project.selected": {
+    "message": "Selected"
   },
   "app.curseforge.project.tab.description": {
     "message": "Description"
@@ -436,6 +445,15 @@
   },
   "app.download-manager.resume": {
     "message": "Resume installation"
+  },
+  "app.download-manager.server-operation.canceling": {
+    "message": "Canceling…"
+  },
+  "app.download-manager.server-operation.done": {
+    "message": "Done"
+  },
+  "app.download-manager.server-operation.preparing": {
+    "message": "Preparing…"
   },
   "app.download-manager.shared-instance": {
     "message": "Shared instance"
@@ -3553,6 +3571,972 @@
   },
   "app.skins.toggle-ears-features-on": {
     "message": "Toggle on"
+  },
+  "app.ssh-servers.add-form.add-server": {
+    "message": "Add server"
+  },
+  "app.ssh-servers.backups.backups-description": {
+    "message": "Kept until you delete them"
+  },
+  "app.ssh-servers.backups.backups-title": {
+    "message": "Backups"
+  },
+  "app.ssh-servers.backups.checking-status": {
+    "message": "Checking whether the server is running"
+  },
+  "app.ssh-servers.backups.create-backup": {
+    "message": "Create backup"
+  },
+  "app.ssh-servers.backups.create-failed": {
+    "message": "Failed to create the backup"
+  },
+  "app.ssh-servers.backups.create.include-label": {
+    "message": "What to include"
+  },
+  "app.ssh-servers.backups.create.load-failed": {
+    "message": "Failed to list the files of the server"
+  },
+  "app.ssh-servers.backups.create.nothing-chosen": {
+    "message": "Choose at least one file or folder to back up"
+  },
+  "app.ssh-servers.backups.create.scope-custom": {
+    "message": "Choose files"
+  },
+  "app.ssh-servers.backups.create.scope-server": {
+    "message": "Entire server"
+  },
+  "app.ssh-servers.backups.create.scope-world": {
+    "message": "World only"
+  },
+  "app.ssh-servers.backups.create.server-hint": {
+    "message": "Everything in the server folder except logs, crash reports and caches. The zip is saved on this computer."
+  },
+  "app.ssh-servers.backups.create.world-hint": {
+    "message": "The world folders only: the world, and the Nether and End folders that plugin servers keep next to it."
+  },
+  "app.ssh-servers.backups.created-text": {
+    "message": "{name} was saved on this computer.{skipped, plural, =0 {} one { # file could not be read and was left out.} other { # files could not be read and were left out.}}{changed, plural, =0 {} one { # file changed while it was copied.} other { # files changed while they were copied.}}"
+  },
+  "app.ssh-servers.backups.created-title": {
+    "message": "Backup created"
+  },
+  "app.ssh-servers.backups.delete-confirm": {
+    "message": "Delete {count, plural, one {backup} other {# backups}}"
+  },
+  "app.ssh-servers.backups.delete-description-many": {
+    "message": "{count} backups will be permanently deleted from this computer."
+  },
+  "app.ssh-servers.backups.delete-description-one": {
+    "message": "{name} will be permanently deleted from this computer."
+  },
+  "app.ssh-servers.backups.delete-failed": {
+    "message": "Failed to delete {count, plural, one {the backup} other {# backups}}"
+  },
+  "app.ssh-servers.backups.delete-title": {
+    "message": "Delete {count, plural, one {backup} other {backups}}"
+  },
+  "app.ssh-servers.backups.empty-description": {
+    "message": "Create your first backup"
+  },
+  "app.ssh-servers.backups.empty-heading": {
+    "message": "No backups yet"
+  },
+  "app.ssh-servers.backups.export-failed": {
+    "message": "Failed to save the backup"
+  },
+  "app.ssh-servers.backups.exported-text": {
+    "message": "{name} was saved to {path}."
+  },
+  "app.ssh-servers.backups.exported-title": {
+    "message": "Backup saved"
+  },
+  "app.ssh-servers.backups.history-title": {
+    "message": "Backup history"
+  },
+  "app.ssh-servers.backups.inline-failed": {
+    "message": "The backup could not be created"
+  },
+  "app.ssh-servers.backups.inline-name": {
+    "message": "Backup #{number}"
+  },
+  "app.ssh-servers.backups.load-error-description": {
+    "message": "We couldn't load this server's backups."
+  },
+  "app.ssh-servers.backups.load-error-title": {
+    "message": "Failed to load backups"
+  },
+  "app.ssh-servers.backups.operation-in-progress": {
+    "message": "A backup operation is already in progress"
+  },
+  "app.ssh-servers.backups.restore-failed": {
+    "message": "Failed to restore the backup"
+  },
+  "app.ssh-servers.backups.restore-while-running": {
+    "message": "Stop your server before restoring a backup"
+  },
+  "app.ssh-servers.backups.restore.backup-label": {
+    "message": "Backup"
+  },
+  "app.ssh-servers.backups.restore.delete-extra": {
+    "message": "Delete files that are not in this backup"
+  },
+  "app.ssh-servers.backups.restore.delete-extra-confirm": {
+    "message": "After restoring, every file in the part of the server this backup covers that the backup does not have is permanently deleted. Logs, crash reports and caches are never touched."
+  },
+  "app.ssh-servers.backups.restore.delete-extra-description": {
+    "message": "Makes the server match the backup exactly, instead of only putting its files back."
+  },
+  "app.ssh-servers.backups.restore.delete-extra-title": {
+    "message": "Delete files that are not in the backup"
+  },
+  "app.ssh-servers.backups.restore.description": {
+    "message": "The files in this backup replace the ones on the server, and changes made since are lost. A backup of the files being replaced is made first, so this can be undone."
+  },
+  "app.ssh-servers.backups.restore.restore": {
+    "message": "Restore backup"
+  },
+  "app.ssh-servers.backups.restore.restore-and-delete": {
+    "message": "Restore and delete"
+  },
+  "app.ssh-servers.backups.restore.title": {
+    "message": "Restore backup"
+  },
+  "app.ssh-servers.backups.restored-text": {
+    "message": "{name} was put back on the server.{deleted, plural, =0 {} one { # item that is not in the backup was removed.} other { # items that are not in the backup were removed.}}"
+  },
+  "app.ssh-servers.backups.restored-title": {
+    "message": "Backup restored"
+  },
+  "app.ssh-servers.backups.safety-backup-name": {
+    "message": "Before restoring \"{name}\""
+  },
+  "app.ssh-servers.backups.search-label": {
+    "message": "Search backups"
+  },
+  "app.ssh-servers.backups.search-placeholder": {
+    "message": "Search {count, plural, one {# backup} other {# backups}}..."
+  },
+  "app.ssh-servers.backups.selected-count": {
+    "message": "{count, plural, one {# backup selected} other {# backups selected}}"
+  },
+  "app.ssh-servers.backups.storage-description": {
+    "message": "Used on this computer"
+  },
+  "app.ssh-servers.backups.storage-title": {
+    "message": "Storage"
+  },
+  "app.ssh-servers.connection.auth-key-file": {
+    "message": "Private key file"
+  },
+  "app.ssh-servers.connection.auth-label": {
+    "message": "Authentication"
+  },
+  "app.ssh-servers.connection.choose-file": {
+    "message": "Browse"
+  },
+  "app.ssh-servers.connection.host-key-label": {
+    "message": "Host key"
+  },
+  "app.ssh-servers.connection.host-key-not-trusted": {
+    "message": "Not trusted yet. Test the connection to review the server key."
+  },
+  "app.ssh-servers.connection.host-key-trusted": {
+    "message": "Trusted: {fingerprint}"
+  },
+  "app.ssh-servers.connection.host-label": {
+    "message": "SSH host"
+  },
+  "app.ssh-servers.connection.host-placeholder": {
+    "message": "mc.example.com or 203.0.113.10"
+  },
+  "app.ssh-servers.connection.key-file-placeholder": {
+    "message": "Choose your private key"
+  },
+  "app.ssh-servers.connection.passphrase-label": {
+    "message": "Key passphrase (optional)"
+  },
+  "app.ssh-servers.connection.passphrase-placeholder": {
+    "message": "Only needed if the key is encrypted"
+  },
+  "app.ssh-servers.connection.port-label": {
+    "message": "SSH port"
+  },
+  "app.ssh-servers.connection.remove-saved-passphrase": {
+    "message": "Remove the saved passphrase"
+  },
+  "app.ssh-servers.connection.saved-secret-placeholder": {
+    "message": "Saved. Leave blank to keep it."
+  },
+  "app.ssh-servers.connection.secret-storage-note": {
+    "message": "Saved encrypted on this device only. It is never sent anywhere except to your server."
+  },
+  "app.ssh-servers.connection.sftp-heading": {
+    "message": "SFTP"
+  },
+  "app.ssh-servers.connection.test-connection": {
+    "message": "Test connection"
+  },
+  "app.ssh-servers.console.stop-confirm-description": {
+    "message": "{name} will save its world and shut down, and players will be disconnected. Monolith cannot start servers: you will need to start it again from your host."
+  },
+  "app.ssh-servers.console.stop-confirm-title": {
+    "message": "Stop the server?"
+  },
+  "app.ssh-servers.console.stop-failed": {
+    "message": "Failed to stop the server"
+  },
+  "app.ssh-servers.console.stop-tooltip": {
+    "message": "Stops the server with the RCON stop command. Monolith cannot start it again: use your host to do that."
+  },
+  "app.ssh-servers.console.stopping": {
+    "message": "Stopping"
+  },
+  "app.ssh-servers.content-counts.datapacks": {
+    "message": "{count, plural, one {# data pack} other {# data packs}}"
+  },
+  "app.ssh-servers.content-counts.mods": {
+    "message": "{count, plural, one {# mod} other {# mods}}"
+  },
+  "app.ssh-servers.content-counts.plugins": {
+    "message": "{count, plural, one {# plugin} other {# plugins}}"
+  },
+  "app.ssh-servers.content-counts.resourcepacks": {
+    "message": "{count, plural, one {# resource pack} other {# resource packs}}"
+  },
+  "app.ssh-servers.content-counts.shaders": {
+    "message": "{count, plural, one {# shader} other {# shaders}}"
+  },
+  "app.ssh-servers.content.busy": {
+    "message": "Another change to this server's content is still running."
+  },
+  "app.ssh-servers.content.change-sides-description": {
+    "message": "Other content that needs this is still enabled where you are turning it off, and may stop working or prevent the server from starting."
+  },
+  "app.ssh-servers.content.change-sides-title": {
+    "message": "Change where {name} is enabled"
+  },
+  "app.ssh-servers.content.delete-button": {
+    "message": "Delete {count, number} {itemType}"
+  },
+  "app.ssh-servers.content.delete-description": {
+    "message": "Deleting content can permanently affect your world and may cause missing content or unexpected issues when the server loads again."
+  },
+  "app.ssh-servers.content.delete-title": {
+    "message": "Delete {itemType}"
+  },
+  "app.ssh-servers.content.disable-description": {
+    "message": "Disabling content that other enabled content needs can stop that content from working or prevent the server from starting."
+  },
+  "app.ssh-servers.content.disable-title": {
+    "message": "Disable {itemType}"
+  },
+  "app.ssh-servers.content.duplicate.description": {
+    "message": "This looks already installed: {items}. Install it anyway?"
+  },
+  "app.ssh-servers.content.duplicate.proceed": {
+    "message": "Install anyway"
+  },
+  "app.ssh-servers.content.duplicate.title": {
+    "message": "Already installed?"
+  },
+  "app.ssh-servers.content.enabled-for.client-only-on-server-warning": {
+    "message": "This client-only content is enabled on the server and may prevent the server from starting."
+  },
+  "app.ssh-servers.content.enabled-for.compatibility-unknown-warning": {
+    "message": "We couldn't determine whether this content works on the server, for players, or both."
+  },
+  "app.ssh-servers.content.enabled-for.plugin-lock": {
+    "message": "Plugins can only be enabled for the server."
+  },
+  "app.ssh-servers.content.enabled-for.resource-pack-lock": {
+    "message": "Resource packs can only be enabled for players."
+  },
+  "app.ssh-servers.content.enabled-for.server-only-for-players-warning": {
+    "message": "This server-only content is included for players and may cause issues when they launch the game."
+  },
+  "app.ssh-servers.content.enabled-for.shader-lock": {
+    "message": "Shaders can only be enabled for players."
+  },
+  "app.ssh-servers.content.enabled-for.singleplayer-only-on-server-warning": {
+    "message": "This singleplayer-only content is enabled on the server and may prevent the server from starting."
+  },
+  "app.ssh-servers.content.failed-to-remove": {
+    "message": "Failed to remove content"
+  },
+  "app.ssh-servers.content.failed-to-set-enabled-for": {
+    "message": "Failed to change where {name} is enabled"
+  },
+  "app.ssh-servers.content.failed-to-toggle": {
+    "message": "Failed to enable or disable {name}"
+  },
+  "app.ssh-servers.content.failed-to-update": {
+    "message": "Failed to update content"
+  },
+  "app.ssh-servers.content.failed-to-upload": {
+    "message": "Failed to upload file"
+  },
+  "app.ssh-servers.content.modpack-content": {
+    "message": "Modpack content"
+  },
+  "app.ssh-servers.content.open-settings": {
+    "message": "Open installation settings"
+  },
+  "app.ssh-servers.content.relations.disabled": {
+    "message": "Disabled"
+  },
+  "app.ssh-servers.content.relations.required-by-count": {
+    "message": "Required by {count, plural, one {# project} other {# projects}}"
+  },
+  "app.ssh-servers.content.relations.required-by-enabled": {
+    "message": "Required by {count, plural, one {# enabled project} other {# enabled projects}}"
+  },
+  "app.ssh-servers.content.relations.required-by-name": {
+    "message": "Required by {name}"
+  },
+  "app.ssh-servers.content.relations.requires-count": {
+    "message": "Requires {count, plural, one {# project} other {# projects}}"
+  },
+  "app.ssh-servers.content.relations.requires-name": {
+    "message": "Requires {name}"
+  },
+  "app.ssh-servers.content.relations.reveal-hint": {
+    "message": "Select one to show it in the list."
+  },
+  "app.ssh-servers.content.setup-description": {
+    "message": "Monolith needs to know which loader and Minecraft version this server runs to find compatible content, install it and check it for updates. Choose them in the installation settings, or let Monolith detect them from the files on the server."
+  },
+  "app.ssh-servers.content.setup-heading": {
+    "message": "Set the loader and Minecraft version"
+  },
+  "app.ssh-servers.content.share-text": {
+    "message": "Check out the projects I'm using on my server!"
+  },
+  "app.ssh-servers.content.share-title": {
+    "message": "Sharing server content"
+  },
+  "app.ssh-servers.content.uploaded-many": {
+    "message": "{count} projects were added"
+  },
+  "app.ssh-servers.content.uploaded-one": {
+    "message": "\"{name}\" was added"
+  },
+  "app.ssh-servers.content.uploaded-title": {
+    "message": "Successfully uploaded"
+  },
+  "app.ssh-servers.details.capabilities": {
+    "message": "SFTP: {sftp, select, true {available} other {unavailable}}. Commands: {commands, select, true {available} other {unavailable}}."
+  },
+  "app.ssh-servers.detected.description": {
+    "message": "This is what the files on the server suggest. Nothing is saved until you use it, and nothing on the server is changed."
+  },
+  "app.ssh-servers.detected.field-game-version": {
+    "message": "Game version"
+  },
+  "app.ssh-servers.detected.field-loader": {
+    "message": "Platform"
+  },
+  "app.ssh-servers.detected.field-loader-version": {
+    "message": "Loader version"
+  },
+  "app.ssh-servers.detected.from-config-file": {
+    "message": "{field} from the file {detail}"
+  },
+  "app.ssh-servers.detected.from-jar-name": {
+    "message": "{field} from the name of {detail}"
+  },
+  "app.ssh-servers.detected.from-latest-log": {
+    "message": "{field} from the log of the last start: {detail}"
+  },
+  "app.ssh-servers.detected.from-library-folder": {
+    "message": "{field} from the folder {detail}"
+  },
+  "app.ssh-servers.detected.from-loader-folder": {
+    "message": "{field} from the folder {detail}"
+  },
+  "app.ssh-servers.detected.from-manifest": {
+    "message": "{field} from the Monolith data on the server"
+  },
+  "app.ssh-servers.detected.from-version-json": {
+    "message": "{field} from {detail}"
+  },
+  "app.ssh-servers.detected.header": {
+    "message": "Detected installation"
+  },
+  "app.ssh-servers.detected.loader-version": {
+    "message": "{loader} version"
+  },
+  "app.ssh-servers.detected.not-found": {
+    "message": "Not found"
+  },
+  "app.ssh-servers.detected.use-button": {
+    "message": "Use these values"
+  },
+  "app.ssh-servers.discovery.loaded-text": {
+    "message": "{server} runs {platform}."
+  },
+  "app.ssh-servers.discovery.loaded-title": {
+    "message": "Loaded the server settings from its Monolith data"
+  },
+  "app.ssh-servers.error.archive-invalid": {
+    "message": "This archive could not be read or contains unsafe paths."
+  },
+  "app.ssh-servers.error.auth-failed": {
+    "message": "The server rejected these credentials. Check the username and the password or key."
+  },
+  "app.ssh-servers.error.cancelled": {
+    "message": "The transfer was cancelled."
+  },
+  "app.ssh-servers.error.connection-failed": {
+    "message": "Could not reach the server. Check the host and port, and that SSH is enabled on it."
+  },
+  "app.ssh-servers.error.disconnected": {
+    "message": "The connection to the server was lost."
+  },
+  "app.ssh-servers.error.file-too-large": {
+    "message": "This file is too large to open here. Download it instead."
+  },
+  "app.ssh-servers.error.host-key-changed": {
+    "message": "This server presented a different host key than the one you trusted. Someone may be intercepting the connection."
+  },
+  "app.ssh-servers.error.host-key-unknown": {
+    "message": "The identity of this server has not been trusted yet."
+  },
+  "app.ssh-servers.error.install-checksum": {
+    "message": "The downloaded server file is damaged, so it was not put on the server. Try again."
+  },
+  "app.ssh-servers.error.install-unavailable": {
+    "message": "The official source has no server download for this version."
+  },
+  "app.ssh-servers.error.install-unsupported": {
+    "message": "This loader cannot be installed from here, since that needs Java to run on the server."
+  },
+  "app.ssh-servers.error.invalid-path": {
+    "message": "That path is not allowed. Items must stay inside the server folder, and names cannot contain slashes."
+  },
+  "app.ssh-servers.error.key-file-unreadable": {
+    "message": "The private key file could not be read. Check that it still exists."
+  },
+  "app.ssh-servers.error.key-invalid": {
+    "message": "This file is not a supported private key, or the passphrase is wrong. OpenSSH, PEM and PuTTY (.ppk) keys are supported."
+  },
+  "app.ssh-servers.error.key-passphrase-required": {
+    "message": "This private key is encrypted. Enter its passphrase."
+  },
+  "app.ssh-servers.error.local-file": {
+    "message": "A file on this computer could not be used."
+  },
+  "app.ssh-servers.error.no-space": {
+    "message": "The server has no space left, or this account is over its quota."
+  },
+  "app.ssh-servers.error.not-a-directory": {
+    "message": "That is not a folder."
+  },
+  "app.ssh-servers.error.not-utf8": {
+    "message": "This file is not valid UTF-8 text, so it cannot be saved from the editor without damaging it."
+  },
+  "app.ssh-servers.error.path-exists": {
+    "message": "Something with that name already exists on the server."
+  },
+  "app.ssh-servers.error.path-not-found": {
+    "message": "That file or folder does not exist on the server."
+  },
+  "app.ssh-servers.error.permission-denied": {
+    "message": "The server denied access. This account may not be allowed to do that."
+  },
+  "app.ssh-servers.error.rcon-auth-failed": {
+    "message": "The server rejected its RCON password. Check rcon.password in its properties."
+  },
+  "app.ssh-servers.error.rcon-disabled": {
+    "message": "RCON is not enabled on this server. Set enable-rcon and an rcon.password in its properties."
+  },
+  "app.ssh-servers.error.rcon-failed": {
+    "message": "The command could not be run."
+  },
+  "app.ssh-servers.error.rcon-tunnel-refused": {
+    "message": "The SSH host does not allow port forwarding, and the RCON port cannot be reached directly. Allow TCP forwarding for this account, or open the RCON port to this computer."
+  },
+  "app.ssh-servers.error.rcon-unreachable": {
+    "message": "Could not reach the RCON port of the server."
+  },
+  "app.ssh-servers.error.secret-missing": {
+    "message": "No password is saved for this server. Edit the server and enter it."
+  },
+  "app.ssh-servers.error.secret-unreadable": {
+    "message": "The saved password cannot be read on this device. Edit the server and enter it again."
+  },
+  "app.ssh-servers.error.sftp-failed": {
+    "message": "The server reported an error."
+  },
+  "app.ssh-servers.error.sftp-unavailable": {
+    "message": "This server does not provide SFTP, so its files cannot be managed."
+  },
+  "app.ssh-servers.fields.join-address-help": {
+    "message": "The address players type in Minecraft to join, with the port if it is not 25565. It can differ from the SSH host."
+  },
+  "app.ssh-servers.fields.join-address-label": {
+    "message": "Server address"
+  },
+  "app.ssh-servers.fields.join-address-placeholder": {
+    "message": "play.example.com"
+  },
+  "app.ssh-servers.fields.name-label": {
+    "message": "Server name"
+  },
+  "app.ssh-servers.fields.name-placeholder": {
+    "message": "My survival server"
+  },
+  "app.ssh-servers.fields.remote-root-help": {
+    "message": "The folder on the server that holds your Minecraft server files, for example /home/minecraft/server. Use / if your host already limits access to it."
+  },
+  "app.ssh-servers.fields.remote-root-label": {
+    "message": "Server folder"
+  },
+  "app.ssh-servers.files.created-text": {
+    "message": "\"{name}\" was created on the server."
+  },
+  "app.ssh-servers.files.download-finished-text": {
+    "message": "Saved to {path}"
+  },
+  "app.ssh-servers.files.download-finished-title": {
+    "message": "Download finished"
+  },
+  "app.ssh-servers.files.downloading": {
+    "message": "Downloading {name}"
+  },
+  "app.ssh-servers.files.extract-finished-text": {
+    "message": "{name} was extracted on the server."
+  },
+  "app.ssh-servers.files.extract-finished-title": {
+    "message": "Extraction finished"
+  },
+  "app.ssh-servers.files.extracting": {
+    "message": "Extracting {name}"
+  },
+  "app.ssh-servers.files.file-created-title": {
+    "message": "File created"
+  },
+  "app.ssh-servers.files.folder-created-title": {
+    "message": "Folder created"
+  },
+  "app.ssh-servers.files.not-utf8-text": {
+    "message": "Some characters were replaced so it can be read here. It cannot be saved from the editor, to avoid damaging it."
+  },
+  "app.ssh-servers.files.not-utf8-title": {
+    "message": "This file is not valid UTF-8"
+  },
+  "app.ssh-servers.files.problem.changed-host-key-heading": {
+    "message": "The host key of this server changed"
+  },
+  "app.ssh-servers.files.problem.edit-connection": {
+    "message": "Edit connection"
+  },
+  "app.ssh-servers.files.problem.review-host-key": {
+    "message": "Review host key"
+  },
+  "app.ssh-servers.files.problem.sftp-heading": {
+    "message": "Files are not available on this server"
+  },
+  "app.ssh-servers.files.problem.sign-in-heading": {
+    "message": "Could not sign in to the server"
+  },
+  "app.ssh-servers.files.problem.unknown-host-key-heading": {
+    "message": "Trust this server to continue"
+  },
+  "app.ssh-servers.files.problem.unreachable-heading": {
+    "message": "Could not reach the server"
+  },
+  "app.ssh-servers.files.renamed-text": {
+    "message": "\"{from}\" is now \"{to}\"."
+  },
+  "app.ssh-servers.files.renamed-title": {
+    "message": "Renamed"
+  },
+  "app.ssh-servers.files.upload-finished-text": {
+    "message": "{count, plural, one {{name} was} other {# items were}} uploaded to the server."
+  },
+  "app.ssh-servers.files.upload-finished-title": {
+    "message": "Upload finished"
+  },
+  "app.ssh-servers.files.uploading": {
+    "message": "{count, plural, one {Uploading {name}} other {Uploading # items}}"
+  },
+  "app.ssh-servers.form.error.host-required": {
+    "message": "Enter the server address."
+  },
+  "app.ssh-servers.form.error.join-address-invalid": {
+    "message": "Enter an address without spaces or slashes, like mc.example.com:25565."
+  },
+  "app.ssh-servers.form.error.key-file-required": {
+    "message": "Choose a private key file."
+  },
+  "app.ssh-servers.form.error.name-required": {
+    "message": "Enter a name."
+  },
+  "app.ssh-servers.form.error.password-required": {
+    "message": "Enter the password."
+  },
+  "app.ssh-servers.form.error.port-invalid": {
+    "message": "Enter a port between 1 and 65535."
+  },
+  "app.ssh-servers.form.error.remote-root-invalid": {
+    "message": "Enter an absolute path starting with /."
+  },
+  "app.ssh-servers.form.error.username-required": {
+    "message": "Enter a username."
+  },
+  "app.ssh-servers.form.exec-status": {
+    "message": "Running commands: {available, select, true {available} other {not available}}."
+  },
+  "app.ssh-servers.form.no-sftp": {
+    "message": "Monolith needs SFTP to manage this server."
+  },
+  "app.ssh-servers.form.save-failed-title": {
+    "message": "Could not save this server"
+  },
+  "app.ssh-servers.form.select-key-title": {
+    "message": "Select a private key"
+  },
+  "app.ssh-servers.form.sftp-status": {
+    "message": "File access (SFTP): {available, select, true {available} other {not available}}."
+  },
+  "app.ssh-servers.form.test-failed-title": {
+    "message": "Connection failed"
+  },
+  "app.ssh-servers.form.test-success-title": {
+    "message": "Connection successful"
+  },
+  "app.ssh-servers.host-key.changed.advice": {
+    "message": "Only trust the new key if you know why it changed, and have checked the new fingerprint with your hosting provider or on the server."
+  },
+  "app.ssh-servers.host-key.changed.header": {
+    "message": "Host key changed"
+  },
+  "app.ssh-servers.host-key.changed.warning-body": {
+    "message": "The key this server presented does not match the saved one. The server may have been reinstalled, but someone could also be intercepting the connection to steal your password or key."
+  },
+  "app.ssh-servers.host-key.changed.warning-header": {
+    "message": "This server is not the one you trusted before"
+  },
+  "app.ssh-servers.host-key.fingerprint-label": {
+    "message": "SHA256 fingerprint"
+  },
+  "app.ssh-servers.host-key.presented-fingerprint-label": {
+    "message": "New fingerprint presented by the server"
+  },
+  "app.ssh-servers.host-key.trust": {
+    "message": "Trust and continue"
+  },
+  "app.ssh-servers.host-key.trust-new": {
+    "message": "Trust the new key"
+  },
+  "app.ssh-servers.host-key.trusted-fingerprint-label": {
+    "message": "Previously trusted fingerprint"
+  },
+  "app.ssh-servers.host-key.unknown.advice": {
+    "message": "Compare the fingerprint with the one your hosting provider shows, or run \"ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub\" on the server. Only trust it if they match."
+  },
+  "app.ssh-servers.host-key.unknown.description": {
+    "message": "You have not connected to {host}:{port} before, so its identity cannot be checked yet. Monolith will remember the key below and refuse to connect if it ever changes."
+  },
+  "app.ssh-servers.host-key.unknown.header": {
+    "message": "Trust this server?"
+  },
+  "app.ssh-servers.import-pack.both-sides": {
+    "message": "{count} for the server and players"
+  },
+  "app.ssh-servers.import-pack.client-side": {
+    "message": "{count} for players only"
+  },
+  "app.ssh-servers.import-pack.header": {
+    "message": "Import modpack"
+  },
+  "app.ssh-servers.import-pack.import-button": {
+    "message": "Import"
+  },
+  "app.ssh-servers.import-pack.include-files": {
+    "message": "Also copy {count, plural, one {# configuration file} other {# configuration files}}, replacing the ones on the server"
+  },
+  "app.ssh-servers.import-pack.made-for": {
+    "message": "Made for {platform}"
+  },
+  "app.ssh-servers.import-pack.read-failed": {
+    "message": "This modpack could not be read"
+  },
+  "app.ssh-servers.import-pack.server-runs": {
+    "message": "This server runs {platform}"
+  },
+  "app.ssh-servers.import-pack.server-side": {
+    "message": "{count} for the server only"
+  },
+  "app.ssh-servers.install-modpack.backup-name": {
+    "message": "Before installing {name}"
+  },
+  "app.ssh-servers.install-modpack.header": {
+    "message": "Install modpack"
+  },
+  "app.ssh-servers.install-modpack.install-button": {
+    "message": "Install"
+  },
+  "app.ssh-servers.install-modpack.install-server": {
+    "message": "Install {platform} on the server"
+  },
+  "app.ssh-servers.install-modpack.install-server-needs-build": {
+    "message": "This server software has no download that can be put on the server. Install it on your host."
+  },
+  "app.ssh-servers.install-modpack.install-server-needs-java": {
+    "message": "This loader is installed by running its installer with Java on the server, which Monolith cannot do. The modpack is still installed, and you install the loader on your host."
+  },
+  "app.ssh-servers.install-modpack.install-server-unknown": {
+    "message": "This modpack does not name a loader that can be installed from here."
+  },
+  "app.ssh-servers.install-modpack.made-for": {
+    "message": "Made for {platform}"
+  },
+  "app.ssh-servers.install-modpack.read-failed": {
+    "message": "This modpack could not be read"
+  },
+  "app.ssh-servers.install-modpack.replace-description": {
+    "message": "{count, plural, one {# piece of content} other {# pieces of content}} on {server} will be deleted and replaced with the content of {name}. Worlds and other files are not deleted."
+  },
+  "app.ssh-servers.install-modpack.replace-proceed": {
+    "message": "Replace content"
+  },
+  "app.ssh-servers.install-modpack.replace-title": {
+    "message": "Replace content?"
+  },
+  "app.ssh-servers.install-modpack.server-runs": {
+    "message": "This server runs {platform} now"
+  },
+  "app.ssh-servers.install-server.backup-name": {
+    "message": "Before installing {platform}"
+  },
+  "app.ssh-servers.install-server.description": {
+    "message": "{platform} will be downloaded from its official source, checked, and written to {server} as {file}."
+  },
+  "app.ssh-servers.install-server.header": {
+    "message": "Install server"
+  },
+  "app.ssh-servers.install-server.install-button": {
+    "message": "Install"
+  },
+  "app.ssh-servers.install-server.restart": {
+    "message": "Monolith cannot start or restart your server, so restart it on your host to run the new version."
+  },
+  "app.ssh-servers.installation.browse-modpacks": {
+    "message": "Browse modpacks"
+  },
+  "app.ssh-servers.installation.busy": {
+    "message": "The server is being set up. Wait for it to finish."
+  },
+  "app.ssh-servers.installation.detect-button": {
+    "message": "Detect from server"
+  },
+  "app.ssh-servers.installation.detect-failed": {
+    "message": "Could not look at the server"
+  },
+  "app.ssh-servers.installation.detect-nothing": {
+    "message": "Nothing detected"
+  },
+  "app.ssh-servers.installation.detect-nothing-text": {
+    "message": "The files on the server do not say which loader or Minecraft version it runs. Choose them with Edit."
+  },
+  "app.ssh-servers.installation.edit-warning": {
+    "message": "Saving only records what the server runs, so content is matched to it. Use Install on server to put the server jar on it."
+  },
+  "app.ssh-servers.installation.failed-to-load-versions": {
+    "message": "Failed to load versions"
+  },
+  "app.ssh-servers.installation.install-button": {
+    "message": "Install on server"
+  },
+  "app.ssh-servers.installation.install-failed": {
+    "message": "Failed to install {platform}"
+  },
+  "app.ssh-servers.installation.install-from-file": {
+    "message": "Install from file"
+  },
+  "app.ssh-servers.installation.install-modpack-description": {
+    "message": "Sets the server up from a modpack: its loader and Minecraft version, its server jar when Monolith can install it, and its mods, plugins and files. Content already on the server is replaced after you confirm."
+  },
+  "app.ssh-servers.installation.install-modpack-title": {
+    "message": "Install a modpack"
+  },
+  "app.ssh-servers.installation.installed-text": {
+    "message": "{file} was written to {server}. Restart the server on your host to start it, since Monolith cannot restart it."
+  },
+  "app.ssh-servers.installation.installed-title": {
+    "message": "{platform} installed"
+  },
+  "app.ssh-servers.installation.installing": {
+    "message": "Installing {platform}"
+  },
+  "app.ssh-servers.installation.loader-version": {
+    "message": "{loader} version"
+  },
+  "app.ssh-servers.installation.modpack": {
+    "message": "Modpack"
+  },
+  "app.ssh-servers.installation.needs-build": {
+    "message": "{platform} has no server jar to download, since it is built on your host. Build it there, then save its version here so content matches it."
+  },
+  "app.ssh-servers.installation.needs-java": {
+    "message": "{platform} is installed by running its installer with Java on the server, which Monolith cannot do over SFTP. Install it on your host, then save its version here so content matches it."
+  },
+  "app.ssh-servers.installation.not-set": {
+    "message": "Not set"
+  },
+  "app.ssh-servers.installation.save-failed": {
+    "message": "Failed to save the installation"
+  },
+  "app.ssh-servers.installation.saved-text": {
+    "message": "{server} is now recorded as {platform}. Nothing on the server was changed; use Install to put this version on it."
+  },
+  "app.ssh-servers.installation.saved-title": {
+    "message": "Installation saved"
+  },
+  "app.ssh-servers.installation.unknown-platform": {
+    "message": "{platform} cannot be installed from here."
+  },
+  "app.ssh-servers.modpack.install-failed": {
+    "message": "Failed to install the modpack"
+  },
+  "app.ssh-servers.modpack.installed-text": {
+    "message": "{name} is set up on {server} with {count, plural, one {# item} other {# items}}. Restart the server on your host to run it, since Monolith cannot restart it."
+  },
+  "app.ssh-servers.modpack.installed-title": {
+    "message": "Modpack installed"
+  },
+  "app.ssh-servers.modpack.installing": {
+    "message": "Installing {name}"
+  },
+  "app.ssh-servers.modpack.loader-needs-install": {
+    "message": " {platform} could not be installed from here, so install it on your host before you restart the server."
+  },
+  "app.ssh-servers.modpack.manual-downloads-text": {
+    "message": "The authors of these files only allow downloading them from CurseForge, so they were left out: {files}"
+  },
+  "app.ssh-servers.modpack.manual-downloads-title": {
+    "message": "Some files need a manual download"
+  },
+  "app.ssh-servers.modpack.unlink-failed": {
+    "message": "Failed to unlink the modpack"
+  },
+  "app.ssh-servers.overview.console": {
+    "message": "Console"
+  },
+  "app.ssh-servers.overview.latency": {
+    "message": "{ms} ms"
+  },
+  "app.ssh-servers.overview.offline": {
+    "message": "Offline"
+  },
+  "app.ssh-servers.overview.online": {
+    "message": "Online"
+  },
+  "app.ssh-servers.overview.players": {
+    "message": "Players"
+  },
+  "app.ssh-servers.overview.players-max": {
+    "message": "/ {max}"
+  },
+  "app.ssh-servers.overview.rcon-off-tooltip": {
+    "message": "To send commands, set enable-rcon to true and choose an rcon.password in the server's properties, then restart the server. RCON stays inside the SSH connection, so its port does not need to be opened."
+  },
+  "app.ssh-servers.overview.server-offline-tooltip": {
+    "message": "The server is offline, so it cannot take commands."
+  },
+  "app.ssh-servers.overview.status": {
+    "message": "Status"
+  },
+  "app.ssh-servers.overview.version": {
+    "message": "Version"
+  },
+  "app.ssh-servers.pack.export-failed": {
+    "message": "Failed to export the modpack"
+  },
+  "app.ssh-servers.pack.exporting": {
+    "message": "Exporting {name}"
+  },
+  "app.ssh-servers.pack.import-complete": {
+    "message": "Import complete"
+  },
+  "app.ssh-servers.pack.import-complete-text": {
+    "message": "{count, plural, one {# item was} other {# items were}} added to {server}.{skipped, plural, =0 {} one { # entry was left out because its path is not allowed.} other { # entries were left out because their paths are not allowed.}}"
+  },
+  "app.ssh-servers.pack.import-failed": {
+    "message": "Failed to import the modpack"
+  },
+  "app.ssh-servers.pack.importing": {
+    "message": "Importing {name}"
+  },
+  "app.ssh-servers.page.address-copied-text": {
+    "message": "The server's address has been copied to your clipboard."
+  },
+  "app.ssh-servers.page.address-copied-title": {
+    "message": "Server address copied"
+  },
+  "app.ssh-servers.page.back-to-servers": {
+    "message": "Back to servers"
+  },
+  "app.ssh-servers.page.copy-address": {
+    "message": "Copy server address"
+  },
+  "app.ssh-servers.page.export-modpack": {
+    "message": "Export modpack"
+  },
+  "app.ssh-servers.page.export-needs-version": {
+    "message": "Set the Minecraft version of this server in its settings to export it"
+  },
+  "app.ssh-servers.page.import-modpack": {
+    "message": "Import modpack"
+  },
+  "app.ssh-servers.page.minecraft-version": {
+    "message": "Minecraft {version}"
+  },
+  "app.ssh-servers.page.more-actions": {
+    "message": "More actions"
+  },
+  "app.ssh-servers.page.not-found-description": {
+    "message": "This server is no longer saved in Monolith."
+  },
+  "app.ssh-servers.page.not-found-heading": {
+    "message": "Server not found"
+  },
+  "app.ssh-servers.page.self-hosted-badge": {
+    "message": "Self-hosted"
+  },
+  "app.ssh-servers.page.settings": {
+    "message": "Server settings"
+  },
+  "app.ssh-servers.page.tabs.backups": {
+    "message": "Backups"
+  },
+  "app.ssh-servers.page.tabs.content": {
+    "message": "Content"
+  },
+  "app.ssh-servers.page.tabs.files": {
+    "message": "Files"
+  },
+  "app.ssh-servers.page.tabs.overview": {
+    "message": "Overview"
+  },
+  "app.ssh-servers.settings.delete-button": {
+    "message": "Delete server"
+  },
+  "app.ssh-servers.settings.delete-confirm-description": {
+    "message": "{name} will be removed from Monolith, along with its saved login details. Nothing on the server itself is changed."
+  },
+  "app.ssh-servers.settings.delete-confirm-title": {
+    "message": "Delete server?"
+  },
+  "app.ssh-servers.settings.delete-description": {
+    "message": "Removes this server and its saved login details from Monolith. Nothing on the server itself is changed."
+  },
+  "app.ssh-servers.settings.delete-title": {
+    "message": "Delete server"
+  },
+  "app.ssh-servers.settings.properties.saved-text": {
+    "message": "Changes apply after the server restarts. Monolith cannot restart servers, so restart it from your host's panel."
   },
   "app.survey.body": {
     "message": "Would you mind answering a few questions about your experience with Modrinth App?"

@@ -26,7 +26,7 @@
 			v-if="installContext"
 			class="sticky top-0 z-20 -mx-6 -mt-6 rounded-tl-[--radius-xl] border-0 border-b border-solid bg-surface-1 px-6 py-4 border-surface-5"
 		>
-			<BrowseInstallHeader :install-context="installContext" />
+			<BrowseInstallHeader :install-context="headerInstallContext" />
 		</div>
 		<InstanceIndicator v-else-if="instance" :instance="instance" />
 
@@ -77,14 +77,15 @@
 			>
 				<template #actions="{ version }">
 					<IconButton
-						v-tooltip="versionActionLabel()"
+						v-tooltip="versionActionLabel(version.id)"
 						type="quiet"
 						color="green"
-						:label="versionActionLabel()"
-						:disabled="installBusy || isInstalled"
+						:label="versionActionLabel(version.id)"
+						:disabled="installBusy || isInstalled || isSelected(version.id)"
 						@click.stop="() => installFile(version.id)"
 					>
-						<DownloadIcon />
+						<CheckIcon v-if="isSelected(version.id)" />
+						<DownloadIcon v-else />
 					</IconButton>
 					<ButtonLink
 						v-tooltip="formatMessage(messages.openOnCurseForge)"
@@ -98,6 +99,14 @@
 				</template>
 			</ProjectPageVersions>
 		</div>
+
+		<SshInstallModpackModal
+			v-if="serverInstallContent.isSshServer.value"
+			ref="sshModpackModalRef"
+			:server-id="serverInstallContent.sshServerId.value"
+			@installed="router.push(sshServerPath(serverInstallContent.sshServerId.value ?? ''))"
+		/>
+		<SelectedProjectsFloatingBar v-if="installContext" :install-context="installContext" />
 	</div>
 	<div v-else-if="projectQuery.isError.value" class="flex flex-col items-center gap-2 p-12">
 		<p class="m-0 text-secondary">{{ formatMessage(messages.loadError) }}</p>
@@ -113,6 +122,7 @@
 <script setup lang="ts">
 import { CheckIcon, DownloadIcon, ExternalIcon, SpinnerIcon } from '@modrinth/assets'
 import {
+	type BrowseInstallContentType,
 	BrowseInstallHeader,
 	Button,
 	ButtonLink,
@@ -130,6 +140,7 @@ import {
 	ProjectSidebarDetails,
 	ProjectSidebarLinks,
 	ProjectSidebarTags,
+	SelectedProjectsFloatingBar,
 	useVIntl,
 } from '@modrinth/ui'
 import { configuredXss } from '@modrinth/utils'
@@ -138,9 +149,13 @@ import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import InstanceIndicator from '@/components/ui/InstanceIndicator.vue'
+import { useAppSettings } from '@/composables/use-app-settings.ts'
+import SshInstallModpackModal from '@/features/ssh-servers/modpack/install-modpack-modal.vue'
+import { sshServerPath } from '@/features/ssh-servers/use-ssh-server-details'
 import { get_installed_project_ids, getInstanceIconUrl } from '@/helpers/instance'
 import { get_game_versions, get_loaders } from '@/helpers/tags'
 import { instanceDetailQueryOptions, instanceKeys } from '@/pages/instance/query-options'
+import { useServerInstallContent } from '@/platform/adapters/browse/server-install-content'
 import { CURSEFORGE_ID_PREFIX, type CurseForgeFile } from '@/platform/app-lib/curseforge/types'
 import { injectContentInstall } from '@/providers/content-install'
 import { useBreadcrumb } from '@/shared/breadcrumbs'
@@ -157,6 +172,7 @@ const { handleError } = injectNotificationManager()
 const route = useRoute()
 const router = useRouter()
 const { install: installVersion } = injectContentInstall()
+const appSettings = useAppSettings()
 
 const messages = defineMessages({
 	descriptionTab: { id: 'app.curseforge.project.tab.description', defaultMessage: 'Description' },
@@ -169,6 +185,7 @@ const messages = defineMessages({
 		id: 'app.curseforge.project.load-error',
 		defaultMessage: 'This project could not be loaded from CurseForge.',
 	},
+	selected: { id: 'app.curseforge.project.selected', defaultMessage: 'Selected' },
 	noVersion: {
 		id: 'app.curseforge.project.no-version',
 		defaultMessage: 'This project has no version for {target}.',
@@ -200,6 +217,18 @@ const [loaderTags, gameVersionTags] = await Promise.all([
 ])
 
 const projectType = computed(() => project.value?.project_type ?? 'mod')
+
+const contentType = computed(() => projectType.value as BrowseInstallContentType)
+
+const serverSetupModalRef = ref(null)
+const sshModpackModalRef = ref<InstanceType<typeof SshInstallModpackModal> | null>(null)
+const serverInstallContent = useServerInstallContent({
+	serverSetupModalRef,
+	sshModpackModalRef,
+	inheritBreadcrumbServer: true,
+})
+serverInstallContent.watchServerContextChanges()
+await serverInstallContent.initServerContext()
 
 const instanceId = computed(() => String(route.query.i ?? ''))
 const instanceQuery = useQuery(
@@ -238,14 +267,41 @@ const installedInstanceProjectIdsQuery = useQuery({
 const backUrl = computed(() => {
 	const browsePath = route.query.b
 	if (typeof browsePath === 'string' && browsePath.startsWith('/browse/')) return browsePath
+	if (serverInstallContent.isServerContext.value) return serverInstallContent.serverBackUrl.value
 	if (instanceId.value) return `/instance/${encodeURIComponent(instanceId.value)}`
 	return `/browse/${projectType.value}`
 })
 const backLabel = computed(() =>
-	formatMessage(instanceId.value ? messages.backToInstance : messages.backToBrowse),
+	serverInstallContent.isServerContext.value
+		? serverInstallContent.serverBackLabel.value
+		: formatMessage(instanceId.value ? messages.backToInstance : messages.backToBrowse),
 )
 
 const installContext = computed(() => {
+	const serverData = serverInstallContent.serverContextServerData.value
+	if (serverData) {
+		return {
+			name: serverData.name,
+			loader: serverInstallContent.serverContextPlatform.value.loader ?? '',
+			gameVersion: serverInstallContent.serverContextPlatform.value.gameVersion ?? '',
+			serverId: serverInstallContent.serverIdQuery.value,
+			upstream: serverData.upstream,
+			...serverInstallContent.serverContextHeaderIcon.value,
+			isMedal: serverData.is_medal,
+			backUrl: backUrl.value,
+			backLabel: backLabel.value,
+			heading: serverInstallContent.serverBrowseHeading.value,
+			queuedCount: serverInstallContent.queuedServerInstallCount.value,
+			selectedProjects: serverInstallContent.selectedServerInstallProjects.value,
+			isInstallingSelected: serverInstallContent.isInstallingQueuedServerInstalls.value,
+			skipNonEssentialWarnings: appSettings.skipNonEssentialWarnings,
+			installProgress: serverInstallContent.queuedInstallProgress.value,
+			clearQueued: serverInstallContent.clearQueuedServerInstalls,
+			clearSelected: serverInstallContent.clearQueuedServerInstalls,
+			discardSelectedAndBack: serverInstallContent.discardQueuedServerInstallsAndBack,
+			installSelected: serverInstallContent.installQueuedServerInstallsAndBack,
+		}
+	}
 	if (instance.value) {
 		return {
 			name: instance.value.name,
@@ -258,6 +314,16 @@ const installContext = computed(() => {
 		}
 	}
 	return null
+})
+
+/**
+ * Going back from a project returns to browse, where the selection is still shown, so the header
+ * skips the "selected projects not installed yet" prompt that would otherwise leave to the server.
+ */
+const headerInstallContext = computed(() => {
+	const context = installContext.value
+	if (!context) return null
+	return { ...context, selectedProjects: [], isInstallingSelected: false }
 })
 
 const headerProject = computed(() =>
@@ -340,20 +406,33 @@ function onTabClick(_index: number, selected: { href?: string }) {
 	tab.value = selected.href === 'versions' ? 'versions' : 'description'
 }
 
+const queuedVersionId = computed(
+	() => serverInstallContent.getQueuedServerInstallPlans().get(projectId.value)?.versionId ?? null,
+)
+const isServer = computed(() => !!serverInstallContent.serverContextServerData.value)
 const isInstalled = computed(
 	() =>
 		installedHere.value ||
 		(projectType.value !== 'modpack' &&
-			!!installedInstanceProjectIdsQuery.data.value?.includes(projectId.value)),
+			!!installedInstanceProjectIdsQuery.data.value?.includes(projectId.value)) ||
+		(isServer.value &&
+			projectType.value !== 'modpack' &&
+			serverInstallContent.serverContentProjectIds.value.has(projectId.value)),
 )
-const installBusy = computed(() => installing.value)
+const installBusy = computed(
+	() => installing.value || serverInstallContent.isInstallingQueuedServerInstalls.value,
+)
 const installDisabled = computed(
-	() => installBusy.value || isInstalled.value || files.value.length === 0,
+	() =>
+		installBusy.value ||
+		isInstalled.value ||
+		(isServer.value && !!queuedVersionId.value) ||
+		files.value.length === 0,
 )
 const installIcon = computed(() =>
 	installBusy.value && !isInstalled.value
 		? SpinnerIcon
-		: isInstalled.value
+		: isInstalled.value || queuedVersionId.value
 			? CheckIcon
 			: DownloadIcon,
 )
@@ -362,12 +441,19 @@ const installIconClass = computed(() =>
 )
 const installLabel = computed(() => {
 	if (isInstalled.value) return formatMessage(commonMessages.installedLabel)
+	if (isServer.value && queuedVersionId.value) return formatMessage(messages.selected)
 	if (installBusy.value) return formatMessage(commonMessages.installingLabel)
 	return formatMessage(commonMessages.installButton)
 })
 
-function versionActionLabel() {
-	return formatMessage(commonMessages.installButton)
+function isSelected(fileId: string) {
+	return isServer.value && queuedVersionId.value === fileId
+}
+
+function versionActionLabel(fileId: string) {
+	return isSelected(fileId)
+		? formatMessage(messages.selected)
+		: formatMessage(commonMessages.installButton)
 }
 
 function fileUrl(fileId: string) {
@@ -375,6 +461,7 @@ function fileUrl(fileId: string) {
 }
 
 function targetOf(): { gameVersion?: string | null; loader?: string | null } {
+	if (isServer.value) return serverInstallContent.serverContextPlatform.value
 	if (instance.value) {
 		return { gameVersion: instance.value.game_version, loader: instance.value.loader }
 	}
@@ -392,7 +479,7 @@ function latestFile(): CurseForgeFile | null {
 }
 
 async function installLatest() {
-	const hasTarget = !!instance.value
+	const hasTarget = isServer.value || !!instance.value
 	const file = hasTarget ? latestFile() : null
 	if (hasTarget && !file) {
 		handleError(
@@ -409,6 +496,17 @@ async function installLatest() {
 
 async function installFile(fileId: string | null) {
 	installing.value = true
+	if (isServer.value) {
+		try {
+			const file = files.value.find((candidate) => candidate.id === fileId)
+			if (file && project.value) await queueForServer(file)
+		} catch (error) {
+			handleError(error instanceof Error ? error : new Error(String(error)))
+		} finally {
+			installing.value = false
+		}
+		return
+	}
 	await installVersion(
 		projectId.value,
 		fileId,
@@ -428,6 +526,40 @@ async function installFile(fileId: string | null) {
 		installing.value = false
 		handleError(error)
 	})
+}
+
+async function queueForServer(file: CurseForgeFile) {
+	if (projectType.value === 'modpack') {
+		await serverInstallContent.openServerModpackInstallFlow({
+			contentType: 'modpack',
+			projectId: projectId.value,
+			versionId: file.id,
+			name: project.value?.name ?? '',
+			iconUrl: project.value?.icon_url ?? undefined,
+		})
+		return
+	}
+	const plan = {
+		project: {
+			project_id: projectId.value,
+			name: project.value?.name,
+			icon_url: project.value?.icon_url,
+		} as never,
+		projectId: projectId.value,
+		versionId: file.id,
+		contentType: contentType.value,
+		preferences: {},
+		source: 'target' as const,
+	}
+	const plans = new Map(serverInstallContent.getQueuedServerInstallPlans())
+	plans.set(projectId.value, plan)
+	serverInstallContent.setQueuedServerInstallPlans(plans)
+	try {
+		await serverInstallContent.resolveQueuedServerInstallPlan(plan)
+	} catch (error) {
+		serverInstallContent.removeQueuedServerInstall(projectId.value)
+		throw error
+	}
 }
 </script>
 

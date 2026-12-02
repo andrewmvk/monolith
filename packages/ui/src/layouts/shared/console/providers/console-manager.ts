@@ -26,8 +26,10 @@ export interface ConsoleManagerContext {
 	deleteDisabledTooltip?: string
 
 	shareDisabled?: Ref<boolean> | ComputedRef<boolean>
+	/** Removes the share button, which uploads the log to a third-party service. */
+	hideShare?: boolean
 
-	emptyStateType?: 'server' | 'instance'
+	emptyStateType?: 'server' | 'instance' | 'self-hosted'
 
 	crashAnalysis?: Ref<Mclogs.Insights.v1.InsightsResponse | null>
 	onDismissCrash?: () => void

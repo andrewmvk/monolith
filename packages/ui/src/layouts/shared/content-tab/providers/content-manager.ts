@@ -1,3 +1,4 @@
+import type { Labrinth } from '@modrinth/api-client'
 import type { ComputedRef, Ref } from 'vue'
 
 import type { ButtonMenuOption } from '#ui/components/base/buttons'
@@ -24,6 +25,17 @@ export interface ContentDependencyWarning {
 		item: ContentItem
 		dependencies: ContentItem[]
 	}>
+}
+
+/**
+ * Where the versions of content that is not on Modrinth come from. The update flows ask it first
+ * and ask Modrinth about everything it does not handle.
+ */
+export interface ContentVersionSource {
+	/** Whether a project or version id is one this source answers for. */
+	handles: (id: string) => boolean
+	getProjectVersions: (projectId: string) => Promise<Labrinth.Versions.v2.Version[]>
+	getVersions: (versionIds: string[]) => Promise<Labrinth.Versions.v2.Version[]>
 }
 
 export interface ContentManagerContext {
@@ -73,6 +85,7 @@ export interface ContentManagerContext {
 
 	// Update support (optional per-platform)
 	hasUpdateSupport: boolean
+	versionSource?: ContentVersionSource
 	bulkUpdatesInBackground?: boolean
 	updateItem?: (id: string) => void
 	bulkUpdateSelections?: (

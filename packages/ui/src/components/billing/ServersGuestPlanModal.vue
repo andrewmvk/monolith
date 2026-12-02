@@ -1,10 +1,21 @@
 <script setup lang="ts">
 import type { Labrinth } from '@modrinth/api-client'
-import { ChevronRightIcon, ExternalIcon, XIcon } from '@modrinth/assets'
-import { computed, ref, useTemplateRef } from 'vue'
+import {
+	ChevronRightIcon,
+	ExternalIcon,
+	LogInIcon,
+	ModrinthIcon,
+	RightArrowIcon,
+	ServerStackIcon,
+	XIcon,
+} from '@modrinth/assets'
+import { computed, ref, useSlots, useTemplateRef } from 'vue'
 
+import AutoLink from '#ui/components/base/AutoLink.vue'
 import { Button, IconButton } from '#ui/components/base/buttons'
+import Tabs, { type TabsTab, type TabsValue } from '#ui/components/base/Tabs.vue'
 
+import { defineMessages, useVIntl } from '../../composables/i18n'
 import NewModal from '../modal/NewModal.vue'
 import type { ServerBillingInterval } from './ModrinthServersPurchaseModal.vue'
 import PlanSelector from './ServersPurchase0Plan.vue'
@@ -22,7 +33,43 @@ const props = withDefaults(
 
 const emit = defineEmits<{
 	(e: 'continue', payload: { interval: ServerBillingInterval; planId: string | null }): void
+	(e: 'sign-in'): void
 }>()
+
+const slots = useSlots()
+const { formatMessage } = useVIntl()
+
+const messages = defineMessages({
+	title: { id: 'servers.new-server-modal.title', defaultMessage: 'New server' },
+	customTab: { id: 'servers.new-server-modal.custom-tab', defaultMessage: 'Custom server' },
+	modrinthTab: { id: 'servers.new-server-modal.modrinth-tab', defaultMessage: 'Modrinth' },
+	learnMoreLink: {
+		id: 'servers.list-empty.learn-more-link',
+		defaultMessage: 'Learn more',
+	},
+	alreadyHaveServerLabel: {
+		id: 'servers.list-empty.already-have-server-label',
+		defaultMessage: 'Already have a server?',
+	},
+	signInButton: {
+		id: 'servers.list-empty.sign-in-button',
+		defaultMessage: 'Sign in to Modrinth',
+	},
+})
+
+type NewServerTab = 'custom' | 'modrinth'
+
+/**
+ * Tabs are shown when the host provides the `custom-server` slot. The tabbed content is capped at
+ * the viewport minus the modal's margins and title bar, so only the tab body scrolls.
+ */
+const tabbed = computed(() => !!slots['custom-server'])
+const tabs = computed<TabsTab[]>(() => [
+	{ value: 'custom', label: formatMessage(messages.customTab), icon: ServerStackIcon },
+	{ value: 'modrinth', label: formatMessage(messages.modrinthTab), icon: ModrinthIcon },
+])
+const activeTab = ref<NewServerTab>('custom')
+const busy = ref(false)
 
 const modal = useTemplateRef<InstanceType<typeof NewModal>>('modal')
 
@@ -71,10 +118,33 @@ function continueToAuth() {
 
 function handleModalHide() {
 	closeSignInPrompt()
+	busy.value = false
+}
+
+function hideModal() {
+	modal.value?.hide()
+}
+
+function setBusy(value: boolean) {
+	busy.value = value
+}
+
+function switchTab(tab: TabsValue) {
+	if (tab === activeTab.value) return
+	closeSignInPrompt()
+	void modal.value?.transitionContent(() => {
+		activeTab.value = tab as NewServerTab
+	})
+}
+
+function signIn() {
+	modal.value?.hide()
+	emit('sign-in')
 }
 
 function show(initialInterval?: ServerBillingInterval, initialPlanId?: string | null) {
 	closeSignInPrompt()
+	activeTab.value = tabbed.value ? 'custom' : 'modrinth'
 	selectedInterval.value = initialInterval ?? 'quarterly'
 	if (initialPlanId === null) {
 		selectedPlan.value = undefined
@@ -92,9 +162,12 @@ defineExpose({
 </script>
 
 <template>
-	<NewModal ref="modal" :on-hide="handleModalHide" no-padding>
+	<NewModal ref="modal" :on-hide="handleModalHide" :disable-close="busy" no-padding>
 		<template #title>
-			<div class="flex items-center gap-1 font-bold text-secondary">
+			<span v-if="tabbed" class="text-2xl font-semibold text-contrast">
+				{{ formatMessage(messages.title) }}
+			</span>
+			<div v-else class="flex items-center gap-1 font-bold text-secondary">
 				<span class="text-contrast">Plan</span>
 				<ChevronRightIcon class="h-5 w-5 text-secondary" stroke-width="3" />
 				<span class=""> Region </span>
@@ -104,16 +177,61 @@ defineExpose({
 				<span class=""> Review </span>
 			</div>
 		</template>
-		<div class="relative w-[56rem] max-w-full">
-			<div class="w-full h-full p-6">
-				<PlanSelector
-					v-model:plan="selectedPlan"
-					v-model:interval="selectedInterval"
-					:available-products="availableProducts"
-					:currency="currency"
-					@choose-custom="chooseCustom"
-					@proceed="continueWithSelection"
-				/>
+		<div
+			class="relative max-w-full"
+			:class="[
+				tabbed && activeTab === 'custom' ? 'w-[35rem]' : 'w-[56rem]',
+				{ 'flex max-h-[calc(100vh-7.5rem)] flex-col': tabbed },
+			]"
+		>
+			<div
+				v-if="tabbed"
+				class="flex shrink-0 flex-wrap items-center justify-between gap-3 px-6 pb-5 pt-6"
+			>
+				<Tabs :value="activeTab" :tabs="tabs" :disabled="busy" @update:value="switchTab" />
+				<AutoLink
+					v-if="activeTab === 'modrinth'"
+					to="https://modrinth.com/hosting"
+					target="_blank"
+					class="flex items-center gap-1 font-semibold hover:brightness-125"
+				>
+					{{ formatMessage(messages.learnMoreLink) }}
+					<RightArrowIcon class="size-5 shrink-0" aria-hidden="true" />
+				</AutoLink>
+			</div>
+
+			<div v-if="tabbed" v-show="activeTab === 'custom'" class="flex min-h-0 flex-1 flex-col">
+				<slot name="custom-server" v-bind="{ hide: hideModal, setBusy }" />
+			</div>
+
+			<div
+				v-if="!tabbed || activeTab === 'modrinth'"
+				class="min-h-0 flex-1"
+				:class="{ 'overflow-y-auto': tabbed }"
+			>
+				<div class="w-full" :class="tabbed ? 'px-6 pb-6 pt-1' : 'h-full p-6'">
+					<PlanSelector
+						v-model:plan="selectedPlan"
+						v-model:interval="selectedInterval"
+						:available-products="availableProducts"
+						:currency="currency"
+						@choose-custom="chooseCustom"
+						@proceed="continueWithSelection"
+					/>
+				</div>
+
+				<div
+					v-if="tabbed && !loggedIn"
+					class="flex flex-col items-center gap-4 px-6 pb-6 text-center"
+				>
+					<p class="m-0 text-sm text-secondary">
+						{{ formatMessage(messages.alreadyHaveServerLabel) }}
+					</p>
+					<Button @click="signIn">
+						<LogInIcon aria-hidden="true" />
+						{{ formatMessage(messages.signInButton) }}
+					</Button>
+				</div>
 			</div>
 
 			<Transition

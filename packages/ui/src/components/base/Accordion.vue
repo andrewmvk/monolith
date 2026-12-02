@@ -124,6 +124,7 @@ defineOptions({
 <style scoped>
 .accordion-content {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	grid-template-rows: 0fr;
 	transition: grid-template-rows 0.3s ease-in-out;
 }

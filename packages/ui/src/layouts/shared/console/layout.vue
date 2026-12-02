@@ -50,6 +50,7 @@
 				<ConsoleActionButtons
 					:show-clear="isLiveSource"
 					:has-logs="hasLogs"
+					:show-share="!ctx.hideShare"
 					:share-disabled="resolvedShareDisabled"
 					:sharing="isSharing"
 					:fullscreen="isFullscreen"

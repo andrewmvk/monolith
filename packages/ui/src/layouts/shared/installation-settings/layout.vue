@@ -202,6 +202,16 @@ const platformDisabledTooltip = computed(() =>
 		: formatMessage(messages.platformLockTooltip),
 )
 
+const repairDisabled = computed(() => ctx.isBusy.value || (ctx.repairDisabled?.value ?? false))
+const repairTooltip = computed(() =>
+	ctx.isBusy.value ? (ctx.busyMessage?.value ?? undefined) : ctx.repairDisabledTooltip?.value,
+)
+
+const editWarning = computed(() => {
+	if (ctx.editWarning) return ctx.editWarning.value
+	return formatMessage(ctx.isServer ? messages.editWarningServer : messages.editWarningInstance)
+})
+
 const showModpackVersionActions = computed(() => {
 	const val = ctx.showModpackVersionActions
 	if (val == null) return true
@@ -810,8 +820,8 @@ const messages = defineMessages({
 					</span>
 					<div>
 						<Button
-							v-tooltip="ctx.isBusy.value ? ctx.busyMessage?.value : undefined"
-							:disabled="ctx.isBusy.value"
+							v-tooltip="repairTooltip"
+							:disabled="repairDisabled"
 							@click="handleShowRepairModal"
 						>
 							<SpinnerIcon v-if="ctx.repairing?.value" class="animate-spin" />
@@ -899,7 +909,7 @@ const messages = defineMessages({
 						</div>
 
 						<div
-							v-if="form.selectedPlatform.value !== 'vanilla' && !ctx.hideLoaderVersion"
+							v-if="form.hasLoaderVersion.value && !ctx.hideLoaderVersion"
 							class="flex flex-col gap-2.5"
 						>
 							<span class="font-semibold text-contrast">
@@ -982,6 +992,14 @@ const messages = defineMessages({
 											: formatMessage(commonMessages.saveButton)
 								}}
 							</Button>
+							<slot
+								name="edit-actions"
+								:platform="form.selectedPlatform.value"
+								:game-version="form.selectedGameVersion.value"
+								:loader-version-id="form.selectedLoaderVersionId.value"
+								:valid="form.isValid.value"
+								:saving="form.isSaving.value"
+							/>
 							<Button type="outlined" @click="handleCancelEditing">
 								<XIcon />
 								{{ formatMessage(commonMessages.cancelButton) }}
@@ -1021,14 +1039,10 @@ const messages = defineMessages({
 						</Button>
 						<slot name="unlinked-extra-buttons" />
 					</div>
-					<div class="flex items-start gap-2">
+					<div v-if="editWarning" class="flex items-start gap-2">
 						<CircleAlertIcon class="mt-0.5 size-5 shrink-0 text-orange" />
 						<span class="text-primary">
-							{{
-								formatMessage(
-									ctx.isServer ? messages.editWarningServer : messages.editWarningInstance,
-								)
-							}}
+							{{ editWarning }}
 						</span>
 					</div>
 				</div>
@@ -1044,8 +1058,8 @@ const messages = defineMessages({
 					</span>
 					<div>
 						<Button
-							v-tooltip="ctx.isBusy.value ? ctx.busyMessage?.value : undefined"
-							:disabled="ctx.isBusy.value"
+							v-tooltip="repairTooltip"
+							:disabled="repairDisabled"
 							@click="handleShowRepairModal"
 						>
 							<SpinnerIcon v-if="ctx.repairing?.value" class="animate-spin" />

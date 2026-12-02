@@ -314,15 +314,26 @@ function resetSliderPosition() {
 	positionSlider(false)
 }
 
+const visibleTabsKey = computed(() => filteredLinks.value.map((link) => link.label).join('\n'))
+let positionedTabsKey = visibleTabsKey.value
+
+/**
+ * The slider is anchored by its right and bottom edges, which depend on the width of the nav. When
+ * tabs appear or disappear that width changes at once, so animating from the old values would drag
+ * the slider over the neighbouring tabs. A different set of tabs is therefore positioned without
+ * animation, and only a change of the selected tab slides.
+ */
 async function updateActiveTab() {
 	await nextTick()
 	const { index, isSubpage } = computeActiveIndex()
+	const tabsChanged = visibleTabsKey.value !== positionedTabsKey
+	positionedTabsKey = visibleTabsKey.value
 	colorChangeDelayed.value = sliderReady.value && index !== currentActiveIndex.value
 	currentActiveIndex.value = index
 	subpageSelected.value = isSubpage
 
 	if (index !== -1) {
-		positionSlider()
+		positionSlider(!tabsChanged)
 	}
 }
 
