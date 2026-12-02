@@ -64,6 +64,10 @@ const messages = defineMessages({
 		id: 'content.card.frozen',
 		defaultMessage: 'This project is locked to its current version until unfrozen.',
 	},
+	required: {
+		id: 'content.card.required',
+		defaultMessage: 'Required by the server',
+	},
 	synced: {
 		id: 'content.card.synced',
 		defaultMessage: 'Synced across instances',
@@ -89,6 +93,7 @@ interface Props {
 	overrideFile?: boolean
 	enabled?: boolean
 	locked?: boolean
+	required?: boolean
 	installing?: boolean
 	installProgress?: number | null
 	hasUpdate?: boolean
@@ -126,6 +131,7 @@ const props = withDefaults(defineProps<Props>(), {
 	overrideFile: false,
 	enabled: undefined,
 	locked: false,
+	required: false,
 	installing: false,
 	installProgress: undefined,
 	hasUpdate: false,
@@ -187,15 +193,20 @@ const compactVersionNumberRef = ref<HTMLElement | null>(null)
 const fileNameRef = ref<HTMLElement | null>(null)
 
 const isDisabled = computed(() => props.disabled || props.installing)
-const isToggleDisabled = computed(() => isDisabled.value || props.toggleDisabled)
+const isToggleDisabled = computed(() => isDisabled.value || props.toggleDisabled || props.required)
 const syncStatusLabel = computed(() =>
 	formatMessage(props.syncUpdatePending ? messages.syncUpdatePending : messages.synced),
 )
 const toggleTooltip = computed(() => {
 	if (!isToggleDisabled.value) return undefined
+	if (props.required) return formatMessage(messages.required)
 	return props.toggleDisabledTooltip ?? props.disabledTooltip ?? undefined
 })
 const isContentDisabled = computed(() => props.enabled === false)
+const contentDimClass = computed(() => {
+	if (isContentDisabled.value && !props.disabled && !props.installing) return 'grayscale opacity-50'
+	return props.required ? 'opacity-75' : ''
+})
 
 const clientWarningMessage = computed(() => {
 	switch (props.clientWarning) {
@@ -246,7 +257,7 @@ const installTooltip = computed(() => {
 
 			<div
 				class="flex min-w-0 items-center gap-3 transition-[filter,opacity] duration-200"
-				:class="isContentDisabled && !disabled && !installing ? 'grayscale opacity-50' : ''"
+				:class="contentDimClass"
 			>
 				<div v-tooltip="installTooltip" class="relative flex shrink-0 items-center">
 					<ContentCardItemIcon
@@ -417,7 +428,7 @@ const installTooltip = computed(() => {
 			class="min-w-0 flex-col gap-0.5 transition-[filter,opacity] duration-200"
 			:class="[
 				tableLayout ? (separateVersion ? 'flex' : 'hidden') : 'hidden flex-1 @[800px]:flex',
-				isContentDisabled && !disabled && !installing ? 'grayscale opacity-50' : '',
+				contentDimClass,
 			]"
 		>
 			<template v-if="version">
@@ -477,7 +488,7 @@ const installTooltip = computed(() => {
 			<!-- Fixed width container to reserve space for update/switch version button -->
 			<div
 				v-if="
-					locked ||
+					(locked && !required) ||
 					(hasUpdateListener && hasUpdate) ||
 					(hasSwitchVersionListener && version && !hideSwitchVersion)
 				"
@@ -543,7 +554,16 @@ const installTooltip = computed(() => {
 			/>
 
 			<IconButton
-				v-if="hasDeleteListener && !props.hideDelete"
+				v-if="required"
+				v-tooltip="formatMessage(messages.required)"
+				type="quiet"
+				:label="formatMessage(messages.required)"
+				disabled
+			>
+				<LockIcon class="size-5" />
+			</IconButton>
+			<IconButton
+				v-else-if="hasDeleteListener && !props.hideDelete"
 				v-tooltip="
 					isDisabled && disabledTooltip
 						? disabledTooltip

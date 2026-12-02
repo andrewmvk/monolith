@@ -1,12 +1,15 @@
 <script setup lang="ts">
-import { CircleSlashIcon, ImportIcon, PlusIcon } from '@modrinth/assets'
+import { CircleSlashIcon, ImportIcon, PlusIcon, ServerStackIcon } from '@modrinth/assets'
 import { Button, defineMessages, IntlFormatted, SplitButton, useVIntl } from '@modrinth/ui'
 import { computed, inject, onMounted, onUnmounted, ref } from 'vue'
+
+import { injectServerInvites } from '@/features/server-invites/context'
 
 import modrinthSocialIcon from '../../assets/welcome/modrinth-social-icon.png'
 
 const showCreationModal = inject<() => void>('showCreationModal')
 const showImportModal = inject<() => void>('showImportModal')
+const serverInvites = injectServerInvites()
 
 const emit = defineEmits<{
 	skip: []
@@ -26,6 +29,10 @@ const messages = defineMessages({
 	createInstance: {
 		id: 'app.welcome-screen.create-instance',
 		defaultMessage: 'Create an instance',
+	},
+	joinServer: {
+		id: 'app.welcome-screen.join-server',
+		defaultMessage: 'Join a server',
 	},
 	moreOptions: {
 		id: 'app.welcome-screen.more-options',
@@ -145,6 +152,10 @@ onUnmounted(() => {
 							</template>
 						</IntlFormatted>
 					</span>
+					<Button size="lg" class="!font-medium" @click="serverInvites.pickAndJoin()">
+						<ServerStackIcon />
+						{{ formatMessage(messages.joinServer) }}
+					</Button>
 				</div>
 			</div>
 		</div>

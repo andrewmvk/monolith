@@ -1106,6 +1106,9 @@
   "app.library.context-menu.create-instance": {
     "message": "New instance"
   },
+  "app.library.context-menu.join-server": {
+    "message": "Join a server"
+  },
   "app.library.filter.add": {
     "message": "Add filter"
   },
@@ -1342,6 +1345,9 @@
   },
   "app.library.instance.installing": {
     "message": "Installing..."
+  },
+  "app.library.instance.join-server": {
+    "message": "Join a server"
   },
   "app.library.instance.loading": {
     "message": "Instance is loading..."
@@ -4274,6 +4280,171 @@
   "app.ssh-servers.page.tabs.overview": {
     "message": "Overview"
   },
+  "app.ssh-servers.play.config.empty": {
+    "message": "This server has no config files."
+  },
+  "app.ssh-servers.play.config.filter-all": {
+    "message": "All"
+  },
+  "app.ssh-servers.play.config.filter-new": {
+    "message": "New"
+  },
+  "app.ssh-servers.play.config.filter-selected": {
+    "message": "Selected"
+  },
+  "app.ssh-servers.play.config.folder-new": {
+    "message": "{count} new"
+  },
+  "app.ssh-servers.play.config.header": {
+    "message": "Config files"
+  },
+  "app.ssh-servers.play.config.intro-title": {
+    "message": "Pick the config files to send with each update."
+  },
+  "app.ssh-servers.play.config.load-failed": {
+    "message": "Failed to read the config files"
+  },
+  "app.ssh-servers.play.config.loading": {
+    "message": "Reading config files…"
+  },
+  "app.ssh-servers.play.config.new": {
+    "message": "New"
+  },
+  "app.ssh-servers.play.config.new-tooltip": {
+    "message": "This file is new since your last check."
+  },
+  "app.ssh-servers.play.config.no-match": {
+    "message": "No files match."
+  },
+  "app.ssh-servers.play.config.not-reviewed": {
+    "message": "Not reviewed yet"
+  },
+  "app.ssh-servers.play.config.not-text": {
+    "message": "Not a text file"
+  },
+  "app.ssh-servers.play.config.not-text-tooltip": {
+    "message": "The app sends text files only."
+  },
+  "app.ssh-servers.play.config.published-with-updates": {
+    "message": "go out with each update"
+  },
+  "app.ssh-servers.play.config.review-button": {
+    "message": "Review config files"
+  },
+  "app.ssh-servers.play.config.save-failed": {
+    "message": "Failed to save the config files"
+  },
+  "app.ssh-servers.play.config.saved": {
+    "message": "Config files saved"
+  },
+  "app.ssh-servers.play.config.saved-text": {
+    "message": "{count, plural, one {# file goes} other {# files go}} out with the next update."
+  },
+  "app.ssh-servers.play.config.search": {
+    "message": "Search config files"
+  },
+  "app.ssh-servers.play.config.show-more": {
+    "message": "Show more"
+  },
+  "app.ssh-servers.play.config.shown-count": {
+    "message": "Showing {shown} of {total} files"
+  },
+  "app.ssh-servers.play.config.summary": {
+    "message": "{count, plural, one {# file} other {# files}} selected ({size})"
+  },
+  "app.ssh-servers.play.config.title": {
+    "message": "Config files"
+  },
+  "app.ssh-servers.play.config.too-large": {
+    "message": "Too large"
+  },
+  "app.ssh-servers.play.config.too-large-tooltip": {
+    "message": "This file is too large to send."
+  },
+  "app.ssh-servers.play.config.truncated": {
+    "message": "The list is not complete. The config folder has too many files."
+  },
+  "app.ssh-servers.play.config.unreadable": {
+    "message": "Cannot read"
+  },
+  "app.ssh-servers.play.config.unreadable-tooltip": {
+    "message": "The app cannot read this file on the server."
+  },
+  "app.ssh-servers.play.config.value": {
+    "message": "{count, plural, one {# file} other {# files}}"
+  },
+  "app.ssh-servers.play.current-title": {
+    "message": "Server now"
+  },
+  "app.ssh-servers.play.invite-file-name": {
+    "message": "{name} invite"
+  },
+  "app.ssh-servers.play.needs-address": {
+    "message": "Set the address players join with in the settings of this server"
+  },
+  "app.ssh-servers.play.not-published": {
+    "message": "Nothing yet"
+  },
+  "app.ssh-servers.play.pending": {
+    "message": "has changes players do not have yet"
+  },
+  "app.ssh-servers.play.play-description": {
+    "message": "Monolith keeps an instance of this server with the content players need, updates it when the server changes, and joins the server for you."
+  },
+  "app.ssh-servers.play.play-title": {
+    "message": "Play on this server"
+  },
+  "app.ssh-servers.play.publish-failed": {
+    "message": "Failed to publish the update"
+  },
+  "app.ssh-servers.play.published": {
+    "message": "Update published"
+  },
+  "app.ssh-servers.play.published-description": {
+    "message": "what players get"
+  },
+  "app.ssh-servers.play.published-text": {
+    "message": "Players get revision {revision} the next time they play or Monolith checks."
+  },
+  "app.ssh-servers.play.published-title": {
+    "message": "Published"
+  },
+  "app.ssh-servers.play.publishing": {
+    "message": "Publishing the update of {name}"
+  },
+  "app.ssh-servers.play.push-button": {
+    "message": "Push update"
+  },
+  "app.ssh-servers.play.service-missing": {
+    "message": "This build of Monolith has no update service set up, so updates cannot be published."
+  },
+  "app.ssh-servers.play.share-button": {
+    "message": "Share with players"
+  },
+  "app.ssh-servers.play.share-description": {
+    "message": "An invite is a modpack file with only the content players need. They open it in Monolith to join, or in another launcher and add the server address in-game."
+  },
+  "app.ssh-servers.play.share-failed": {
+    "message": "Failed to make the invite"
+  },
+  "app.ssh-servers.play.share-title": {
+    "message": "Invite players"
+  },
+  "app.ssh-servers.play.shared": {
+    "message": "Invite saved"
+  },
+  "app.ssh-servers.play.shared-text": {
+    "message": "Players open the file in Monolith to join {name}."
+  },
+  "app.ssh-servers.play.sharing": {
+    "message": "Making an invite for {name}"
+  },
+  "app.ssh-servers.play.up-to-date": {
+    "message": "players are up to date"
+  },
+  "app.ssh-servers.play.updates-title": {
+    "message": "Updates"
+  },
   "app.ssh-servers.settings.delete-button": {
     "message": "Delete server"
   },
@@ -4438,6 +4609,9 @@
   },
   "app.welcome-screen.import-prompt": {
     "message": "Escaping another launcher?"
+  },
+  "app.welcome-screen.join-server": {
+    "message": "Join a server"
   },
   "app.welcome-screen.more-options": {
     "message": "More options"
@@ -4612,6 +4786,15 @@
   },
   "installation-settings.unpublish-shared-instance.modal.admonition-body": {
     "message": "This deletes the shared instance from Modrinth's servers. People using it in the Modrinth App will stop receiving updates, but your local instance and its content will stay on this device."
+  },
+  "instance.action.check-for-updates": {
+    "message": "Check for updates"
+  },
+  "instance.action.check-for-updates.playing": {
+    "message": "Stop the game to update."
+  },
+  "instance.action.checking-for-updates": {
+    "message": "Checking for updates..."
   },
   "instance.action.create-shortcut": {
     "message": "Create shortcut"
@@ -4930,6 +5113,9 @@
   },
   "instance.settings.tabs.java.label": {
     "message": "Java and memory"
+  },
+  "instance.settings.tabs.server-invite": {
+    "message": "Server updates"
   },
   "instance.settings.tabs.sharing": {
     "message": "Sharing"
@@ -5299,6 +5485,225 @@
   },
   "search.filter.locked.server.sync": {
     "message": "Sync with server"
+  },
+  "server-invites.changes.change-added": {
+    "message": "Added"
+  },
+  "server-invites.changes.change-kept": {
+    "message": "Kept"
+  },
+  "server-invites.changes.change-removed": {
+    "message": "Removed"
+  },
+  "server-invites.changes.change-updated": {
+    "message": "Updated"
+  },
+  "server-invites.changes.choice-count": {
+    "message": "{count, plural, one {# file needs your choice} other {# files need your choice}}"
+  },
+  "server-invites.changes.dependency": {
+    "message": "Dependency"
+  },
+  "server-invites.changes.game-version": {
+    "message": "Game version"
+  },
+  "server-invites.changes.group.configs": {
+    "message": "Configs"
+  },
+  "server-invites.changes.group.game": {
+    "message": "Game and loader"
+  },
+  "server-invites.changes.group.mods": {
+    "message": "Mods"
+  },
+  "server-invites.changes.kept-detail": {
+    "message": "You edited it, so it stays"
+  },
+  "server-invites.changes.loader": {
+    "message": "Loader"
+  },
+  "server-invites.changes.row-label": {
+    "message": "{change}: {name}"
+  },
+  "server-invites.changes.unpublished": {
+    "message": "Not published on Modrinth"
+  },
+  "server-invites.config.choice-for": {
+    "message": "Choice for {path}"
+  },
+  "server-invites.config.edited-by-you": {
+    "message": "Edited by you"
+  },
+  "server-invites.config.edited-files": {
+    "message": "Edited files:"
+  },
+  "server-invites.config.keep-mine": {
+    "message": "Keep mine"
+  },
+  "server-invites.config.needs-choice": {
+    "message": "Needs your choice"
+  },
+  "server-invites.config.pending.apply": {
+    "message": "Apply choices"
+  },
+  "server-invites.config.pending.description": {
+    "message": "The owner changed these files, but you edited them too, so Monolith left them alone. Choose which version to keep."
+  },
+  "server-invites.config.pending.done": {
+    "message": "Config files updated"
+  },
+  "server-invites.config.pending.header": {
+    "message": "Config files waiting for you"
+  },
+  "server-invites.config.pending.loading": {
+    "message": "Checking what the owner published…"
+  },
+  "server-invites.config.pending.nothing": {
+    "message": "Nothing is waiting for your choice anymore."
+  },
+  "server-invites.config.replace.description": {
+    "message": "Your version of {count, plural, one {# file} other {# files}} will be replaced with the owner's. This cannot be undone."
+  },
+  "server-invites.config.replace.proceed": {
+    "message": "Replace files"
+  },
+  "server-invites.config.replace.title": {
+    "message": "Replace your edited files?"
+  },
+  "server-invites.config.use-owners": {
+    "message": "Use owner's"
+  },
+  "server-invites.custom-files.reason.config": {
+    "message": "Configuration file"
+  },
+  "server-invites.custom-files.reason.content": {
+    "message": "Not found on Modrinth or CurseForge"
+  },
+  "server-invites.custom-files.reason.other": {
+    "message": "Other file"
+  },
+  "server-invites.custom-files.title": {
+    "message": "{count, plural, one {# custom file is} other {# custom files are}} not changed by this update"
+  },
+  "server-invites.join.column.file": {
+    "message": "File"
+  },
+  "server-invites.join.column.hash": {
+    "message": "SHA-512"
+  },
+  "server-invites.join.column.source": {
+    "message": "Source"
+  },
+  "server-invites.join.confirm": {
+    "message": "Join server"
+  },
+  "server-invites.join.embedded-warning": {
+    "message": "Files included in an invite are not reviewed. Only join servers whose owner you trust."
+  },
+  "server-invites.join.header": {
+    "message": "Join {server}"
+  },
+  "server-invites.join.included": {
+    "message": "Included in the invite"
+  },
+  "server-invites.join.intro": {
+    "message": "This creates an instance with the content below and adds {address} to its server list."
+  },
+  "server-invites.join.loader": {
+    "message": "{loader} {version}"
+  },
+  "server-invites.join.manual": {
+    "message": "{count, plural, one {# CurseForge file has to} other {# CurseForge files have to}} be downloaded by hand, because its author does not allow downloads from elsewhere:"
+  },
+  "server-invites.join.minecraft": {
+    "message": "Minecraft {version}"
+  },
+  "server-invites.operation.preparing": {
+    "message": "Preparing {name}"
+  },
+  "server-invites.settings.automatic": {
+    "message": "Install updates automatically"
+  },
+  "server-invites.settings.automatic-description": {
+    "message": "When off, you are shown what an update changes and choose whether to install it."
+  },
+  "server-invites.settings.config-pending": {
+    "message": "Config files waiting for you"
+  },
+  "server-invites.settings.config-pending-description": {
+    "message": "The owner changed these files, but you edited them, so Monolith left them alone."
+  },
+  "server-invites.settings.config-pending-review": {
+    "message": "Review files"
+  },
+  "server-invites.settings.description": {
+    "message": "This instance was made from an invite to {server}. Monolith looks for updates from the owner every few hours and when you press Play."
+  },
+  "server-invites.toast.already-joined": {
+    "message": "You already joined {server}"
+  },
+  "server-invites.toast.config-failed": {
+    "message": "Some config files could not be updated"
+  },
+  "server-invites.toast.config-failed-text": {
+    "message": "{count, plural, one {# config file} other {# config files}} of {server} could not be written."
+  },
+  "server-invites.toast.config-pending": {
+    "message": "Config files need your choice"
+  },
+  "server-invites.toast.config-pending-text": {
+    "message": "{server} was updated. {count, plural, one {# config file you edited was} other {# config files you edited were}} not changed. Review {count, plural, one {it} other {them}} in the settings of the instance."
+  },
+  "server-invites.toast.not-an-invite": {
+    "message": "This file is not an invite to a server."
+  },
+  "server-invites.toast.stop-to-update": {
+    "message": "Stop the game to update"
+  },
+  "server-invites.toast.up-to-date": {
+    "message": "{server} is up to date"
+  },
+  "server-invites.toast.up-to-date-latest-text": {
+    "message": "You have revision {revision}. The latest published revision is {latest}."
+  },
+  "server-invites.toast.up-to-date-text": {
+    "message": "You have revision {revision}."
+  },
+  "server-invites.toast.update-available": {
+    "message": "Update available for {server}"
+  },
+  "server-invites.toast.update-available-text": {
+    "message": "Press Play to review what changed before you join."
+  },
+  "server-invites.toast.update-check-failed": {
+    "message": "Could not check {server} for updates"
+  },
+  "server-invites.toast.updated": {
+    "message": "{server} was updated"
+  },
+  "server-invites.toast.updated-text": {
+    "message": "Its content now matches revision {revision} of the server."
+  },
+  "server-invites.update.added": {
+    "message": "Added"
+  },
+  "server-invites.update.confirm-play": {
+    "message": "Update and play"
+  },
+  "server-invites.update.owner-note": {
+    "message": "Note from the owner"
+  },
+  "server-invites.update.play-as-is": {
+    "message": "Play without updating"
+  },
+  "server-invites.update.revision": {
+    "message": "Revision {revision}"
+  },
+  "server-invites.update.revision-change": {
+    "message": "Revision {from} → {to}"
+  },
+  "server-invites.update.title": {
+    "message": "Update to play"
   },
   "settings.sidebar.label.account": {
     "message": "Account"

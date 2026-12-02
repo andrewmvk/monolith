@@ -1,0 +1,27 @@
+import { LockIcon, MinusIcon, PlusIcon, RefreshCwIcon, UserIcon } from '@modrinth/assets'
+import { defineMessages } from '@modrinth/ui'
+import type { Component } from 'vue'
+
+import type { ChangeKind } from './change-groups'
+
+export const changeMessages = defineMessages({
+	added: { id: 'server-invites.changes.change-added', defaultMessage: 'Added' },
+	updated: { id: 'server-invites.changes.change-updated', defaultMessage: 'Updated' },
+	removed: { id: 'server-invites.changes.change-removed', defaultMessage: 'Removed' },
+	yours: { id: 'server-invites.config.edited-by-you', defaultMessage: 'Edited by you' },
+	kept: { id: 'server-invites.changes.change-kept', defaultMessage: 'Kept' },
+})
+
+interface ChangeSymbol {
+	icon: Component
+	tone: string
+	label: (typeof changeMessages)[ChangeKind]
+}
+
+export const changeSymbols: Record<ChangeKind, ChangeSymbol> = {
+	added: { icon: PlusIcon, tone: 'text-green', label: changeMessages.added },
+	updated: { icon: RefreshCwIcon, tone: 'text-blue', label: changeMessages.updated },
+	removed: { icon: MinusIcon, tone: 'text-red', label: changeMessages.removed },
+	yours: { icon: UserIcon, tone: 'text-orange', label: changeMessages.yours },
+	kept: { icon: LockIcon, tone: 'text-secondary', label: changeMessages.kept },
+}

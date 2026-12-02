@@ -20,7 +20,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { useAppEvent } from '@/composables/use-app-event'
-import { handleSevereError } from '@/composables/use-error.js'
+import { injectServerInvites } from '@/features/server-invites/context'
 import { trackEvent } from '@/helpers/analytics'
 import { install_existing_instance, install_pack_to_existing_instance } from '@/helpers/install'
 import { getInstanceIconUrl, kill, run } from '@/helpers/instance'
@@ -28,6 +28,7 @@ import { get_by_instance_id } from '@/helpers/process'
 import { showInstanceInFolder } from '@/helpers/utils.js'
 
 const { handleError } = injectNotificationManager()
+const serverInvites = injectServerInvites()
 const { formatMessage } = useVIntl()
 const formatRelativeTime = useRelativeTime()
 const messages = defineMessages({
@@ -85,8 +86,8 @@ const play = async (e, context) => {
 	e?.stopPropagation()
 	if (props.instance.quarantined || installing.value || modLoading.value) return
 	loading.value = true
-	await run(props.instance.id)
-		.catch((err) => handleSevereError(err, { instanceId: props.instance.id }))
+	await serverInvites
+		.playInstance(props.instance.id, () => run(props.instance.id))
 		.finally(() => {
 			trackEvent('InstanceStart', {
 				loader: props.instance.loader,

@@ -1,0 +1,215 @@
+<template>
+	<section
+		:aria-label="label"
+		class="overflow-hidden rounded-2xl border border-solid border-surface-5 bg-surface-2"
+	>
+		<header
+			class="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 border-0 border-b border-solid border-surface-5 bg-surface-3 px-4 py-2"
+		>
+			<component
+				:is="groupIcons[group.id]"
+				class="size-4 shrink-0 text-secondary"
+				aria-hidden="true"
+			/>
+			<h3 class="m-0 text-sm font-semibold text-contrast">{{ label }}</h3>
+			<span v-if="group.id !== 'game'" class="text-sm tabular-nums text-secondary">
+				{{ group.rows.length }}
+			</span>
+			<div v-if="group.choices > 0" class="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1">
+				<span
+					v-tooltip="formatMessage(messages.needsChoice)"
+					role="img"
+					tabindex="0"
+					:aria-label="formatMessage(messages.choiceCount, { count: group.choices })"
+					class="flex items-center gap-1 text-orange"
+				>
+					<PencilIcon class="size-4" aria-hidden="true" />
+					<span class="text-sm font-medium tabular-nums">{{ group.choices }}</span>
+				</span>
+				<SegmentedControl
+					v-if="group.choices >= 2"
+					:model-value="groupChoice"
+					:items="choiceItems"
+					:neutral-items="neutralChoices"
+					:format-label="choiceLabel"
+					:aria-label="formatMessage(messages.editedFiles)"
+					@update:model-value="setGroup"
+				/>
+			</div>
+		</header>
+		<ul role="list" class="m-0 flex list-none flex-col p-0">
+			<li
+				v-for="row in group.rows"
+				:key="row.id"
+				:aria-label="
+					formatMessage(messages.rowLabel, { change: changeLabel(row), name: rowName(row) })
+				"
+				class="isolate flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 border-0 border-t border-solid border-surface-4 px-4 py-2 first:border-t-0"
+				:style="row.external ? externalStyle : undefined"
+			>
+				<component
+					:is="changeSymbols[row.change].icon"
+					v-tooltip="changeLabel(row)"
+					class="size-5 shrink-0 p-0.5"
+					:class="changeSymbols[row.change].tone"
+					aria-hidden="true"
+				/>
+				<div v-tooltip="row.fullPath ?? undefined" class="flex min-w-0 flex-1 flex-col gap-0.5">
+					<span class="flex min-w-0 items-center gap-1.5">
+						<span
+							class="line-clamp-2 text-sm font-medium [overflow-wrap:anywhere]"
+							:class="row.change === 'removed' ? 'text-secondary line-through' : 'text-contrast'"
+						>
+							{{ rowName(row) }}
+						</span>
+						<CircleAlertIcon
+							v-if="row.external"
+							v-tooltip="formatMessage(messages.unpublished)"
+							class="size-4 shrink-0 text-orange"
+							aria-hidden="true"
+						/>
+					</span>
+					<span
+						v-if="marker(row) || row.folder"
+						class="flex min-w-0 items-center gap-1 text-xs text-secondary"
+					>
+						<span v-if="marker(row)" class="shrink-0" :class="marker(row)?.tone">
+							{{ marker(row)?.text }}
+						</span>
+						<span v-if="marker(row) && row.folder" class="shrink-0" aria-hidden="true">·</span>
+						<template v-if="row.folder">
+							<span class="truncate @[600px]:hidden">{{ row.shortFolder }}</span>
+							<span class="hidden truncate @[600px]:inline">{{ row.folder }}</span>
+						</template>
+					</span>
+				</div>
+				<span
+					v-if="row.version"
+					v-tooltip="row.version"
+					class="min-w-0 max-w-[45%] shrink truncate text-right text-xs tabular-nums text-primary"
+				>
+					{{ row.version }}
+				</span>
+				<div
+					v-if="row.conflict && row.configPath"
+					class="basis-full pl-8 @[560px]:basis-auto @[560px]:pl-0"
+				>
+					<SegmentedControl
+						:model-value="choices[row.configPath] ?? 'mine'"
+						:items="choiceItems"
+						:neutral-items="neutralChoices"
+						:format-label="choiceLabel"
+						:aria-label="formatMessage(messages.choiceFor, { path: row.configPath })"
+						@update:model-value="setChoice(row.configPath, $event)"
+					/>
+				</div>
+			</li>
+		</ul>
+	</section>
+</template>
+
+<script setup lang="ts">
+import { CircleAlertIcon, FileCogIcon, GameIcon, PackageIcon, PencilIcon } from '@modrinth/assets'
+import { defineMessages, SegmentedControl, useVIntl } from '@modrinth/ui'
+import { type Component, computed } from 'vue'
+
+import type { ChangeGroup, ChangeRow, GroupId } from './change-groups'
+import { changeMessages, changeSymbols } from './change-symbols'
+import type { ConfigChoice } from './config-apply'
+
+const props = defineProps<{ group: ChangeGroup }>()
+
+const choices = defineModel<Record<string, ConfigChoice>>({ required: true })
+
+const { formatMessage } = useVIntl()
+
+const messages = defineMessages({
+	needsChoice: { id: 'server-invites.config.needs-choice', defaultMessage: 'Needs your choice' },
+	choiceCount: {
+		id: 'server-invites.changes.choice-count',
+		defaultMessage:
+			'{count, plural, one {# file needs your choice} other {# files need your choice}}',
+	},
+	editedFiles: { id: 'server-invites.config.edited-files', defaultMessage: 'Edited files:' },
+	keepMine: { id: 'server-invites.config.keep-mine', defaultMessage: 'Keep mine' },
+	useOwners: { id: 'server-invites.config.use-owners', defaultMessage: "Use owner's" },
+	choiceFor: { id: 'server-invites.config.choice-for', defaultMessage: 'Choice for {path}' },
+	rowLabel: { id: 'server-invites.changes.row-label', defaultMessage: '{change}: {name}' },
+	unpublished: {
+		id: 'server-invites.changes.unpublished',
+		defaultMessage: 'Not published on Modrinth',
+	},
+	dependency: { id: 'server-invites.changes.dependency', defaultMessage: 'Dependency' },
+	keptDetail: {
+		id: 'server-invites.changes.kept-detail',
+		defaultMessage: 'You edited it, so it stays',
+	},
+	gameVersion: { id: 'server-invites.changes.game-version', defaultMessage: 'Game version' },
+	loader: { id: 'server-invites.changes.loader', defaultMessage: 'Loader' },
+})
+
+const groupMessages = defineMessages({
+	game: { id: 'server-invites.changes.group.game', defaultMessage: 'Game and loader' },
+	mods: { id: 'server-invites.changes.group.mods', defaultMessage: 'Mods' },
+	configs: { id: 'server-invites.changes.group.configs', defaultMessage: 'Configs' },
+})
+
+const groupIcons: Record<GroupId, Component> = {
+	game: GameIcon,
+	mods: PackageIcon,
+	configs: FileCogIcon,
+}
+
+const externalStyle = {
+	backgroundColor: 'color-mix(in srgb, var(--color-orange) 10%, transparent)',
+}
+
+const choiceItems: ConfigChoice[] = ['mine', 'owner']
+const neutralChoices: ConfigChoice[] = ['mine']
+
+const label = computed(() => formatMessage(groupMessages[props.group.id]))
+
+const conflictPaths = computed(() =>
+	props.group.rows.flatMap((row) => (row.conflict && row.configPath ? [row.configPath] : [])),
+)
+
+const groupChoice = computed<ConfigChoice | undefined>(() => {
+	const picked = conflictPaths.value.map((path) => choices.value[path] ?? 'mine')
+	if (picked.every((choice) => choice === 'mine')) return 'mine'
+	if (picked.every((choice) => choice === 'owner')) return 'owner'
+	return undefined
+})
+
+function changeLabel(row: ChangeRow) {
+	return formatMessage(changeSymbols[row.change].label)
+}
+
+function rowName(row: ChangeRow) {
+	if (row.item === 'game') return formatMessage(messages.gameVersion)
+	if (row.item === 'loader') return formatMessage(messages.loader)
+	return row.name
+}
+
+function marker(row: ChangeRow) {
+	if (row.conflict) return { text: formatMessage(changeMessages.yours), tone: 'text-orange' }
+	if (row.change === 'kept') return { text: formatMessage(messages.keptDetail), tone: '' }
+	if (row.dependency) return { text: formatMessage(messages.dependency), tone: '' }
+	return null
+}
+
+function choiceLabel(choice: ConfigChoice) {
+	return formatMessage(choice === 'mine' ? messages.keepMine : messages.useOwners)
+}
+
+function setChoice(path: string, choice: ConfigChoice | undefined) {
+	if (choice) choices.value = { ...choices.value, [path]: choice }
+}
+
+function setGroup(choice: ConfigChoice | undefined) {
+	if (!choice) return
+	choices.value = {
+		...choices.value,
+		...Object.fromEntries(conflictPaths.value.map((path) => [path, choice])),
+	}
+}
+</script>

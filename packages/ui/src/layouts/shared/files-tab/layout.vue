@@ -274,6 +274,7 @@ import { useFileSorting } from './composables/file-sorting'
 import { useFileUndoRedo } from './composables/file-undo-redo'
 import { injectFileManager } from './providers/file-manager'
 import type { FileItem } from './types'
+import { breadcrumbPath, childFolderPath, pathSegments } from './utils'
 
 const { formatMessage } = useVIntl()
 
@@ -349,7 +350,7 @@ const busyTooltip = computed(() =>
 const breadcrumbSegments = computed(() => {
 	const path = ctx.currentPath.value
 	if (typeof path === 'string') {
-		return path.split('/').filter(Boolean)
+		return pathSegments(path)
 	}
 	return []
 })
@@ -451,7 +452,7 @@ async function confirmDiscardChanges(): Promise<boolean> {
 
 // Navigation
 async function navigateToSegment(index: number) {
-	const newPath = index === -1 ? '/' : breadcrumbSegments.value.slice(0, index + 1).join('/')
+	const newPath = breadcrumbPath(breadcrumbSegments.value, index)
 
 	if (newPath === ctx.currentPath.value && !isEditing.value) {
 		return
@@ -466,11 +467,7 @@ async function navigateToSegment(index: number) {
 }
 
 function handleNavigateToFolder(item: FileItem) {
-	const currentPath = ctx.currentPath.value
-	const newPath = currentPath.endsWith('/')
-		? `${currentPath}${item.name}`
-		: `${currentPath}/${item.name}`
-	ctx.navigateTo(newPath)
+	ctx.navigateTo(childFolderPath(ctx.currentPath.value, item.name))
 }
 
 // Editing
@@ -736,11 +733,7 @@ function handleItemHover(item: { type: string; path: string; name: string }) {
 
 	if (item.type === 'directory') {
 		prefetchTimeout = setTimeout(() => {
-			const currentPath = ctx.currentPath.value
-			const navPath = currentPath.endsWith('/')
-				? `${currentPath}${item.name}`
-				: `${currentPath}/${item.name}`
-			ctx.prefetchDirectory?.(navPath)
+			ctx.prefetchDirectory?.(childFolderPath(ctx.currentPath.value, item.name))
 		}, 150)
 	} else if (canOpenInFileEditor(item.name)) {
 		prefetchTimeout = setTimeout(() => {

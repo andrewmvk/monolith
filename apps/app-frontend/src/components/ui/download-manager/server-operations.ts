@@ -96,6 +96,9 @@ export function trackServerOperation(options: {
 		canceled() {
 			finish('canceled')
 		},
+		discard() {
+			serverOperations.value.delete(task.id)
+		},
 	}
 }
 

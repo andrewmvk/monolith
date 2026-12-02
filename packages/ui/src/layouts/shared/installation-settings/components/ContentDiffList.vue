@@ -206,6 +206,7 @@ function getDiffTypeLabel(diff: ContentDiffItem) {
 	if (diff.type === 'removed' && diff.disabled) {
 		return formatMessage(diffTypeMessages.removedDisabled)
 	}
+	if (diff.type === 'added' && diff.dependency) return formatMessage(diffTypeMessages.added)
 	if (diff.type === 'added' && props.addedLabel) return props.addedLabel
 	if (diff.type === 'removed' && props.removedLabel) return props.removedLabel
 	return formatMessage(diffTypeMessages[diff.type])

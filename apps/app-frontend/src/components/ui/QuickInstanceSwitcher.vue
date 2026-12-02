@@ -15,12 +15,12 @@ import { useRouter } from 'vue-router'
 
 import NavButton from '@/components/ui/NavButton.vue'
 import { useAppEvent } from '@/composables/use-app-event'
-import { handleSevereError } from '@/composables/use-error.js'
 import {
 	QUICK_INSTANCE_LIMIT_MAX,
 	useQuickInstanceLimit,
 } from '@/composables/use-quick-instance-limit.ts'
 import { useHiddenInstances } from '@/features/library/hidden-instances/use-hidden-instances'
+import { injectServerInvites } from '@/features/server-invites/context'
 import { trackEvent } from '@/helpers/analytics'
 import { getInstanceIconUrl, kill, run } from '@/helpers/instance'
 import { get_all } from '@/helpers/process'
@@ -29,6 +29,7 @@ import { instanceListQueryOptions } from '@/pages/instance/query-options'
 
 const ITEM_SIZE = 52
 const { handleError } = injectNotificationManager()
+const serverInvites = injectServerInvites()
 const instancesQuery = useQuery(instanceListQueryOptions())
 const router = useRouter()
 const instanceOptions = ref()
@@ -236,8 +237,8 @@ async function checkProcesses() {
 
 async function playInstance(instance) {
 	if (instance.quarantined || instance.install_stage !== 'installed') return
-	await run(instance.id)
-		.catch((err) => handleSevereError(err, { instanceId: instance.id }))
+	await serverInvites
+		.playInstance(instance.id, () => run(instance.id))
 		.finally(() => {
 			trackEvent('InstanceStart', {
 				loader: instance.loader,

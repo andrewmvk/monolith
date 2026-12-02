@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { PlusIcon, SearchIcon, SquarePlusIcon } from '@modrinth/assets'
+import { PlusIcon, SearchIcon, ServerStackIcon, SquarePlusIcon } from '@modrinth/assets'
 import { Button, defineMessages, Input, useVIntl } from '@modrinth/ui'
 import { computed, inject } from 'vue'
 
@@ -7,14 +7,17 @@ import FilterMenu from '@/components/ui/library/library-toolbar/filter-menu.vue'
 import NewGroupModal from '@/components/ui/library/library-toolbar/new-group-modal.vue'
 import SortMenu from '@/components/ui/library/library-toolbar/sort-menu.vue'
 import { useLibrary } from '@/components/ui/library/use-library'
+import { injectServerInvites } from '@/features/server-invites/context'
 
 const { search, selectedLibraryInstances, openNewGroupModal } = useLibrary()
 const showCreationModal = inject<() => void>('showCreationModal')
+const serverInvites = injectServerInvites()
 const { formatMessage } = useVIntl()
 const messages = defineMessages({
 	search: { id: 'app.library.search.placeholder', defaultMessage: 'Search' },
 	newGroup: { id: 'app.library.group.new', defaultMessage: 'New group' },
 	newInstance: { id: 'app.library.instance.new', defaultMessage: 'New instance' },
+	joinServer: { id: 'app.library.instance.join-server', defaultMessage: 'Join a server' },
 })
 const selectedInstanceIds = computed(
 	() =>
@@ -40,6 +43,10 @@ function openNewGroup() {
 			<Button @click="openNewGroup">
 				<SquarePlusIcon />
 				{{ formatMessage(messages.newGroup) }}
+			</Button>
+			<Button @click="serverInvites.pickAndJoin()">
+				<ServerStackIcon />
+				{{ formatMessage(messages.joinServer) }}
 			</Button>
 			<Button type="colored" color="brand" @click="showCreationModal?.()">
 				<PlusIcon />

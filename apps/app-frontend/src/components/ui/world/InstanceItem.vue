@@ -31,6 +31,7 @@ import { useRouter } from 'vue-router'
 
 import { useAppEvent } from '@/composables/use-app-event'
 import { handleSevereError } from '@/composables/use-error.js'
+import { injectServerInvites } from '@/features/server-invites/context'
 import { trackEvent } from '@/helpers/analytics'
 import { getInstanceIconUrl, kill, run } from '@/helpers/instance'
 import { get_by_instance_id } from '@/helpers/process'
@@ -39,6 +40,7 @@ import { showInstanceInFolder } from '@/helpers/utils'
 import { injectServerInstall } from '@/providers/server-install'
 
 const { handleError } = injectNotificationManager()
+const serverInvites = injectServerInvites()
 const { playServerProject } = injectServerInstall()
 const { formatMessage } = useVIntl()
 const formatRelativeTime = useRelativeTime()
@@ -121,7 +123,7 @@ const play = async (event: MouseEvent) => {
 			const processes = await get_by_instance_id(instance.id)
 			if (processes.length > 0) emit('play')
 		} else {
-			await run(instance.id)
+			await serverInvites.playInstance(instance.id, () => run(instance.id))
 			emit('play')
 			trackEvent('InstanceStart', {
 				loader: instance.loader,

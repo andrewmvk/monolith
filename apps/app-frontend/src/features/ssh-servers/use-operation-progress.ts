@@ -41,7 +41,9 @@ export function useSshOperationTracker() {
 			task.succeed()
 			return result
 		} catch (error) {
-			if (sshErrorCode(error) === 'ssh_cancelled') task.canceled()
+			const code = sshErrorCode(error)
+			if (code === 'ssh_cancelled') task.canceled()
+			else if (code === 'invite_config_review_required') task.discard()
 			else task.fail(describeSshError(error, formatMessage))
 			throw error
 		}

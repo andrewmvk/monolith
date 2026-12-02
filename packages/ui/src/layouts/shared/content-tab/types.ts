@@ -83,6 +83,7 @@ export interface ContentCardTableItem {
 	overrideFile?: boolean
 	enabled?: boolean
 	locked?: boolean
+	required?: boolean
 	disabled?: boolean
 	disabledTooltip?: string | null
 	toggleDisabled?: boolean

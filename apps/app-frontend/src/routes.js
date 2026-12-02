@@ -30,6 +30,11 @@ export default new createRouter({
 					component: () => import('@/features/ssh-servers/pages/server-overview-page.vue'),
 				},
 				{
+					path: 'play',
+					name: 'SshServerPlay',
+					component: () => import('@/features/ssh-servers/pages/server-play-page.vue'),
+				},
+				{
 					path: 'content',
 					name: 'SshServerContent',
 					component: () => import('@/features/ssh-servers/pages/server-content-page.vue'),

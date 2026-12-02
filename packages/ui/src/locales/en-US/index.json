@@ -416,6 +416,9 @@
   "content.card.override-file": {
     "defaultMessage": "Override file"
   },
+  "content.card.required": {
+    "defaultMessage": "Required by the server"
+  },
   "content.card.select-project": {
     "defaultMessage": "Select {project}"
   },

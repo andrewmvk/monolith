@@ -1,4 +1,4 @@
-import { type QueryClient, queryOptions } from '@tanstack/vue-query'
+import { type Query, type QueryClient, queryOptions } from '@tanstack/vue-query'
 
 import {
 	get_server_status,
@@ -8,6 +8,12 @@ import {
 } from '@/helpers/worlds'
 
 export const SERVER_STATUS_CACHE_MS = 10 * 60 * 1000
+const SERVER_STATUS_POLL_MS = 30_000
+const SERVER_STATUS_POLL_AFTER_ERROR_MS = 120_000
+
+export function serverStatusRefetchInterval(query: Query<ServerStatus>) {
+	return query.state.status === 'error' ? SERVER_STATUS_POLL_AFTER_ERROR_MS : SERVER_STATUS_POLL_MS
+}
 
 function getProtocolVersionKey(protocolVersion: ProtocolVersion | null) {
 	if (!protocolVersion) return 'default'

@@ -5,6 +5,7 @@ import {
 	CodeIcon,
 	CoffeeIcon,
 	InfoIcon,
+	ServerStackIcon,
 	Settings2Icon,
 	UsersIcon,
 	WindowIcon,
@@ -23,6 +24,8 @@ import type { PlatformTag } from '@modrinth/utils'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, nextTick, ref, watch } from 'vue'
 
+import InviteSettings from '@/features/server-invites/invite-settings.vue'
+import { serverInviteLinkQueryOptions } from '@/features/server-invites/queries'
 import { get_project_v3 } from '@/helpers/cache'
 import { get_linked_modpack_info, getInstanceIconUrl } from '@/helpers/instance'
 import { get_loader_versions } from '@/helpers/metadata'
@@ -53,6 +56,7 @@ const isMinecraftServer = ref(false)
 const handleUnlinked = () => emit('unlinked')
 
 const instanceRef = computed(() => props.instance)
+const inviteLinkQuery = useQuery(computed(() => serverInviteLinkQueryOptions(props.instance.id)))
 const tabbedModal = ref<InstanceType<typeof TabbedModal> | null>(null)
 let onAfterClose: (() => void) | undefined
 
@@ -131,6 +135,16 @@ const tabs = computed<TabbedModalTab[]>(() => [
 		icon: UsersIcon,
 		content: SharingSettings,
 		shown: props.instance.shared_instance?.role === 'owner' && !props.instance.quarantined,
+	},
+	{
+		name: defineMessage({
+			id: 'instance.settings.tabs.server-invite',
+			defaultMessage: 'Server updates',
+		}),
+		category: tabCategories.instance,
+		icon: ServerStackIcon,
+		content: InviteSettings,
+		shown: !!inviteLinkQuery.data.value,
 	},
 	{
 		name: defineMessage({

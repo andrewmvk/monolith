@@ -5,12 +5,18 @@
 		:closable="true"
 		:disable-close="disableClose"
 		:on-hide="handleHide"
-		max-width="544px"
-		width="544px"
+		:max-width="modalWidth"
+		:width="modalWidth"
 		no-padding
 		scrollable
 	>
-		<div class="flex flex-col gap-4" :class="hasExternalDiffs ? 'px-6 py-4' : 'p-4'">
+		<slot v-if="$slots.intro" name="intro" />
+
+		<div
+			v-if="!$slots.intro || hasExternalDiffs"
+			class="flex flex-col gap-4"
+			:class="hasExternalDiffs ? 'px-6 py-4' : 'p-4'"
+		>
 			<template v-if="hasExternalDiffs">
 				<p v-if="description" class="m-0 text-primary">{{ description }}</p>
 				<Admonition type="warning" :header="formatMessage(messages.unknownFilesWarning)">
@@ -24,7 +30,7 @@
 				</div>
 			</Admonition>
 
-			<div v-if="diffs.length" class="flex flex-col gap-1">
+			<div v-if="diffs.length && !$slots.intro" class="flex flex-col gap-1">
 				<span v-if="versionDate" class="font-semibold text-contrast">{{ versionDate }}</span>
 				<div class="flex flex-wrap items-center gap-2 text-primary">
 					<div v-if="updatedCount" class="flex items-center gap-1">
@@ -52,11 +58,16 @@
 		</div>
 
 		<ContentDiffList
+			v-if="!hideDiffs"
 			:diffs="diffs"
 			:added-label="addedLabel"
 			:removed-label="removedLabel"
 			:show-external-warnings="showExternalWarnings"
 		/>
+
+		<div v-if="$slots.extra">
+			<slot name="extra" />
+		</div>
 
 		<div
 			v-if="showBackupCreator"
@@ -86,6 +97,9 @@
 						</Button>
 					</div>
 					<div class="flex gap-2">
+						<Button v-if="secondaryLabel" type="outlined" class="!border" @click="handleSecondary">
+							{{ secondaryLabel }}
+						</Button>
 						<Button
 							type="quiet"
 							color="orange"
@@ -112,6 +126,9 @@
 					<Button type="outlined" class="!border" @click="handleCancel">
 						<XIcon />
 						{{ formatMessage(commonMessages.cancelButton) }}
+					</Button>
+					<Button v-if="secondaryLabel" type="outlined" class="!border" @click="handleSecondary">
+						{{ secondaryLabel }}
 					</Button>
 					<Button
 						type="colored"
@@ -159,6 +176,10 @@ const props = defineProps<{
 	hasUnknownContent?: boolean
 	confirmLabel?: string
 	confirmIcon?: Component
+	secondaryLabel?: string
+	/** Widens the modal for the extra content or buttons of a host. */
+	wide?: boolean
+	hideDiffs?: boolean
 	showReportButton?: boolean
 	showBackupCreator?: boolean
 	addedLabel?: string
@@ -173,11 +194,13 @@ const props = defineProps<{
 const emit = defineEmits<{
 	confirm: []
 	cancel: []
+	secondary: []
 	report: [event?: MouseEvent]
 }>()
 
 const { formatMessage } = useVIntl()
 
+const modalWidth = computed(() => (props.wide ? '720px' : '544px'))
 const modal = ref<InstanceType<typeof NewModal>>()
 const backupCreator = ref<InstanceType<typeof InlineBackupCreator>>()
 const buttonsDisabled = ref(false)
@@ -213,6 +236,13 @@ function handleConfirm() {
 	closingFromAction.value = true
 	hide()
 	emit('confirm')
+	closingFromAction.value = false
+}
+
+function handleSecondary() {
+	closingFromAction.value = true
+	hide()
+	emit('secondary')
 	closingFromAction.value = false
 }
 

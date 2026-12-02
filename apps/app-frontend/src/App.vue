@@ -106,6 +106,8 @@ import {
 } from '@/features/instances/launch-state'
 import SharedInstanceModals from '@/features/library/shared-instances/shared-instance-modals.vue'
 import { provideMinecraftAccounts } from '@/features/minecraft-accounts/context'
+import { createServerInvites, provideServerInvites } from '@/features/server-invites/context'
+import ServerInviteHandler from '@/features/server-invites/invite-handler.vue'
 import AppSettingsModal from '@/features/settings/app-settings-modal/index.vue'
 import { provideSettingsActions } from '@/features/settings/settings-actions'
 import DuplicateInstallPrompt from '@/features/ssh-servers/content/duplicate-install-prompt.vue'
@@ -317,6 +319,9 @@ const serverPlay = {
 	},
 }
 provideServerPlay(serverPlay)
+const serverInviteHandler = ref()
+const serverInvites = createServerInvites(serverInviteHandler, handleError)
+provideServerInvites(serverInvites)
 const { data: authenticatedModrinthUser } = useQuery({
 	queryKey: computed(() => ['authenticated-user', 'campaigns', credentials.value?.user?.id]),
 	queryFn: () => tauriApiClient.labrinth.users_v3.getAuthenticated(),
@@ -1515,6 +1520,7 @@ async function handleCommand(e) {
 	if (!e) return
 
 	if (e.event === 'RunMRPack') {
+		if (await serverInvites.handleFile(e.path)) return
 		// RunMRPack should directly install a local mrpack given a path
 		if (e.path.endsWith('.mrpack')) {
 			const location = { type: 'fromFile', path: e.path }
@@ -1539,11 +1545,13 @@ async function handleCommand(e) {
 		if (!instance || instance.quarantined) return
 
 		if (e.server) {
-			await start_join_server(e.id, e.server).catch(handleError)
+			await serverInvites.playInstance(e.id, () => start_join_server(e.id, e.server))
 		} else if (e.singleplayer_world) {
-			await start_join_singleplayer_world(e.id, e.singleplayer_world).catch(handleError)
+			await serverInvites.playInstance(e.id, () =>
+				start_join_singleplayer_world(e.id, e.singleplayer_world),
+			)
 		} else {
-			await run(e.id).catch(handleError)
+			await serverInvites.playInstance(e.id, () => run(e.id))
 		}
 	} else if (e.event === 'PlayHostingServer') {
 		await serverPlay.play({ serverId: e.server_id, worldId: e.world_id }).catch(handleError)
@@ -2289,6 +2297,7 @@ provideAppUpdateDownloadProgress(appUpdateDownload)
 		@go-to-instance="handleContentInstallModpackDuplicateGoToInstance"
 	/>
 	<ServerPlayHandler ref="serverPlayHandler" />
+	<ServerInviteHandler ref="serverInviteHandler" />
 	<DuplicateInstallPrompt />
 	<SharedInstanceInviteHandler ref="sharedInstanceInviteHandler" />
 	<InstallToPlayModal ref="installToPlayModal" :show-external-warnings="false" />

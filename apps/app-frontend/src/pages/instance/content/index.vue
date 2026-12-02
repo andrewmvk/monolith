@@ -131,6 +131,7 @@ import { useManagedContentPolicy } from '@/composables/instances/use-managed-con
 import { useSyncedPackActions } from '@/composables/instances/use-synced-pack-actions'
 import { useAppEvent } from '@/composables/use-app-event'
 import { useAppSettings } from '@/composables/use-app-settings.ts'
+import { useInviteLockedContent } from '@/features/server-invites/use-invite-locked-content'
 import { trackEvent } from '@/helpers/analytics'
 import { get_project_versions, get_version, get_version_many } from '@/helpers/cache.js'
 import { install_bulk_update_content } from '@/helpers/install'
@@ -232,6 +233,7 @@ const instance = instancePage.instance
 const isServerInstance = instancePage.isServerInstance
 const openSettings = () => instancePage.openSettings(1)
 const managedContentPolicy = useManagedContentPolicy(computed(() => instance.value))
+const inviteLocked = useInviteLockedContent(() => instancePage.instanceId.value)
 const {
 	isManagedModpack: isSharedMember,
 	isQuarantined,
@@ -591,11 +593,11 @@ function hasContentOperation(item: ContentItem) {
 }
 
 function canDeleteContent(item: ContentItem) {
-	return canMutateContent(item)
+	return canMutateContent(item) && !inviteLocked.isLocked(item)
 }
 
 function canToggleContent(item: ContentItem) {
-	return canMutateContent(item)
+	return canMutateContent(item) && !inviteLocked.isLocked(item)
 }
 
 function canChangeContentVersion(item: ContentItem) {
@@ -1752,11 +1754,12 @@ provideContentManager({
 		enabled: canMutateContent(item) ? item.enabled : undefined,
 		synced: !!item.synced_pack,
 		syncUpdatePending: item.synced_pack?.update_pending,
-		locked: item.locked,
+		locked: item.locked || inviteLocked.isLocked(item),
+		required: inviteLocked.isLocked(item),
 		installing: item.installing,
 		hideDelete: !canDeleteContent(item),
 		hideSwitchVersion: !canChangeContentVersion(item) || !item.project?.id || !item.version?.id,
-		hasUpdate: canUpdateProject(item) && !item.locked,
+		hasUpdate: canUpdateProject(item) && !item.locked && !inviteLocked.isLocked(item),
 	}),
 	showSharedContentFilter,
 	filterPersistKey: instance.value.id,
