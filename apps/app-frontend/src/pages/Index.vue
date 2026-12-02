@@ -22,8 +22,6 @@ import { useHiddenInstances } from '@/features/library/hidden-instances/use-hidd
 import { prefetchSharedInstanceLibrary } from '@/features/library/shared-instances/queries'
 import { traceStartupStep } from '@/helpers/startup-debug'
 import { instanceListQueryOptions } from '@/pages/instance/query-options'
-import { skipCreateInstanceOnboarding } from '@/platform/app-lib/onboarding-checklist/commands'
-import { injectOnboardingChecklist } from '@/providers/onboarding-checklist'
 import { useRootBreadcrumb } from '@/shared/breadcrumbs'
 
 defineOptions({
@@ -32,7 +30,6 @@ defineOptions({
 
 const { formatMessage } = useVIntl()
 const { handleError } = injectNotificationManager()
-const { hasCreatedInstance, isReady } = injectOnboardingChecklist()
 const showCreationModal = inject<() => void>('showCreationModal')
 const pageOptions = ref<InstanceType<typeof ContextMenu>>()
 const appSettings = useAppSettings()
@@ -67,8 +64,17 @@ useRootBreadcrumb({
 	visual: { type: 'icon', component: PlayIcon },
 })
 
+const instancesQuery = useQuery(instanceListQueryOptions())
+const instances = computed(() => instancesQuery.data.value ?? [])
+await traceStartupStep('Load library instances', () => instancesQuery.suspense()).catch(handleError)
+
+const welcomeScreenSkipped = ref(false)
+const showWelcomeScreen = computed(
+	() => instances.value.length === 0 && !welcomeScreenSkipped.value,
+)
+
 watch(
-	() => (isReady.value && !hasCreatedInstance.value ? auth.user.value?.id : null),
+	() => (showWelcomeScreen.value ? auth.user.value?.id : null),
 	(userId) => {
 		if (!userId) return
 		prefetchSharedInstanceLibrary(queryClient, modrinthClient, userId).catch((error) =>
@@ -77,18 +83,6 @@ watch(
 	},
 	{ immediate: true },
 )
-
-function skipWelcomeScreen() {
-	skipCreateInstanceOnboarding().catch(handleError)
-}
-
-const instancesQuery = useQuery(instanceListQueryOptions())
-const instances = computed(() => instancesQuery.data.value ?? [])
-if (hasCreatedInstance.value) {
-	await traceStartupStep('Load library instances', () => instancesQuery.suspense()).catch(
-		handleError,
-	)
-}
 
 const recentInstances = computed(() =>
 	instances.value
@@ -118,9 +112,9 @@ function openPageContextMenu(event: MouseEvent) {
 </script>
 
 <template>
-	<WelcomeScreen v-if="isReady && !hasCreatedInstance" @skip="skipWelcomeScreen" />
+	<WelcomeScreen v-if="showWelcomeScreen" @skip="welcomeScreenSkipped = true" />
 	<div
-		v-else-if="isReady"
+		v-else
 		data-library-page-background
 		class="flex flex-col gap-3 p-6"
 		@contextmenu="openPageContextMenu"

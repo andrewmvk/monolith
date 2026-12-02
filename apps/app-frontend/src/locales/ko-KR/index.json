@@ -4166,9 +4166,6 @@
   "minecraft-account.select-account": {
     "message": "계정 선택"
   },
-  "minecraft-account.sign-in": {
-    "message": "Minecraft에 로그인"
-  },
   "minecraft-required.description": {
     "message": "Minecraft를 가진 Microsoft 계정이 있어야 실행하고 플레이할 수 있어요."
   },
@@ -4222,18 +4219,6 @@
   },
   "modal.modrinth-account-required.waiting-for-browser": {
     "message": "브라우저 확인 대기 중..."
-  },
-  "onboarding-checklist.create-instance": {
-    "message": "첫 인스턴스 생성"
-  },
-  "onboarding-checklist.login-minecraft": {
-    "message": "Minecraft에 로그인"
-  },
-  "onboarding-checklist.login-modrinth": {
-    "message": "Modrinth에 로그인"
-  },
-  "onboarding-checklist.title": {
-    "message": "시작하기"
   },
   "search.filter.locked.instance": {
     "message": "인스턴스에서 관리"

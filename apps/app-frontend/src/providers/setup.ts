@@ -4,8 +4,6 @@ import type { AbstractPopupNotificationManager, AbstractWebNotificationManager }
 import { setupInstanceActionsProvider } from '@/features/instances/instance-actions/context'
 import { setupSharedInstanceActionsProvider } from '@/features/library/shared-instances/actions-context'
 
-import type { AppEvents } from './app-events'
-import { setupOnboardingChecklistProvider } from './onboarding-checklist'
 import { setupCreationModal } from './setup/creation-modal'
 import { setupFileDropProvider } from './setup/file-drop'
 import { setupFilePickerProvider } from './setup/file-picker'
@@ -18,7 +16,6 @@ export function setupProviders(
 	client: AbstractModrinthClient,
 	notificationManager: AbstractWebNotificationManager,
 	_popupNotificationManager: AbstractPopupNotificationManager,
-	appEvents: AppEvents,
 	getGeneratedIconConfig?: (iconPath: string) => IconConfig | null,
 ) {
 	setupUserCountryProvider(client)
@@ -27,13 +24,11 @@ export function setupProviders(
 	setupFilePickerProvider()
 	setupImageViewerEditorProvider()
 	setupInstanceImportProvider(notificationManager)
-	const onboardingChecklist = setupOnboardingChecklistProvider(appEvents)
 	setupInstanceActionsProvider()
 	setupSharedInstanceActionsProvider()
 
 	return {
 		...setupCreationModal(notificationManager, getGeneratedIconConfig),
-		onboardingChecklist,
 		tags,
 	}
 }

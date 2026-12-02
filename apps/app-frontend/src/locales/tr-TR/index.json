@@ -3659,9 +3659,6 @@
   "minecraft-account.select-account": {
     "message": "Hesap seçin"
   },
-  "minecraft-account.sign-in": {
-    "message": "Minecraft'a giriş yapın"
-  },
   "minecraft-required.description": {
     "message": "Oyunu başlatmak ve oynamak için Minecraft'a sahip olan bir Microsoft hesabına ihtiyaç vardır."
   },
@@ -3715,18 +3712,6 @@
   },
   "modal.modrinth-account-required.waiting-for-browser": {
     "message": "Tarayıcı onayı bekleniyor..."
-  },
-  "onboarding-checklist.create-instance": {
-    "message": "Yeni kurulum oluştur"
-  },
-  "onboarding-checklist.login-minecraft": {
-    "message": "Minecraft'a giriş yap"
-  },
-  "onboarding-checklist.login-modrinth": {
-    "message": "Modrinth'e giriş yap"
-  },
-  "onboarding-checklist.title": {
-    "message": "Başlarken"
   },
   "search.filter.locked.instance": {
     "message": "Kurulum tarafından sağlanan"

@@ -3428,6 +3428,12 @@
   "app.skins.modal.upload-skin-first-tooltip": {
     "message": "Upload a skin first!"
   },
+  "app.skins.offline-account.description": {
+    "message": "Switch to a Microsoft account to change your skin and cape."
+  },
+  "app.skins.offline-account.title": {
+    "message": "Skins are not available for offline accounts"
+  },
   "app.skins.preview.edit-button": {
     "message": "Edit skin"
   },
@@ -4382,20 +4388,50 @@
   "minecraft-account.add-account": {
     "message": "Add account"
   },
+  "minecraft-account.add.header": {
+    "message": "Add account"
+  },
+  "minecraft-account.add.microsoft": {
+    "message": "Microsoft account"
+  },
+  "minecraft-account.add.microsoft-description": {
+    "message": "Sign in with the Microsoft account that owns Minecraft."
+  },
+  "minecraft-account.add.offline": {
+    "message": "Offline account"
+  },
+  "minecraft-account.add.offline-description": {
+    "message": "Pick a username and play without signing in."
+  },
   "minecraft-account.label": {
     "message": "Minecraft account"
   },
   "minecraft-account.not-signed-in": {
     "message": "Not signed in"
   },
+  "minecraft-account.offline-account": {
+    "message": "Offline account"
+  },
+  "minecraft-account.offline.description": {
+    "message": "Choose a username for this account. It is only stored on this device."
+  },
+  "minecraft-account.offline.header": {
+    "message": "Add offline account"
+  },
+  "minecraft-account.offline.submit": {
+    "message": "Add account"
+  },
+  "minecraft-account.offline.username-invalid": {
+    "message": "Usernames must be 3 to 16 characters long and can only contain letters, numbers, and underscores."
+  },
+  "minecraft-account.offline.username-label": {
+    "message": "Username"
+  },
   "minecraft-account.remove-account": {
     "message": "Remove account"
   },
   "minecraft-account.select-account": {
     "message": "Select account"
-  },
-  "minecraft-account.sign-in": {
-    "message": "Sign in to Minecraft"
   },
   "minecraft-required.description": {
     "message": "You need a Microsoft account that owns Minecraft before you can launch and play."
@@ -4417,6 +4453,9 @@
   },
   "minecraft-required.sign-in": {
     "message": "Sign in to Microsoft"
+  },
+  "minecraft-required.use-offline-account": {
+    "message": "Use an offline account"
   },
   "modal.modrinth-account-required.browser-description": {
     "message": "A new tab opened to sign in. Complete the sign in there, then return to the app."
@@ -4450,18 +4489,6 @@
   },
   "modal.modrinth-account-required.waiting-for-browser": {
     "message": "Waiting for browser confirmation..."
-  },
-  "onboarding-checklist.create-instance": {
-    "message": "Create first instance"
-  },
-  "onboarding-checklist.login-minecraft": {
-    "message": "Sign in to Minecraft"
-  },
-  "onboarding-checklist.login-modrinth": {
-    "message": "Sign in to Modrinth"
-  },
-  "onboarding-checklist.title": {
-    "message": "Getting started"
   },
   "project.server.status.offline": {
     "message": "Offline"

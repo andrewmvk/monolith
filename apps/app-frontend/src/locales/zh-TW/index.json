@@ -4166,9 +4166,6 @@
   "minecraft-account.select-account": {
     "message": "選擇帳號"
   },
-  "minecraft-account.sign-in": {
-    "message": "登入 Minecraft"
-  },
   "minecraft-required.description": {
     "message": "你需要登入擁有 Minecraft 的 Microsoft 帳號才能啟動遊戲。"
   },
@@ -4222,18 +4219,6 @@
   },
   "modal.modrinth-account-required.waiting-for-browser": {
     "message": "等待瀏覽器確認..."
-  },
-  "onboarding-checklist.create-instance": {
-    "message": "建立第一個實例"
-  },
-  "onboarding-checklist.login-minecraft": {
-    "message": "登入 Minecraft"
-  },
-  "onboarding-checklist.login-modrinth": {
-    "message": "登入 Modrinth"
-  },
-  "onboarding-checklist.title": {
-    "message": "開始使用"
   },
   "search.filter.locked.instance": {
     "message": "由該實例提供"
