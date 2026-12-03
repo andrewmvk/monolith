@@ -6,6 +6,7 @@
 //! to a temporary file and moved into place once complete, so a failed or
 //! cancelled backup leaves nothing behind.
 use crate::api::instance::PackExportCandidate;
+use crate::api::ssh_console;
 use crate::api::ssh_content::{level_name, reassert_manifest};
 use crate::api::ssh_files::with_client;
 use crate::api::ssh_servers::load_record;
@@ -210,9 +211,29 @@ pub async fn candidates(
     .await
 }
 
+/// Stops a running server from writing its world while it is read, so the
+/// zip holds no file that is half old and half new. This needs RCON; without
+/// it, nothing is paused. Returns whether saving has to be turned back on.
+async fn pause_world_saving(id: &str) -> bool {
+    if ssh_console::send_command(id, "save-off").await.is_err() {
+        return false;
+    }
+    if let Err(error) = ssh_console::send_command(id, "save-all flush").await {
+        tracing::warn!("could not flush the world of {id}: {error}");
+    }
+    true
+}
+
+async fn resume_world_saving(id: &str) {
+    if let Err(error) = ssh_console::send_command(id, "save-on").await {
+        tracing::warn!("could not turn world saving back on for {id}: {error}");
+    }
+}
+
 /// Streams the files of the server's selection over SFTP into a new zip.
 /// A file that cannot be read is left out and reported, and the rest is
-/// still backed up.
+/// still backed up. A running server whose RCON works stops saving while its
+/// files are read.
 #[tracing::instrument(skip(progress, cancel))]
 pub async fn create(
     id: &str,
@@ -237,6 +258,7 @@ pub async fn create(
         .tempfile_in(&folder)
         .map_err(local_error)?;
 
+    let paused = pause_world_saving(id).await;
     let archived = with_client(id, Retry::Never, |client| {
         let rules = &rules;
         let progress = progress.clone();
@@ -246,7 +268,11 @@ pub async fn create(
             archive_selection(&client, rules, output, progress, cancel).await
         }
     })
-    .await?;
+    .await;
+    if paused {
+        resume_world_saving(id).await;
+    }
+    let archived = archived?;
 
     let backup_id = Uuid::new_v4().to_string();
     let path = archive_path(&folder, &backup_id);

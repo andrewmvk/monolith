@@ -10,21 +10,16 @@ use super::scan::{ScannedFile, scan};
 use super::sync::LocalRevisions;
 use crate::ErrorKind;
 use crate::ssh::sftp::{ProgressCallback, SftpClient, TransferProgress};
-use crate::ssh::test_sftp::CWD;
-use crate::ssh::tests::{
-    Behavior, TestServer, connected_client, error_kind, silent, start_server,
-};
+pub(super) use crate::ssh::tests::Fixture;
+use crate::ssh::tests::{kind, silent, zip_bytes as jar};
 use crate::state::ssh_content::ContentRow;
 use chrono::Utc;
 use parking_lot::Mutex;
 use sha2::Digest;
 use std::collections::HashSet;
-use std::io::Write;
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use tokio_util::sync::CancellationToken;
-use zip::write::SimpleFileOptions;
 
 fn plain_server(paths: &HashSet<String>) -> ManifestServer<'_> {
     ManifestServer {
@@ -36,59 +31,11 @@ fn plain_server(paths: &HashSet<String>) -> ManifestServer<'_> {
     }
 }
 
-pub(super) struct Fixture {
-    server: TestServer,
-    pub(super) client: Arc<SftpClient>,
-}
-
-impl Fixture {
-    pub(super) async fn new() -> Self {
-        let server = start_server(Behavior::default()).await;
-        let client = Arc::new(connected_client(&server).await.unwrap());
-        Self { server, client }
-    }
-
-    fn path(&self, relative: &str) -> PathBuf {
-        self.server
-            .fs
-            .host_path(&format!("{CWD}/{}", relative.trim_start_matches('/')))
-    }
-
-    pub(super) fn write(&self, relative: &str, contents: &[u8]) {
-        let path = self.path(relative);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, contents).unwrap();
-    }
-
-    pub(super) fn exists(&self, relative: &str) -> bool {
-        self.path(relative).exists()
-    }
-
-    pub(super) fn read(&self, relative: &str) -> Vec<u8> {
-        std::fs::read(self.path(relative)).unwrap()
-    }
-}
-
-fn jar(entries: &[(&str, &[u8])]) -> Vec<u8> {
-    let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-    for (name, contents) in entries {
-        writer
-            .start_file(*name, SimpleFileOptions::default())
-            .unwrap();
-        writer.write_all(contents).unwrap();
-    }
-    writer.finish().unwrap().into_inner()
-}
-
 fn plugin_jar(name: &str) -> Vec<u8> {
     jar(&[(
         "plugin.yml",
         format!("name: {name}\nversion: 1.2.3\nmain: a.B\n").as_bytes(),
     )])
-}
-
-fn kind<T>(result: crate::Result<T>) -> ErrorKind {
-    error_kind(result.err().expect("expected an error"))
 }
 
 fn paths(files: &[ScannedFile]) -> Vec<(&str, bool)> {

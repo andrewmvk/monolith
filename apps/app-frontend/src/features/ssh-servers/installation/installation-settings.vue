@@ -3,10 +3,10 @@
 		<template #unlinked-extra-buttons>
 			<Button
 				v-tooltip="busy ? busyMessage : undefined"
-				:disabled="busy || detecting"
-				@click="detect(true)"
+				:disabled="busy || detectingInstallation"
+				@click="detectInstallation()"
 			>
-				<SpinnerIcon v-if="detecting" class="animate-spin" />
+				<SpinnerIcon v-if="detectingInstallation" class="animate-spin" />
 				<SearchIcon v-else class="size-5" />
 				{{ formatMessage(messages.detectButton) }}
 			</Button>
@@ -54,7 +54,6 @@
 			<Teleport to="body">
 				<div class="relative z-[100]">
 					<SshInstallServerModal ref="installModal" :server="server" @install="runInstall" />
-					<SshDetectedInstallationModal ref="detectedModal" @accept="acceptDetected" />
 					<SshInstallModpackModal
 						ref="modpackModal"
 						:server-id="server.id"
@@ -81,11 +80,12 @@ import {
 	defineMessages,
 	formatLoaderLabel,
 	injectNotificationManager,
+	injectServerSettings,
 	InstallationSettingsLayout,
 	provideInstallationSettings,
 	useVIntl,
 } from '@modrinth/ui'
-import { computed, onMounted, ref, useTemplateRef } from 'vue'
+import { computed, ref, useTemplateRef } from 'vue'
 import { useRouter } from 'vue-router'
 
 import {
@@ -95,24 +95,18 @@ import {
 } from '@/features/curseforge/adapters'
 import { get_project_versions, get_version } from '@/helpers/cache'
 import type { SshModpackSource } from '@/platform/app-lib/ssh-content/types'
-import { detectSshInstallation } from '@/platform/app-lib/ssh-install/commands'
-import type {
-	SshDetectedInstallation,
-	SshInstallationChange,
-} from '@/platform/app-lib/ssh-install/types'
+import type { SshInstallationChange } from '@/platform/app-lib/ssh-install/types'
 import type { SshServer } from '@/platform/app-lib/ssh-servers/types'
 import { pickLocalPaths } from '@/platform/native-paths'
 
 import { SSH_BROWSE_WORLD_ID, toSshBrowseServerId } from '../browse-context'
-import { describeSshError } from '../error-messages'
 import SshInstallModpackModal from '../modpack/install-modpack-modal.vue'
 import { useSshModpackProject } from '../modpack/use-modpack-project'
 import { useSshModpackInstall } from '../modpack/use-ssh-modpack-install'
-import { injectSshServerSettings } from '../settings-modal/context'
-import { platformHasLoaderVersion, SSH_PLATFORMS, useInstallationCatalog } from './catalog'
-import SshDetectedInstallationModal from './detected-installation-modal.vue'
+import { injectSshServerPage } from '../pages/context'
+import { useInstallationCatalog } from './catalog'
 import SshInstallServerModal from './install-server-modal.vue'
-import { detectedInstallationChange } from './use-installation-discovery'
+import { platformHasLoaderVersion, SSH_PLATFORMS } from './platforms'
 import { useSshInstall, useSshInstallPlatforms } from './use-ssh-install'
 
 const props = defineProps<{
@@ -122,33 +116,21 @@ const props = defineProps<{
 const { formatMessage } = useVIntl()
 const { addNotification } = injectNotificationManager()
 const router = useRouter()
-const { closeModal } = injectSshServerSettings()
+const serverSettings = injectServerSettings()
+const closeModal = () => serverSettings.closeModal?.()
+const { detectInstallation, detectingInstallation } = injectSshServerPage()
 const { installServer, saveInstallation } = useSshInstall()
 const { installModpack, unlinkModpack } = useSshModpackInstall()
 const { platforms, supportFor } = useSshInstallPlatforms()
 
 const layout = useTemplateRef<InstanceType<typeof InstallationSettingsLayout>>('layout')
 const installModal = ref<InstanceType<typeof SshInstallServerModal>>()
-const detectedModal = ref<InstanceType<typeof SshDetectedInstallationModal>>()
 const modpackModal = ref<InstanceType<typeof SshInstallModpackModal>>()
 
 const messages = defineMessages({
 	detectButton: {
 		id: 'app.ssh-servers.installation.detect-button',
 		defaultMessage: 'Detect from server',
-	},
-	detectFailed: {
-		id: 'app.ssh-servers.installation.detect-failed',
-		defaultMessage: 'Could not look at the server',
-	},
-	detectNothing: {
-		id: 'app.ssh-servers.installation.detect-nothing',
-		defaultMessage: 'Nothing detected',
-	},
-	detectNothingText: {
-		id: 'app.ssh-servers.installation.detect-nothing-text',
-		defaultMessage:
-			'The files on the server do not say which loader or Minecraft version it runs. Choose them with Edit.',
 	},
 	installButton: {
 		id: 'app.ssh-servers.installation.install-button',
@@ -213,7 +195,6 @@ const editingGameVersion = ref(props.server.game_version ?? '')
 const catalog = useInstallationCatalog(editingPlatform, editingGameVersion)
 
 const working = ref(false)
-const detecting = ref(false)
 const busy = computed(() => working.value)
 
 async function whileWorking<T>(task: () => Promise<T>) {
@@ -270,37 +251,6 @@ function askInstall(platform: string, gameVersion: string, loaderVersionId: stri
 	})
 }
 
-async function detect(manual: boolean) {
-	if (detecting.value) return
-	detecting.value = true
-	try {
-		const found = await detectSshInstallation(props.server.id)
-		if (found.loader || found.game_version || found.loader_version) {
-			detectedModal.value?.show(found)
-		} else if (manual) {
-			addNotification({
-				type: 'info',
-				title: formatMessage(messages.detectNothing),
-				text: formatMessage(messages.detectNothingText),
-			})
-		}
-	} catch (error) {
-		if (manual) {
-			addNotification({
-				type: 'error',
-				title: formatMessage(messages.detectFailed),
-				text: describeSshError(error, formatMessage),
-			})
-		}
-	} finally {
-		detecting.value = false
-	}
-}
-
-async function acceptDetected(found: SshDetectedInstallation) {
-	await saveInstallation(props.server, detectedInstallationChange(props.server, found))
-}
-
 function browseModpacks() {
 	closeModal()
 	void router.push({
@@ -346,16 +296,6 @@ async function reinstallFromChosenFile() {
 	const [path] = await pickLocalPaths('files', ['mrpack'])
 	if (path) await replaceModpackContent({ type: 'file', path })
 }
-
-onMounted(() => {
-	if (
-		!props.server.loader &&
-		!props.server.game_version &&
-		props.server.capabilities?.sftp !== false
-	) {
-		void detect(false)
-	}
-})
 
 provideInstallationSettings({
 	closeSettings: closeModal,
@@ -486,6 +426,7 @@ provideInstallationSettings({
 	})),
 
 	isServer: true,
+	disableShiftShortcut: true,
 	isApp: true,
 	showModpackVersionActions: computed(
 		() => modpack.value?.source === 'modrinth' || modpack.value?.source === 'curseforge',

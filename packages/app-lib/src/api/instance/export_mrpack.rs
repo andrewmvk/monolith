@@ -12,7 +12,7 @@ use crate::state::content_store::{
 };
 use crate::state::instances::adapters::sqlite::content_rows;
 use crate::state::{
-    CacheBehaviour, CachedEntry, InstanceMetadata, ModLoader, SideType, State,
+    CacheBehaviour, CachedEntry, InstanceMetadata, SideType, State,
     VersionEnvironment,
 };
 use crate::util::io::{self, IOError};
@@ -679,27 +679,15 @@ pub async fn create_mrpack_json(
     description: Option<String>,
 ) -> crate::Result<PackFormat> {
     let mut dependencies = HashMap::new();
-    match (
-        metadata.applied_content_set.loader,
-        metadata.applied_content_set.loader_version.clone(),
-    ) {
-        (ModLoader::Forge, Some(v)) => {
-            dependencies.insert(PackDependency::Forge, v)
-        }
-        (ModLoader::NeoForge, Some(v)) => {
-            dependencies.insert(PackDependency::NeoForge, v)
-        }
-        (ModLoader::Fabric, Some(v)) => {
-            dependencies.insert(PackDependency::FabricLoader, v)
-        }
-        (ModLoader::Quilt, Some(v)) => {
-            dependencies.insert(PackDependency::QuiltLoader, v)
-        }
-        (ModLoader::Vanilla, _) => None,
-        _ => {
+    if let Some(dependency) =
+        PackDependency::for_loader(metadata.applied_content_set.loader)
+    {
+        let Some(version) = metadata.applied_content_set.loader_version.clone()
+        else {
             bail!("loader version mismatch");
-        }
-    };
+        };
+        dependencies.insert(dependency, version);
+    }
     dependencies.insert(
         PackDependency::Minecraft,
         metadata.applied_content_set.game_version.clone(),

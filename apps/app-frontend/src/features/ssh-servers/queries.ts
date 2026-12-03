@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/vue-query'
 
 import {
+	getCachedSshServerIcon,
 	getSshServer,
 	getSshServerIcon,
 	listSshServers,
@@ -14,6 +15,7 @@ export const sshServerKeys = {
 	list: () => [...sshServerKeys.all, 'list'] as const,
 	detail: (id: string) => [...sshServerKeys.all, 'detail', id] as const,
 	icon: (id: string) => [...sshServerKeys.all, 'icon', id] as const,
+	cachedIcon: (id: string) => [...sshServerKeys.all, 'cached-icon', id] as const,
 }
 
 export const sshServersQueryOptions = () => ({
@@ -46,6 +48,17 @@ export const sshServerIconQueryOptions = (id: string, enabled: boolean) => ({
 	enabled,
 	retry: false,
 	staleTime: 10 * 60 * 1000,
+})
+
+/**
+ * The icon a server had when it was last opened. It is read from the app's cache and never
+ * connects to the server, so a list of servers can show it.
+ */
+export const sshServerCachedIconQueryOptions = (id: string) => ({
+	networkMode: 'always' as const,
+	queryKey: sshServerKeys.cachedIcon(id),
+	queryFn: () => getCachedSshServerIcon(id),
+	staleTime: Infinity,
 })
 
 /** Refreshes what depends on the loader and versions a server runs, and on what it holds. */

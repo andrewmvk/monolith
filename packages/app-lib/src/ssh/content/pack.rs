@@ -16,8 +16,8 @@ use crate::api::pack::install_from::{
 use crate::api::pack::install_mrpack::MrpackZipEntry;
 use crate::error::input_error;
 use crate::ssh::remote_path::validate_entry_name;
-use crate::state::SideType;
 use crate::state::ssh_content::ContentRow;
+use crate::state::{ModLoader, SideType};
 use path_util::SafeRelativeUtf8UnixPathBuf;
 use serde::Serialize;
 use std::collections::HashMap;
@@ -344,30 +344,32 @@ pub fn plan_export(
     })
 }
 
-const LOADERS: [(PackDependency, &str); 4] = [
-    (PackDependency::FabricLoader, "fabric"),
-    (PackDependency::QuiltLoader, "quilt"),
-    (PackDependency::NeoForge, "neoforge"),
-    (PackDependency::Forge, "forge"),
+/// The loader dependencies a pack can name, in the order they are looked for.
+const LOADER_DEPENDENCIES: [PackDependency; 4] = [
+    PackDependency::FabricLoader,
+    PackDependency::QuiltLoader,
+    PackDependency::NeoForge,
+    PackDependency::Forge,
 ];
 
 /// The loader and its version that a pack's dependencies ask for.
 pub fn loader_of(
     dependencies: &HashMap<PackDependency, String>,
 ) -> Option<(&'static str, String)> {
-    LOADERS.iter().find_map(|(dependency, name)| {
+    LOADER_DEPENDENCIES.iter().find_map(|dependency| {
+        let loader = dependency.loader()?;
         dependencies
             .get(dependency)
-            .map(|version| (*name, version.clone()))
+            .map(|version| (loader.as_str(), version.clone()))
     })
 }
 
-/// The dependency a server's loader corresponds to, when packs can name it.
-pub fn dependency_of(loader: &str) -> Option<PackDependency> {
-    LOADERS
-        .iter()
-        .find(|(_, name)| name.eq_ignore_ascii_case(loader))
-        .map(|(dependency, _)| *dependency)
+/// The pack dependency a server's loader corresponds to, when packs can name
+/// it.
+pub fn pack_dependency_for(loader: &str) -> Option<PackDependency> {
+    PackDependency::for_loader(ModLoader::from_string(
+        &loader.to_ascii_lowercase(),
+    ))
 }
 
 /// The newest stable loader version for a Minecraft version, out of a loader
@@ -975,9 +977,12 @@ mod tests {
 
     #[test]
     fn loaders_and_dependencies_correspond() {
-        assert_eq!(dependency_of("Fabric"), Some(PackDependency::FabricLoader));
-        assert_eq!(dependency_of("paper"), None);
-        assert_eq!(dependency_of("vanilla"), None);
+        assert_eq!(
+            pack_dependency_for("Fabric"),
+            Some(PackDependency::FabricLoader)
+        );
+        assert_eq!(pack_dependency_for("paper"), None);
+        assert_eq!(pack_dependency_for("vanilla"), None);
         let dependencies =
             HashMap::from([(PackDependency::NeoForge, "21.1.0".to_owned())]);
         assert_eq!(

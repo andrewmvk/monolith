@@ -48,7 +48,7 @@ import type {
 	SshDetectionEvidence,
 } from '@/platform/app-lib/ssh-install/types'
 
-import { platformHasLoaderVersion } from './catalog'
+import { platformHasLoaderVersion } from './platforms'
 
 const emit = defineEmits<{
 	accept: [detected: SshDetectedInstallation]

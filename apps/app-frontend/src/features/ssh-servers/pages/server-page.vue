@@ -245,7 +245,10 @@ const settingsModal = ref<InstanceType<typeof SshServerSettingsModal>>()
 const detectedModal = ref<InstanceType<typeof SshDetectedInstallationModal>>()
 const { saveInstallation } = useSshInstall()
 
-useInstallationDiscovery(server, (found) => detectedModal.value?.show(found))
+const { detect: detectInstallation, detecting: detectingInstallation } = useInstallationDiscovery(
+	server,
+	(found) => detectedModal.value?.show(found),
+)
 
 async function acceptDetected(found: SshDetectedInstallation) {
 	const current = server.value
@@ -328,6 +331,8 @@ provideSshInlineBackup(serverId)
 provideSshServerPage({
 	server,
 	openSettings: (tab) => settingsModal.value?.show(tab),
+	detectInstallation,
+	detectingInstallation,
 })
 
 watch(

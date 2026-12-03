@@ -89,6 +89,7 @@ impl ContentRow {
         self.curseforge_fingerprint = None;
         self.mod_id = None;
         self.requires = None;
+        self.dependency_of.clear();
     }
 }
 
@@ -486,101 +487,6 @@ mod tests {
         assert!(modpack_paths("s1", &pool).await.unwrap().is_empty());
     }
 
-    #[tokio::test]
-    async fn a_server_links_to_a_modpack_and_unlinks() {
-        use crate::state::ssh_servers::{
-            SshModpackSource, SshServerModpack, get, set_installation,
-            set_modpack,
-        };
-        let pool = pool_with_server().await;
-        let link = SshServerModpack {
-            source: SshModpackSource::Modrinth,
-            project_id: Some("project".to_owned()),
-            version_id: Some("version".to_owned()),
-            name: "Pack".to_owned(),
-            version_number: Some("1.2.3".to_owned()),
-            file_name: None,
-        };
-
-        assert!(
-            get("s1", &pool)
-                .await
-                .unwrap()
-                .unwrap()
-                .server
-                .modpack
-                .is_none()
-        );
-        assert!(set_modpack("s1", Some(&link), &pool).await.unwrap());
-        assert_eq!(
-            get("s1", &pool).await.unwrap().unwrap().server.modpack,
-            Some(link)
-        );
-        assert!(set_modpack("s1", None, &pool).await.unwrap());
-        assert!(
-            get("s1", &pool)
-                .await
-                .unwrap()
-                .unwrap()
-                .server
-                .modpack
-                .is_none()
-        );
-        assert!(!set_modpack("nope", None, &pool).await.unwrap());
-
-        assert!(
-            set_installation(
-                "s1",
-                Some("fabric"),
-                Some("1.21.1"),
-                Some("0.16.5"),
-                &pool
-            )
-            .await
-            .unwrap()
-        );
-        let server = get("s1", &pool).await.unwrap().unwrap().server;
-        assert_eq!(server.loader.as_deref(), Some("fabric"));
-        assert_eq!(server.game_version.as_deref(), Some("1.21.1"));
-        assert_eq!(server.loader_version.as_deref(), Some("0.16.5"));
-    }
-
-    #[tokio::test]
-    async fn a_curseforge_modpack_link_survives_the_column_that_cannot_name_it()
-    {
-        use crate::state::ssh_servers::{
-            SshModpackSource, SshServerModpack, get, set_modpack,
-        };
-        let pool = pool_with_server().await;
-        let link = SshServerModpack {
-            source: SshModpackSource::Curseforge,
-            project_id: Some("cf:10".to_owned()),
-            version_id: Some("cf:20".to_owned()),
-            name: "Pack".to_owned(),
-            version_number: Some("2.0".to_owned()),
-            file_name: None,
-        };
-        set_modpack("s1", Some(&link), &pool).await.unwrap();
-        assert_eq!(
-            get("s1", &pool).await.unwrap().unwrap().server.modpack,
-            Some(link)
-        );
-
-        let file = SshServerModpack {
-            source: SshModpackSource::File,
-            project_id: None,
-            version_id: None,
-            name: "Local".to_owned(),
-            version_number: None,
-            file_name: Some("local.mrpack".to_owned()),
-        };
-        set_modpack("s1", Some(&file), &pool).await.unwrap();
-        assert_eq!(
-            get("s1", &pool).await.unwrap().unwrap().server.modpack,
-            Some(file)
-        );
-    }
-
     #[test]
     fn what_curseforge_fingerprinted_is_forgotten_with_the_rest() {
         let mut stored = row("mods/a.jar");
@@ -589,7 +495,7 @@ mod tests {
         assert!(stored.curseforge_fingerprint.is_none());
         assert!(stored.mod_id.is_none());
         assert!(stored.requires.is_none());
-        assert_eq!(stored.dependency_of, ["parent"]);
+        assert!(stored.dependency_of.is_empty());
     }
 
     #[tokio::test]

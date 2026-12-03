@@ -14,9 +14,10 @@ export type SshContentSide = 'server' | 'client' | 'both'
 
 /**
  * `local` is what the server has and what is already known about it. `full` also hashes new and
- * changed files, identifies them on Modrinth and checks for updates.
+ * changed files, identifies them on Modrinth and checks for updates; CurseForge is only asked about
+ * files it was not asked about in the last hour. `refresh` is `full` that asks about all of them.
  */
-export type SshContentListMode = 'local' | 'full'
+export type SshContentListMode = 'local' | 'full' | 'refresh'
 
 export interface SshContentProject {
 	id: string
@@ -87,7 +88,7 @@ export interface SshContent {
 	revision: number
 }
 
-export interface SshResolutionPreferences {
+interface SshResolutionPreferences {
 	game_versions?: string[]
 	loaders?: string[]
 }

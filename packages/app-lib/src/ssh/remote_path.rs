@@ -5,7 +5,9 @@
 //! refuse anything that would leave the root. They never touch the local
 //! filesystem and never use `PathBuf`.
 use crate::ErrorKind;
-use crate::ssh::validation::{MAX_REMOTE_PATH_LEN, join_remote_path};
+use crate::ssh::validation::MAX_REMOTE_PATH_LEN;
+
+pub(crate) use crate::ssh::validation::join_remote_path as join;
 
 /// The longest file name most servers accept.
 const MAX_ENTRY_NAME_BYTES: usize = 255;
@@ -14,14 +16,14 @@ pub(crate) fn invalid(reason: &'static str) -> crate::Error {
     ErrorKind::SshInvalidPath(reason).into()
 }
 
-/// Checks a single file or folder name: no separators, no NUL bytes, not `.`
-/// or `..`.
+/// Checks a single file or folder name: no separators, no backslashes, no NUL
+/// bytes, not `.` or `..`.
 pub fn validate_entry_name(name: &str) -> crate::Result<&str> {
     if name.is_empty() || name == "." || name == ".." {
         return Err(invalid("a name must not be empty, '.' or '..'"));
     }
-    if name.contains(['/', '\0']) {
-        return Err(invalid("a name must not contain '/' or null bytes"));
+    if name.contains(['/', '\\', '\0']) {
+        return Err(invalid("a name must not contain '/', '\\' or null bytes"));
     }
     if name.len() > MAX_ENTRY_NAME_BYTES {
         return Err(invalid("a name is too long"));
@@ -30,13 +32,13 @@ pub fn validate_entry_name(name: &str) -> crate::Result<&str> {
 }
 
 /// Splits a UI path into its segments, dropping empty and `.` segments and
-/// rejecting `..`, null bytes and over-long paths.
+/// rejecting `..`, backslashes, null bytes and over-long paths.
 pub fn segments(relative: &str) -> crate::Result<Vec<&str>> {
     if relative.len() > MAX_REMOTE_PATH_LEN {
         return Err(invalid("the path is too long"));
     }
-    if relative.contains('\0') {
-        return Err(invalid("the path must not contain null bytes"));
+    if relative.contains(['\0', '\\']) {
+        return Err(invalid("the path must not contain '\\' or null bytes"));
     }
 
     let mut parts = Vec::new();
@@ -65,24 +67,14 @@ pub fn resolve(root: &str, relative: &str) -> crate::Result<String> {
     let parts = segments(relative)?;
     Ok(parts
         .into_iter()
-        .fold(root.to_owned(), |path, part| join_remote_path(&path, part)))
+        .fold(root.to_owned(), |path, part| join(&path, part)))
 }
 
 /// Joins a folder and a name, both in UI form.
 pub fn join_relative(directory: &str, name: &str) -> crate::Result<String> {
     let name = validate_entry_name(name)?;
     let directory = normalize_relative(directory)?;
-    Ok(join_remote_path(&directory, name))
-}
-
-/// Joins a path relative to the server's folder and a file name. The server's
-/// folder itself is the empty path.
-pub(crate) fn join(folder: &str, name: &str) -> String {
-    if folder.is_empty() {
-        name.to_owned()
-    } else {
-        format!("{folder}/{name}")
-    }
+    Ok(join(&directory, name))
 }
 
 /// Splits an absolute or normalized path into its parent and last segment.
@@ -125,7 +117,15 @@ mod tests {
 
     #[test]
     fn rejects_traversal_and_null_bytes() {
-        for path in ["..", "/..", "a/../b", "a/..", "../etc", "a\0b"] {
+        for path in [
+            "..",
+            "/..",
+            "a/../b",
+            "a/..",
+            "../etc",
+            "a\0b",
+            "x\\..\\..\\y",
+        ] {
             assert!(
                 normalize_relative(path).is_err(),
                 "{path:?} should be rejected"
@@ -153,8 +153,15 @@ mod tests {
             "server.properties"
         );
         assert_eq!(validate_entry_name("a b").unwrap(), "a b");
-        assert_eq!(validate_entry_name("back\\slash").unwrap(), "back\\slash");
-        for name in ["", ".", "..", "a/b", "a\0b", &"a".repeat(256)] {
+        for name in [
+            "",
+            ".",
+            "..",
+            "a/b",
+            "a\0b",
+            "back\\slash",
+            &"a".repeat(256),
+        ] {
             assert!(validate_entry_name(name).is_err(), "{name:?}");
         }
     }

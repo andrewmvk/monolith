@@ -18,7 +18,7 @@ use crate::ErrorKind;
 use crate::api::pack::install_from::{
     EnvType, PackDependency, PackFile, PackFileHash, PackFormat,
 };
-use crate::ssh::content::pack::dependency_of;
+use crate::ssh::content::pack::pack_dependency_for;
 use crate::state::{SideType, State};
 use crate::util::fetch::FetchProgressFn;
 use futures::StreamExt;
@@ -234,7 +234,7 @@ fn index_of(manifest: &PackManifest, files: Vec<PackFile>) -> PackFormat {
         manifest.game_version.clone(),
     )]);
     if let Some(loader) = &manifest.loader
-        && let Some(dependency) = dependency_of(&loader.name)
+        && let Some(dependency) = pack_dependency_for(&loader.name)
     {
         dependencies.insert(dependency, loader.version.clone());
     }

@@ -19,8 +19,8 @@ use crate::curseforge::download::is_allowed_download_address;
 use crate::error::input_error;
 use crate::ssh::content::model::SOURCE_MODRINTH;
 use crate::ssh::content::pack::{
-    self, ExportMeta, HostedFile, PackPreview, dependency_of,
-    pick_loader_version, select_items,
+    self, ExportMeta, HostedFile, PackPreview, pack_dependency_for,
+    select_items,
 };
 use crate::ssh::content::pack_io::{
     FetchedFile, ImportContext, ImportOutcome, PackDownloads, apply_import,
@@ -29,6 +29,7 @@ use crate::ssh::content::pack_io::{
 use crate::ssh::content::progress::TransferReporter;
 use crate::ssh::content::reconcile::{Entry, new_row};
 use crate::ssh::content::scan::ScannedFile;
+use crate::ssh::install::resolve::default_loader_version;
 use crate::ssh::manager::Retry;
 use crate::ssh::sftp::local_error;
 use crate::state::State;
@@ -143,20 +144,12 @@ async fn pack_loader(
     game_version: &str,
 ) -> Option<(PackDependency, String)> {
     let loader = server.loader.as_deref()?;
-    let dependency = dependency_of(loader)?;
+    let dependency = pack_dependency_for(loader)?;
     if let Some(version) = server.loader_version.clone() {
         return Some((dependency, version));
     }
-    let key = if loader.eq_ignore_ascii_case("neoforge") {
-        "neo"
-    } else {
-        loader
-    };
-    let manifest =
-        crate::api::metadata::get_loader_versions(&key.to_ascii_lowercase())
-            .await
-            .ok()?;
-    Some((dependency, pick_loader_version(&manifest, game_version)?))
+    let version = default_loader_version(loader, game_version).await.ok()??;
+    Some((dependency, version))
 }
 
 /// Writes the content of the server, as chosen in the export tree, to a

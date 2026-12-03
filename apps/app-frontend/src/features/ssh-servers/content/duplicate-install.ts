@@ -1,20 +1,28 @@
-import { ref } from 'vue'
+import { nextTick, ref } from 'vue'
 
-interface PendingDuplicateInstall {
-	/** The files that look already installed, with where the installed copy came from. */
-	items: string
-	resolve: (confirmed: boolean) => void
-}
+import { createConfirmation } from '@/shared/composables/create-confirmation'
 
-export const pendingDuplicateInstall = ref<PendingDuplicateInstall | null>(null)
+/** The files that look already installed, with where the installed copy came from. */
+const confirmation = createConfirmation('')
+
+/** Bumped for each question, which tells the prompt to show itself. */
+const asked = ref(0)
 
 /**
  * Asks whether to install content that a file already on the server looks to be the same mod as.
  * The prompt is shown by `DuplicateInstallPrompt`, which the app mounts once.
  */
 export function confirmDuplicateInstall(items: string): Promise<boolean> {
-	pendingDuplicateInstall.value?.resolve(false)
-	return new Promise<boolean>((resolve) => {
-		pendingDuplicateInstall.value = { items, resolve }
+	const answer = confirmation.ask(items)
+	void nextTick(() => {
+		asked.value += 1
 	})
+	return answer
+}
+
+export const duplicateInstall = {
+	items: confirmation.content,
+	asked,
+	accept: confirmation.accept,
+	decline: confirmation.decline,
 }

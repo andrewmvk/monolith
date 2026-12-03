@@ -72,6 +72,12 @@ export interface InstallationSettingsContext {
 		unlinkBody: string
 	}>
 
+	/**
+	 * When true, Shift-clicking an action does not skip its confirmation. Use it for hosts whose
+	 * actions delete more than the buttons say (default: false).
+	 */
+	disableShiftShortcut?: boolean
+
 	repairing?: Ref<boolean>
 	reinstalling?: Ref<boolean>
 

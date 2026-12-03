@@ -11,8 +11,9 @@ import type {
 	SshServerDraft,
 } from '@/platform/app-lib/ssh-servers/types'
 
-import { describeSshError } from './error-messages'
+import { describeSshError, useSshFailureNotifier } from './error-messages'
 import type { HostKeyPromptRequest } from './host-key-prompt.vue'
+import { hostKeyPromptRequest } from './host-key-review'
 import { useSshServerMutations } from './use-ssh-server-mutations'
 
 const DEFAULT_SSH_PORT = 22
@@ -57,6 +58,18 @@ const messages = defineMessages({
 	testSuccessTitle: {
 		id: 'app.ssh-servers.form.test-success-title',
 		defaultMessage: 'Connection successful',
+	},
+	testNoSftpTitle: {
+		id: 'app.ssh-servers.form.test-no-sftp-title',
+		defaultMessage: 'Connected, but files are not available',
+	},
+	selectKeyFailedTitle: {
+		id: 'app.ssh-servers.form.select-key-failed-title',
+		defaultMessage: 'Could not choose the key file',
+	},
+	trustFailedTitle: {
+		id: 'app.ssh-servers.form.trust-failed-title',
+		defaultMessage: 'Could not trust the host key',
 	},
 	testFailedTitle: {
 		id: 'app.ssh-servers.form.test-failed-title',
@@ -109,7 +122,8 @@ const textOrNull = (value: string) => value.trim() || null
  */
 export function useSshServerForm(server: MaybeRefOrGetter<SshServer | undefined>) {
 	const { formatMessage } = useVIntl()
-	const { addNotification, handleError } = injectNotificationManager()
+	const { addNotification } = injectNotificationManager()
+	const notifyFailure = useSshFailureNotifier()
 	const { create, update, trustHostKey, refreshServers } = useSshServerMutations()
 
 	const name = ref('')
@@ -263,7 +277,7 @@ export function useSshServerForm(server: MaybeRefOrGetter<SshServer | undefined>
 			const selected = await selectPrivateKeyFile(formatMessage(messages.selectKeyTitle))
 			if (selected) keyPath.value = selected
 		} catch (error) {
-			handleError(error as Error)
+			notifyFailure(formatMessage(messages.selectKeyFailedTitle), error)
 		}
 	}
 
@@ -293,18 +307,18 @@ export function useSshServerForm(server: MaybeRefOrGetter<SshServer | undefined>
 				void refreshServers()
 				addNotification({
 					type: result.capabilities.sftp ? 'success' : 'warning',
-					title: formatMessage(messages.testSuccessTitle),
+					title: formatMessage(
+						result.capabilities.sftp ? messages.testSuccessTitle : messages.testNoSftpTitle,
+					),
 					text: describeTest(result.capabilities),
 				})
 				return
 			}
-			pendingHostKey.value = {
-				host: host.value.trim(),
-				port: port.value ?? DEFAULT_SSH_PORT,
-				fingerprint: result.host_key_fingerprint,
-				expectedFingerprint:
-					result.status === 'host_key_changed' ? result.expected_fingerprint : undefined,
-			}
+			pendingHostKey.value = hostKeyPromptRequest(
+				host.value.trim(),
+				port.value ?? DEFAULT_SSH_PORT,
+				result,
+			)
 		} catch (error) {
 			addNotification({
 				type: 'error',
@@ -326,7 +340,7 @@ export function useSshServerForm(server: MaybeRefOrGetter<SshServer | undefined>
 			try {
 				await trustHostKey.mutateAsync({ id: saved.id, fingerprint })
 			} catch (error) {
-				handleError(error as Error)
+				notifyFailure(formatMessage(messages.trustFailedTitle), error)
 				return
 			}
 		}

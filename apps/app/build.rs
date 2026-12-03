@@ -476,6 +476,7 @@ fn main() {
                         "ssh_server_test_connection",
                         "ssh_server_trust_host_key",
                         "ssh_server_icon",
+                        "ssh_server_cached_icon",
                     ])
                     .default_permission(
                         DefaultPermissionRule::AllowAllCommands,

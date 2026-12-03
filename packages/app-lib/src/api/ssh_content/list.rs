@@ -24,8 +24,12 @@ pub enum ListMode {
     /// hashed, and Modrinth is only asked about content that is not cached.
     Local,
     /// Also hashes new and changed files, identifies them on Modrinth and
-    /// checks for updates.
+    /// checks for updates. Files that CurseForge was asked about within the
+    /// last hour keep their stored answer.
     Full,
+    /// Like `Full`, and asks CurseForge about every file again. This is what
+    /// the refresh button does.
+    Refresh,
 }
 
 /// Lists the content of the server, in a [`ListMode`]. Opening the tab runs
@@ -43,8 +47,9 @@ pub async fn list(
         refresh(&state, id).await?
     };
     let (meta, curseforge_meta) = match mode {
-        ListMode::Full => {
-            learn(&state, id, &mut refreshed, progress, cancel).await?
+        ListMode::Full | ListMode::Refresh => {
+            let force = mode == ListMode::Refresh;
+            learn(&state, id, &mut refreshed, progress, cancel, force).await?
         }
         ListMode::Local => {
             tokio::join!(
@@ -64,6 +69,7 @@ async fn learn(
     refreshed: &mut Refreshed,
     progress: ProgressCallback,
     cancel: &CancellationToken,
+    force: bool,
 ) -> crate::Result<(ResolvedMetadata, CurseForgeMeta)> {
     let mut learned =
         hash_missing(state, id, &mut refreshed.entries, progress, cancel)
@@ -95,6 +101,7 @@ async fn learn(
             &refreshed.server,
             &mut refreshed.entries,
             &curseforge_meta,
+            force,
         )
         .await,
     );

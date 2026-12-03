@@ -90,14 +90,19 @@ const props = withDefaults(
 	},
 )
 
-const backupsQueryKey = ['backups', 'queue', ctx?.serverId]
-
 const renameMutation = useMutation({
-	mutationFn: ({ backupId, name }: { backupId: string; name: string }) =>
-		props.rename
-			? props.rename(backupId, name)
-			: client.archon.backups_v1.rename(ctx!.serverId, ctx!.worldId.value!, backupId, { name }),
-	onSuccess: () => queryClient.invalidateQueries({ queryKey: backupsQueryKey }),
+	mutationFn: async ({ backupId, name }: { backupId: string; name: string }) => {
+		if (props.rename) {
+			await props.rename(backupId, name)
+			return
+		}
+		const worldId = ctx?.worldId.value
+		if (!ctx || !worldId) {
+			throw new Error('BackupRenameModal needs a rename callback or a server context with a world')
+		}
+		await client.archon.backups_v1.rename(ctx.serverId, worldId, backupId, { name })
+		await queryClient.invalidateQueries({ queryKey: ['backups', 'queue', ctx.serverId] })
+	},
 })
 
 const modal = ref<InstanceType<typeof NewModal>>()

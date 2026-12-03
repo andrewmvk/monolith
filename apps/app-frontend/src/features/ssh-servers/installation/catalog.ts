@@ -11,29 +11,11 @@ import { computed, type Ref } from 'vue'
 import { get_loader_versions } from '@/helpers/metadata'
 import type { Manifest } from '@/helpers/types'
 
-/** The platforms a server can be recorded as, in the order the installation tab lists them. */
-export const SSH_PLATFORMS = [
-	'vanilla',
-	'fabric',
-	'neoforge',
-	'forge',
-	'quilt',
-	'paper',
-	'purpur',
-	'spigot',
-	'bukkit',
-]
+import { isModLoader, platformHasLoaderVersion } from './platforms'
 
-const MOD_LOADERS = ['fabric', 'forge', 'quilt', 'neoforge']
-const PLATFORMS_WITHOUT_VERSION = ['vanilla', 'spigot', 'bukkit']
 const LOADER_GAME_VERSION_PLACEHOLDER = '${modrinth.gameVersion}'
 const MINECRAFT_SERVER_DOWNLOADS_START = Date.parse('2012-04-04T00:00:00Z')
 const STALE_MS = 5 * 60 * 1000
-
-/** Whether a platform has a loader version of its own, such as a Fabric version or a Paper build. */
-export function platformHasLoaderVersion(platform: string) {
-	return !PLATFORMS_WITHOUT_VERSION.includes(platform)
-}
 
 function toApiLoaderName(loader: string) {
 	return loader === 'neoforge' ? 'neo' : loader
@@ -90,7 +72,7 @@ export function useInstallationCatalog(platform: Ref<string>, gameVersion: Ref<s
 	const queryClient = useQueryClient()
 
 	const apiLoader = computed(() =>
-		MOD_LOADERS.includes(platform.value) ? toApiLoaderName(platform.value) : null,
+		isModLoader(platform.value) ? toApiLoaderName(platform.value) : null,
 	)
 
 	const manifestQuery = useQuery({
@@ -138,7 +120,7 @@ export function useInstallationCatalog(platform: Ref<string>, gameVersion: Ref<s
 	function supportedVersions(loader: string): Set<string> | null | 'all' {
 		if (loader === 'paper') return paperVersionsQuery.data.value ?? null
 		if (loader === 'purpur') return purpurVersionsQuery.data.value ?? null
-		if (MOD_LOADERS.includes(loader)) return manifestGameVersions(manifestQuery.data.value)
+		if (isModLoader(loader)) return manifestGameVersions(manifestQuery.data.value)
 		return 'all'
 	}
 

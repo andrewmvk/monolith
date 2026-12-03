@@ -354,21 +354,63 @@ fn temp_path(target: &str) -> String {
     join_remote_path(parent, &format!("{base}{suffix}"))
 }
 
-/// A name from the server that is safe to create on this computer.
-fn local_safe_name(name: &str) -> crate::Result<&str> {
-    validate_entry_name(name).map_err(|_| {
-        local_error(format!("the name {name:?} cannot be saved here"))
-    })?;
-    if cfg!(windows)
-        && (name.contains(['\\', ':', '*', '?', '"', '<', '>', '|'])
-            || name.chars().any(char::is_control)
-            || name.ends_with(['.', ' ']))
-    {
-        return Err(local_error(format!(
-            "the name {name:?} cannot be saved on this computer"
-        )));
+const WINDOWS_DEVICE_NAMES: [&str; 22] = [
+    "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6",
+    "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6",
+    "LPT7", "LPT8", "LPT9",
+];
+
+/// The name a file of the server gets on this computer. A name this system
+/// cannot store is renamed: its unsafe characters become `_`, so that one
+/// odd name never blocks a download.
+fn local_safe_name(name: &str) -> String {
+    let unsafe_char = |c: char| {
+        matches!(c, '/' | '\\' | '\0')
+            || (cfg!(windows)
+                && (matches!(c, ':' | '*' | '?' | '"' | '<' | '>' | '|')
+                    || c.is_control()))
+    };
+    let mut safe: String = name
+        .chars()
+        .map(|c| if unsafe_char(c) { '_' } else { c })
+        .collect();
+    if cfg!(windows) {
+        let kept = safe.trim_end_matches(['.', ' ']).len();
+        let trailing = safe.len() - kept;
+        safe.replace_range(kept.., &"_".repeat(trailing));
+        let stem = safe.split('.').next().unwrap_or_default();
+        if WINDOWS_DEVICE_NAMES
+            .iter()
+            .any(|device| device.eq_ignore_ascii_case(stem))
+        {
+            safe.insert(0, '_');
+        }
     }
-    Ok(name)
+    if safe.is_empty() || safe == "." || safe == ".." {
+        safe = "_".to_owned();
+    }
+    safe
+}
+
+/// Gives `name` a local name that no name in `taken` has, adding ` (2)`,
+/// ` (3)` and so on to a name that two names of the server would share
+/// after renaming.
+fn unique_local_name(name: &str, taken: &mut HashSet<String>) -> String {
+    let key = |name: &str| {
+        if cfg!(windows) {
+            name.to_lowercase()
+        } else {
+            name.to_owned()
+        }
+    };
+    let base = local_safe_name(name);
+    let mut candidate = base.clone();
+    let mut number = 2;
+    while !taken.insert(key(&candidate)) {
+        candidate = format!("{base} ({number})");
+        number += 1;
+    }
+    candidate
 }
 
 fn file_kind(attributes: &FileAttributes) -> EntryKind {
@@ -1350,11 +1392,11 @@ impl SftpClient {
                 .read_dir(path.clone())
                 .await
                 .map_err(sftp_err(&display))?;
+            let mut taken = HashSet::new();
             for entry in entries {
                 let name = entry.file_name();
-                local_safe_name(&name)?;
                 let mut child_components = components.clone();
-                child_components.push(name.clone());
+                child_components.push(unique_local_name(&name, &mut taken));
                 let child = join_remote_path(&path, &name);
                 let child_display = join_remote_path(&display, &name);
                 match entry.file_type() {
@@ -1911,9 +1953,8 @@ struct Extraction {
     target: String,
     target_display: String,
     skip: HashSet<String>,
-    /// Restoring a backup: every file is written to a temporary name first
-    /// and renamed over its target, and the archive is held to the stricter
-    /// rules of [`plan_archive`].
+    /// Restoring a backup: the archive is held to the stricter rules of
+    /// [`plan_archive`].
     restore: bool,
 }
 
@@ -1975,24 +2016,13 @@ impl Extraction {
                     let client = self.client.clone();
                     let tracker = self.tracker.clone();
                     let task_cancel = inner.clone();
-                    let restore = self.restore;
                     tasks.push(self.handle.spawn(async move {
                         let _permit = permit;
                         check_cancelled(&task_cancel)?;
                         let size = contents.len() as u64;
-                        let result = if restore {
-                            client
-                                .write_replacing(
-                                    &path, &display, mode, &contents,
-                                )
-                                .await
-                        } else {
-                            client
-                                .write_extracted(
-                                    &path, &display, mode, &contents,
-                                )
-                                .await
-                        };
+                        let result = client
+                            .write_replacing(&path, &display, mode, &contents)
+                            .await;
                         if result.is_err() {
                             task_cancel.cancel();
                         } else {
@@ -2066,43 +2096,6 @@ impl Extraction {
         Ok(())
     }
 
-    fn stream_entry(
-        &self,
-        reader: &mut impl Read,
-        path: &str,
-        display: &str,
-        mode: Option<u32>,
-        cancel: &CancellationToken,
-    ) -> crate::Result<()> {
-        if self.restore {
-            return self.stream_restored(reader, path, display, mode, cancel);
-        }
-        let client = &self.client;
-        let attributes = FileAttributes {
-            permissions: mode,
-            ..FileAttributes::empty()
-        };
-        let mut remote = self.handle.block_on(async {
-            client.remove_if_symlink(path, display).await?;
-            client
-                .sftp
-                .open_with_flags_and_attributes(
-                    path.to_owned(),
-                    OpenFlags::CREATE | OpenFlags::TRUNCATE | OpenFlags::WRITE,
-                    attributes,
-                )
-                .await
-                .map_err(sftp_err(display))
-        })?;
-
-        let copied = self.copy_entry(reader, &mut remote, display, cancel);
-        let closed = self
-            .handle
-            .block_on(remote.close())
-            .map_err(io_err(display));
-        copied.and(closed)
-    }
-
     fn copy_entry(
         &self,
         reader: &mut impl Read,
@@ -2124,7 +2117,10 @@ impl Extraction {
         }
     }
 
-    fn stream_restored(
+    /// Writes one archive entry through a temporary name that is renamed
+    /// over its target, so a failed or cancelled extraction never leaves a
+    /// cut-off file.
+    fn stream_entry(
         &self,
         reader: &mut impl Read,
         path: &str,
@@ -2205,27 +2201,6 @@ impl Extraction {
 }
 
 impl SftpClient {
-    /// Removes a symlink at `path` so that writing never follows it; real
-    /// files are left for the truncating open, and folders are an error.
-    async fn remove_if_symlink(
-        &self,
-        path: &str,
-        display: &str,
-    ) -> crate::Result<()> {
-        match self.lstat_opt(path, display).await? {
-            Some(attributes) if is_directory(&attributes) => {
-                Err(ErrorKind::SshPathExists(display.to_owned()).into())
-            }
-            Some(attributes) if attributes.file_type() == FileType::Symlink => {
-                self.sftp
-                    .remove_file(path.to_owned())
-                    .await
-                    .map_err(sftp_err(display))
-            }
-            _ => Ok(()),
-        }
-    }
-
     /// Writes a file through a temporary name, so that the file on the server
     /// is never left half written. See [`Self::begin_replace_as`] for `mode`.
     async fn write_replacing(
@@ -2248,30 +2223,5 @@ impl SftpClient {
                 Err(error)
             }
         }
-    }
-
-    async fn write_extracted(
-        &self,
-        path: &str,
-        display: &str,
-        mode: Option<u32>,
-        contents: &[u8],
-    ) -> crate::Result<()> {
-        self.remove_if_symlink(path, display).await?;
-        let attributes = FileAttributes {
-            permissions: mode,
-            ..FileAttributes::empty()
-        };
-        let mut file = self
-            .sftp
-            .open_with_flags_and_attributes(
-                path.to_owned(),
-                OpenFlags::CREATE | OpenFlags::TRUNCATE | OpenFlags::WRITE,
-                attributes,
-            )
-            .await
-            .map_err(sftp_err(display))?;
-        file.write_all(contents).await.map_err(io_err(display))?;
-        file.close().await.map_err(io_err(display))
     }
 }

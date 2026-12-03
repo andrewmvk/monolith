@@ -12,6 +12,7 @@ pub fn init<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
             ssh_server_test_connection,
             ssh_server_trust_host_key,
             ssh_server_icon,
+            ssh_server_cached_icon,
         ])
         .build()
 }
@@ -66,4 +67,10 @@ pub async fn ssh_server_trust_host_key(
 #[tauri::command]
 pub async fn ssh_server_icon(id: &str) -> Result<Option<String>> {
     Ok(theseus::ssh_servers::icon(id).await?)
+}
+
+/// The icon the server had when it was last read, without connecting to it.
+#[tauri::command]
+pub async fn ssh_server_cached_icon(id: &str) -> Result<Option<String>> {
+    Ok(theseus::ssh_servers::cached_icon(id).await?)
 }

@@ -3653,11 +3653,8 @@
   "app.ssh-servers.backups.history-title": {
     "message": "Backup history"
   },
-  "app.ssh-servers.backups.inline-failed": {
-    "message": "The backup could not be created"
-  },
   "app.ssh-servers.backups.inline-name": {
-    "message": "Backup #{number}"
+    "message": "Backup {date}"
   },
   "app.ssh-servers.backups.load-error-description": {
     "message": "We couldn't load this server's backups."
@@ -3814,15 +3811,6 @@
   },
   "app.ssh-servers.content.change-sides-title": {
     "message": "Change where {name} is enabled"
-  },
-  "app.ssh-servers.content.delete-button": {
-    "message": "Delete {count, number} {itemType}"
-  },
-  "app.ssh-servers.content.delete-description": {
-    "message": "Deleting content can permanently affect your world and may cause missing content or unexpected issues when the server loads again."
-  },
-  "app.ssh-servers.content.delete-title": {
-    "message": "Delete {itemType}"
   },
   "app.ssh-servers.content.disable-description": {
     "message": "Disabling content that other enabled content needs can stop that content from working or prevent the server from starting."
@@ -3989,6 +3977,9 @@
   "app.ssh-servers.error.connection-failed": {
     "message": "Could not reach the server. Check the host and port, and that SSH is enabled on it."
   },
+  "app.ssh-servers.error.content-duplicate": {
+    "message": "This looks like it is already installed on the server."
+  },
   "app.ssh-servers.error.disconnected": {
     "message": "The connection to the server was lost."
   },
@@ -4009,6 +4000,9 @@
   },
   "app.ssh-servers.error.install-unsupported": {
     "message": "This loader cannot be installed from here, since that needs Java to run on the server."
+  },
+  "app.ssh-servers.error.invalid-input": {
+    "message": "One of the details is not valid."
   },
   "app.ssh-servers.error.invalid-path": {
     "message": "That path is not allowed. Items must stay inside the server folder, and names cannot contain slashes."
@@ -4053,7 +4047,7 @@
     "message": "The command could not be run."
   },
   "app.ssh-servers.error.rcon-tunnel-refused": {
-    "message": "The SSH host does not allow port forwarding, and the RCON port cannot be reached directly. Allow TCP forwarding for this account, or open the RCON port to this computer."
+    "message": "The SSH host does not allow port forwarding, which commands need so the RCON password is not sent unencrypted. Allow TCP forwarding for this account."
   },
   "app.ssh-servers.error.rcon-unreachable": {
     "message": "Could not reach the RCON port of the server."
@@ -4063,6 +4057,9 @@
   },
   "app.ssh-servers.error.secret-unreadable": {
     "message": "The saved password cannot be read on this device. Edit the server and enter it again."
+  },
+  "app.ssh-servers.error.server-not-found": {
+    "message": "This server no longer exists in Monolith."
   },
   "app.ssh-servers.error.sftp-failed": {
     "message": "The server reported an error."
@@ -4193,6 +4190,9 @@
   "app.ssh-servers.form.save-failed-title": {
     "message": "Could not save this server"
   },
+  "app.ssh-servers.form.select-key-failed-title": {
+    "message": "Could not choose the key file"
+  },
   "app.ssh-servers.form.select-key-title": {
     "message": "Select a private key"
   },
@@ -4202,8 +4202,14 @@
   "app.ssh-servers.form.test-failed-title": {
     "message": "Connection failed"
   },
+  "app.ssh-servers.form.test-no-sftp-title": {
+    "message": "Connected, but files are not available"
+  },
   "app.ssh-servers.form.test-success-title": {
     "message": "Connection successful"
+  },
+  "app.ssh-servers.form.trust-failed-title": {
+    "message": "Could not trust the host key"
   },
   "app.ssh-servers.host-key.changed.advice": {
     "message": "Only trust the new key if you know why it changed, and have checked the new fingerprint with your hosting provider or on the server."
@@ -4531,6 +4537,9 @@
   },
   "app.ssh-servers.settings.delete-description": {
     "message": "Removes this server and its saved login details from Monolith. Nothing on the server itself is changed."
+  },
+  "app.ssh-servers.settings.delete-failed": {
+    "message": "Could not delete the server"
   },
   "app.ssh-servers.settings.delete-title": {
     "message": "Delete server"

@@ -13,7 +13,6 @@ use crate::ssh::connection::TunnelError;
 use crate::ssh::sftp::SftpClient;
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
-use tokio::net::TcpStream;
 use tokio::time::timeout;
 
 #[cfg(test)]
@@ -32,7 +31,6 @@ const FRAGMENT_LEN: usize = 4096;
 pub const MAX_COMMAND_BYTES: usize = 1446;
 
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(5);
-const DIRECT_CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const RESPONSE_TIMEOUT: Duration = Duration::from_secs(10);
 /// How long to wait for more fragments after a full fragment, which a
 /// response of exactly that size is not followed by.
@@ -44,23 +42,17 @@ impl<T: AsyncRead + AsyncWrite + Unpin + Send> AsyncStream for T {}
 
 pub type BoxedStream = Box<dyn AsyncStream>;
 
-/// Opens the byte stream to the RCON port `port` of the server whose SSH
-/// host is `ssh_host`.
-///
-/// The stream runs through an SSH tunnel to `target`, an address as seen
-/// from the SSH host. Only when the host refuses port forwarding is the
-/// port contacted directly on `ssh_host`, which sends the RCON password
-/// over the network unencrypted.
+/// Opens the byte stream to the RCON port `port` through an SSH tunnel to
+/// `target`, an address as seen from the SSH host. RCON is not encrypted, so
+/// a host that refuses port forwarding is an error: the password is never
+/// sent over the network in the clear.
 pub async fn open_stream(
     client: &SftpClient,
-    ssh_host: &str,
     target: &str,
     port: u16,
 ) -> crate::Result<BoxedStream> {
     match client.open_tunnel(target, port).await {
-        Ok(stream) => {
-            Ok(Box::new(stream))
-        }
+        Ok(stream) => Ok(Box::new(stream)),
         Err(TunnelError::Disconnected) => {
             Err(ErrorKind::SshDisconnected.into())
         }
@@ -70,20 +62,7 @@ pub async fn open_stream(
             ))
             .into())
         }
-        Err(TunnelError::Refused) => {
-            match timeout(
-                DIRECT_CONNECT_TIMEOUT,
-                TcpStream::connect((ssh_host, port)),
-            )
-            .await
-            {
-                Ok(Ok(stream)) => {
-                    let _ = stream.set_nodelay(true);
-                    Ok(Box::new(stream))
-                }
-                _ => Err(ErrorKind::SshRconTunnelRefused.into()),
-            }
-        }
+        Err(TunnelError::Refused) => Err(ErrorKind::SshRconTunnelRefused.into()),
     }
 }
 
@@ -123,6 +102,9 @@ struct Packet {
 pub struct RconClient<S> {
     stream: S,
     next_id: i32,
+    /// Bytes read from the stream that do not yet form a whole packet, so a
+    /// read that is cancelled loses nothing.
+    buffer: Vec<u8>,
 }
 
 impl<S: AsyncRead + AsyncWrite + Unpin> RconClient<S> {
@@ -132,6 +114,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> RconClient<S> {
         let mut client = Self {
             stream,
             next_id: LOGIN_ID + 1,
+            buffer: Vec::new(),
         };
         timeout(LOGIN_TIMEOUT, client.authenticate(password))
             .await
@@ -188,10 +171,11 @@ impl<S: AsyncRead + AsyncWrite + Unpin> RconClient<S> {
         let mut output = Vec::new();
         let mut received = false;
         loop {
-            let packet = if received {
+            let packet = if received && self.buffer.is_empty() {
                 match timeout(FRAGMENT_IDLE, self.read_packet()).await {
                     Ok(packet) => packet?,
-                    Err(_) => return Ok(output),
+                    Err(_) if self.buffer.is_empty() => return Ok(output),
+                    Err(_) => self.read_packet().await?,
                 }
             } else {
                 self.read_packet().await?
@@ -241,13 +225,28 @@ impl<S: AsyncRead + AsyncWrite + Unpin> RconClient<S> {
         self.stream.flush().await.map_err(RconError::from_io)
     }
 
+    /// Reads the next packet. Cancelling this keeps the bytes read so far.
     async fn read_packet(&mut self) -> Result<Packet, RconError> {
-        let mut header = [0_u8; 4];
-        self.stream
-            .read_exact(&mut header)
-            .await
-            .map_err(RconError::from_io)?;
-        let length = i32::from_le_bytes(header);
+        loop {
+            if let Some(packet) = self.take_packet()? {
+                return Ok(packet);
+            }
+            let read = self
+                .stream
+                .read_buf(&mut self.buffer)
+                .await
+                .map_err(RconError::from_io)?;
+            if read == 0 {
+                return Err(RconError::Closed);
+            }
+        }
+    }
+
+    fn take_packet(&mut self) -> Result<Option<Packet>, RconError> {
+        let Some(header) = self.buffer.first_chunk::<4>() else {
+            return Ok(None);
+        };
+        let length = i32::from_le_bytes(*header);
         let length = usize::try_from(length)
             .ok()
             .filter(|length| {
@@ -256,16 +255,15 @@ impl<S: AsyncRead + AsyncWrite + Unpin> RconClient<S> {
             .ok_or_else(|| {
                 RconError::Protocol(format!("invalid packet length {length}"))
             })?;
-        let mut body = vec![0_u8; length];
-        self.stream
-            .read_exact(&mut body)
-            .await
-            .map_err(RconError::from_io)?;
-        Ok(Packet {
+        if self.buffer.len() < 4 + length {
+            return Ok(None);
+        }
+        let body: Vec<u8> = self.buffer.drain(..4 + length).skip(4).collect();
+        Ok(Some(Packet {
             id: i32::from_le_bytes(body[0..4].try_into().expect("4 bytes")),
             kind: i32::from_le_bytes(body[4..8].try_into().expect("4 bytes")),
             payload: body[8..length - 2].to_vec(),
-        })
+        }))
     }
 }
 
@@ -295,19 +293,23 @@ mod tests {
         })
     }
 
-    async fn reply<S: AsyncWrite + Unpin>(
-        stream: &mut S,
-        id: i32,
-        kind: i32,
-        body: &[u8],
-    ) {
+    fn encode(id: i32, kind: i32, body: &[u8]) -> Vec<u8> {
         let length = (PACKET_OVERHEAD + body.len()) as i32;
         let mut buffer = length.to_le_bytes().to_vec();
         buffer.extend_from_slice(&id.to_le_bytes());
         buffer.extend_from_slice(&kind.to_le_bytes());
         buffer.extend_from_slice(body);
         buffer.extend_from_slice(&[0, 0]);
-        stream.write_all(&buffer).await.unwrap();
+        buffer
+    }
+
+    async fn reply<S: AsyncWrite + Unpin>(
+        stream: &mut S,
+        id: i32,
+        kind: i32,
+        body: &[u8],
+    ) {
+        stream.write_all(&encode(id, kind, body)).await.unwrap();
     }
 
     /// Serves one connection like the Minecraft server: logins check the
@@ -512,9 +514,7 @@ mod tests {
             }
         });
         let (_server, client) = ssh_client(Behavior::default()).await;
-        let stream = open_stream(&client, "127.0.0.1", "127.0.0.1", port)
-            .await
-            .unwrap();
+        let stream = open_stream(&client, "127.0.0.1", port).await.unwrap();
         let mut rcon = RconClient::login(stream, PASSWORD).await.unwrap();
 
         assert_eq!(rcon.command("quit").await.unwrap(), "Stopping the server");
@@ -634,15 +634,50 @@ mod tests {
             let _ = sent.send(command.payload);
         });
         let (_server, client) = ssh_client(Behavior::default()).await;
-        let stream = open_stream(&client, "127.0.0.1", "127.0.0.1", port)
-            .await
-            .unwrap();
+        let stream = open_stream(&client, "127.0.0.1", port).await.unwrap();
         let mut rcon = RconClient::login(stream, PASSWORD).await.unwrap();
 
         let result = rcon.command("stop").await;
 
         assert!(matches!(result, Err(RconError::Closed)), "{result:?}");
         assert_eq!(received.await.unwrap(), b"stop");
+    }
+
+    #[tokio::test]
+    async fn a_fragment_that_arrives_slowly_is_not_cut_off() {
+        let (client, mut server) = duplex(1024 * 1024);
+        let login = tokio::spawn(RconClient::login(client, PASSWORD));
+        let packet = read_request(&mut server).await.unwrap();
+        reply(&mut server, packet.id, TYPE_COMMAND, &[]).await;
+        let mut client = login.await.unwrap().unwrap();
+
+        let command = tokio::spawn(async move {
+            let output = client.command("help").await;
+            (output, client)
+        });
+        let request = read_request(&mut server).await.unwrap();
+        reply(
+            &mut server,
+            request.id,
+            TYPE_RESPONSE,
+            &[b'a'; FRAGMENT_LEN],
+        )
+        .await;
+        let second = encode(request.id, TYPE_RESPONSE, b"tail");
+        server.write_all(&second[..6]).await.unwrap();
+        tokio::time::sleep(FRAGMENT_IDLE * 2).await;
+        server.write_all(&second[6..]).await.unwrap();
+
+        let (output, mut client) = command.await.unwrap();
+        assert_eq!(
+            output.unwrap(),
+            format!("{}tail", "a".repeat(FRAGMENT_LEN))
+        );
+
+        let next = tokio::spawn(async move { client.command("list").await });
+        let request = read_request(&mut server).await.unwrap();
+        reply(&mut server, request.id, TYPE_RESPONSE, b"next").await;
+        assert_eq!(next.await.unwrap().unwrap(), "next");
     }
 
     #[tokio::test]
@@ -695,9 +730,7 @@ mod tests {
         let port = spawn_tcp_server(b"pong".to_vec()).await;
         let (server, client) = ssh_client(Behavior::default()).await;
 
-        let stream = open_stream(&client, "127.0.0.1", "127.0.0.1", port)
-            .await
-            .unwrap();
+        let stream = open_stream(&client, "127.0.0.1", port).await.unwrap();
         let mut rcon = RconClient::login(stream, PASSWORD).await.unwrap();
         assert_eq!(rcon.command("ping").await.unwrap(), "pong");
         assert_eq!(
@@ -707,38 +740,21 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn falls_back_to_a_direct_connection_when_forwarding_is_refused() {
+    async fn a_refused_tunnel_is_an_error_even_when_the_port_is_open() {
         let port = spawn_tcp_server(b"direct".to_vec()).await;
-        let (server, client) = ssh_client(Behavior {
-            allow_tcpip: false,
-            ..Behavior::default()
-        })
-        .await;
-
-        let stream = open_stream(&client, "127.0.0.1", "127.0.0.1", port)
-            .await
-            .unwrap();
-        let mut rcon = RconClient::login(stream, PASSWORD).await.unwrap();
-        assert_eq!(rcon.command("ping").await.unwrap(), "direct");
-        assert_eq!(server.tunnels.lock().len(), 1);
-    }
-
-    #[tokio::test]
-    async fn reports_a_refused_tunnel_when_the_port_is_not_reachable_either() {
-        let port = unused_port().await;
         let (_server, client) = ssh_client(Behavior {
             allow_tcpip: false,
             ..Behavior::default()
         })
         .await;
 
-        let error = open_stream(&client, "127.0.0.1", "127.0.0.1", port)
+        let error = open_stream(&client, "127.0.0.1", port)
             .await
             .err()
-            .expect("no route to the port");
+            .expect("forwarding is refused");
         assert!(
             matches!(error_kind(error), ErrorKind::SshRconTunnelRefused),
-            "forwarding is refused and the port is closed"
+            "the password must not be sent without the tunnel"
         );
     }
 
@@ -747,7 +763,7 @@ mod tests {
         let port = unused_port().await;
         let (_server, client) = ssh_client(Behavior::default()).await;
 
-        let error = open_stream(&client, "127.0.0.1", "127.0.0.1", port)
+        let error = open_stream(&client, "127.0.0.1", port)
             .await
             .err()
             .expect("nothing listens on the port");

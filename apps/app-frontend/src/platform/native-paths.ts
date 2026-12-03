@@ -8,17 +8,20 @@ function toPaths(selection: string | string[] | null): string[] {
 
 /**
  * Asks for local files or a local folder. Resolves to no paths when the dialog is cancelled.
- * `extensions` limits the files the dialog offers, without the dot.
+ * `extensions` limits the files the dialog offers, without the dot. `title` and `defaultPath` set
+ * the dialog's title and where it opens.
  */
 export async function pickLocalPaths(
 	kind: 'files' | 'folder',
 	extensions?: string[],
+	options: { title?: string; defaultPath?: string } = {},
 ): Promise<string[]> {
 	return toPaths(
 		await open({
 			multiple: kind === 'files',
 			directory: kind === 'folder',
 			filters: extensions ? [{ name: extensions.join(', '), extensions }] : undefined,
+			...options,
 		}),
 	)
 }

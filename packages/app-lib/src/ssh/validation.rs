@@ -1,5 +1,6 @@
 //! Validation and normalization of user-supplied SSH server fields.
 use crate::ErrorKind;
+use crate::ssh::remote_path;
 use std::net::IpAddr;
 
 const MAX_NAME_LEN: usize = 64;
@@ -100,42 +101,30 @@ pub fn validate_username(username: &str) -> crate::Result<String> {
 }
 
 /// Normalizes a remote POSIX path: it must be absolute, empty and `.`
-/// segments are dropped and `..` segments are rejected. The result never has
-/// a trailing slash, except for the root itself.
+/// segments are dropped and `..` segments, backslashes and null bytes are
+/// rejected. The result never has a trailing slash, except for the root
+/// itself.
 pub fn normalize_remote_path(path: &str) -> crate::Result<String> {
     let path = path.trim();
     if !path.starts_with('/') {
         return Err(invalid("remote root", "must be an absolute path"));
     }
-    if path.len() > MAX_REMOTE_PATH_LEN {
-        return Err(invalid("remote root", "is too long"));
-    }
-    if path.contains(['\0', '\\']) {
-        return Err(invalid(
+    let segments = remote_path::segments(path).map_err(|_| {
+        invalid(
             "remote root",
-            "must not contain backslashes or null bytes",
-        ));
-    }
-
-    let mut segments = Vec::new();
-    for segment in path.split('/') {
-        match segment {
-            "" | "." => {}
-            ".." => {
-                return Err(invalid("remote root", "must not contain '..'"));
-            }
-            segment => segments.push(segment),
-        }
-    }
+            "must not contain '..', backslashes or null bytes, or be too long",
+        )
+    })?;
     Ok(format!("/{}", segments.join("/")))
 }
 
-/// Joins a normalized remote root and a single file name.
-pub fn join_remote_path(root: &str, file_name: &str) -> String {
-    if root == "/" {
-        format!("/{file_name}")
-    } else {
-        format!("{root}/{file_name}")
+/// Joins a folder and a name. The folder is the root `/`, empty for the
+/// server's folder itself, or a path.
+pub fn join_remote_path(folder: &str, name: &str) -> String {
+    match folder {
+        "" => name.to_owned(),
+        "/" => format!("/{name}"),
+        folder => format!("{folder}/{name}"),
     }
 }
 
@@ -181,9 +170,11 @@ fn validate_version(
 }
 
 /// Whether `version` looks like a Minecraft or loader version: short, with
-/// only letters, digits and `._-+`.
+/// only letters, digits and `._-+`, and not `.` or `..`, which a URL would
+/// read as a step in the path.
 pub(crate) fn is_version(version: &str) -> bool {
     version.len() <= MAX_VERSION_LEN
+        && !version.trim_matches('.').is_empty()
         && version
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || b"._-+".contains(&byte))
@@ -321,6 +312,8 @@ mod tests {
             join_remote_path("/srv/mc", "server-icon.png"),
             "/srv/mc/server-icon.png"
         );
+        assert_eq!(join_remote_path("", "server-icon.png"), "server-icon.png");
+        assert_eq!(join_remote_path("mods", "a.jar"), "mods/a.jar");
     }
 
     #[test]
@@ -348,6 +341,8 @@ mod tests {
         );
         assert!(validate_game_version(Some("24w14a")).is_ok());
         assert!(validate_game_version(Some("1.21 beta")).is_err());
+        assert!(validate_game_version(Some("..")).is_err());
+        assert!(validate_game_version(Some(".")).is_err());
         assert!(
             validate_game_version(Some(&"1".repeat(MAX_VERSION_LEN + 1)))
                 .is_err()

@@ -69,6 +69,7 @@
 </template>
 
 <script setup lang="ts">
+import type { Labrinth } from '@modrinth/api-client'
 import { DownloadIcon, SpinnerIcon, XIcon } from '@modrinth/assets'
 import {
 	Avatar,
@@ -93,6 +94,7 @@ import type { SshModpackSource } from '@/platform/app-lib/ssh-content/types'
 import { provideSshInlineBackup } from '../backups/provide-ssh-inline-backup'
 import { type ContentCounts, summarizeContentCounts } from '../content/summarize-content-counts'
 import { describeSshError } from '../error-messages'
+import { SSH_MOD_LOADERS } from '../installation/platforms'
 import { platformLabel, useSshInstallPlatforms } from '../installation/use-ssh-install'
 import { sshServerQueryOptions } from '../queries'
 import { useSshModpackInstall } from './use-ssh-modpack-install'
@@ -120,8 +122,6 @@ const NO_CONTENT: ContentCounts = {
 	resourcepacks: 0,
 	shaders: 0,
 }
-
-const MOD_LOADERS = ['fabric', 'quilt', 'neoforge', 'forge']
 
 const props = defineProps<{
 	serverId: string | null
@@ -251,7 +251,7 @@ function remotePack(
 	target: Exclude<SshModpackTarget, { type: 'file' }>,
 	version: { versionNumber: string; loaders: string[]; gameVersions: string[] } | undefined,
 ): PackDetails {
-	const loader = MOD_LOADERS.find((name) => version?.loaders.includes(name)) ?? null
+	const loader = SSH_MOD_LOADERS.find((name) => version?.loaders.includes(name)) ?? null
 	const gameVersion = version?.gameVersions[0] ?? null
 	return {
 		name: target.name,
@@ -294,11 +294,10 @@ async function describe(target: SshModpackTarget): Promise<PackDetails> {
 			},
 		)
 	}
-	const version = (await get_version(target.versionId, 'must_revalidate')) as {
-		version_number: string
-		loaders: string[]
-		game_versions: string[]
-	} | null
+	const version = (await get_version(
+		target.versionId,
+		'must_revalidate',
+	)) as Labrinth.Versions.v2.Version | null
 	return remotePack(
 		target,
 		version && {

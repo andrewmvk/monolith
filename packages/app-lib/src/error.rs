@@ -365,7 +365,7 @@ pub enum ErrorKind {
     SshRconUnreachable(String),
 
     #[error(
-        "the SSH host does not allow port forwarding and the RCON port is not reachable directly"
+        "the SSH host does not allow port forwarding, which RCON needs to stay encrypted"
     )]
     SshRconTunnelRefused,
 
@@ -463,6 +463,26 @@ fn format_duration(duration: Duration) -> String {
 pub type Error = anyhow::Error;
 
 impl ErrorKind {
+    /// Whether an SSH operation that failed with this error fails again until
+    /// the user changes something, so retrying it only adds load.
+    pub fn is_permanent_ssh_failure(&self) -> bool {
+        matches!(
+            self,
+            Self::SshHostKeyUnknown { .. }
+                | Self::SshHostKeyChanged { .. }
+                | Self::SshAuthFailed
+                | Self::SshSecretMissing
+                | Self::SshSecretUnreadable
+                | Self::SshKeyFileUnreadable(_)
+                | Self::SshKeyPassphraseRequired
+                | Self::SshKeyInvalid
+                | Self::SshSftpUnavailable
+                | Self::SshServerNotFound(_)
+                | Self::SshNotADirectory(_)
+                | Self::SshPermissionDenied(_)
+        )
+    }
+
     fn code(&self) -> &'static str {
         match self {
             Self::SharedInstanceUnavailable(reason) => match reason {

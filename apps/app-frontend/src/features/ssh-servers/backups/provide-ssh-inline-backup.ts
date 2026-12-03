@@ -1,16 +1,10 @@
 import { defineMessages, provideAppBackup, useVIntl } from '@modrinth/ui'
-import { type MaybeRefOrGetter, toValue } from 'vue'
-
-import { listSshBackups } from '@/platform/app-lib/ssh-backups/commands'
+import type { MaybeRefOrGetter } from 'vue'
 
 import { useSshBackups } from './use-ssh-backups'
 
 const messages = defineMessages({
-	name: { id: 'app.ssh-servers.backups.inline-name', defaultMessage: 'Backup #{number}' },
-	failed: {
-		id: 'app.ssh-servers.backups.inline-failed',
-		defaultMessage: 'The backup could not be created',
-	},
+	name: { id: 'app.ssh-servers.backups.inline-name', defaultMessage: 'Backup {date}' },
 })
 
 /**
@@ -25,13 +19,12 @@ export function provideSshInlineBackup(serverId: MaybeRefOrGetter<string>) {
 	provideAppBackup({
 		isServer: true,
 		async createBackup() {
-			const existing = await listSshBackups(toValue(serverId))
 			const report = await createBackup(
-				formatMessage(messages.name, { number: existing.length + 1 }),
+				formatMessage(messages.name, { date: new Date().toLocaleString() }),
 				{ scope: 'server' },
 				{ quiet: true },
 			)
-			if (!report) throw new Error(formatMessage(messages.failed))
+			if (!report) throw new Error('The backup was not created')
 		},
 	})
 }

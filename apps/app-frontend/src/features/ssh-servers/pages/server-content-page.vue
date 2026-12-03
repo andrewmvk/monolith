@@ -35,8 +35,8 @@
 						ref="unknownFileModal"
 						mode="mod"
 						:file-name="unknownFileName"
-						@cancel="resolveUnknownFileWarning(false)"
-						@continue="handleUnknownFileContinue"
+						@cancel="cancelUnknownFile"
+						@continue="continueUnknownFile"
 					/>
 					<ManagedContentModal
 						ref="modpackContentModal"
@@ -119,7 +119,7 @@ import {
 	UnknownFileWarningModal,
 	useVIntl,
 } from '@modrinth/ui'
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import { projectPagePath } from '@/features/curseforge/adapters'
 
@@ -130,7 +130,6 @@ import { useRevealContentRow } from '../content/use-reveal-content-row'
 import { useSshContentManager } from '../content/use-ssh-content-manager'
 import SshConnectionProblem from '../files/connection-problem.vue'
 import { useQueryConnectionProblem } from '../use-connection-problem'
-import { useSshRouteServerId } from '../use-ssh-route-server-id'
 import { injectSshServerPage } from './context'
 
 const { formatMessage } = useVIntl()
@@ -165,7 +164,7 @@ const messages = defineMessages({
 	},
 })
 
-const serverId = useSshRouteServerId()
+const serverId = computed(() => server.value?.id ?? '')
 const { requiredByEnabledLabel } = useRelationText()
 const { highlightedItemId, reveal } = useRevealContentRow()
 
@@ -183,8 +182,8 @@ const {
 	unknownFileName,
 	acceptConfirmation,
 	hideConfirmation,
-	resolveUnknownFileWarning,
-	handleUnknownFileContinue,
+	cancelUnknownFile,
+	continueUnknownFile,
 	updatingProject,
 	updatingProjectVersions,
 	loadingVersions,

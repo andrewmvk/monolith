@@ -4,10 +4,11 @@ use crate::ErrorKind;
 use crate::api::ssh_files::with_client;
 use crate::ssh::content::model::EntryState;
 use crate::ssh::content::ops;
-use crate::ssh::content::reconcile::Entry;
+use crate::ssh::content::reconcile::{Entry, clear_parent_links};
 use crate::ssh::manager::Retry;
 use crate::state::State;
 use crate::state::ssh_content;
+use std::collections::HashSet;
 
 fn find<'a>(
     refreshed: &'a mut Refreshed,
@@ -55,13 +56,21 @@ pub(super) async fn remove_entry(
     refreshed: &mut Refreshed,
     path: &str,
 ) -> crate::Result<()> {
-    find(refreshed, path)?;
+    let gone: HashSet<String> = find(refreshed, path)?
+        .row
+        .project_id
+        .iter()
+        .cloned()
+        .collect();
     with_client(id, Retry::Never, |client| async move {
         ops::remove(&client, path).await
     })
     .await?;
     ssh_content::delete(id, path, &state.pool).await?;
     refreshed.entries.retain(|entry| entry.file.path != path);
+    for row in clear_parent_links(&mut refreshed.entries, &gone) {
+        ssh_content::upsert(id, &row, &state.pool).await?;
+    }
     Ok(())
 }
 

@@ -8,13 +8,12 @@ use super::sftp::{
 };
 use super::test_sftp::CWD;
 use super::tests::{
-    Behavior, PASSWORD, TestServer, connected_client, error_kind,
-    leftover_files, password_params, pseudo_random, silent, start_server,
+    Behavior, Fixture, PASSWORD, connected_client, kind, leftover_files,
+    password_params, pseudo_random, silent, start_server,
 };
 use crate::ErrorKind;
 use parking_lot::Mutex;
 use std::io::Write;
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
@@ -44,47 +43,6 @@ fn credentials_and_temporary_files_are_protected() {
     ] {
         assert!(!is_protected_path(path), "{path}");
     }
-}
-
-struct Fixture {
-    server: TestServer,
-    client: Arc<SftpClient>,
-}
-
-impl Fixture {
-    async fn new() -> Self {
-        Self::with(Behavior::default()).await
-    }
-
-    async fn with(behavior: Behavior) -> Self {
-        let server = start_server(behavior).await;
-        let client = Arc::new(connected_client(&server).await.unwrap());
-        Self { server, client }
-    }
-
-    fn path(&self, relative: &str) -> PathBuf {
-        self.server
-            .fs
-            .host_path(&format!("{CWD}/{}", relative.trim_start_matches('/')))
-    }
-
-    fn write(&self, relative: &str, contents: &[u8]) {
-        let path = self.path(relative);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, contents).unwrap();
-    }
-
-    fn read(&self, relative: &str) -> Vec<u8> {
-        std::fs::read(self.path(relative)).unwrap()
-    }
-
-    fn leftovers(&self) -> Vec<String> {
-        leftover_files(&self.server.fs.root)
-    }
-}
-
-fn kind<T>(result: crate::Result<T>) -> ErrorKind {
-    error_kind(result.err().expect("expected an error"))
 }
 
 type Reports = Arc<Mutex<Vec<TransferProgress>>>;

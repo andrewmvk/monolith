@@ -2,12 +2,12 @@
 	<ConfirmModal
 		ref="modal"
 		:title="formatMessage(messages.title)"
-		:description="formatMessage(messages.description, { items: pending?.items ?? '' })"
+		:description="formatMessage(messages.description, { items })"
 		:proceed-label="formatMessage(messages.proceed)"
 		:proceed-icon="PlusIcon"
 		:danger="false"
 		:markdown="false"
-		:on-hide="onHide"
+		:on-hide="decline"
 		@proceed="accept"
 	/>
 </template>
@@ -15,11 +15,12 @@
 <script setup lang="ts">
 import { PlusIcon } from '@modrinth/assets'
 import { ConfirmModal, defineMessages, useVIntl } from '@modrinth/ui'
-import { nextTick, useTemplateRef, watch } from 'vue'
+import { useTemplateRef, watch } from 'vue'
 
-import { pendingDuplicateInstall as pending } from './duplicate-install'
+import { duplicateInstall } from './duplicate-install'
 
 const { formatMessage } = useVIntl()
+const { items, asked, accept, decline } = duplicateInstall
 
 const messages = defineMessages({
 	title: {
@@ -37,26 +38,6 @@ const messages = defineMessages({
 })
 
 const modal = useTemplateRef<InstanceType<typeof ConfirmModal>>('modal')
-let accepted = false
 
-watch(pending, (value) => {
-	if (!value) return
-	accepted = false
-	void nextTick(() => modal.value?.show())
-})
-
-function accept() {
-	accepted = true
-	pending.value?.resolve(true)
-	pending.value = null
-}
-
-/** The modal reports hiding before or after `proceed`, so the decision waits for both. */
-function onHide() {
-	void nextTick(() => {
-		if (accepted || !pending.value) return
-		pending.value.resolve(false)
-		pending.value = null
-	})
-}
+watch(asked, () => modal.value?.show())
 </script>

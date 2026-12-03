@@ -7,7 +7,7 @@ use super::pack::{
 };
 use super::pack_io::{
     FetchedFile, ImportContext, ImportOutcome, PackDownloads, apply_import,
-    collect_extras, list_candidates, read_index, write_pack,
+    collect_extras, import_bytes, list_candidates, read_index, write_pack,
 };
 use super::progress::TransferReporter;
 use super::reconcile::{
@@ -22,16 +22,18 @@ use crate::api::pack::install_from::{
     CreatePackFile, EnvType, PackDependency, PackFile, PackFileHash, PackFormat,
 };
 use crate::api::pack::install_mrpack::MrpackZipReader;
-use crate::ssh::sftp::SftpClient;
+use crate::ssh::sftp::{ProgressCallback, SftpClient, TransferProgress};
 use crate::ssh::tests::silent;
 use crate::state::SideType;
 use crate::util::content_hash::encode_hex;
 use crate::util::fetch::IoSemaphore;
 use async_trait::async_trait;
 use chrono::Utc;
+use parking_lot::Mutex;
 use sha2::Digest;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tokio::sync::Semaphore;
 use tokio_util::sync::CancellationToken;
@@ -205,6 +207,10 @@ impl Import {
         plan: &ImportPlan,
         present: &HashMap<String, String>,
     ) -> ImportOutcome {
+        let seen = Arc::new(Mutex::new(Vec::<TransferProgress>::new()));
+        let sink = seen.clone();
+        let callback: ProgressCallback =
+            Arc::new(move |progress| sink.lock().push(progress.clone()));
         let context = ImportContext {
             client,
             downloads: &self.downloads,
@@ -212,7 +218,11 @@ impl Import {
             present,
             work_dir: self.work.path(),
             io: &self.io,
-            progress: TransferReporter::new(silent(), 1000, 8),
+            progress: TransferReporter::new(
+                callback,
+                import_bytes(plan, present, LEVEL),
+                (plan.content.len() + plan.files.len()) as u64,
+            ),
             cancel: &self.cancel,
         };
         let mut outcome = ImportOutcome::default();
@@ -225,6 +235,12 @@ impl Import {
         )
         .await
         .unwrap();
+        for progress in seen.lock().iter() {
+            assert!(
+                progress.bytes_done <= progress.bytes_total,
+                "{progress:?}"
+            );
+        }
         outcome
     }
 }

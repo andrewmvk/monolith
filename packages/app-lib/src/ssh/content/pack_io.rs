@@ -400,7 +400,8 @@ pub async fn apply_import(
         let path = content_path(item, ctx.level_name);
         let disabled = !item.state.file_active(item.kind);
 
-        let located = if is_present(item, ctx.level_name, ctx.present) {
+        let present = is_present(item, ctx.level_name, ctx.present);
+        let located = if present {
             ops::set_disabled(ctx.client, &path, disabled).await?;
             Located::new(&path, disabled)
         } else {
@@ -434,7 +435,8 @@ pub async fn apply_import(
             size: status.map_or(item.size, |status| status.size),
             modified: status.map_or(0, |status| status.modified),
         });
-        ctx.progress.file_done(item.size * 2);
+        ctx.progress
+            .file_done(if present { 0 } else { item.size * 2 });
     }
 
     let mut made_parents = HashSet::new();

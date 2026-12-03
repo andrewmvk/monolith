@@ -20,7 +20,6 @@ import type { SshServer } from '@/platform/app-lib/ssh-servers/types'
 import ConnectionFields from '../fields/connection-fields.vue'
 import InstallationSettings from '../installation/installation-settings.vue'
 import { provideSshServerForm, useSshServerForm } from '../server-form'
-import { provideSshServerSettings } from './context'
 import GeneralSettings from './general-settings.vue'
 import { useSshPropertiesSource } from './use-ssh-properties-source'
 
@@ -33,7 +32,6 @@ const { formatMessage } = useVIntl()
 const tabbedModal = ref<InstanceType<typeof TabbedModal> | null>(null)
 const form = useSshServerForm(() => props.server)
 provideSshServerForm(form)
-provideSshServerSettings({ closeModal: hide })
 
 /** The tabs of the hosting settings that apply to a server reached over SSH, in their order. */
 const TAB_IDS = [

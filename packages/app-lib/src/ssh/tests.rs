@@ -653,3 +653,73 @@ async fn a_refused_connection_is_a_connection_error() {
         "{kind:?}"
     );
 }
+
+/// A server in a temporary folder, a client connected to it and a scratch
+/// folder on this computer, with helpers to look at what is on the server.
+pub(super) struct Fixture {
+    pub server: TestServer,
+    pub client: Arc<SftpClient>,
+    pub local: tempfile::TempDir,
+}
+
+impl Fixture {
+    pub async fn new() -> Self {
+        Self::with(Behavior::default()).await
+    }
+
+    pub async fn with(behavior: Behavior) -> Self {
+        let server = start_server(behavior).await;
+        let client = Arc::new(connected_client(&server).await.unwrap());
+        Self {
+            server,
+            client,
+            local: tempfile::tempdir().unwrap(),
+        }
+    }
+
+    pub fn path(&self, relative: &str) -> PathBuf {
+        self.server
+            .fs
+            .host_path(&format!("{CWD}/{}", relative.trim_start_matches('/')))
+    }
+
+    pub fn write(&self, relative: &str, contents: &[u8]) {
+        let path = self.path(relative);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, contents).unwrap();
+    }
+
+    pub fn read(&self, relative: &str) -> Vec<u8> {
+        std::fs::read(self.path(relative)).unwrap()
+    }
+
+    pub fn exists(&self, relative: &str) -> bool {
+        self.path(relative).exists()
+    }
+
+    pub fn make_dir(&self, relative: &str) {
+        std::fs::create_dir_all(self.path(relative)).unwrap();
+    }
+
+    pub fn leftovers(&self) -> Vec<String> {
+        leftover_files(&self.server.fs.root)
+    }
+}
+
+/// The kind of the error a result failed with.
+pub(super) fn kind<T>(result: crate::Result<T>) -> ErrorKind {
+    error_kind(result.err().expect("expected an error"))
+}
+
+/// A zip with the given entries, as the bytes of a jar or a pack.
+pub(super) fn zip_bytes(entries: &[(&str, &[u8])]) -> Vec<u8> {
+    use std::io::Write;
+    let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for (name, contents) in entries {
+        writer
+            .start_file(*name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        writer.write_all(contents).unwrap();
+    }
+    writer.finish().unwrap().into_inner()
+}

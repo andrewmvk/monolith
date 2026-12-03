@@ -1,7 +1,8 @@
 //! Putting CurseForge content on a server: the same resolver and the same
 //! folder rules as Modrinth content, with CurseForge as the version source.
-use super::install::target_preferences;
+use super::install::{no_version_error, target_preferences};
 use super::{ContentKind, ResolveContentPlan, ResolveRequest};
+use crate::curseforge::ProjectKind;
 use crate::curseforge::client::{self, CurseForgeClient};
 use crate::curseforge::convert::project_kind;
 use crate::curseforge::model::{File, Mod};
@@ -72,16 +73,16 @@ async fn no_compatible_version(
     project_id: &str,
 ) -> Option<crate::Error> {
     let mod_id = require_id(project_id).ok()?;
-    let name = client
-        .get_mod(mod_id)
-        .await
-        .map_or_else(|_| project_id.to_owned(), |project| project.name);
-    let platform = [server.loader.clone(), server.game_version.clone()]
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>()
-        .join(" ");
-    Some(input_error(format!("{name} has no version for {platform}")))
+    let project = client.get_mod(mod_id).await.ok();
+    let uses_loader = project.as_ref().is_none_or(|project| {
+        matches!(
+            project_kind(project),
+            Some(ProjectKind::Mod | ProjectKind::Plugin)
+        )
+    });
+    let name =
+        project.map_or_else(|| project_id.to_owned(), |project| project.name);
+    Some(no_version_error(&name, server, uses_loader))
 }
 
 /// Looks up what a version id stands for and which folder it belongs in.

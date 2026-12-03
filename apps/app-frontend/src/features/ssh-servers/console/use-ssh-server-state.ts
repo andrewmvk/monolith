@@ -5,6 +5,7 @@ import { injectSshServerPage } from '../pages/context'
 import {
 	sshConsoleCapabilitiesQueryOptions,
 	sshConsoleKeys,
+	sshServerMetricsQueryOptions,
 	sshServerStatusQueryOptions,
 } from './queries'
 
@@ -31,6 +32,9 @@ export function useSshServerState(options: { syncChanges?: boolean } = {}) {
 			),
 		),
 	)
+	const metricsQuery = useQuery(
+		computed(() => sshServerMetricsQueryOptions(serverId.value, server.value !== undefined)),
+	)
 	if (options.syncChanges) {
 		watch(
 			() => capabilitiesQuery.data.value?.server_port,
@@ -52,6 +56,11 @@ export function useSshServerState(options: { syncChanges?: boolean } = {}) {
 	const status = computed(() => statusQuery.data.value)
 	/** Only known once the first ping has answered. */
 	const isOnline = computed(() => status.value?.online === true)
+	/**
+	 * A process of the server runs on the host, which is true while it starts, or when it does not
+	 * answer pings, as well as when it is online.
+	 */
+	const isRunning = computed(() => isOnline.value || metricsQuery.data.value?.running === true)
 	const rconConfigured = computed(() => capabilitiesQuery.data.value?.rcon_configured === true)
 
 	return {
@@ -59,6 +68,7 @@ export function useSshServerState(options: { syncChanges?: boolean } = {}) {
 		statusQuery,
 		status,
 		isOnline,
+		isRunning,
 		rconConfigured,
 		/** Commands are possible unless the ping says the server is not running. */
 		canSendCommands: computed(() => rconConfigured.value && status.value?.online !== false),

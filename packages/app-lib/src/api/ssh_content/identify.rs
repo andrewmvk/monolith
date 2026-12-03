@@ -27,10 +27,22 @@ use crate::state::{
 };
 use base64::Engine;
 use futures::stream::{self, StreamExt};
+use parking_lot::Mutex;
 use std::collections::{HashMap, HashSet};
+use std::sync::LazyLock;
+use std::time::{Duration, Instant};
 use tokio_util::sync::CancellationToken;
 
 const HASH_CONCURRENCY: usize = 4;
+
+/// How long the CurseForge update check of a file is trusted before it is
+/// asked again, unless the user refreshes.
+const CURSEFORGE_CHECK_INTERVAL: Duration = Duration::from_secs(60 * 60);
+
+/// When each file was last checked for an update on CurseForge in this run
+/// of the app, by server, project, file, Minecraft version and loader.
+static CURSEFORGE_CHECKS: LazyLock<Mutex<HashMap<String, Instant>>> =
+    LazyLock::new(Mutex::default);
 
 /// Loaders that can run the same plugins.
 const PLUGIN_LOADERS: [&str; 4] = ["paper", "purpur", "spigot", "bukkit"];
@@ -424,36 +436,59 @@ pub(super) async fn curseforge_metadata(entries: &[Entry]) -> CurseForgeMeta {
 
 /// Finds a newer file of every project identified on CurseForge that fits
 /// the server's loader and game version. Returns the indexes of the entries
-/// whose update changed.
+/// whose update changed. A file that was checked within the last hour keeps
+/// its stored answer unless `force` is set, and so does a file whose check
+/// failed, so a rate limit never erases a known update.
 pub(super) async fn find_curseforge_updates(
     server: &SshServer,
     entries: &mut [Entry],
     meta: &CurseForgeMeta,
+    force: bool,
 ) -> Vec<usize> {
     let (Some(game_version), Ok(client)) =
         (server.game_version.as_deref(), curseforge::client::shared())
     else {
         return Vec::new();
     };
-    let jobs: Vec<(usize, u32, String, ContentKind, Vec<String>)> = entries
-        .iter()
-        .enumerate()
-        .filter(|(_, entry)| is_curseforge_row(entry))
-        .filter_map(|(index, entry)| {
-            let mod_id =
-                curseforge::parse_id(entry.row.project_id.as_deref()?)?;
-            let version_id = entry.row.version_id.clone()?;
-            let loaders =
-                update_loaders(entry.file.kind, server.loader.as_deref())?
-                    .split('+')
-                    .map(str::to_owned)
-                    .collect();
-            Some((index, mod_id, version_id, entry.file.kind, loaders))
-        })
-        .collect();
+    let check_key = |mod_id: u32, version_id: &str, loaders: &[String]| {
+        format!(
+            "{}|{mod_id}|{version_id}|{game_version}|{}",
+            server.id,
+            loaders.join("+")
+        )
+    };
+    let jobs: Vec<(usize, u32, String, ContentKind, Vec<String>, String)> =
+        entries
+            .iter()
+            .enumerate()
+            .filter(|(_, entry)| is_curseforge_row(entry))
+            .filter_map(|(index, entry)| {
+                let mod_id =
+                    curseforge::parse_id(entry.row.project_id.as_deref()?)?;
+                let version_id = entry.row.version_id.clone()?;
+                let loaders: Vec<String> =
+                    update_loaders(entry.file.kind, server.loader.as_deref())?
+                        .split('+')
+                        .map(str::to_owned)
+                        .collect();
+                let key = check_key(mod_id, &version_id, &loaders);
+                let recent =
+                    CURSEFORGE_CHECKS.lock().get(&key).is_some_and(|checked| {
+                        checked.elapsed() < CURSEFORGE_CHECK_INTERVAL
+                    });
+                (force || !recent).then_some((
+                    index,
+                    mod_id,
+                    version_id,
+                    entry.file.kind,
+                    loaders,
+                    key,
+                ))
+            })
+            .collect();
 
-    let results: Vec<(usize, Option<String>)> = stream::iter(jobs)
-        .map(|(index, mod_id, version_id, kind, loaders)| {
+    let results: Vec<(usize, Option<Option<String>>)> = stream::iter(jobs)
+        .map(|(index, mod_id, version_id, kind, loaders, key)| {
             let client = client.clone();
             let installed = meta.files.get(&version_id);
             let installed_type = installed.map_or(
@@ -469,6 +504,7 @@ pub(super) async fn find_curseforge_updates(
                 let Ok(files) = files else {
                     return (index, None);
                 };
+                CURSEFORGE_CHECKS.lock().insert(key, Instant::now());
                 let versions: Vec<_> = files
                     .iter()
                     .filter(|file| file.is_usable())
@@ -491,7 +527,7 @@ pub(super) async fn find_curseforge_updates(
                         .is_none_or(|date| newest.date_published > date)
                 })
                 .map(|newest| newest.id.clone());
-                (index, newest)
+                (index, Some(newest))
             }
         })
         .buffer_unordered(HASH_CONCURRENCY)
@@ -499,7 +535,10 @@ pub(super) async fn find_curseforge_updates(
         .await;
 
     let mut changed = Vec::new();
-    for (index, newer) in results {
+    for (index, answer) in results {
+        let Some(newer) = answer else {
+            continue;
+        };
         if entries[index].row.update_version_id != newer {
             entries[index].row.update_version_id = newer;
             changed.push(index);

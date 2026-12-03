@@ -45,10 +45,11 @@ import { Button, commonMessages, defineMessages, EmptyState, useVIntl } from '@m
 import { computed, ref } from 'vue'
 
 import { testSshConnection } from '@/platform/app-lib/ssh-servers/commands'
-import type { SshServer, SshServerDraft } from '@/platform/app-lib/ssh-servers/types'
+import type { SshServer } from '@/platform/app-lib/ssh-servers/types'
 
 import { describeSshError, sshErrorCode } from '../error-messages'
 import HostKeyPrompt from '../host-key-prompt.vue'
+import { hostKeyPromptRequest, serverDraft } from '../host-key-review'
 import { injectSshServerPage } from '../pages/context'
 import { useSshServerMutations } from '../use-ssh-server-mutations'
 
@@ -129,25 +130,6 @@ const heading = computed(() => {
 })
 const description = computed(() => describeSshError(props.error, formatMessage))
 
-function toDraft(server: SshServer): SshServerDraft {
-	return {
-		name: server.name,
-		host: server.host,
-		port: server.port,
-		username: server.username,
-		auth_method: server.auth_method,
-		private_key_path: server.private_key_path,
-		secret: { type: 'keep' },
-		host_key_fingerprint: server.host_key_fingerprint,
-		remote_root: server.remote_root,
-		capabilities: server.capabilities,
-		join_address: server.join_address,
-		game_version: server.game_version,
-		loader: server.loader,
-		loader_version: server.loader_version,
-	}
-}
-
 /**
  * Asks the server for its host key and lets the user decide whether to trust it. Nothing secret
  * is sent: a connection with an untrusted key stops before authenticating.
@@ -156,18 +138,12 @@ async function reviewHostKey() {
 	reviewing.value = true
 	reviewError.value = undefined
 	try {
-		const result = await testSshConnection(props.server.id, toDraft(props.server))
+		const result = await testSshConnection(props.server.id, serverDraft(props.server))
 		if (result.status === 'success') {
 			emit('retry')
 			return
 		}
-		hostKeyPrompt.value?.show({
-			host: props.server.host,
-			port: props.server.port,
-			fingerprint: result.host_key_fingerprint,
-			expectedFingerprint:
-				result.status === 'host_key_changed' ? result.expected_fingerprint : undefined,
-		})
+		hostKeyPrompt.value?.show(hostKeyPromptRequest(props.server.host, props.server.port, result))
 	} catch (error) {
 		reviewError.value = describeSshError(error, formatMessage)
 	} finally {

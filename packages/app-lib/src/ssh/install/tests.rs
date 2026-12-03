@@ -6,60 +6,14 @@ use super::detect::{
 use super::run::{JarDownloader, install_jar};
 use super::source::{Checksum, JarSource};
 use crate::ErrorKind;
-use crate::ssh::sftp::{ProgressCallback, SftpClient, TransferProgress};
-use crate::ssh::test_sftp::CWD;
-use crate::ssh::tests::{
-    Behavior, TestServer, connected_client, error_kind, leftover_files, silent,
-    start_server,
-};
+use crate::ssh::sftp::{ProgressCallback, TransferProgress};
+use crate::ssh::tests::{Fixture, error_kind, silent, zip_bytes as jar_with};
 use async_trait::async_trait;
 use parking_lot::Mutex;
 use sha2::{Digest, Sha256};
-use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
-
-struct Fixture {
-    server: TestServer,
-    client: SftpClient,
-}
-
-impl Fixture {
-    async fn new() -> Self {
-        let server = start_server(Behavior::default()).await;
-        let client = connected_client(&server).await.unwrap();
-        Self { server, client }
-    }
-
-    fn path(&self, relative: &str) -> PathBuf {
-        self.server
-            .fs
-            .host_path(&format!("{CWD}/{}", relative.trim_start_matches('/')))
-    }
-
-    fn write(&self, relative: &str, contents: &[u8]) {
-        let path = self.path(relative);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, contents).unwrap();
-    }
-
-    fn read(&self, relative: &str) -> Vec<u8> {
-        std::fs::read(self.path(relative)).unwrap()
-    }
-
-    fn exists(&self, relative: &str) -> bool {
-        self.path(relative).exists()
-    }
-
-    fn make_dir(&self, relative: &str) {
-        std::fs::create_dir_all(self.path(relative)).unwrap();
-    }
-
-    fn leftovers(&self) -> Vec<String> {
-        leftover_files(&self.server.fs.root)
-    }
-}
 
 fn source_for(bytes: &[u8], checksum: Option<Checksum>) -> JarSource {
     JarSource {
@@ -279,17 +233,6 @@ async fn a_jar_name_cannot_leave_the_server_folder() {
     }
 }
 
-fn jar_with(entries: &[(&str, &[u8])]) -> Vec<u8> {
-    let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-    let options = zip::write::SimpleFileOptions::default()
-        .compression_method(zip::CompressionMethod::Deflated);
-    for (name, contents) in entries {
-        writer.start_file(*name, options).unwrap();
-        writer.write_all(contents).unwrap();
-    }
-    writer.finish().unwrap().into_inner()
-}
-
 #[tokio::test]
 async fn an_entry_of_a_jar_is_read_without_the_rest() {
     let f = Fixture::new().await;
@@ -397,7 +340,14 @@ async fn forge_and_neoforge_versions_come_from_their_library_folders() {
     let found = detect::detect(&f.client).await.unwrap();
     assert_eq!(found.loader.as_deref(), Some("neoforge"));
     assert_eq!(found.loader_version.as_deref(), Some("21.1.77"));
-    assert_eq!(found.game_version.as_deref(), Some("1.21.1"));
+    assert_eq!(found.game_version, None);
+
+    let f = Fixture::new().await;
+    f.write("libraries/net/neoforged/forge/1.20.1-47.1.106/a.jar", b"a");
+    let found = detect::detect(&f.client).await.unwrap();
+    assert_eq!(found.loader.as_deref(), Some("neoforge"));
+    assert_eq!(found.loader_version.as_deref(), Some("47.1.106"));
+    assert_eq!(found.game_version.as_deref(), Some("1.20.1"));
 }
 
 #[tokio::test]

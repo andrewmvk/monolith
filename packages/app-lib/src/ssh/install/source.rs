@@ -6,6 +6,7 @@
 //! that has to be built (Spigot, Bukkit) cannot be downloaded. The rest each
 //! have a single jar that can be fetched and written.
 use crate::ssh::sftp::local_error;
+use crate::ssh::validation::is_version;
 use crate::util::content_hash::encode_hex;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -281,6 +282,12 @@ pub fn purpur_source(
     body: &[u8],
 ) -> crate::Result<JarSource> {
     let build: PurpurBuild = serde_json::from_slice(body)?;
+    if !is_version(&build.build) {
+        return Err(crate::ErrorKind::SshInstallUnavailable(
+            "this Purpur build".to_owned(),
+        )
+        .into());
+    }
     Ok(JarSource {
         url: format!(
             "{PURPUR_API_URL}/{game_version}/{}/download",
@@ -446,6 +453,17 @@ mod tests {
             source.checksum,
             Some(Checksum::Md5("dc0026462cac76c869335feb43388a76".to_owned()))
         );
+    }
+
+    #[test]
+    fn a_purpur_build_that_is_not_a_version_is_refused() {
+        for build in ["..", "../x", "1/2", ""] {
+            let body = format!(r#"{{"build":"{build}"}}"#);
+            assert!(
+                purpur_source("1.21.1", body.as_bytes()).is_err(),
+                "{build}"
+            );
+        }
     }
 
     #[test]

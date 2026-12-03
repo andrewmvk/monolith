@@ -165,9 +165,9 @@ static FORGE_LIKE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(Forge|NeoForge) mod loading, version (\S+?),? for MC (\S+)")
         .unwrap()
 });
-static BUKKIT_LIKE: LazyLock<Regex> = LazyLock::new(|| {
+static PAPER_LIKE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"This server is running (\w+) version (\d[\w.]*)-(\d+)-\S*|This server is running (\w+) version git-\w+-(\d+) \(MC: (\S+)\)",
+        r"This server is running (Paper|Purpur) version (\d[\w.]*)-(\d+)-\S*|This server is running (Paper|Purpur) version git-\w+-(\d+) \(MC: (\S+)\)",
     )
     .unwrap()
 });
@@ -198,28 +198,17 @@ fn parse_log(text: &str) -> LogFacts {
             facts.line = Some(line.trim().to_owned());
             return facts;
         }
-        if let Some(found) = BUKKIT_LIKE.captures(line) {
+        if let Some(found) = PAPER_LIKE.captures(line) {
             let (name, game, build) = match found.get(1) {
                 Some(name) => {
                     (name.as_str(), found[2].to_owned(), found[3].to_owned())
                 }
-                None => (
-                    found.get(4).map_or("", |name| name.as_str()),
-                    found[6].to_owned(),
-                    found[5].to_owned(),
-                ),
+                None => (&found[4], found[6].to_owned(), found[5].to_owned()),
             };
-            facts.loader = match name.to_ascii_lowercase().as_str() {
-                "paper" => Some("paper"),
-                "purpur" => Some("purpur"),
-                "spigot" => Some("spigot"),
-                "craftbukkit" | "bukkit" => Some("bukkit"),
-                _ => None,
-            };
+            facts.loader =
+                Some(if name == "Paper" { "paper" } else { "purpur" });
             facts.game_version = Some(game);
-            if matches!(facts.loader, Some("paper" | "purpur")) {
-                facts.loader_version = Some(build);
-            }
+            facts.loader_version = Some(build);
             facts.line = Some(line.trim().to_owned());
             return facts;
         }
@@ -257,23 +246,6 @@ fn parse_jar_name(
         .map(|build| build.as_str().to_owned())
         .filter(|_| matches!(loader, Some("paper" | "purpur")));
     Some((loader, found[2].to_owned(), build))
-}
-
-/// The Minecraft version a NeoForge version belongs to: `21.1.77` is for
-/// 1.21.1 and `21.0.5` for 1.21. Only versions in the scheme NeoForge has
-/// used since 1.20.2 are understood.
-fn neoforge_game_version(version: &str) -> Option<String> {
-    let mut parts = version.split(['.', '-']);
-    let minor: u32 = parts.next()?.parse().ok()?;
-    let patch: u32 = parts.next()?.parse().ok()?;
-    if !(20..=25).contains(&minor) {
-        return None;
-    }
-    Some(if patch == 0 {
-        format!("1.{minor}")
-    } else {
-        format!("1.{minor}.{patch}")
-    })
 }
 
 fn version_order(a: &str, b: &str) -> Ordering {
@@ -348,7 +320,6 @@ fn candidate_jars(root: &[RemoteEntry]) -> Vec<String> {
         .collect()
 }
 
-/// Looks at the server and suggests its loader and Minecraft version.
 /// What the manifest records about the server, when it records a Minecraft
 /// version or a loader. The values were validated when the manifest was read.
 /// A manifest from a newer Monolith is not used: what its fields mean may have
@@ -432,6 +403,8 @@ pub async fn discover(
     })
 }
 
+/// Looks at the files and the log of the server and suggests its loader and
+/// Minecraft version.
 pub async fn detect(
     client: &SftpClient,
 ) -> crate::Result<DetectedInstallation> {
@@ -641,34 +614,33 @@ async fn read_libraries(
             EvidenceSource::LibraryFolder,
             format!("{neoforge}/{version}"),
         ));
-        if let Some(game) = neoforge_game_version(&version) {
-            found.game_version.push(Found::new(
-                game,
-                EvidenceSource::LibraryFolder,
-                format!("{neoforge}/{version}"),
-            ));
-        }
     }
 
-    let forge = "libraries/net/minecraftforge/forge";
-    if let Some(name) =
-        newest(directories(&list_or_empty(client, forge).await?))
-    {
+    let game_prefixed = [
+        ("forge", "libraries/net/minecraftforge/forge"),
+        ("neoforge", "libraries/net/neoforged/forge"),
+    ];
+    for (loader, folder) in game_prefixed {
+        let Some(name) =
+            newest(directories(&list_or_empty(client, folder).await?))
+        else {
+            continue;
+        };
         found.loader.push(Found::new(
-            "forge",
+            loader,
             EvidenceSource::LibraryFolder,
-            forge,
+            folder,
         ));
         if let Some((game, version)) = name.split_once('-') {
             found.loader_version.push(Found::new(
                 version,
                 EvidenceSource::LibraryFolder,
-                format!("{forge}/{name}"),
+                format!("{folder}/{name}"),
             ));
             found.game_version.push(Found::new(
                 game,
                 EvidenceSource::LibraryFolder,
-                format!("{forge}/{name}"),
+                format!("{folder}/{name}"),
             ));
         }
     }
@@ -780,18 +752,6 @@ mod tests {
         );
         assert_eq!(parse_jar_name("server.jar"), None);
         assert_eq!(parse_jar_name("worldedit-7.3.jar"), None);
-    }
-
-    #[test]
-    fn neoforge_versions_map_to_game_versions() {
-        assert_eq!(neoforge_game_version("21.1.77").as_deref(), Some("1.21.1"));
-        assert_eq!(neoforge_game_version("21.0.5").as_deref(), Some("1.21"));
-        assert_eq!(
-            neoforge_game_version("20.4.237").as_deref(),
-            Some("1.20.4")
-        );
-        assert_eq!(neoforge_game_version("47.1.0"), None);
-        assert_eq!(neoforge_game_version("x"), None);
     }
 
     #[test]

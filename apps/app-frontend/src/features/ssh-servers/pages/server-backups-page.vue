@@ -166,7 +166,7 @@ import { toQueueBackup } from '../backups/queue-backup'
 import RestoreBackupModal from '../backups/restore-backup-modal.vue'
 import { useSshBackups } from '../backups/use-ssh-backups'
 import { useSshServerState } from '../console/use-ssh-server-state'
-import { useSshRouteServerId } from '../use-ssh-route-server-id'
+import { injectSshServerPage } from './context'
 
 const { formatMessage } = useVIntl()
 const formatBytes = useFormatBytes()
@@ -236,7 +236,8 @@ const messages = defineMessages({
 	},
 })
 
-const serverId = useSshRouteServerId()
+const serverPage = injectSshServerPage()
+const serverId = computed(() => serverPage.server.value?.id ?? '')
 
 const query = useQuery(
 	computed(() => sshBackupsQueryOptions(serverId.value, serverId.value !== '')),
@@ -255,7 +256,7 @@ const {
 	deleteBackups,
 	saveBackup,
 } = useSshBackups(serverId)
-const { isOnline, status } = useSshServerState()
+const { isRunning, status } = useSshServerState()
 
 const queueBackups = computed(() => backups.value.map(toQueueBackup))
 const sizes = computed(() => Object.fromEntries(backups.value.map((b) => [b.id, b.size])))
@@ -285,7 +286,7 @@ const createDisabledReason = computed(() =>
 )
 const restoreDisabledReason = computed(() => {
 	if (isBusy.value) return formatMessage(messages.operationInProgress)
-	if (isOnline.value) return formatMessage(messages.restoreWhileRunning)
+	if (isRunning.value) return formatMessage(messages.restoreWhileRunning)
 	if (status.value === undefined) return formatMessage(messages.checkingStatus)
 	return undefined
 })

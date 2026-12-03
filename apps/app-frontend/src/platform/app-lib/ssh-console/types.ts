@@ -10,12 +10,9 @@ export interface SshConsoleCapabilities {
 
 /** The result of pinging a server. An offline server is a result, not an error. */
 export interface SshServerStatus {
-	/** The address that was pinged. */
-	address: string
 	online: boolean
 	players_online: number | null
 	players_max: number | null
-	motd: string | null
 	version: string | null
 	latency_ms: number | null
 }

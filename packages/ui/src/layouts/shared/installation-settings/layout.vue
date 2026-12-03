@@ -232,6 +232,11 @@ const isManagedModpack = computed(() => {
 
 const isLinkedModpack = computed(() => showModpackVersionActions.value || isLocalFile.value)
 
+/** Holding Shift while clicking skips a confirmation, unless the host turned the shortcut off. */
+function skipsConfirmation(event?: MouseEvent) {
+	return !ctx.disableShiftShortcut && !!event?.shiftKey
+}
+
 function handleModpackUpdateRequest(version: Labrinth.Versions.v2.Version, event?: MouseEvent) {
 	debug('handleModpackUpdateRequest: start', {
 		versionId: version.id,
@@ -257,7 +262,7 @@ function handleModpackUpdateRequest(version: Labrinth.Versions.v2.Version, event
 		versionChangesGameVersion(version, ctx.updaterModalProps.value.currentGameVersion)
 
 	if (
-		event?.shiftKey ||
+		skipsConfirmation(event) ||
 		(skipNonEssentialWarnings.value && !isManagedModpack.value) ||
 		!shouldShowWarning
 	) {
@@ -422,7 +427,7 @@ function handleShowUnlinkModal(event: MouseEvent) {
 		snapshot: stateSnapshot(),
 		refs: modalRefsSnapshot(),
 	})
-	if (event.shiftKey || (skipNonEssentialWarnings.value && !isManagedModpack.value)) {
+	if (skipsConfirmation(event) || (skipNonEssentialWarnings.value && !isManagedModpack.value)) {
 		handleUnlink()
 		return
 	}
@@ -441,7 +446,7 @@ function handleShowReinstallModal(event: MouseEvent) {
 		snapshot: stateSnapshot(),
 		refs: modalRefsSnapshot(),
 	})
-	if (event.shiftKey) {
+	if (skipsConfirmation(event)) {
 		handleReinstall()
 		return
 	}

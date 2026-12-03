@@ -1,6 +1,7 @@
 import { convertFileSrc, invoke } from '@tauri-apps/api/core'
 import { homeDir, join } from '@tauri-apps/api/path'
-import { open } from '@tauri-apps/plugin-dialog'
+
+import { pickLocalPaths } from '@/platform/native-paths'
 
 import type { SshConnectionTest, SshServer, SshServerDraft } from './types'
 
@@ -46,11 +47,20 @@ export async function getSshServerIcon(id: string): Promise<string | null> {
 	return path ? convertFileSrc(path) : null
 }
 
+/**
+ * The icon the server had when it was last read, as an asset URL, without connecting to it.
+ * `null` when it was never read or has none.
+ */
+export async function getCachedSshServerIcon(id: string): Promise<string | null> {
+	const path = await invoke<string | null>('plugin:ssh-servers|ssh_server_cached_icon', { id })
+	return path ? convertFileSrc(path) : null
+}
+
 /** Opens a native file dialog in `~/.ssh` and returns the chosen private key path. */
 export async function selectPrivateKeyFile(title: string): Promise<string | null> {
 	const defaultPath = await homeDir()
 		.then((home) => join(home, '.ssh'))
 		.catch(() => undefined)
-	const selected = await open({ title, multiple: false, directory: false, defaultPath })
-	return typeof selected === 'string' ? selected : null
+	const [selected] = await pickLocalPaths('files', undefined, { title, defaultPath })
+	return selected ?? null
 }

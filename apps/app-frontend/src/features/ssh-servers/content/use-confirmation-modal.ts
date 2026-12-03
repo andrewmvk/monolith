@@ -2,6 +2,8 @@ import { TrashIcon } from '@modrinth/assets'
 import type { ConfirmModal } from '@modrinth/ui'
 import { type Component, nextTick, ref } from 'vue'
 
+import { createConfirmation } from '@/shared/composables/create-confirmation'
+
 import type { RelationEntry } from './content-relations'
 
 /** What the plain confirmation modal of the content tab shows for one question. */
@@ -24,38 +26,22 @@ const EMPTY_CONTENT: ConfirmationContent = {
 	requiredBy: [],
 }
 
-/**
- * Drives one `ConfirmModal` as a question the caller can wait for. The modal reports hiding before
- * or after `proceed`, so a decision to cancel waits for both.
- */
+/** Drives one `ConfirmModal` as a question the caller can wait for. */
 export function useConfirmationModal() {
 	const modal = ref<InstanceType<typeof ConfirmModal>>()
-	const content = ref<ConfirmationContent>(EMPTY_CONTENT)
-	let resolveConfirmation: ((confirmed: boolean) => void) | null = null
-	let accepted = false
+	const confirmation = createConfirmation(EMPTY_CONTENT)
 
 	function ask(next: ConfirmationContent) {
-		content.value = next
-		accepted = false
-		return new Promise<boolean>((resolve) => {
-			resolveConfirmation = resolve
-			void nextTick(() => modal.value?.show())
-		})
+		const answer = confirmation.ask(next)
+		void nextTick(() => modal.value?.show())
+		return answer
 	}
 
-	function accept() {
-		accepted = true
-		resolveConfirmation?.(true)
-		resolveConfirmation = null
+	return {
+		modal,
+		content: confirmation.content,
+		ask,
+		accept: confirmation.accept,
+		hide: confirmation.decline,
 	}
-
-	function hide() {
-		void nextTick(() => {
-			if (accepted) return
-			resolveConfirmation?.(false)
-			resolveConfirmation = null
-		})
-	}
-
-	return { modal, content, ask, accept, hide }
 }

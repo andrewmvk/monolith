@@ -434,3 +434,113 @@ pub(crate) async fn set_modpack(
 
     Ok(result.rows_affected() > 0)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sqlx::sqlite::SqlitePoolOptions;
+
+    async fn pool_with_server() -> SqlitePool {
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!().run(&pool).await.unwrap();
+        sqlx::query(
+            "INSERT INTO ssh_servers (id, name, host, username, auth_method, created, modified)
+			VALUES ('s1', 'One', 'host', 'user', 'password', 0, 0)",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        pool
+    }
+
+    #[tokio::test]
+    async fn a_server_links_to_a_modpack_and_unlinks() {
+        let pool = pool_with_server().await;
+        let link = SshServerModpack {
+            source: SshModpackSource::Modrinth,
+            project_id: Some("project".to_owned()),
+            version_id: Some("version".to_owned()),
+            name: "Pack".to_owned(),
+            version_number: Some("1.2.3".to_owned()),
+            file_name: None,
+        };
+
+        assert!(
+            get("s1", &pool)
+                .await
+                .unwrap()
+                .unwrap()
+                .server
+                .modpack
+                .is_none()
+        );
+        assert!(set_modpack("s1", Some(&link), &pool).await.unwrap());
+        assert_eq!(
+            get("s1", &pool).await.unwrap().unwrap().server.modpack,
+            Some(link)
+        );
+        assert!(set_modpack("s1", None, &pool).await.unwrap());
+        assert!(
+            get("s1", &pool)
+                .await
+                .unwrap()
+                .unwrap()
+                .server
+                .modpack
+                .is_none()
+        );
+        assert!(!set_modpack("nope", None, &pool).await.unwrap());
+
+        assert!(
+            set_installation(
+                "s1",
+                Some("fabric"),
+                Some("1.21.1"),
+                Some("0.16.5"),
+                &pool
+            )
+            .await
+            .unwrap()
+        );
+        let server = get("s1", &pool).await.unwrap().unwrap().server;
+        assert_eq!(server.loader.as_deref(), Some("fabric"));
+        assert_eq!(server.game_version.as_deref(), Some("1.21.1"));
+        assert_eq!(server.loader_version.as_deref(), Some("0.16.5"));
+    }
+
+    #[tokio::test]
+    async fn modpack_links_of_every_source_round_trip() {
+        let pool = pool_with_server().await;
+        let link = SshServerModpack {
+            source: SshModpackSource::Curseforge,
+            project_id: Some("cf:10".to_owned()),
+            version_id: Some("cf:20".to_owned()),
+            name: "Pack".to_owned(),
+            version_number: Some("2.0".to_owned()),
+            file_name: None,
+        };
+        set_modpack("s1", Some(&link), &pool).await.unwrap();
+        assert_eq!(
+            get("s1", &pool).await.unwrap().unwrap().server.modpack,
+            Some(link)
+        );
+
+        let file = SshServerModpack {
+            source: SshModpackSource::File,
+            project_id: None,
+            version_id: None,
+            name: "Local".to_owned(),
+            version_number: None,
+            file_name: Some("local.mrpack".to_owned()),
+        };
+        set_modpack("s1", Some(&file), &pool).await.unwrap();
+        assert_eq!(
+            get("s1", &pool).await.unwrap().unwrap().server.modpack,
+            Some(file)
+        );
+    }
+}

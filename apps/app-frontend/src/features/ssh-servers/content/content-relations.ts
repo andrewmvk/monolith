@@ -41,7 +41,7 @@ export function nameFromFile(fileName: string) {
 	return dot > 0 ? fileName.slice(0, dot) : fileName
 }
 
-export function contentItemTitle(item: SshContentItem) {
+function contentItemTitle(item: SshContentItem) {
 	return item.project?.title ?? item.embedded_name ?? nameFromFile(item.file_name)
 }
 

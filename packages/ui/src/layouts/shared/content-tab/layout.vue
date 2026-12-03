@@ -808,12 +808,18 @@ function getUpdateAllCandidates(items: ContentItem[]) {
 }
 
 async function loadRecommendedUpdateVersions(items: ContentItem[]) {
+	let failed = false
 	const allIds = [...new Set(items.map((item) => item.update_version_id!))].sort()
 	const source = ctx.versionSource
 	const externalIds = source ? allIds.filter((id) => source.handles(id)) : []
 	const ids = allIds.filter((id) => !externalIds.includes(id))
 	const external =
-		source && externalIds.length > 0 ? await source.getVersions(externalIds).catch(() => []) : []
+		source && externalIds.length > 0
+			? await source.getVersions(externalIds).catch(() => {
+					failed = true
+					return []
+				})
+			: []
 	const batches = await Promise.all(
 		chunk(ids, 100).map(async (batch) => {
 			try {
@@ -828,11 +834,15 @@ async function loadRecommendedUpdateVersions(items: ContentItem[]) {
 				}
 				return versions
 			} catch {
+				failed = true
 				return []
 			}
 		}),
 	)
-	return new Map([...batches.flat(), ...external].map((version) => [version.id, version]))
+	return {
+		versions: new Map([...batches.flat(), ...external].map((version) => [version.id, version])),
+		failed,
+	}
 }
 
 async function openUpdateAll(items: ContentItem[]) {
@@ -884,8 +894,9 @@ async function openUpdateAll(items: ContentItem[]) {
 		)
 		if (requestId !== updateAllRequestId) return
 	}
-	const recommended = await recommendedPromise
+	const { versions: recommended, failed: failedToLoadRecommended } = await recommendedPromise
 	if (requestId !== updateAllRequestId) return
+	if (failedToLoadRecommended) failedToLoadVersions = true
 
 	updateAllItems.value = candidates.map((item) => {
 		const preferredVersionId = item.update_version_id!

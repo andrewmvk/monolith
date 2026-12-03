@@ -1,6 +1,6 @@
 import { defineMessages, injectNotificationManager, useVIntl } from '@modrinth/ui'
 import { useQueryClient } from '@tanstack/vue-query'
-import { type Ref, watch } from 'vue'
+import { type Ref, ref, watch } from 'vue'
 
 import { detectSshInstallation, setSshInstallation } from '@/platform/app-lib/ssh-install/commands'
 import type {
@@ -9,7 +9,7 @@ import type {
 } from '@/platform/app-lib/ssh-install/types'
 import type { SshServer } from '@/platform/app-lib/ssh-servers/types'
 
-import { isSshConnectionProblem } from '../error-messages'
+import { describeSshError, isSshConnectionProblem } from '../error-messages'
 import { invalidateSshServerInstallation } from '../queries'
 import { platformLabel } from './use-ssh-install'
 
@@ -21,6 +21,19 @@ const messages = defineMessages({
 	loadedText: {
 		id: 'app.ssh-servers.discovery.loaded-text',
 		defaultMessage: '{server} runs {platform}.',
+	},
+	detectFailed: {
+		id: 'app.ssh-servers.installation.detect-failed',
+		defaultMessage: 'Could not look at the server',
+	},
+	detectNothing: {
+		id: 'app.ssh-servers.installation.detect-nothing',
+		defaultMessage: 'Nothing detected',
+	},
+	detectNothingText: {
+		id: 'app.ssh-servers.installation.detect-nothing-text',
+		defaultMessage:
+			'The files on the server do not say which loader or Minecraft version it runs. Choose them with Edit.',
 	},
 })
 
@@ -72,6 +85,8 @@ export function fillEmptyInstallationFields(
  * game version, without blocking the page. Values recorded by Monolith on the server (its
  * manifest) are applied at once, filling only what is empty, and announced with a notification.
  * Values guessed from the server's files are only offered to `offer`, which asks the user.
+ *
+ * `detect` looks at the server when the user asks for it, and always offers what it finds.
  */
 export function useInstallationDiscovery(
 	server: Ref<SshServer | undefined>,
@@ -80,6 +95,33 @@ export function useInstallationDiscovery(
 	const { formatMessage } = useVIntl()
 	const { addNotification } = injectNotificationManager()
 	const queryClient = useQueryClient()
+	const detecting = ref(false)
+
+	async function detect() {
+		const current = server.value
+		if (!current || detecting.value) return
+		detecting.value = true
+		try {
+			const found = await detectSshInstallation(current.id)
+			if (found.loader || found.game_version || found.loader_version) {
+				offer(found)
+			} else {
+				addNotification({
+					type: 'info',
+					title: formatMessage(messages.detectNothing),
+					text: formatMessage(messages.detectNothingText),
+				})
+			}
+		} catch (error) {
+			addNotification({
+				type: 'error',
+				title: formatMessage(messages.detectFailed),
+				text: describeSshError(error, formatMessage),
+			})
+		} finally {
+			detecting.value = false
+		}
+	}
 
 	async function discover(current: SshServer) {
 		discoveredServers.add(current.id)
@@ -121,4 +163,6 @@ export function useInstallationDiscovery(
 		},
 		{ immediate: true },
 	)
+
+	return { detect, detecting }
 }

@@ -123,7 +123,7 @@ const messages = defineMessages({
 	rconTunnelRefused: {
 		id: 'app.ssh-servers.error.rcon-tunnel-refused',
 		defaultMessage:
-			'The SSH host does not allow port forwarding, and the RCON port cannot be reached directly. Allow TCP forwarding for this account, or open the RCON port to this computer.',
+			'The SSH host does not allow port forwarding, which commands need so the RCON password is not sent unencrypted. Allow TCP forwarding for this account.',
 	},
 	rconFailed: {
 		id: 'app.ssh-servers.error.rcon-failed',
@@ -142,6 +142,18 @@ const messages = defineMessages({
 		id: 'app.ssh-servers.error.install-checksum',
 		defaultMessage:
 			'The downloaded server file is damaged, so it was not put on the server. Try again.',
+	},
+	invalidInput: {
+		id: 'app.ssh-servers.error.invalid-input',
+		defaultMessage: 'One of the details is not valid.',
+	},
+	serverNotFound: {
+		id: 'app.ssh-servers.error.server-not-found',
+		defaultMessage: 'This server no longer exists in Monolith.',
+	},
+	contentDuplicate: {
+		id: 'app.ssh-servers.error.content-duplicate',
+		defaultMessage: 'This looks like it is already installed on the server.',
 	},
 })
 
@@ -177,6 +189,9 @@ const messageByCode: Record<string, MessageDescriptor> = {
 	ssh_install_unsupported: messages.installUnsupported,
 	ssh_install_unavailable: messages.installUnavailable,
 	ssh_install_checksum: messages.installChecksum,
+	ssh_invalid_input: messages.invalidInput,
+	ssh_server_not_found: messages.serverNotFound,
+	ssh_content_duplicate: messages.contentDuplicate,
 }
 
 /** Codes whose backend message carries details worth showing next to the localized text. */
@@ -187,6 +202,7 @@ const codesWithDetail = new Set([
 	'ssh_archive_invalid',
 	'ssh_rcon_unreachable',
 	'ssh_rcon_failed',
+	'ssh_invalid_input',
 ])
 
 /** Codes that mean the server cannot be reached or used at all, rather than one operation failing. */

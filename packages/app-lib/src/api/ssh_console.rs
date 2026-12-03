@@ -2,10 +2,10 @@
 //!
 //! The log is followed over SFTP. Commands go through RCON, which the
 //! Minecraft server offers on a TCP port; RCON is not encrypted, so it is
-//! reached through an SSH tunnel to the server's own loopback. Only when the
-//! SSH host forbids forwarding is the port contacted directly. The RCON
-//! password is read from `server.properties` when a connection is made and
-//! is never stored, logged or returned.
+//! reached through an SSH tunnel to the server's own loopback. A host that
+//! forbids forwarding cannot be used for commands, so the password is never
+//! sent in the clear. The RCON password is read from `server.properties` when
+//! a connection is made and is never stored, logged or returned.
 use crate::ErrorKind;
 use crate::api::ssh_files::with_client;
 use crate::api::ssh_properties;
@@ -19,9 +19,7 @@ use crate::ssh::rcon::{
 };
 use crate::ssh::validation::invalid;
 use secrecy::{ExposeSecret, SecretString};
-use serde::Deserialize;
 use serde::Serialize;
-use serde::de::IgnoredAny;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::sleep;
@@ -54,12 +52,9 @@ pub struct SshConsoleCapabilities {
 /// error.
 #[derive(Debug, Serialize)]
 pub struct SshServerStatus {
-    /// The address that was pinged.
-    pub address: String,
     pub online: bool,
     pub players_online: Option<i32>,
     pub players_max: Option<i32>,
-    pub motd: Option<String>,
     pub version: Option<String>,
     pub latency_ms: Option<i64>,
 }
@@ -134,13 +129,17 @@ fn parse_port(value: Option<&str>, default: u16) -> u16 {
         .unwrap_or(default)
 }
 
+fn game_port(file: Option<&PropertiesFile>) -> u16 {
+    parse_port(
+        file.and_then(|file| file.get("server-port")),
+        DEFAULT_SERVER_PORT,
+    )
+}
+
 #[tracing::instrument]
 pub async fn capabilities(id: &str) -> crate::Result<SshConsoleCapabilities> {
     let file = ssh_properties::load(id).await?;
-    let server_port = parse_port(
-        file.as_ref().and_then(|file| file.get("server-port")),
-        DEFAULT_SERVER_PORT,
-    );
+    let server_port = game_port(file.as_ref());
     let logs = with_client(id, Retry::Safe, |client| async move {
         Ok(client.file_status(LOG_FILE).await?.is_some())
     })
@@ -154,14 +153,20 @@ pub async fn capabilities(id: &str) -> crate::Result<SshConsoleCapabilities> {
 
 /// Pings the server at its join address and, when that does not answer, at
 /// its SSH host on `server_port`, since a join address can be unreachable
-/// from this computer while the server runs. This does not use SSH.
+/// from this computer while the server runs. `server_port` is the game port;
+/// without it, the one in `server.properties` is used.
 #[tracing::instrument]
 pub async fn status(
     id: &str,
     server_port: Option<u16>,
 ) -> crate::Result<SshServerStatus> {
     let server = ssh_servers::require(id).await?;
-    let port = server_port.unwrap_or(DEFAULT_SERVER_PORT);
+    let port = match server_port {
+        Some(port) => port,
+        None => {
+            game_port(ssh_properties::load(id).await.ok().flatten().as_ref())
+        }
+    };
     let host_address = if server.host.contains(':') {
         format!("[{}]:{port}", server.host)
     } else {
@@ -175,82 +180,21 @@ pub async fn status(
     for address in &addresses {
         if let Ok(status) = get_server_status(address, None).await {
             return Ok(SshServerStatus {
-                address: address.clone(),
                 online: true,
                 players_online: status.players.as_ref().map(|p| p.online),
                 players_max: status.players.as_ref().map(|p| p.max),
-                motd: status
-                    .description
-                    .and_then(|raw| {
-                        serde_json::from_str::<ChatComponent>(raw.get()).ok()
-                    })
-                    .and_then(|value| plain_text(&value)),
                 version: status.version.map(|version| version.name),
                 latency_ms: status.ping,
             });
         }
     }
     Ok(SshServerStatus {
-        address: addresses.swap_remove(0),
         online: false,
         players_online: None,
         players_max: None,
-        motd: None,
         version: None,
         latency_ms: None,
     })
-}
-
-/// A chat component as a server sends its MOTD: plain text, a list of
-/// components, or an object with `text` and `extra`. Anything else carries no
-/// text.
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum ChatComponent {
-    Text(String),
-    Parts(Vec<ChatComponent>),
-    Object {
-        text: Option<Box<ChatComponent>>,
-        extra: Option<Box<ChatComponent>>,
-    },
-    Other(IgnoredAny),
-}
-
-impl ChatComponent {
-    fn collect(&self, out: &mut String) {
-        match self {
-            Self::Text(text) => out.push_str(text),
-            Self::Parts(items) => {
-                items.iter().for_each(|item| item.collect(out));
-            }
-            Self::Object { text, extra } => {
-                if let Some(text) = text {
-                    text.collect(out);
-                }
-                if let Some(extra) = extra {
-                    extra.collect(out);
-                }
-            }
-            Self::Other(_) => {}
-        }
-    }
-}
-
-/// The text of a chat component, without formatting.
-fn plain_text(description: &ChatComponent) -> Option<String> {
-    let mut raw = String::new();
-    description.collect(&mut raw);
-    let mut text = String::with_capacity(raw.len());
-    let mut characters = raw.chars();
-    while let Some(character) = characters.next() {
-        if character == '\u{a7}' {
-            characters.next();
-        } else {
-            text.push(character);
-        }
-    }
-    let text = text.trim();
-    (!text.is_empty()).then(|| text.to_owned())
 }
 
 /// Starts following the log of a server for `owner` and reports through
@@ -274,22 +218,9 @@ pub fn stop_tails_of(owner: &str) {
 }
 
 fn is_fatal(error: &crate::Error) -> bool {
-    matches!(
-        error.downcast_ref::<ErrorKind>(),
-        Some(
-            ErrorKind::SshHostKeyUnknown { .. }
-                | ErrorKind::SshHostKeyChanged { .. }
-                | ErrorKind::SshAuthFailed
-                | ErrorKind::SshSecretMissing
-                | ErrorKind::SshSecretUnreadable
-                | ErrorKind::SshKeyFileUnreadable(_)
-                | ErrorKind::SshKeyPassphraseRequired
-                | ErrorKind::SshKeyInvalid
-                | ErrorKind::SshSftpUnavailable
-                | ErrorKind::SshServerNotFound(_)
-                | ErrorKind::SshNotADirectory(_)
-        )
-    )
+    error
+        .downcast_ref::<ErrorKind>()
+        .is_some_and(ErrorKind::is_permanent_ssh_failure)
 }
 
 async fn poll_once(
@@ -405,16 +336,14 @@ fn command_too_long() -> crate::Error {
 }
 
 async fn connect_rcon(id: &str) -> crate::Result<RconClient<BoxedStream>> {
-    let server = ssh_servers::require(id).await?;
     let file = ssh_properties::load(id).await?;
     let settings = RconSettings::from_properties(file.as_ref())?;
     drop(file);
 
     let stream = with_client(id, Retry::Safe, |client| {
-        let (host, settings) = (&server.host, &settings);
+        let settings = &settings;
         async move {
-            rcon::open_stream(&client, host, &settings.target, settings.port)
-                .await
+            rcon::open_stream(&client, &settings.target, settings.port).await
         }
     })
     .await?;
@@ -525,22 +454,5 @@ mod tests {
         assert_eq!(parse_port(Some("70000"), 1), 1);
         assert_eq!(parse_port(Some(" 25566 "), 1), 25566);
         assert_eq!(parse_port(None, 7), 7);
-    }
-
-    #[test]
-    fn extracts_plain_text_from_a_motd() {
-        let text = |json: &str| {
-            plain_text(&serde_json::from_str::<ChatComponent>(json).unwrap())
-        };
-        assert_eq!(
-            text(r#""§aA §lMinecraft§r Server""#).as_deref(),
-            Some("A Minecraft Server")
-        );
-        assert_eq!(
-            text(r#"{"text":"Hello ","extra":[{"text":"world","bold":true}]}"#)
-                .as_deref(),
-            Some("Hello world")
-        );
-        assert_eq!(text(r#"{"text":"  "}"#), None);
     }
 }

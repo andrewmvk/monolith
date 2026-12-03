@@ -27,6 +27,7 @@ import { sshConsoleKeys } from '../console/queries'
 import { sshContentKeys } from '../content/queries'
 import { describeSshError, useSshFailureNotifier } from '../error-messages'
 import { sshFileKeys } from '../files/queries'
+import { sshPropertiesKeys } from '../settings-modal/queries'
 import { sshBackupKeys } from './queries'
 
 type OperationType = 'create' | 'restore'
@@ -244,7 +245,7 @@ export function useSshBackups(serverId: MaybeRefOrGetter<string>) {
 			void queryClient.invalidateQueries({ queryKey: sshFileKeys.all(id) })
 			void queryClient.invalidateQueries({ queryKey: sshContentKeys.all(id) })
 			void queryClient.invalidateQueries({ queryKey: sshConsoleKeys.all(id) })
-			void queryClient.invalidateQueries({ queryKey: ['ssh-server-properties', id] })
+			void queryClient.invalidateQueries({ queryKey: sshPropertiesKeys.all(id) })
 			void refreshBackups(id)
 		}
 	}

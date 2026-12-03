@@ -1,10 +1,11 @@
 <template>
 	<div class="relative flex select-none flex-col gap-6">
 		<ServerManageStats
-			v-if="statsAvailable || statsPending"
+			v-if="server && (statsAvailable || statsPending)"
+			:key="server.id"
 			:data="stats"
 			:loading="!statsAvailable"
-			:server-id="server?.id"
+			:server-id="server.id"
 			:storage-link="filesLink"
 		/>
 		<div

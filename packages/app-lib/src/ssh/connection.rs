@@ -23,6 +23,7 @@ use tokio::time::timeout;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 const AUTH_TIMEOUT: Duration = Duration::from_secs(30);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
+const CHANNEL_TIMEOUT: Duration = Duration::from_secs(15);
 const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(30);
 const KEEPALIVE_MAX: usize = 3;
 const CHANNEL_WINDOW_SIZE: u32 = 4 * 1024 * 1024;
@@ -337,19 +338,24 @@ impl SshConnection {
     async fn open_sftp_stream(
         &self,
     ) -> crate::Result<ChannelStream<client::Msg>> {
-        let mut channel = self
-            .handle
-            .channel_open_session()
+        let open = async {
+            let mut channel = self
+                .handle
+                .channel_open_session()
+                .await
+                .map_err(|_| ErrorKind::SshDisconnected)?;
+            channel
+                .request_subsystem(true, "sftp")
+                .await
+                .map_err(|_| ErrorKind::SshDisconnected)?;
+            if !wait_for_channel_reply(&mut channel).await {
+                return Err(ErrorKind::SshSftpUnavailable.into());
+            }
+            Ok(channel.into_stream())
+        };
+        timeout(CHANNEL_TIMEOUT, open)
             .await
-            .map_err(|_| ErrorKind::SshDisconnected)?;
-        channel
-            .request_subsystem(true, "sftp")
-            .await
-            .map_err(|_| ErrorKind::SshDisconnected)?;
-        if !wait_for_channel_reply(&mut channel).await {
-            return Err(ErrorKind::SshSftpUnavailable.into());
-        }
-        Ok(channel.into_stream())
+            .map_err(|_| timed_out("opening the SFTP channel"))?
     }
 
     /// Opens the SFTP subsystem on a new channel.
@@ -364,9 +370,13 @@ impl SshConnection {
         config: SftpConfig,
     ) -> crate::Result<SftpSession> {
         let stream = self.open_sftp_stream().await?;
-        SftpSession::new_with_config(stream, config)
-            .await
-            .map_err(|_| ErrorKind::SshSftpUnavailable.into())
+        timeout(
+            CHANNEL_TIMEOUT,
+            SftpSession::new_with_config(stream, config),
+        )
+        .await
+        .map_err(|_| timed_out("starting SFTP"))?
+        .map_err(|_| ErrorKind::SshSftpUnavailable.into())
     }
 
     /// Opens the SFTP subsystem on a new channel without the high-level
@@ -378,9 +388,9 @@ impl SshConnection {
     ) -> crate::Result<(RawSftpSession, Version)> {
         let stream = self.open_sftp_stream().await?;
         let session = RawSftpSession::new_with_config(stream, config);
-        let version = session
-            .init()
+        let version = timeout(CHANNEL_TIMEOUT, session.init())
             .await
+            .map_err(|_| timed_out("starting SFTP"))?
             .map_err(|_| ErrorKind::SshSftpUnavailable)?;
         Ok((session, version))
     }

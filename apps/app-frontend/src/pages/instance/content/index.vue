@@ -7,7 +7,7 @@
 					ref="unknownFileWarningModal"
 					mode="mod"
 					:file-name="unknownFileName"
-					@cancel="resolveUnknownFileWarning(false)"
+					@cancel="cancelUnknownFileWarning"
 					@continue="handleUnknownFileContinue"
 				/>
 				<ShareModalWrapper
@@ -149,11 +149,11 @@ import {
 } from '@/helpers/instance'
 import { type InstanceContentData, loadInstanceContentData } from '@/helpers/instance-content'
 import { listenNativeDragDrop } from '@/helpers/native-drag-drop'
-import { get as getSettings, set as setSettings } from '@/helpers/settings'
 import { set_synced_pack_enabled, syncedPackKeys } from '@/helpers/synced-packs'
 import type { CacheBehaviour } from '@/helpers/types'
 import { highlightModInInstance } from '@/helpers/utils.js'
 import { injectContentInstall } from '@/providers/content-install'
+import { useUnknownFileWarning } from '@/shared/composables/use-unknown-file-warning'
 
 import { injectInstancePage } from '../instance-context'
 import { instanceContentQueryOptions, instanceKeys } from '../query-options'
@@ -356,9 +356,13 @@ const managedContentModal = ref<InstanceType<typeof ManagedContentModal> | null>
 const modpackUpdateConfirmModal = ref<InstanceType<typeof ConfirmModpackUpdateModal> | null>()
 const sharedDisableConfirmModal = ref<InstanceType<typeof ConfirmDisableModal> | null>()
 const pendingManagedContentDisableItems = ref<ContentItem[]>([])
-const unknownFileWarningModal = ref<InstanceType<typeof UnknownFileWarningModal> | null>()
-const unknownFileName = ref('')
-let resolveUnknownFileConfirmation: ((confirmed: boolean) => void) | null = null
+const {
+	modal: unknownFileWarningModal,
+	fileName: unknownFileName,
+	confirmInstallation: confirmUnknownFileInstallation,
+	cancel: cancelUnknownFileWarning,
+	proceed: handleUnknownFileContinue,
+} = useUnknownFileWarning()
 
 const modpackContentQueryKey = computed(() => instanceKeys.linkedContent(instance.value.id))
 const modpackContentQuery = useQuery({
@@ -787,39 +791,6 @@ async function handleUploadFiles() {
 					: formatMessage(messages.projectsWereAdded, { count: names.length }),
 		})
 	}
-}
-
-function confirmUnknownFileInstallation(fileName: string) {
-	if (!appSettings.warnOnUnknownModpacks) {
-		return Promise.resolve(true)
-	}
-
-	unknownFileName.value = fileName
-	return new Promise<boolean>((resolve) => {
-		resolveUnknownFileConfirmation = resolve
-		void nextTick(() => unknownFileWarningModal.value?.show())
-	})
-}
-
-function resolveUnknownFileWarning(confirmed: boolean) {
-	const resolve = resolveUnknownFileConfirmation
-	resolveUnknownFileConfirmation = null
-	unknownFileName.value = ''
-	resolve?.(confirmed)
-}
-
-async function handleUnknownFileContinue(dontShowAgain: boolean) {
-	if (dontShowAgain) {
-		appSettings.warnOnUnknownModpacks = false
-		try {
-			const settings = await getSettings()
-			settings.warn_on_unknown_modpacks = false
-			await setSettings(settings)
-		} catch (error) {
-			handleError(error as Error)
-		}
-	}
-	resolveUnknownFileWarning(true)
 }
 
 type ContentToggleVariables = {

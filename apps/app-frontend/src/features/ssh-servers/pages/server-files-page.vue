@@ -23,13 +23,12 @@ import { useRoute } from 'vue-router'
 import SshConnectionProblem from '../files/connection-problem.vue'
 import { useSshFileManager } from '../files/use-ssh-file-manager'
 import { useQueryConnectionProblem } from '../use-connection-problem'
-import { useSshRouteServerId } from '../use-ssh-route-server-id'
 import { injectSshServerPage } from './context'
 
 const route = useRoute()
 const serverPage = injectSshServerPage()
 
-const serverId = useSshRouteServerId()
+const serverId = computed(() => serverPage.server.value?.id ?? '')
 
 const { context, directoryQuery, refresh } = useSshFileManager(
 	serverId,

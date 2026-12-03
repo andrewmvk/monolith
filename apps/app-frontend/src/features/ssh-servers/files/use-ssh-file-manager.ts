@@ -542,7 +542,7 @@ export function useSshFileManager(
 	const context: FileManagerContext = {
 		items,
 		loading: directoryQuery.isLoading,
-		error: computed(() => (directoryQuery.error.value as Error | null) ?? null),
+		error: computed(() => directoryQuery.error.value ?? null),
 		currentPath,
 		navigateTo,
 		editingFile,

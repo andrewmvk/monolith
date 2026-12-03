@@ -1,15 +1,16 @@
 //! Asking the official sources which jar a loader and version stand for.
 //!
-//! The only requests made are to Mojang's launcher metadata, Fabric's meta
-//! server, the PaperMC downloads API and the Purpur API, for the version the
-//! user picked.
+//! The only requests made are to Modrinth's launcher metadata (the Minecraft
+//! versions and the loader versions of Fabric), Fabric's meta server, the
+//! PaperMC downloads API and the Purpur API, for the version the user
+//! picked.
 use super::source::{
     FABRIC_META_URL, InstallPlatform, JarSource, fabric_source,
     paper_build_url, paper_source, pick_fabric_installer, purpur_build_url,
     purpur_source, vanilla_source,
 };
 use crate::ErrorKind;
-use crate::ssh::validation::{validate_game_version, validate_loader_version};
+use crate::ssh::content::pack::pick_loader_version;
 use crate::state::State;
 use crate::util::fetch;
 use minecraft_meta_manifest::minecraft::VersionManifest;
@@ -44,18 +45,33 @@ async fn get_bytes(
         })
 }
 
+/// The newest stable version of `loader` for `game_version`, from the loader
+/// versions Modrinth's launcher metadata lists. `None` when there is none.
+pub async fn default_loader_version(
+    loader: &str,
+    game_version: &str,
+) -> crate::Result<Option<String>> {
+    let key = if loader.eq_ignore_ascii_case("neoforge") {
+        "neo".to_owned()
+    } else {
+        loader.to_ascii_lowercase()
+    };
+    let manifest = crate::api::metadata::get_loader_versions(&key).await?;
+    Ok(pick_loader_version(&manifest, game_version))
+}
+
 /// Works out the jar for `platform` at `game_version`. `loader_version` is
 /// the Fabric loader version or the Paper or Purpur build; when it is
-/// missing, the newest stable Fabric loader or the latest build is used.
+/// missing, the newest stable Fabric loader or the latest build is used. The
+/// versions must be validated by the caller, since they go into URLs.
 pub async fn resolve_source(
     state: &State,
     platform: InstallPlatform,
     game_version: &str,
     loader_version: Option<&str>,
 ) -> crate::Result<JarSource> {
-    let game_version = validate_game_version(Some(game_version))?
-        .ok_or_else(|| unavailable("a Minecraft version".to_owned()))?;
-    let loader_version = validate_loader_version(loader_version)?;
+    let game_version = game_version.to_owned();
+    let loader_version = loader_version.map(str::to_owned);
     match platform {
         InstallPlatform::Vanilla => resolve_vanilla(state, &game_version).await,
         InstallPlatform::Fabric => {
@@ -119,17 +135,11 @@ async fn resolve_fabric(
 ) -> crate::Result<JarSource> {
     let loader_version = match loader_version {
         Some(version) => version,
-        None => {
-            let manifest =
-                crate::api::metadata::get_loader_versions("fabric").await?;
-            crate::ssh::content::pack::pick_loader_version(
-                &manifest,
-                game_version,
-            )
+        None => default_loader_version("fabric", game_version)
+            .await?
             .ok_or_else(|| {
                 unavailable(format!("Fabric for Minecraft {game_version}"))
-            })?
-        }
+            })?,
     };
     let installers =
         get_bytes(state, &format!("{FABRIC_META_URL}/installer"), || {

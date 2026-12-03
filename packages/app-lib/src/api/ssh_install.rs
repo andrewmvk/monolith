@@ -108,12 +108,14 @@ pub async fn install(
     let game_version =
         validate_game_version(change.game_version.as_deref())?
             .ok_or_else(|| invalid("game version", "must be chosen"))?;
+    let requested_loader_version =
+        validate_loader_version(change.loader_version.as_deref())?;
 
     let source = resolve_source(
         &state,
         platform,
         &game_version,
-        change.loader_version.as_deref(),
+        requested_loader_version.as_deref(),
     )
     .await?;
     check_cancelled(cancel)?;
@@ -135,7 +137,7 @@ pub async fn install(
     .await?;
 
     let loader_version = if platform.has_loader_version() {
-        source.loader_version.clone()
+        validate_loader_version(source.loader_version.as_deref())?
     } else {
         None
     };

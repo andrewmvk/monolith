@@ -89,6 +89,30 @@ pub enum PackDependency {
     Minecraft,
 }
 
+impl PackDependency {
+    /// The loader this dependency names, or `None` for Minecraft itself.
+    pub fn loader(self) -> Option<ModLoader> {
+        match self {
+            Self::Forge => Some(ModLoader::Forge),
+            Self::NeoForge => Some(ModLoader::NeoForge),
+            Self::FabricLoader => Some(ModLoader::Fabric),
+            Self::QuiltLoader => Some(ModLoader::Quilt),
+            Self::Minecraft => None,
+        }
+    }
+
+    /// The dependency that names `loader`, or `None` for vanilla.
+    pub fn for_loader(loader: ModLoader) -> Option<Self> {
+        match loader {
+            ModLoader::Forge => Some(Self::Forge),
+            ModLoader::NeoForge => Some(Self::NeoForge),
+            ModLoader::Fabric => Some(Self::FabricLoader),
+            ModLoader::Quilt => Some(Self::QuiltLoader),
+            ModLoader::Vanilla => None,
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone)]
 #[serde(rename_all = "camelCase", tag = "type")]
 pub enum CreatePackLocation {
@@ -599,24 +623,12 @@ pub async fn set_instance_information(
     let mut loader_version = None;
 
     for (key, value) in dependencies {
-        match key {
-            PackDependency::Forge => {
-                mod_loader = Some(ModLoader::Forge);
+        match key.loader() {
+            Some(loader) => {
+                mod_loader = Some(loader);
                 loader_version = Some(value);
             }
-            PackDependency::NeoForge => {
-                mod_loader = Some(ModLoader::NeoForge);
-                loader_version = Some(value);
-            }
-            PackDependency::FabricLoader => {
-                mod_loader = Some(ModLoader::Fabric);
-                loader_version = Some(value);
-            }
-            PackDependency::QuiltLoader => {
-                mod_loader = Some(ModLoader::Quilt);
-                loader_version = Some(value);
-            }
-            PackDependency::Minecraft => game_version = Some(value),
+            None => game_version = Some(value),
         }
     }
 

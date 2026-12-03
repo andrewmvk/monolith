@@ -50,14 +50,7 @@ impl ContentKind {
     }
 
     pub fn from_name(name: &str) -> Option<Self> {
-        match name {
-            "mod" => Some(Self::Mod),
-            "plugin" => Some(Self::Plugin),
-            "datapack" => Some(Self::Datapack),
-            "resourcepack" => Some(Self::ResourcePack),
-            "shader" => Some(Self::Shader),
-            _ => None,
-        }
+        Self::ALL.into_iter().find(|kind| kind.as_str() == name)
     }
 
     /// The kind of content of a CurseForge project, or `None` for a modpack.
@@ -129,6 +122,8 @@ pub enum Side {
 }
 
 impl Side {
+    pub const ALL: [Self; 3] = [Self::Server, Self::Client, Self::Both];
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Server => "server",
@@ -138,11 +133,10 @@ impl Side {
     }
 
     pub fn from_db(value: &str) -> Self {
-        match value {
-            "server" => Self::Server,
-            "client" => Self::Client,
-            _ => Self::Both,
-        }
+        Self::ALL
+            .into_iter()
+            .find(|side| side.as_str() == value)
+            .unwrap_or(Self::Both)
     }
 }
 
@@ -355,7 +349,7 @@ pub fn safe_level_name(configured: Option<&str>) -> String {
 mod tests {
     use super::*;
 
-    const SIDES: [Side; 3] = [Side::Server, Side::Client, Side::Both];
+    const SIDES: [Side; 3] = Side::ALL;
 
     #[test]
     fn side_maps_to_the_server_and_player_toggles() {

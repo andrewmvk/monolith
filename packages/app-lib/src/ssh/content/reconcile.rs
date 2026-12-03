@@ -109,6 +109,28 @@ fn find_renames(
     renamed
 }
 
+/// Clears the projects in `gone` from the dependency links of every entry,
+/// for content that was removed or replaced and so no longer brings anything
+/// in. Returns the rows that changed.
+pub fn clear_parent_links(
+    entries: &mut [Entry],
+    gone: &HashSet<String>,
+) -> Vec<ContentRow> {
+    if gone.is_empty() {
+        return Vec::new();
+    }
+    let mut changed = Vec::new();
+    for entry in entries {
+        let links = &mut entry.row.dependency_of;
+        let before = links.len();
+        links.retain(|parent| !gone.contains(parent));
+        if links.len() != before {
+            changed.push(entry.row.clone());
+        }
+    }
+    changed
+}
+
 /// Matches the stored rows with the files found. A file whose size or
 /// modification time changed is a different file, so what was learned from
 /// its bytes is dropped, but the flags the user set are kept. The file name
@@ -125,6 +147,7 @@ pub fn merge_scan(
         .collect();
     let mut renamed = find_renames(&files, &stored);
     let mut outcome = MergeOutcome::default();
+    let mut gone: HashSet<String> = HashSet::new();
 
     for file in files {
         let moved = renamed.remove(&file.path).map(|mut row| {
@@ -150,6 +173,16 @@ pub fn merge_scan(
             outcome.changed.push(row.clone());
         }
         outcome.entries.push(Entry { file, row });
+    }
+    gone.extend(stored.values().filter_map(|row| row.project_id.clone()));
+    for entry in &outcome.entries {
+        if let Some(project) = &entry.row.project_id {
+            gone.remove(project);
+        }
+    }
+    for row in clear_parent_links(&mut outcome.entries, &gone) {
+        outcome.changed.retain(|changed| changed.path != row.path);
+        outcome.changed.push(row);
     }
     outcome.removed = stored.into_keys().collect();
     outcome.removed.sort();

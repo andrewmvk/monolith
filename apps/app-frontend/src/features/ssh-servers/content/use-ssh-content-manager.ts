@@ -1,37 +1,26 @@
-import type { Labrinth } from '@modrinth/api-client'
-import {
-	CheckIcon,
-	ClipboardCopyIcon,
-	FolderOpenIcon,
-	SlashIcon,
-	TrashIcon,
-} from '@modrinth/assets'
+import { CheckIcon, ClipboardCopyIcon, FolderOpenIcon, SlashIcon } from '@modrinth/assets'
 import {
 	type ButtonMenuOption,
 	commonMessages,
 	type ConfirmEnvironmentModal,
+	type ContentDependencyWarning,
 	type ContentItem,
 	type ContentManagerContext,
 	type ContentSide,
-	type ContentUpdaterModal,
 	type ContentWarningType,
 	defineMessages,
 	formatContentTypeSentence,
 	hasDetectedEnvironment,
-	injectModrinthClient,
-	injectNotificationManager,
 	isIncompatibleEnvironment,
 	isRequiredEnvironment,
 	type ManagedContentData,
 	type ManagedContentModal,
 	type ShareModal,
 	summarizeManagedContent,
-	type UnknownFileWarningModal,
-	type UpdateAllSelection,
 	useVIntl,
 } from '@modrinth/ui'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
-import { computed, type MaybeRefOrGetter, nextTick, ref, shallowRef, toValue } from 'vue'
+import { computed, type MaybeRefOrGetter, ref, shallowRef, toValue } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { useAppSettings } from '@/composables/use-app-settings'
@@ -41,26 +30,21 @@ import {
 	isCurseForgeId,
 	projectPagePath,
 } from '@/features/curseforge/adapters'
-import { is_file_on_modrinth } from '@/helpers/instance'
-import { get as getSettings, set as setSettings } from '@/helpers/settings'
 import {
-	addSshContentFiles,
 	deleteSshContent,
 	setSshContentEnabled,
 	setSshContentSides,
-	updateSshContent,
 } from '@/platform/app-lib/ssh-content/commands'
 import type {
 	SshContent,
 	SshContentItem,
 	SshContentKind,
-	SshUpdateItem,
 } from '@/platform/app-lib/ssh-content/types'
 import type { SshServer } from '@/platform/app-lib/ssh-servers/types'
-import { pickLocalPaths } from '@/platform/native-paths'
 
 import { SSH_BROWSE_WORLD_ID, toSshBrowseServerId } from '../browse-context'
 import { describeSshError, isSshConnectionProblem, useSshFailureNotifier } from '../error-messages'
+import { contentKindForLoader } from '../installation/platforms'
 import { useSshModpackProject } from '../modpack/use-modpack-project'
 import { sshServerPath } from '../use-ssh-server-details'
 import {
@@ -74,9 +58,11 @@ import {
 	toRelationEntries,
 } from './content-relations'
 import { memoizePerItem } from './item-memo'
-import { sshContentKeys, sshContentQueryOptions } from './queries'
+import { requestContentRefresh, sshContentKeys, sshContentQueryOptions } from './queries'
 import { useConfirmationModal } from './use-confirmation-modal'
 import { useEmbeddedIconUrls } from './use-embedded-icon-urls'
+import { useSshContentUpdater } from './use-ssh-content-updater'
+import { useSshContentUpload } from './use-ssh-content-upload'
 
 const messages = defineMessages({
 	busy: {
@@ -131,35 +117,6 @@ const messages = defineMessages({
 		id: 'app.ssh-servers.content.failed-to-update',
 		defaultMessage: 'Failed to update content',
 	},
-	failedToUpload: {
-		id: 'app.ssh-servers.content.failed-to-upload',
-		defaultMessage: 'Failed to upload file',
-	},
-	uploadedTitle: {
-		id: 'app.ssh-servers.content.uploaded-title',
-		defaultMessage: 'Successfully uploaded',
-	},
-	uploadedOne: {
-		id: 'app.ssh-servers.content.uploaded-one',
-		defaultMessage: '"{name}" was added',
-	},
-	uploadedMany: {
-		id: 'app.ssh-servers.content.uploaded-many',
-		defaultMessage: '{count} projects were added',
-	},
-	deleteTitle: {
-		id: 'app.ssh-servers.content.delete-title',
-		defaultMessage: 'Delete {itemType}',
-	},
-	deleteDescription: {
-		id: 'app.ssh-servers.content.delete-description',
-		defaultMessage:
-			'Deleting content can permanently affect your world and may cause missing content or unexpected issues when the server loads again.',
-	},
-	deleteButton: {
-		id: 'app.ssh-servers.content.delete-button',
-		defaultMessage: 'Delete {count, number} {itemType}',
-	},
 	disableTitle: {
 		id: 'app.ssh-servers.content.disable-title',
 		defaultMessage: 'Disable {itemType}',
@@ -180,27 +137,6 @@ const messages = defineMessages({
 	},
 })
 
-/** The kind of content the browse and upload actions work with, by the loader the server runs. */
-function contentKindForLoader(loader: string | null | undefined): SshContentKind {
-	switch (loader?.toLowerCase()) {
-		case 'paper':
-		case 'purpur':
-		case 'spigot':
-		case 'bukkit':
-			return 'plugin'
-		case 'vanilla':
-			return 'datapack'
-		default:
-			return 'mod'
-	}
-}
-
-function sortVersionsByPublishedDate(versions: Labrinth.Versions.v2.Version[]) {
-	return [...versions].sort(
-		(a, b) => new Date(b.date_published).getTime() - new Date(a.date_published).getTime(),
-	)
-}
-
 /**
  * The content tab of a self-hosted server. It implements the content layout's context over the
  * server's SFTP session, the way the Hosting content tab and the local instance's content page
@@ -214,17 +150,12 @@ export function useSshContentManager(
 	options?: { openInstallationSettings?: () => void },
 ) {
 	const { formatMessage, locale } = useVIntl()
-	const { addNotification, handleError } = injectNotificationManager()
 	const queryClient = useQueryClient()
-	const client = injectModrinthClient()
 	const router = useRouter()
 	const appSettings = useAppSettings()
 
 	const environmentModal = ref<InstanceType<typeof ConfirmEnvironmentModal>>()
 	const shareModal = ref<InstanceType<typeof ShareModal>>()
-	const unknownFileModal = ref<InstanceType<typeof UnknownFileWarningModal>>()
-	const updaterModal = ref<InstanceType<typeof ContentUpdaterModal>>()
-	const unknownFileName = ref('')
 	const confirmation = useConfirmationModal()
 
 	const ready = computed(() => !!toValue(server)?.loader && !!toValue(server)?.game_version)
@@ -569,17 +500,23 @@ export function useSshContentManager(
 		)
 	}
 
-	function confirmDeleteItems(items: ContentItem[]) {
-		if (appSettings.skipNonEssentialWarnings) return Promise.resolve(true)
-		const itemType = formatContentTypeSentence(formatMessage, type.value, items.length)
-		return confirmation.ask({
-			title: formatMessage(messages.deleteTitle, { itemType }),
-			description: formatMessage(messages.deleteDescription),
-			proceedLabel: formatMessage(messages.deleteButton, { count: items.length, itemType }),
-			proceedIcon: TrashIcon,
-			danger: true,
-			requiredBy: dependentEntries(lossesOf(items)),
-		})
+	/**
+	 * The enabled content that needs what is being deleted, from the links recorded when it was
+	 * installed. The layout shows the shared dependency warning for it before it asks to delete.
+	 */
+	function getDeleteDependencyWarning(items: ContentItem[]): ContentDependencyWarning | null {
+		if (appSettings.skipNonEssentialWarnings) return null
+		const dependents = affectedDependents(relations.value, lossesOf(items))
+		if (dependents.length === 0) return null
+		return {
+			items,
+			dependents: dependents.map((dependent) => ({
+				item: toContentItem(dependent),
+				dependencies: items.filter((item) =>
+					relations.value.get(item.id)?.requiredBy.some((other) => other.path === dependent.path),
+				),
+			})),
+		}
 	}
 
 	/** Disabling asks first only when enabled content that needs what is switched off would be left behind. */
@@ -608,133 +545,15 @@ export function useSshContentManager(
 		}
 	}
 
-	const updatingProject = ref<ContentItem | null>(null)
-	const loadingChangelog = ref(false)
-	const updatingProjectId = computed(() => {
-		const item = updatingProject.value
-		return item && !item.external ? item.project.id : null
+	const updater = useSshContentUpdater({
+		serverId,
+		items: contentItems,
+		isBusy,
+		progressByPath,
+		runOperation,
+		reload,
+		failureTitle: () => formatMessage(messages.failedToUpdate),
 	})
-	const projectVersionsQuery = useQuery({
-		queryKey: computed(() => ['labrinth', 'versions', 'v2', updatingProjectId.value]),
-		queryFn: () =>
-			isCurseForgeId(updatingProjectId.value)
-				? curseForgeVersionSource.getProjectVersions(updatingProjectId.value!)
-				: client.labrinth.versions_v2.getProjectVersions(updatingProjectId.value!, {
-						include_changelog: false,
-					}),
-		enabled: computed(() => !!updatingProjectId.value),
-	})
-	const updatingProjectVersions = computed(() =>
-		sortVersionsByPublishedDate(projectVersionsQuery.data.value ?? []),
-	)
-
-	function resetUpdateState() {
-		updatingProject.value = null
-		loadingChangelog.value = false
-	}
-
-	async function runUpdate(updates: SshUpdateItem[], onProgress?: (completed: number) => void) {
-		if (updates.length === 0) return
-		const paths = updates.map((update) => update.path)
-		progressByPath.value = {
-			...progressByPath.value,
-			...Object.fromEntries(paths.map((path) => [path, 0])),
-		}
-		try {
-			await runOperation((operationId) =>
-				updateSshContent(toValue(serverId), updates, operationId, (progress) => {
-					onProgress?.(progress.files_done)
-					const percent =
-						progress.bytes_total > 0 ? (progress.bytes_done / progress.bytes_total) * 100 : 0
-					progressByPath.value = {
-						...progressByPath.value,
-						...Object.fromEntries(paths.map((path) => [path, percent])),
-					}
-				}),
-			)
-		} catch (failure) {
-			notifyFailure(formatMessage(messages.failedToUpdate), failure)
-			throw failure
-		} finally {
-			progressByPath.value = Object.fromEntries(
-				Object.entries(progressByPath.value).filter(([path]) => !paths.includes(path)),
-			)
-			void reload()
-		}
-	}
-
-	async function updateItem(id: string) {
-		const item = contentItems.value.find((candidate) => candidate.id === id)
-		if (!item?.has_update || item.external) return
-		updatingProject.value = item
-		loadingChangelog.value = false
-		await nextTick()
-		updaterModal.value?.show(item.update_version_id ?? undefined)
-	}
-
-	async function switchVersion(item: ContentItem) {
-		if (item.external || !item.version?.id) return
-		updatingProject.value = item
-		loadingChangelog.value = false
-		await nextTick()
-		updaterModal.value?.show(item.version.id, { switchMode: true })
-	}
-
-	async function handleModalUpdate(selectedVersion: Labrinth.Versions.v2.Version) {
-		const item = updatingProject.value
-		if (!item || isBusy.value) return
-		try {
-			await runUpdate([{ path: item.id, version_id: selectedVersion.id }])
-		} catch {
-			return
-		} finally {
-			resetUpdateState()
-		}
-	}
-
-	async function bulkUpdate(
-		selections: UpdateAllSelection[],
-		onProgress?: (completed: number) => void,
-	) {
-		if (isBusy.value) return
-		const updates = selections.flatMap((selection) => {
-			const item = contentItems.value.find((candidate) => candidate.id === selection.id)
-			if (!item?.has_update || item.external || item.installing) return []
-			return [{ path: item.id, version_id: selection.version.id }]
-		})
-		await runUpdate(updates, onProgress)
-	}
-
-	function spliceVersionInCache(fullVersion: Labrinth.Versions.v2.Version) {
-		const projectId = updatingProjectId.value
-		if (!projectId) return
-		queryClient.setQueryData(
-			['labrinth', 'versions', 'v2', projectId],
-			(old: Labrinth.Versions.v2.Version[] | undefined) =>
-				old?.map((version) => (version.id === fullVersion.id ? fullVersion : version)),
-		)
-	}
-
-	async function handleVersionSelect(version: Labrinth.Versions.v2.Version) {
-		if (version.changelog || isCurseForgeId(version.id)) return
-		loadingChangelog.value = true
-		try {
-			spliceVersionInCache(await client.labrinth.versions_v2.getVersion(version.id))
-		} catch {
-			// The changelog is optional; the version can still be chosen without it.
-		} finally {
-			loadingChangelog.value = false
-		}
-	}
-
-	async function handleVersionHover(version: Labrinth.Versions.v2.Version) {
-		if (version.changelog || isCurseForgeId(version.id)) return
-		try {
-			spliceVersionInCache(await client.labrinth.versions_v2.getVersion(version.id))
-		} catch {
-			// Prefetching only saves a wait later.
-		}
-	}
 
 	function browse() {
 		void router.push({
@@ -743,90 +562,7 @@ export function useSshContentManager(
 		})
 	}
 
-	let resolveUnknownFileConfirmation: ((confirmed: boolean) => void) | null = null
-
-	function confirmUnknownFileInstallation(fileName: string) {
-		if (!appSettings.warnOnUnknownModpacks) return Promise.resolve(true)
-		unknownFileName.value = fileName
-		return new Promise<boolean>((resolve) => {
-			resolveUnknownFileConfirmation = resolve
-			void nextTick(() => unknownFileModal.value?.show())
-		})
-	}
-
-	function resolveUnknownFileWarning(confirmed: boolean) {
-		const resolve = resolveUnknownFileConfirmation
-		resolveUnknownFileConfirmation = null
-		unknownFileName.value = ''
-		resolve?.(confirmed)
-	}
-
-	async function handleUnknownFileContinue(dontShowAgain: boolean) {
-		if (dontShowAgain) {
-			appSettings.warnOnUnknownModpacks = false
-			try {
-				const settings = await getSettings()
-				settings.warn_on_unknown_modpacks = false
-				await setSettings(settings)
-			} catch (failure) {
-				handleError(failure as Error)
-			}
-		}
-		resolveUnknownFileWarning(true)
-	}
-
-	/**
-	 * The kind of content a local file is: data packs are zip files, and jars are what the server's
-	 * loader reads, mods or plugins. A server without a loader reads no jars.
-	 */
-	function kindOfFile(path: string): SshContentKind | null {
-		if (path.toLowerCase().endsWith('.zip')) return 'datapack'
-		return type.value === 'datapack' ? null : type.value
-	}
-
-	async function uploadFiles() {
-		const extensions = type.value === 'datapack' ? ['zip'] : ['jar', 'zip']
-		const paths = await pickLocalPaths('files', extensions)
-		if (paths.length === 0) return
-
-		const recognized = await Promise.all(
-			paths.map((path) => is_file_on_modrinth(path).catch(() => true)),
-		)
-		const confirmed = new Map<SshContentKind, string[]>()
-		for (const [index, path] of paths.entries()) {
-			const kind = kindOfFile(path)
-			if (!kind) continue
-			const fileName = path.split(/[\\/]/).pop() ?? path
-			if (recognized[index] || (await confirmUnknownFileInstallation(fileName))) {
-				confirmed.set(kind, [...(confirmed.get(kind) ?? []), path])
-			}
-		}
-		if (confirmed.size === 0) return
-
-		try {
-			const added: string[] = []
-			for (const [kind, files] of confirmed) {
-				added.push(
-					...(await runOperation((operationId) =>
-						addSshContentFiles(toValue(serverId), kind, files, operationId, () => undefined),
-					)),
-				)
-			}
-			const names = added.map((path) => nameFromFile(path.split('/').pop() ?? path))
-			addNotification({
-				type: 'success',
-				title: formatMessage(messages.uploadedTitle),
-				text:
-					names.length === 1
-						? formatMessage(messages.uploadedOne, { name: names[0] })
-						: formatMessage(messages.uploadedMany, { count: names.length }),
-			})
-		} catch (failure) {
-			notifyFailure(formatMessage(messages.failedToUpload), failure)
-		} finally {
-			void reload()
-		}
-	}
+	const upload = useSshContentUpload({ serverId, type, runOperation, reload })
 
 	async function shareItems(
 		items: ContentItem[],
@@ -943,19 +679,20 @@ export function useSshContentManager(
 		bulkDeleteItems: deleteItems,
 		bulkEnableItems: (items) => setEnabled(items, true),
 		bulkDisableItems: (items) => setEnabled(items, false),
-		confirmDeleteItems,
+		getDeleteDependencyWarning,
 		confirmAction,
 		refresh: async () => {
+			requestContentRefresh(toValue(serverId))
 			await contentQuery.refetch()
 		},
 		browse,
-		uploadFiles: () => void uploadFiles(),
+		uploadFiles: upload.uploadFiles,
 		hasUpdateSupport: true,
 		versionSource: curseForgeVersionSource,
-		updateItem: (id) => void updateItem(id),
-		bulkUpdateSelections: bulkUpdate,
+		updateItem: updater.updateItem,
+		bulkUpdateSelections: updater.bulkUpdate,
 		bulkUpdatesInBackground: true,
-		switchVersion: (item) => void switchVersion(item),
+		switchVersion: updater.switchVersion,
 		getOverflowOptions: overflowOptionsMemo.get,
 		shareItems: (items, format) => void shareItems(items, format),
 		deletionContext: 'server',
@@ -973,26 +710,15 @@ export function useSshContentManager(
 		confirmModal: confirmation.modal,
 		confirmationContent: confirmation.content,
 		shareModal,
-		unknownFileModal,
-		updaterModal,
-		unknownFileName,
 		acceptConfirmation: confirmation.accept,
 		hideConfirmation: confirmation.hide,
 		relationEntriesOf,
-		resolveUnknownFileWarning,
-		handleUnknownFileContinue,
-		updatingProject,
-		updatingProjectVersions,
-		loadingVersions: computed(() => projectVersionsQuery.isLoading.value),
-		loadingChangelog,
+		...upload,
+		...updater,
 		currentGameVersion: gameVersion,
 		currentLoader: loader,
 		isBusy,
 		busyMessage,
-		handleModalUpdate,
-		handleVersionSelect,
-		handleVersionHover,
-		resetUpdateState,
 		reload,
 		managedContent,
 		modpackContentModal,

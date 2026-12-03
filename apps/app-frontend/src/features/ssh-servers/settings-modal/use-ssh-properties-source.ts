@@ -9,6 +9,7 @@ import type { SshServer } from '@/platform/app-lib/ssh-servers/types'
 import { sshConsoleKeys } from '../console/queries'
 import { describeSshError } from '../error-messages'
 import { sshServerPath } from '../use-ssh-server-details'
+import { sshPropertiesKeys } from './queries'
 
 const messages = defineMessages({
 	savedText: {
@@ -30,7 +31,7 @@ export function useSshPropertiesSource(server: () => SshServer): ServerPropertie
 		get serverId() {
 			return server().id
 		},
-		queryKey: computed(() => ['ssh-server-properties', server().id]),
+		queryKey: computed(() => sshPropertiesKeys.all(server().id)),
 		enabled: computed(() => true),
 		load: () => getSshProperties(server().id),
 		save: async (patch) => {

@@ -18,6 +18,7 @@ use crate::state::ssh_servers::{self, SshServerRecord};
 use chrono::Utc;
 use secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -471,6 +472,9 @@ pub async fn test_connection(
             &state.pool,
         )
         .await?;
+        SshSessions::global()
+            .retry_connect(&existing.server.id)
+            .await;
     }
     Ok(result)
 }
@@ -515,13 +519,71 @@ pub(crate) async fn connect_sftp(id: &str) -> crate::Result<SftpClient> {
     }
 }
 
+/// The file that remembers which cached icon file a saved server last had.
+fn icon_pointer(state: &State, id: &str) -> PathBuf {
+    state
+        .directories
+        .caches_dir()
+        .join("icons")
+        .join(format!("ssh-server-{id}.txt"))
+}
+
+async fn remember_icon(state: &State, id: &str, icon: Option<&str>) {
+    let pointer = icon_pointer(state, id);
+    let result = match icon {
+        Some(path) => {
+            if let Some(folder) = pointer.parent()
+                && let Err(error) = tokio::fs::create_dir_all(folder).await
+            {
+                tracing::warn!("could not create the icon cache: {error}");
+                return;
+            }
+            tokio::fs::write(&pointer, path).await
+        }
+        None => match tokio::fs::remove_file(&pointer).await {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                Err(error)
+            }
+            _ => Ok(()),
+        },
+    };
+    if let Err(error) = result {
+        tracing::warn!("could not remember the icon of {id}: {error}");
+    }
+}
+
+/// The icon the server had when it was last read with [`icon`], without
+/// connecting to it. `None` when it was never read or had none.
+#[tracing::instrument]
+pub async fn cached_icon(id: &str) -> crate::Result<Option<String>> {
+    let state = State::get().await?;
+    load_record(&state, id).await?;
+    let Ok(path) = tokio::fs::read_to_string(icon_pointer(&state, id)).await
+    else {
+        return Ok(None);
+    };
+    Ok(tokio::fs::try_exists(&path)
+        .await
+        .unwrap_or(false)
+        .then_some(path))
+}
+
 /// Reads `server-icon.png` from the server folder of a saved server and
-/// stores it in the app's icon cache, returning the cached file path.
+/// stores it in the app's icon cache, returning the cached file path. The
+/// path is remembered for [`cached_icon`].
 ///
 /// Returns `None` when the server has no readable icon of a sensible size.
 /// An untrusted host key is an error.
 #[tracing::instrument]
 pub async fn icon(id: &str) -> crate::Result<Option<String>> {
+    let icon = read_icon(id).await?;
+    if let Ok(state) = State::get().await {
+        remember_icon(&state, id, icon.as_deref()).await;
+    }
+    Ok(icon)
+}
+
+async fn read_icon(id: &str) -> crate::Result<Option<String>> {
     let read = crate::api::ssh_files::read_bytes_limited(
         id,
         SERVER_ICON_FILE_NAME,

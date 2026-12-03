@@ -4,6 +4,8 @@ import { onScopeDispose, type Ref, ref, shallowRef, watch } from 'vue'
 import { startSshLogTail, stopSshLogTail } from '@/platform/app-lib/ssh-console/commands'
 import type { SshEventError, SshLogTailEvent } from '@/platform/app-lib/ssh-console/types'
 
+import { toSshEventError } from '../error-messages'
+
 type SshLogTailState = 'connecting' | 'live' | 'missing' | 'reconnecting' | 'failed'
 
 /**
@@ -59,7 +61,7 @@ export function useSshLogTail(options: {
 		} catch (cause) {
 			if (mine !== generation) return
 			state.value = 'failed'
-			error.value = cause as SshEventError
+			error.value = toSshEventError(cause)
 		}
 	}
 

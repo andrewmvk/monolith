@@ -1,14 +1,27 @@
 import type { Archon } from '@modrinth/api-client'
-import { formatLoaderLabel, type SelfHostedServerListing } from '@modrinth/ui'
+import type { SelfHostedServerListing } from '@modrinth/ui'
 import { useQueries, useQuery } from '@tanstack/vue-query'
 import { computed } from 'vue'
 
-import { canReadSshServerIcon, sshServerIconQueryOptions, sshServersQueryOptions } from './queries'
+import { sshServerCachedIconQueryOptions, sshServersQueryOptions } from './queries'
 import { sshServerPath, useSshServerDetails } from './use-ssh-server-details'
 
+/** The loaders the Hosting list can label, by the id a saved server stores. */
+const listedLoaders: Record<string, Archon.Servers.v0.Loader> = {
+	vanilla: 'Vanilla',
+	fabric: 'Fabric',
+	quilt: 'Quilt',
+	forge: 'Forge',
+	neoforge: 'NeoForge',
+	paper: 'Paper',
+	purpur: 'Purpur',
+	spigot: 'Spigot',
+}
+
 /**
- * The saved SSH servers shaped for the Modrinth Hosting server list, with each server's
- * `server-icon.png` as its image once it has been read.
+ * The saved SSH servers shaped for the Modrinth Hosting server list, with the `server-icon.png`
+ * each one had when it was last opened. The icons come from the app's cache: listing the servers
+ * never connects to them.
  */
 export function useSelfHostedServers() {
 	const { describeCapabilities } = useSshServerDetails()
@@ -18,9 +31,7 @@ export function useSelfHostedServers() {
 
 	const iconQueries = useQueries({
 		queries: computed(() =>
-			servers.value.map((server) =>
-				sshServerIconQueryOptions(server.id, canReadSshServerIcon(server)),
-			),
+			servers.value.map((server) => sshServerCachedIconQueryOptions(server.id)),
 		),
 	})
 
@@ -29,7 +40,7 @@ export function useSelfHostedServers() {
 			server_id: server.id,
 			name: server.name,
 			mc_version: server.game_version,
-			loader: server.loader ? (formatLoaderLabel(server.loader) as Archon.Servers.v0.Loader) : null,
+			loader: server.loader ? (listedLoaders[server.loader] ?? null) : null,
 			selfHosted: {
 				to: sshServerPath(server.id),
 				address: server.join_address ?? undefined,

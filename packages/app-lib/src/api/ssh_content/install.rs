@@ -158,10 +158,22 @@ async fn no_compatible_version(
         Ok(Some(project)) => project.title,
         _ => project_id.to_owned(),
     };
+    no_version_error(
+        &name,
+        server,
+        matches!(content_type, ContentType::Mod | ContentType::Plugin),
+    )
+}
+
+/// Says that the project `name` has no version for the platform of the
+/// server. The loader only counts for content that a loader reads.
+pub(super) fn no_version_error(
+    name: &str,
+    server: &SshServer,
+    uses_loader: bool,
+) -> crate::Error {
     let platform = [
-        matches!(content_type, ContentType::Mod | ContentType::Plugin)
-            .then(|| server.loader.clone())
-            .flatten(),
+        uses_loader.then(|| server.loader.clone()).flatten(),
         server.game_version.clone(),
     ]
     .into_iter()

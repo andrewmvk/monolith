@@ -27,7 +27,7 @@
 			:no-separator="column || (!showLoaderLabel && !showGameLabel)"
 			:is-link="linked"
 		/>
-		<ServerAddressLabel
+		<ServerSubdomainLabel
 			v-if="serverData.address"
 			:address="serverData.address"
 			:no-separator="column || (!showLoaderLabel && !showGameLabel)"
@@ -41,7 +41,6 @@
 </template>
 
 <script setup lang="ts">
-import ServerAddressLabel from './ServerAddressLabel.vue'
 import ServerGameLabel from './ServerGameLabel.vue'
 import ServerLoaderLabel from './ServerLoaderLabel.vue'
 import ServerPlayerCount from './ServerPlayerCount.vue'

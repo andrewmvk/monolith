@@ -113,14 +113,19 @@ const emit = defineEmits<{
 	show: []
 }>()
 
-const backupsQueryKey = ['backups', 'queue', ctx?.serverId]
-
 const createMutation = useMutation({
-	mutationFn: (name: string) =>
-		props.create
-			? props.create(name)
-			: client.archon.backups_queue_v1.create(ctx!.serverId, ctx!.worldId.value!, { name }),
-	onSuccess: () => queryClient.invalidateQueries({ queryKey: backupsQueryKey }),
+	mutationFn: async (name: string) => {
+		if (props.create) {
+			await props.create(name)
+			return
+		}
+		const worldId = ctx?.worldId.value
+		if (!ctx || !worldId) {
+			throw new Error('BackupCreateModal needs a create callback or a server context with a world')
+		}
+		await client.archon.backups_queue_v1.create(ctx.serverId, worldId, { name })
+		await queryClient.invalidateQueries({ queryKey: ['backups', 'queue', ctx.serverId] })
+	},
 })
 
 const modal = ref<InstanceType<typeof NewModal>>()

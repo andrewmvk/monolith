@@ -1,24 +1,9 @@
 //! Which file of a project replaces the one that is installed.
 use modrinth_content_management::{Version, VersionType};
 
-const PLUGIN_LOADERS: [&str; 4] = ["paper", "purpur", "spigot", "bukkit"];
-
-/// Whether two loader names stand for the same thing: plugins of one
-/// server software run on its relatives, and `neo` is `neoforge`.
-pub(crate) fn loader_matches(left: &str, right: &str) -> bool {
-    let left = left.to_ascii_lowercase();
-    let right = right.to_ascii_lowercase();
-    left == right
-        || (PLUGIN_LOADERS.contains(&left.as_str())
-            && PLUGIN_LOADERS.contains(&right.as_str()))
-        || matches!(
-            (left.as_str(), right.as_str()),
-            ("neo", "neoforge") | ("neoforge", "neo")
-        )
-}
-
 /// The newest version that runs on `game_version` with one of `loaders`,
-/// among those as stable as the installed one or more: a release is only
+/// which the caller has already widened to the loaders that run the same
+/// content, among those as stable as the installed one or more: a release is only
 /// replaced by a release, a beta by a beta or a release.
 pub(crate) fn newest_compatible<'a>(
     versions: &'a [Version],
@@ -38,7 +23,9 @@ pub(crate) fn newest_compatible<'a>(
         .filter(|version| {
             loaders.is_empty()
                 || version.loaders.iter().any(|loader| {
-                    loaders.iter().any(|wanted| loader_matches(wanted, loader))
+                    loaders
+                        .iter()
+                        .any(|wanted| wanted.eq_ignore_ascii_case(loader))
                 })
         })
         .max_by_key(|version| version.date_published)
@@ -109,20 +96,26 @@ mod tests {
     }
 
     #[test]
-    fn plugins_of_related_servers_match_and_nothing_fits_an_empty_list() {
-        assert!(loader_matches("paper", "spigot"));
-        assert!(loader_matches("neo", "neoforge"));
-        assert!(!loader_matches("fabric", "forge"));
+    fn loaders_are_compared_by_name_and_nothing_fits_an_empty_list() {
         let versions =
-            vec![version("a", 1, VersionType::Release, "1.20.1", "spigot")];
+            vec![version("a", 1, VersionType::Release, "1.20.1", "Spigot")];
         assert!(
             newest_compatible(
                 &versions,
                 "1.20.1",
-                &["purpur".to_owned()],
+                &["spigot".to_owned()],
                 VersionType::Release
             )
             .is_some()
+        );
+        assert!(
+            newest_compatible(
+                &versions,
+                "1.20.1",
+                &["forge".to_owned()],
+                VersionType::Release
+            )
+            .is_none()
         );
         assert!(
             newest_compatible(&versions, "1.19", &[], VersionType::Release)

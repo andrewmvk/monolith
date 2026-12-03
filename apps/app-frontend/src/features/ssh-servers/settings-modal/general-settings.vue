@@ -40,22 +40,22 @@ import {
 	commonMessages,
 	ConfirmModal,
 	defineMessages,
-	injectNotificationManager,
+	injectServerSettings,
 	useVIntl,
 } from '@modrinth/ui'
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 
+import { useSshFailureNotifier } from '../error-messages'
 import DetailsFields from '../fields/details-fields.vue'
 import { injectSshServerForm } from '../server-form'
 import { useSshServerMutations } from '../use-ssh-server-mutations'
-import { injectSshServerSettings } from './context'
 
 const { formatMessage } = useVIntl()
-const { handleError } = injectNotificationManager()
+const notifyFailure = useSshFailureNotifier()
 const router = useRouter()
 const form = injectSshServerForm()
-const { closeModal } = injectSshServerSettings()
+const { closeModal } = injectServerSettings()
 const { remove } = useSshServerMutations()
 
 const messages = defineMessages({
@@ -68,6 +68,10 @@ const messages = defineMessages({
 		id: 'app.ssh-servers.settings.delete-description',
 		defaultMessage:
 			'Removes this server and its saved login details from Monolith. Nothing on the server itself is changed.',
+	},
+	deleteFailed: {
+		id: 'app.ssh-servers.settings.delete-failed',
+		defaultMessage: 'Could not delete the server',
 	},
 	confirmTitle: {
 		id: 'app.ssh-servers.settings.delete-confirm-title',
@@ -89,10 +93,10 @@ async function deleteServer() {
 	removing.value = true
 	try {
 		await remove.mutateAsync(saved.id)
-		closeModal()
+		closeModal?.()
 		await router.replace('/hosting/manage')
 	} catch (error) {
-		handleError(error as Error)
+		notifyFailure(formatMessage(messages.deleteFailed), error)
 	} finally {
 		removing.value = false
 	}

@@ -4,14 +4,9 @@ use super::restore::remove_extra;
 use super::rules::{BackupSelection, Rules};
 use crate::ErrorKind;
 use crate::ssh::sftp::{
-    ArchiveReport, ProgressCallback, RestoreOutcome, SftpClient,
-    TransferProgress,
+    ArchiveReport, ProgressCallback, RestoreOutcome, TransferProgress,
 };
-use crate::ssh::test_sftp::CWD;
-use crate::ssh::tests::{
-    Behavior, TestServer, connected_client, error_kind, leftover_files,
-    pseudo_random, silent, start_server,
-};
+use crate::ssh::tests::{Fixture, kind, pseudo_random, silent};
 use parking_lot::Mutex;
 use std::collections::BTreeSet;
 use std::io::{Read, Write};
@@ -22,47 +17,7 @@ use zip::write::SimpleFileOptions;
 
 const LEVEL: &str = "world";
 
-struct Fixture {
-    server: TestServer,
-    client: Arc<SftpClient>,
-    local: tempfile::TempDir,
-}
-
 impl Fixture {
-    async fn new() -> Self {
-        let server = start_server(Behavior::default()).await;
-        let client = Arc::new(connected_client(&server).await.unwrap());
-        Self {
-            server,
-            client,
-            local: tempfile::tempdir().unwrap(),
-        }
-    }
-
-    fn path(&self, relative: &str) -> PathBuf {
-        self.server
-            .fs
-            .host_path(&format!("{CWD}/{}", relative.trim_start_matches('/')))
-    }
-
-    fn write(&self, relative: &str, contents: &[u8]) {
-        let path = self.path(relative);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, contents).unwrap();
-    }
-
-    fn read(&self, relative: &str) -> Vec<u8> {
-        std::fs::read(self.path(relative)).unwrap()
-    }
-
-    fn exists(&self, relative: &str) -> bool {
-        self.path(relative).exists()
-    }
-
-    fn leftovers(&self) -> Vec<String> {
-        leftover_files(&self.server.fs.root)
-    }
-
     fn zip_path(&self) -> PathBuf {
         self.local.path().join("backup.zip")
     }
@@ -115,10 +70,6 @@ fn entry_bytes(zip: &Path, name: &str) -> Vec<u8> {
         .read_to_end(&mut contents)
         .unwrap();
     contents
-}
-
-fn kind<T>(result: crate::Result<T>) -> ErrorKind {
-    error_kind(result.err().expect("expected an error"))
 }
 
 fn evil_zip(

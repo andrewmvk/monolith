@@ -20,9 +20,15 @@ use futures::stream::{self, StreamExt};
 use std::time::{Duration, Instant};
 
 const SCAN_CONCURRENCY: usize = 16;
-/// How soon the process list is scanned again when no server process was
-/// found.
-const SCAN_INTERVAL: Duration = Duration::from_secs(10);
+/// How soon the process list is scanned again after a scan that found no
+/// server process, by the number of scans in a row that found none. Scanning
+/// a host with many processes is expensive, so a stopped server is looked
+/// for less and less often.
+const SCAN_BACKOFF: [Duration; 3] = [
+    Duration::from_secs(10),
+    Duration::from_secs(30),
+    Duration::from_secs(60),
+];
 /// The shortest time between two storage walks.
 const STORAGE_REFRESH: Duration = Duration::from_secs(60);
 /// A walk may only take up a tenth of the time between two walks.
@@ -168,14 +174,16 @@ struct StorageCache {
 pub struct MetricsState {
     process: Option<TrackedProcess>,
     last_scan: Option<Instant>,
+    empty_scans: usize,
     last_cpu: f64,
     storage: StorageCache,
 }
 
 impl MetricsState {
     fn scan_due(&self) -> bool {
+        let wait = SCAN_BACKOFF[self.empty_scans.min(SCAN_BACKOFF.len() - 1)];
         self.last_scan
-            .is_none_or(|scanned| scanned.elapsed() >= SCAN_INTERVAL)
+            .is_none_or(|scanned| scanned.elapsed() >= wait)
     }
 
     /// The storage used by the server as of the last finished walk.
@@ -335,8 +343,11 @@ pub async fn collect(
     if state.process.is_none() && state.scan_due() {
         state.last_scan = Some(Instant::now());
         if let Some((tracked, stat)) = find_server_process(client).await? {
+            state.empty_scans = 0;
             state.process = Some(tracked);
             current = Some(stat);
+        } else {
+            state.empty_scans += 1;
         }
     }
 
