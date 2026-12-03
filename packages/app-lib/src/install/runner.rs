@@ -15,9 +15,9 @@ use super::shared_instance::{
 use super::{diagnostics, recovery, store};
 use crate::ErrorKind;
 use crate::api::pack::install_from::{
-    CreatePackLocation, generate_pack_from_file,
-    generate_pack_from_version_id_with_reporter, get_instance_from_pack,
-    get_local_pack_instance,
+    CreatePackLocation, generate_pack_from_curseforge_with_reporter,
+    generate_pack_from_file, generate_pack_from_version_id_with_reporter,
+    get_instance_from_pack, get_local_pack_instance,
 };
 use crate::api::pack::install_mrpack::{
     install_zipped_mrpack_files_with_reporter, mrpack_instance_paths,
@@ -1973,6 +1973,29 @@ async fn install_pack_inner(
                 .await?;
             generate_pack_from_file(path, instance_id.clone()).await?
         }
+        CreatePackLocation::FromCurseForge {
+            project_id,
+            version_id,
+            title,
+            ..
+        } => {
+            reporter
+                .set_context(
+                    InstallErrorContext::new("download CurseForge modpack")
+                        .project_id(project_id.clone())
+                        .version_id(version_id.clone())
+                        .build(),
+                )
+                .await?;
+            Box::pin(generate_pack_from_curseforge_with_reporter(
+                project_id,
+                version_id,
+                title,
+                instance_id.clone(),
+                reporter.clone(),
+            ))
+            .await?
+        }
     };
 
     if kept_icon.is_some() {
@@ -2174,6 +2197,25 @@ async fn update_backup_scope(
             }
             CreatePackLocation::FromFile { path } => {
                 generate_pack_from_file(path, instance_id.clone()).await?
+            }
+            CreatePackLocation::FromCurseForge {
+                project_id,
+                version_id,
+                title,
+                ..
+            } => {
+                Box::pin(generate_pack_from_curseforge_with_reporter(
+                    project_id,
+                    version_id,
+                    title,
+                    instance_id.clone(),
+                    InstallProgressReporter::new(
+                        job_id,
+                        job_state.clone(),
+                        state.pool.clone(),
+                    ),
+                ))
+                .await?
             }
         };
         paths.extend(mrpack_instance_paths(&pack.file).await?);
@@ -2387,6 +2429,9 @@ fn set_initial_display(
             match location {
                 CreatePackLocation::FromVersionId {
                     title, icon_url, ..
+                }
+                | CreatePackLocation::FromCurseForge {
+                    title, icon_url, ..
                 } => Some((title.clone(), icon_url.clone())),
                 CreatePackLocation::FromFile { path } => {
                     Some((get_local_pack_instance(path).name, None))
@@ -2465,6 +2510,16 @@ pub(super) fn modpack_details(
 ) -> InstallPhaseDetails {
     match location {
         CreatePackLocation::FromVersionId {
+            project_id,
+            version_id,
+            title,
+            ..
+        } => InstallPhaseDetails::Modpack {
+            project_id: Some(project_id.clone()),
+            version_id: Some(version_id.clone()),
+            title: Some(title.clone()),
+        },
+        CreatePackLocation::FromCurseForge {
             project_id,
             version_id,
             title,

@@ -7,6 +7,7 @@ use super::apply_content_install::{
     resolve_content_scope, resolver_error, target_preferences,
 };
 use super::content_mutation::{InstallContent, install_stored_file};
+use super::list_content::get_installed_project_ids_for_instance;
 use crate::ErrorKind;
 use crate::curseforge::client::{self, CurseForgeClient};
 use crate::curseforge::convert::project_kind;
@@ -59,6 +60,9 @@ pub(crate) async fn resolve_curseforge_plan(
             game_versions.push(version.clone());
         }
     }
+    let existing_project_ids =
+        get_installed_project_ids_for_instance(instance_id, None, state)
+            .await?;
     let provider = CurseForgeProvider::new(client, game_versions);
     modrinth_content_management::resolve_content(
         provider,
@@ -71,7 +75,7 @@ pub(crate) async fn resolve_curseforge_plan(
                 loaders: request.selected.loaders,
             },
             target,
-            existing_project_ids: Vec::new(),
+            existing_project_ids,
             update_channel: Some(release_channel_to_resolver(
                 scope.instance.update_channel,
             )),
@@ -160,14 +164,21 @@ async fn install_one(
     Ok(path)
 }
 
+/// What was installed from a plan, and what has to be downloaded from the
+/// CurseForge site by hand.
+pub(crate) struct CurseForgeInstalled {
+    pub paths: Vec<String>,
+    /// The files that were left out, each with the page to get it from.
+    pub manual: Vec<String>,
+}
+
 /// Downloads and installs what a plan names. What CurseForge only lets
-/// people download from its site is reported at the end, after everything
-/// else was installed.
+/// people download from its site is left out and reported with the rest.
 pub(crate) async fn install_curseforge_plan(
     instance_id: &str,
     plan: &ResolveContentPlan,
     state: &State,
-) -> crate::Result<Vec<String>> {
+) -> crate::Result<CurseForgeInstalled> {
     let client = client::shared()?;
     let mut paths = Vec::new();
     let mut manual = Vec::new();
@@ -182,11 +193,5 @@ pub(crate) async fn install_curseforge_plan(
             },
         }
     }
-    if !manual.is_empty() {
-        return Err(ErrorKind::CurseForgeManualDownload {
-            items: manual.join(", "),
-        }
-        .into());
-    }
-    Ok(paths)
+    Ok(CurseForgeInstalled { paths, manual })
 }

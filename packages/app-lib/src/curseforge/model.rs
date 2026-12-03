@@ -43,8 +43,6 @@ pub(crate) struct Mod {
     #[serde(default)]
     pub logo: Option<Asset>,
     #[serde(default)]
-    pub screenshots: Vec<Asset>,
-    #[serde(default)]
     pub latest_files_indexes: Vec<FileIndex>,
     #[serde(default)]
     pub latest_files: Vec<File>,
@@ -52,8 +50,6 @@ pub(crate) struct Mod {
     pub date_created: Option<DateTime<Utc>>,
     #[serde(default)]
     pub date_modified: Option<DateTime<Utc>>,
-    #[serde(default)]
-    pub allow_mod_distribution: Option<bool>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -81,25 +77,17 @@ pub(crate) struct Category {
     pub icon_url: Option<String>,
     #[serde(default)]
     pub is_class: Option<bool>,
-    #[serde(default)]
-    pub class_id: Option<u32>,
-    #[serde(default)]
-    pub parent_category_id: Option<u32>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
 pub(crate) struct Author {
     #[serde(default)]
     pub name: String,
-    #[serde(default)]
-    pub url: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Asset {
-    #[serde(default)]
-    pub title: String,
     #[serde(default)]
     pub thumbnail_url: Option<String>,
     #[serde(default)]

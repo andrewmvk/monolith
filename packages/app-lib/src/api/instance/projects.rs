@@ -118,21 +118,30 @@ pub async fn install_project_with_dependencies(
     let install_plan = plan.clone();
     tokio::spawn(async move {
         let result = async {
-			let paths = if from_curseforge {
-				crate::state::instances::commands::install_curseforge_plan(
+			let (paths, manual) = if from_curseforge {
+				let installed = crate::state::instances::commands::install_curseforge_plan(
 					&instance_id,
 					&install_plan,
 					&state,
-				).await?
+				).await?;
+				(installed.paths, installed.manual)
 			} else {
-				crate::state::instances::commands::install_resolved_content_plan(
+				let paths = crate::state::instances::commands::install_resolved_content_plan(
 					&instance_id,
 					&install_plan,
 					&state,
-				).await?
+				).await?;
+				(paths, Vec::new())
 			};
 			for path in paths {
 				super::synced_packs::sync_new_pack(&instance_id, &path).await;
+			}
+			if !manual.is_empty() {
+				let _ = crate::event::emit::emit_warning(&format!(
+					"Some files need a manual download from CurseForge, so they were not installed: {}",
+					manual.join(", ")
+				))
+				.await;
 			}
 			Ok::<(), crate::Error>(())
 		}.await;

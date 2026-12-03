@@ -311,8 +311,11 @@
   "app.browse.source.curseforge.hosting-server": {
     "message": "CurseForge content cannot be installed on Modrinth Hosting servers"
   },
+  "app.browse.source.curseforge.no-content-of-type": {
+    "message": "CurseForge has no content of this type"
+  },
   "app.browse.source.curseforge.unavailable": {
-    "message": "Add CURSEFORGE_API_KEY to packages/app-lib/.env and rebuild"
+    "message": "This build of the app has no CurseForge access"
   },
   "app.browse.source.modrinth": {
     "message": "Modrinth"
@@ -334,12 +337,6 @@
   },
   "app.content.sync-resource-packs-disabled": {
     "message": "Turn on resource pack syncing in app settings first."
-  },
-  "app.curseforge.modpack.manual-downloads-text": {
-    "message": "The authors of these files only allow downloading them from CurseForge, so they were left out: {files}"
-  },
-  "app.curseforge.modpack.manual-downloads-title": {
-    "message": "Some files need a manual download"
   },
   "app.curseforge.project.back-to-browse": {
     "message": "Back to discover"

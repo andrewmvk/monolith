@@ -19,20 +19,6 @@ pub struct CurseForgeCategory {
     pub name: String,
     pub slug: String,
     pub icon_url: Option<String>,
-    pub parent_id: Option<u32>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct CurseForgeAuthor {
-    pub name: String,
-    pub url: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct CurseForgeScreenshot {
-    pub title: String,
-    pub url: String,
-    pub thumbnail_url: Option<String>,
 }
 
 /// A project as the browse page and the project page show it. Its `id` is
@@ -40,14 +26,12 @@ pub struct CurseForgeScreenshot {
 #[derive(Debug, Clone, Serialize)]
 pub struct CurseForgeProject {
     pub id: String,
-    pub mod_id: u32,
     pub slug: String,
     pub name: String,
     pub summary: String,
     pub project_type: Option<String>,
     pub icon_url: Option<String>,
     pub author: String,
-    pub authors: Vec<CurseForgeAuthor>,
     pub downloads: u64,
     pub likes: u64,
     pub categories: Vec<CurseForgeCategory>,
@@ -59,8 +43,6 @@ pub struct CurseForgeProject {
     pub source_url: Option<String>,
     pub issues_url: Option<String>,
     pub wiki_url: Option<String>,
-    pub allow_distribution: bool,
-    pub screenshots: Vec<CurseForgeScreenshot>,
     /// The sides the latest files of the project say it is for, when any
     /// of them lists `Client` or `Server`.
     pub environment: Option<ModEnvironment>,
@@ -85,7 +67,6 @@ pub struct CurseForgeDependency {
 #[derive(Debug, Clone, Serialize)]
 pub struct CurseForgeFile {
     pub id: String,
-    pub file_id: u32,
     pub project_id: String,
     pub name: String,
     pub file_name: String,
@@ -99,9 +80,6 @@ pub struct CurseForgeFile {
     pub sha1: Option<String>,
     /// The address of the file's page on CurseForge.
     pub website_url: String,
-    /// The listing gives no download address, so the file may have to be
-    /// downloaded from CurseForge by hand.
-    pub manual_download: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -112,48 +90,44 @@ pub struct CurseForgeSearchResult {
     pub limit: u64,
 }
 
-/// The loader a file index or tag names, as the resolver names loaders.
-pub(crate) fn loader_name(loader_type: u8) -> Option<&'static str> {
-    match loader_type {
-        1 => Some("forge"),
-        2 => Some("cauldron"),
-        3 => Some("liteloader"),
-        4 => Some("fabric"),
-        5 => Some("quilt"),
-        6 => Some("neoforge"),
-        _ => None,
-    }
-}
-
-/// The id CurseForge gives a loader, for the loaders a server or instance
-/// can have.
-pub(crate) fn loader_type(name: &str) -> Option<u8> {
-    match name.to_ascii_lowercase().as_str() {
-        "forge" => Some(1),
-        "fabric" => Some(4),
-        "quilt" => Some(5),
-        "neoforge" | "neo" => Some(6),
-        _ => None,
-    }
-}
-
-const TAG_LOADERS: [&str; 10] = [
-    "forge",
-    "neoforge",
-    "fabric",
-    "quilt",
-    "liteloader",
-    "bukkit",
-    "spigot",
-    "paper",
-    "purpur",
-    "folia",
+/// The loaders CurseForge lists on projects and files, by the name the
+/// version resolver uses, with the id of the mod loader type CurseForge gives
+/// the ones it can search by.
+const LOADERS: [(&str, Option<u8>); 11] = [
+    ("forge", Some(1)),
+    ("cauldron", Some(2)),
+    ("liteloader", Some(3)),
+    ("fabric", Some(4)),
+    ("quilt", Some(5)),
+    ("neoforge", Some(6)),
+    ("bukkit", None),
+    ("spigot", None),
+    ("paper", None),
+    ("purpur", None),
+    ("folia", None),
 ];
 
-fn loader_from_tag(tag: &str) -> Option<&'static str> {
-    TAG_LOADERS
+/// The loader a file index names by its mod loader type.
+pub(crate) fn loader_name(loader_type: u8) -> Option<&'static str> {
+    LOADERS
         .into_iter()
-        .find(|loader| loader.eq_ignore_ascii_case(tag))
+        .find(|(_, id)| *id == Some(loader_type))
+        .map(|(name, _)| name)
+}
+
+/// The mod loader type CurseForge gives a loader.
+pub(crate) fn loader_type(name: &str) -> Option<u8> {
+    LOADERS
+        .into_iter()
+        .find(|(known, _)| known.eq_ignore_ascii_case(name))
+        .and_then(|(_, id)| id)
+}
+
+fn loader_from_tag(tag: &str) -> Option<&'static str> {
+    LOADERS
+        .into_iter()
+        .map(|(name, _)| name)
+        .find(|name| name.eq_ignore_ascii_case(tag))
 }
 
 fn is_game_version(tag: &str) -> bool {
@@ -189,10 +163,6 @@ pub(crate) fn category(category: &Category) -> CurseForgeCategory {
         name: category.name.clone(),
         slug: category.slug.clone(),
         icon_url: category.icon_url.clone(),
-        parent_id: category.parent_category_id.filter(|parent| {
-            Some(*parent) != category.class_id
-                && category.is_class != Some(true)
-        }),
     }
 }
 
@@ -227,7 +197,6 @@ pub(crate) fn project(project: &Mod) -> CurseForgeProject {
     };
     CurseForgeProject {
         id: prefixed_id(project.id),
-        mod_id: project.id,
         slug: project.slug.clone(),
         name: project.name.clone(),
         summary: project.summary.clone(),
@@ -241,14 +210,6 @@ pub(crate) fn project(project: &Mod) -> CurseForgeProject {
             .first()
             .map(|author| author.name.clone())
             .unwrap_or_default(),
-        authors: project
-            .authors
-            .iter()
-            .map(|author| CurseForgeAuthor {
-                name: author.name.clone(),
-                url: author.url.clone(),
-            })
-            .collect(),
         downloads: project.download_count.max(0.0) as u64,
         likes: project.thumbs_up_count,
         categories: project.categories.iter().map(category).collect(),
@@ -260,19 +221,7 @@ pub(crate) fn project(project: &Mod) -> CurseForgeProject {
         source_url: link(|links| &links.source_url),
         issues_url: link(|links| &links.issues_url),
         wiki_url: link(|links| &links.wiki_url),
-        allow_distribution: project.allow_mod_distribution.unwrap_or(true),
         environment: mod_environment(project),
-        screenshots: project
-            .screenshots
-            .iter()
-            .filter_map(|shot| {
-                Some(CurseForgeScreenshot {
-                    title: shot.title.clone(),
-                    url: shot.url.clone()?,
-                    thumbnail_url: shot.thumbnail_url.clone(),
-                })
-            })
-            .collect(),
     }
 }
 
@@ -338,7 +287,6 @@ pub(crate) fn file(
     let (game_versions, loaders) = file_loaders(file, kind);
     CurseForgeFile {
         id: prefixed_id(file.id),
-        file_id: file.id,
         project_id: prefixed_id(file.mod_id),
         name: if file.display_name.is_empty() {
             file.file_name.clone()
@@ -363,7 +311,6 @@ pub(crate) fn file(
             .collect(),
         sha1: file.hash(HASH_SHA1).map(str::to_owned),
         website_url: file_page_url(project, file.id),
-        manual_download: file.download_url.as_deref().is_none_or(str::is_empty),
     }
 }
 

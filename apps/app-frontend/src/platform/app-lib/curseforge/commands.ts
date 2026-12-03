@@ -7,7 +7,6 @@ import type {
 	CurseForgeProjectType,
 	CurseForgeSearchRequest,
 	CurseForgeSearchResult,
-	PreparedCurseForgeModpack,
 } from './types'
 
 /** Whether this build has an API key for CurseForge. The key itself never reaches the frontend. */
@@ -31,24 +30,13 @@ export function getCurseForgeDescription(projectId: string): Promise<string> {
 }
 
 export function getCurseForgeFiles(projectId: string): Promise<CurseForgeFile[]> {
-	return invoke('plugin:curseforge|curseforge_get_files', { projectId, gameVersion: null })
+	return invoke('plugin:curseforge|curseforge_get_files', { projectId })
 }
 
 export function getCurseForgeCategories(
 	projectType: CurseForgeProjectType,
 ): Promise<CurseForgeCategory[]> {
 	return invoke('plugin:curseforge|curseforge_get_categories', { projectType })
-}
-
-/**
- * Downloads a modpack and the files it lists, and writes the pack the install-from-file command
- * reads. Files that can only be downloaded from CurseForge itself are listed for the user to add.
- */
-export function prepareCurseForgeModpack(
-	projectId: string,
-	versionId: string,
-): Promise<PreparedCurseForgeModpack> {
-	return invoke('plugin:curseforge|curseforge_prepare_modpack', { projectId, versionId })
 }
 
 /** Files by their prefixed ids, whatever project they belong to. */

@@ -71,6 +71,8 @@ pub(crate) fn file_page_url(project: &Mod, file_id: u32) -> String {
 }
 
 /// The address to download a file from, or the way to download it by hand.
+/// Only an empty address or the answer `403` says that the author blocks the
+/// file: any other error is passed on.
 async fn download_address(
     client: &CurseForgeClient,
     file: &File,
@@ -83,7 +85,16 @@ async fn download_address(
     }
     match client.download_url(file.mod_id, file.id).await {
         Ok(url) if !url.is_empty() => Ok(url),
-        _ => Err(manual_download(file, project)),
+        Ok(_) => Err(manual_download(file, project)),
+        Err(error)
+            if matches!(
+                error.downcast_ref::<ErrorKind>(),
+                Some(ErrorKind::CurseForgeKeyRejected)
+            ) =>
+        {
+            Err(manual_download(file, project))
+        }
+        Err(error) => Err(error),
     }
 }
 
@@ -121,23 +132,75 @@ pub(crate) async fn download(
     download_from(&DOWNLOAD_CLIENT, url.as_str(), file, progress).await
 }
 
+/// How often a download is tried, as often as downloads from Modrinth are.
+const DOWNLOAD_ATTEMPTS: usize = 3;
+
 pub(crate) async fn download_from(
     http: &reqwest::Client,
     url: &str,
     file: &File,
     mut progress: Option<&mut FetchProgressFn<'_>>,
 ) -> crate::Result<DownloadedFile> {
+    let mut attempt = 1;
+    loop {
+        match download_once(http, url, file, progress.as_deref_mut()).await {
+            Err(Failure::Retry(_)) if attempt < DOWNLOAD_ATTEMPTS => {
+                attempt += 1;
+            }
+            Ok(downloaded) => return Ok(downloaded),
+            Err(Failure::Retry(error) | Failure::Fatal(error)) => {
+                return Err(error);
+            }
+        }
+    }
+}
+
+/// Why a download did not finish: a dropped connection, a server error or a
+/// file that does not match its hash may work on another try.
+enum Failure {
+    Retry(crate::Error),
+    Fatal(crate::Error),
+}
+
+impl From<crate::Error> for Failure {
+    fn from(error: crate::Error) -> Self {
+        Self::Fatal(error)
+    }
+}
+
+impl From<std::io::Error> for Failure {
+    fn from(error: std::io::Error) -> Self {
+        Self::Fatal(error.into())
+    }
+}
+
+fn transport_failure(error: reqwest::Error) -> Failure {
+    Failure::Retry(
+        ErrorKind::CurseForgeRequest(error.without_url().to_string()).into(),
+    )
+}
+
+async fn download_once(
+    http: &reqwest::Client,
+    url: &str,
+    file: &File,
+    mut progress: Option<&mut FetchProgressFn<'_>>,
+) -> Result<DownloadedFile, Failure> {
     use futures::StreamExt;
 
-    let response = http.get(url).send().await.map_err(|error| {
-        ErrorKind::CurseForgeRequest(error.without_url().to_string())
-    })?;
-    if !response.status().is_success() {
-        return Err(ErrorKind::CurseForgeRequest(format!(
+    let response = http.get(url).send().await.map_err(transport_failure)?;
+    let status = response.status();
+    if !status.is_success() {
+        let error = ErrorKind::CurseForgeRequest(format!(
             "the download failed with status {}",
-            response.status().as_u16()
+            status.as_u16()
         ))
-        .into());
+        .into();
+        return Err(if status.is_server_error() {
+            Failure::Retry(error)
+        } else {
+            Failure::Fatal(error)
+        });
     }
     let total = response.content_length().unwrap_or(file.file_length);
     let (mut output, path) = temporary_file(None).await?;
@@ -148,9 +211,7 @@ pub(crate) async fn download_from(
     while let Some(chunk) =
         crate::install::control::download_step(stream.next()).await?
     {
-        let chunk = chunk.map_err(|error| {
-            ErrorKind::CurseForgeRequest(error.without_url().to_string())
-        })?;
+        let chunk = chunk.map_err(transport_failure)?;
         output.write_all(&chunk).await?;
         sha1.update(&chunk);
         Digest::update(&mut md5, &chunk);
@@ -164,7 +225,7 @@ pub(crate) async fn download_from(
 
     let sha1 = sha1.digest().to_string();
     let md5 = encode_hex(Digest::finalize(md5).as_slice());
-    verify(file, &sha1, &md5)?;
+    verify(file, &sha1, &md5).map_err(Failure::Retry)?;
     Ok(DownloadedFile {
         path,
         url: url.to_owned(),

@@ -57,12 +57,8 @@ import {
 	curseForgeVersionSource,
 	isCurseForgeId,
 } from '@/features/curseforge/adapters'
-import CurseForgeInstallModal from '@/features/curseforge/install-modal.vue'
-import { curseforgeFilesQueryOptions } from '@/features/curseforge/queries'
 import { CURSEFORGE_UNSUPPORTED_FILTER_TYPES } from '@/features/curseforge/search'
 import { useCurseForgeBrowse } from '@/features/curseforge/use-curseforge-browse'
-import { useCurseForgeInstance } from '@/features/curseforge/use-curseforge-install'
-import { useCurseForgeModpackInstance } from '@/features/curseforge/use-curseforge-modpack'
 import { get_project, get_search_results_v3, get_version_many } from '@/helpers/cache.js'
 import {
 	get_installed_project_ids as getInstalledProjectIds,
@@ -694,9 +690,6 @@ const curseforge = useCurseForgeBrowse({
 	projectType,
 	hostingServerContext: computed(() => isServerContext.value),
 })
-const { installIntoInstance: installCurseForgeIntoInstance } = useCurseForgeInstance()
-const { installAsInstance: installCurseForgeModpack } = useCurseForgeModpackInstance()
-const curseForgeInstallModalRef = ref<InstanceType<typeof CurseForgeInstallModal> | null>(null)
 
 function resetInstanceContext() {
 	debugLog('instance context removed, resetting')
@@ -1025,9 +1018,6 @@ function getCardActions(
 	if (currentProjectType === 'server') {
 		return getServerCardActions(result)
 	}
-	if (isCurseForgeId(result.project_id) && !isServerContext.value) {
-		return getCurseForgeActions(result, currentProjectType)
-	}
 
 	const projectResult = result as Labrinth.Search.v3.ResultSearchProject & {
 		installed?: boolean
@@ -1192,74 +1182,6 @@ function getCardActions(
 				} catch (err) {
 					setProjectInstalling(projectResult.project_id, false)
 					handleError(err)
-				}
-			},
-		},
-	]
-}
-
-function getCurseForgeActions(
-	result: Labrinth.Search.v3.ResultSearchProject,
-	currentProjectType: string,
-): CardAction[] {
-	const projectId = result.project_id
-	const isInstalling = installingProjectIds.value.has(projectId)
-	const isInstalled = allInstalledIds.value.has(projectId) && currentProjectType !== 'modpack'
-	const contentType = currentProjectType as BrowseInstallContentType
-
-	return [
-		{
-			key: 'install',
-			label: formatMessage(
-				isInstalling
-					? messages.installingToServer
-					: isInstalled
-						? commonMessages.installedLabel
-						: instance.value
-							? commonMessages.installButton
-							: messages.addToAnInstance,
-			),
-			icon: isInstalling ? SpinnerIcon : isInstalled ? CheckIcon : PlusIcon,
-			iconClass: isInstalling ? 'animate-spin' : undefined,
-			disabled: isInstalled || isInstalling,
-			color: 'brand',
-			type: 'outlined',
-			onClick: async () => {
-				setProjectInstalling(projectId, true)
-				try {
-					if (currentProjectType === 'modpack') {
-						const { versionId } = await chooseFilterMatchingInstallVersion(
-							result,
-							currentProjectType,
-						)
-						if (!versionId) throw new Error('This modpack has no version to install.')
-						await installCurseForgeModpack(projectId, versionId)
-					} else if (instance.value) {
-						const { versionId } = await chooseInstanceInstallVersion(result, currentProjectType)
-						const selected = getCurrentSelectedInstallPreferences(currentProjectType)
-						const succeeded = await installCurseForgeIntoInstance(
-							instance.value.id,
-							projectId,
-							versionId,
-							contentType,
-							{ game_versions: selected.gameVersions, loaders: selected.loaders },
-						)
-						if (succeeded) onSearchResultsInstalled([projectId])
-					} else {
-						const files = await queryClient.fetchQuery(curseforgeFilesQueryOptions(projectId))
-						await curseForgeInstallModalRef.value?.show({
-							projectId,
-							name: result.name,
-							iconUrl: result.icon_url,
-							contentType,
-							websiteUrl: curseforge.websiteUrl(projectId),
-							files,
-						})
-					}
-				} catch (err) {
-					handleError(err as Error)
-				} finally {
-					setProjectInstalling(projectId, false)
 				}
 			},
 		},
@@ -1684,10 +1606,6 @@ provideBrowseManager({
 			@hide="onServerFlowHide"
 			@browse-modpacks="() => {}"
 			@create="handleServerModpackFlowCreate"
-		/>
-		<CurseForgeInstallModal
-			ref="curseForgeInstallModalRef"
-			@installed="(projectId: string) => onSearchResultsInstalled([projectId])"
 		/>
 		<Teleport v-if="browseRouteActive" to="#sidebar-teleport-target">
 			<BrowseSidebar />

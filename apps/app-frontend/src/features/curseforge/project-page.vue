@@ -98,8 +98,6 @@
 				</template>
 			</ProjectPageVersions>
 		</div>
-
-		<CurseForgeInstallModal ref="installModal" @installed="onInstalled" />
 	</div>
 	<div v-else-if="projectQuery.isError.value" class="flex flex-col items-center gap-2 p-12">
 		<p class="m-0 text-secondary">{{ formatMessage(messages.loadError) }}</p>
@@ -115,7 +113,6 @@
 <script setup lang="ts">
 import { CheckIcon, DownloadIcon, ExternalIcon, SpinnerIcon } from '@modrinth/assets'
 import {
-	type BrowseInstallContentType,
 	BrowseInstallHeader,
 	Button,
 	ButtonLink,
@@ -137,31 +134,29 @@ import {
 } from '@modrinth/ui'
 import { configuredXss } from '@modrinth/utils'
 import { useQuery } from '@tanstack/vue-query'
-import { computed, ref, useTemplateRef } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 
 import InstanceIndicator from '@/components/ui/InstanceIndicator.vue'
 import { get_installed_project_ids, getInstanceIconUrl } from '@/helpers/instance'
 import { get_game_versions, get_loaders } from '@/helpers/tags'
 import { instanceDetailQueryOptions, instanceKeys } from '@/pages/instance/query-options'
-import type { CurseForgeFile } from '@/platform/app-lib/curseforge/types'
+import { CURSEFORGE_ID_PREFIX, type CurseForgeFile } from '@/platform/app-lib/curseforge/types'
+import { injectContentInstall } from '@/providers/content-install'
 import { useBreadcrumb } from '@/shared/breadcrumbs'
 
 import { toInstallVersion, toProjectStub } from './adapters'
-import CurseForgeInstallModal from './install-modal.vue'
 import {
 	curseforgeDescriptionQueryOptions,
 	curseforgeFilesQueryOptions,
 	curseforgeProjectQueryOptions,
 } from './queries'
-import { useCurseForgeInstance } from './use-curseforge-install'
-import { useCurseForgeModpackInstance } from './use-curseforge-modpack'
 
 const { formatMessage } = useVIntl()
 const { handleError } = injectNotificationManager()
 const route = useRoute()
-const { installIntoInstance } = useCurseForgeInstance()
-const { installAsInstance } = useCurseForgeModpackInstance()
+const router = useRouter()
+const { install: installVersion } = injectContentInstall()
 
 const messages = defineMessages({
 	descriptionTab: { id: 'app.curseforge.project.tab.description', defaultMessage: 'Description' },
@@ -188,7 +183,7 @@ const messages = defineMessages({
 	},
 })
 
-const projectId = computed(() => `cf:${String(route.params.id)}`)
+const projectId = computed(() => `${CURSEFORGE_ID_PREFIX}${String(route.params.id)}`)
 
 const projectQuery = useQuery(computed(() => curseforgeProjectQueryOptions(projectId.value)))
 const filesQuery = useQuery(computed(() => curseforgeFilesQueryOptions(projectId.value)))
@@ -205,7 +200,6 @@ const [loaderTags, gameVersionTags] = await Promise.all([
 ])
 
 const projectType = computed(() => project.value?.project_type ?? 'mod')
-const contentType = computed(() => projectType.value as BrowseInstallContentType)
 
 const instanceId = computed(() => String(route.query.i ?? ''))
 const instanceQuery = useQuery(
@@ -232,7 +226,6 @@ useBreadcrumb({
 	to: () => route.fullPath,
 })
 
-const installModal = useTemplateRef<InstanceType<typeof CurseForgeInstallModal>>('installModal')
 const installing = ref(false)
 const installedHere = ref(false)
 const installedInstanceProjectIdsQuery = useQuery({
@@ -400,7 +393,7 @@ function latestFile(): CurseForgeFile | null {
 
 async function installLatest() {
 	const hasTarget = !!instance.value
-	const file = hasTarget ? latestFile() : (files.value[0] ?? null)
+	const file = hasTarget ? latestFile() : null
 	if (hasTarget && !file) {
 		handleError(
 			new Error(
@@ -415,39 +408,26 @@ async function installLatest() {
 }
 
 async function installFile(fileId: string | null) {
-	const file = files.value.find((candidate) => candidate.id === fileId) ?? null
 	installing.value = true
-	try {
-		if (projectType.value === 'modpack') {
-			const chosen = file ?? files.value[0]
-			if (chosen) await installAsInstance(projectId.value, chosen.id)
-		} else if (instance.value) {
-			const succeeded = await installIntoInstance(
-				instance.value.id,
-				projectId.value,
-				file?.id ?? null,
-				contentType.value,
-			)
-			installedHere.value = succeeded
-		} else if (project.value) {
-			await installModal.value?.show({
-				projectId: projectId.value,
-				name: project.value.name,
-				iconUrl: project.value.icon_url,
-				contentType: contentType.value,
-				websiteUrl: project.value.website_url,
-				files: files.value,
-			})
-		}
-	} catch (error) {
-		handleError(error as Error)
-	} finally {
+	await installVersion(
+		projectId.value,
+		fileId,
+		instance.value?.id ?? null,
+		'CurseForgeProjectPage',
+		(versionId, installedProjectIds) => {
+			installing.value = false
+			const installedIds = installedProjectIds ?? [projectId.value]
+			if (versionId && projectType.value !== 'modpack' && installedIds.includes(projectId.value)) {
+				installedHere.value = true
+			}
+		},
+		(createdInstanceId) => {
+			void router.push(`/instance/${encodeURIComponent(createdInstanceId)}`)
+		},
+	).catch((error) => {
 		installing.value = false
-	}
-}
-
-function onInstalled() {
-	installedHere.value = true
+		handleError(error)
+	})
 }
 </script>
 

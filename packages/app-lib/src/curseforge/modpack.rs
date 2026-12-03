@@ -19,13 +19,14 @@ use crate::api::pack::install_from::{
     EnvType, PackDependency, PackFile, PackFileHash, PackFormat,
 };
 use crate::state::{SideType, State};
+use crate::util::fetch::FetchProgressFn;
+use futures::StreamExt;
 use path_util::SafeRelativeUtf8UnixPathBuf;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::io::{BufReader, Read, Seek, Write};
 use std::path::Path;
 use std::sync::Arc;
-use tokio::sync::Semaphore;
 
 /// The pack dependency that a loader name stands for.
 fn dependency_of(loader: &str) -> Option<PackDependency> {
@@ -39,7 +40,6 @@ fn dependency_of(loader: &str) -> Option<PackDependency> {
     .find(|(_, name)| name.eq_ignore_ascii_case(loader))
     .map(|(dependency, _)| dependency)
 }
-use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 
 const MODRINTH_INDEX: &str = "modrinth.index.json";
@@ -282,52 +282,53 @@ fn write_pack(
 }
 
 /// Downloads the files of the pack at `source` and writes the Modrinth
-/// pack that lists them.
+/// pack that lists them. `progress` is told how many of the files of the pack
+/// are done out of how many there are. When this runs inside an install job,
+/// cancelling the job stops it.
 pub(crate) async fn prepare(
     state: &Arc<State>,
     source: &Path,
     cancel: &CancellationToken,
+    mut progress: Option<&mut FetchProgressFn<'_>>,
 ) -> crate::Result<PreparedPack> {
     let client = client::shared()?;
     let manifest = read_manifest(source).await?;
     let (files, projects) = look_up(&client, &manifest).await?;
 
-    let permits = Arc::new(Semaphore::new(DOWNLOAD_CONCURRENCY));
-    let mut tasks = JoinSet::new();
-    for (position, listed) in manifest.files.iter().cloned().enumerate() {
-        let state = state.clone();
-        let client = client.clone();
-        let permits = permits.clone();
-        let cancel = cancel.clone();
-        let file = files.get(&listed.file_id).cloned();
-        let project = projects.get(&listed.project_id).cloned();
-        tasks.spawn(async move {
-            let _permit = permits.acquire_owned().await;
+    let total = manifest.files.len() as u64;
+    let listed: Vec<_> = manifest
+        .files
+        .iter()
+        .enumerate()
+        .map(|(position, listed)| {
+            (
+                position,
+                (listed.project_id, listed.file_id),
+                files.get(&listed.file_id).cloned(),
+                projects.get(&listed.project_id).cloned(),
+            )
+        })
+        .collect();
+    let (state, client) = (&**state, &*client);
+    let mut downloads = futures::stream::iter(listed)
+        .map(|(position, ids, file, project)| async move {
             if cancel.is_cancelled() {
                 return (position, Err(ErrorKind::SshCancelled.into()));
             }
-            let outcome = fetch_one(
-                &state,
-                &client,
-                file.as_ref(),
-                project.as_ref(),
-                (listed.project_id, listed.file_id),
-            )
-            .await;
+            let outcome =
+                fetch_one(state, client, file.as_ref(), project.as_ref(), ids)
+                    .await;
             (position, outcome)
-        });
-    }
+        })
+        .buffer_unordered(DOWNLOAD_CONCURRENCY);
     let mut outcomes = Vec::new();
-    while let Some(joined) = tasks.join_next().await {
-        let (position, outcome) = joined?;
-        match outcome {
-            Ok(outcome) => outcomes.push((position, outcome)),
-            Err(error) => {
-                tasks.abort_all();
-                return Err(error);
-            }
+    while let Some((position, outcome)) = downloads.next().await {
+        outcomes.push((position, outcome?));
+        if let Some(progress) = progress.as_mut() {
+            progress(outcomes.len() as u64, total).await?;
         }
     }
+    drop(downloads);
     outcomes.sort_by_key(|(position, _)| *position);
 
     let mut listed = Vec::new();

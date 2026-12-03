@@ -19,31 +19,17 @@ export interface CurseForgeCategory {
 	name: string
 	slug: string
 	icon_url: string | null
-	parent_id: number | null
-}
-
-export interface CurseForgeAuthor {
-	name: string
-	url: string | null
-}
-
-export interface CurseForgeScreenshot {
-	title: string
-	url: string
-	thumbnail_url: string | null
 }
 
 export interface CurseForgeProject {
 	/** The prefixed id, `cf:123`. */
 	id: string
-	mod_id: number
 	slug: string
 	name: string
 	summary: string
 	project_type: CurseForgeProjectType | null
 	icon_url: string | null
 	author: string
-	authors: CurseForgeAuthor[]
 	downloads: number
 	likes: number
 	categories: CurseForgeCategory[]
@@ -55,8 +41,6 @@ export interface CurseForgeProject {
 	source_url: string | null
 	issues_url: string | null
 	wiki_url: string | null
-	allow_distribution: boolean
-	screenshots: CurseForgeScreenshot[]
 	/** The sides the latest files say the project is for, when any of them lists Client or Server. */
 	environment: CurseForgeEnvironment | null
 }
@@ -71,7 +55,6 @@ export interface CurseForgeDependency {
 export interface CurseForgeFile {
 	/** The prefixed id, `cf:456`. */
 	id: string
-	file_id: number
 	project_id: string
 	name: string
 	file_name: string
@@ -84,8 +67,6 @@ export interface CurseForgeFile {
 	dependencies: CurseForgeDependency[]
 	sha1: string | null
 	website_url: string
-	/** The listing gives no download address, so the file may have to be downloaded by hand. */
-	manual_download: boolean
 }
 
 export interface CurseForgeSearchRequest {
@@ -105,21 +86,4 @@ export interface CurseForgeSearchResult {
 	total_hits: number
 	offset: number
 	limit: number
-}
-
-/** A file whose author only allows downloading it from CurseForge. */
-export interface CurseForgeManualDownload {
-	name: string
-	url: string
-}
-
-/** A modpack ready to be installed as an instance, with every file it lists downloaded. */
-export interface PreparedCurseForgeModpack {
-	/** The pack, to install with the install-from-file command. */
-	path: string
-	name: string
-	version: string | null
-	game_version: string
-	loader: string | null
-	manual_downloads: CurseForgeManualDownload[]
 }

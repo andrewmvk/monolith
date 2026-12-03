@@ -802,6 +802,11 @@ fn display_from_request(
                 title,
                 icon_url,
                 ..
+            }
+            | crate::api::pack::install_from::CreatePackLocation::FromCurseForge {
+                title,
+                icon_url,
+                ..
             } => Some(InstallJobDisplay {
                 title: title.clone(),
                 icon: icon_url.clone(),

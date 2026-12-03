@@ -62,7 +62,6 @@ fn main() {
                         "curseforge_get_files",
                         "curseforge_get_files_by_ids",
                         "curseforge_get_categories",
-                        "curseforge_prepare_modpack",
                     ])
                     .default_permission(
                         DefaultPermissionRule::AllowAllCommands,

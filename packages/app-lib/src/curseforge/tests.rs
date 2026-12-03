@@ -516,6 +516,75 @@ async fn a_download_that_does_not_match_its_hash_is_refused() {
 }
 
 #[tokio::test]
+async fn a_download_that_fails_on_the_server_is_tried_again() {
+    let body = b"jar bytes".to_vec();
+    let served = body.clone();
+    let attempts = Arc::new(Mutex::new(0));
+    let counter = attempts.clone();
+    let mock = serve(move |_| {
+        let mut attempts = counter.lock();
+        *attempts += 1;
+        if *attempts < 3 {
+            Reply::json(503, "{}")
+        } else {
+            Reply::bytes(&served)
+        }
+    })
+    .await;
+    let url = format!("{}/files/a.jar", mock.url());
+
+    let downloaded =
+        download_from(&download::test_client(), &url, &file(&body), None)
+            .await
+            .unwrap();
+
+    assert_eq!(std::fs::read(&downloaded.path).unwrap(), body);
+    assert_eq!(mock.count(), 3);
+}
+
+#[tokio::test]
+async fn a_download_that_is_refused_is_not_tried_again() {
+    let mock = serve(|_| Reply::json(404, "{}")).await;
+    let url = format!("{}/files/a.jar", mock.url());
+
+    let error = download_from(
+        &download::test_client(),
+        &url,
+        &file(b"jar bytes"),
+        None,
+    )
+    .await
+    .unwrap_err();
+
+    assert!(matches!(
+        error.downcast_ref::<ErrorKind>(),
+        Some(ErrorKind::CurseForgeRequest(_))
+    ));
+    assert_eq!(mock.count(), 1);
+}
+
+#[tokio::test]
+async fn an_address_lookup_that_fails_is_not_a_manual_download() {
+    let mock = serve(|_| Reply::json(500, "{}")).await;
+    let client = client(&mock.url());
+    let project: super::model::Mod =
+        serde_json::from_value(serde_json::json!({"id": 9})).unwrap();
+    let locked: File = serde_json::from_value(serde_json::json!({
+        "id": 5, "modId": 9, "downloadUrl": null
+    }))
+    .unwrap();
+
+    let error = download::download(&client, &locked, &project, None)
+        .await
+        .unwrap_err();
+
+    assert!(matches!(
+        error.downcast_ref::<ErrorKind>(),
+        Some(ErrorKind::CurseForgeRequest(_))
+    ));
+}
+
+#[tokio::test]
 async fn a_file_without_a_download_address_needs_a_manual_download() {
     let mock = serve(|request| {
         if request.path.contains("download-url") {
@@ -817,10 +886,8 @@ fn the_environment_of_a_project_comes_from_the_tags_of_its_latest_files() {
 }
 
 #[tokio::test]
-async fn a_filtered_page_is_filled_and_the_next_one_continues_after_it() {
-    use crate::api::curseforge_content::{
-        Checkpoints, EnvironmentFilter, search_with,
-    };
+async fn the_environment_narrows_the_page_that_was_read() {
+    use crate::api::curseforge_content::{EnvironmentFilter, search_with};
     let mock = serve(|request| {
         let query = query_of(&request.path);
         let index: u64 = query["index"].parse().unwrap();
@@ -829,96 +896,14 @@ async fn a_filtered_page_is_filled_and_the_next_one_continues_after_it() {
     })
     .await;
     let client = client(&mock.url());
-    let checkpoints = Mutex::new(Checkpoints::default());
 
-    let first = search_with(
-        &client,
-        &checkpoints,
-        environment_request(EnvironmentFilter::Client, 0),
-    )
-    .await
-    .unwrap();
-    let ids: Vec<_> = first.hits.iter().map(|hit| hit.mod_id).collect();
-    assert_eq!(ids, vec![2, 5, 7, 10, 12, 15, 17, 20, 22, 25]);
+    let page =
+        search_with(&client, environment_request(EnvironmentFilter::Client, 0))
+            .await
+            .unwrap();
+
+    let ids: Vec<_> = page.hits.iter().map(|hit| hit.id.as_str()).collect();
+    assert_eq!(ids, vec!["cf:2", "cf:5", "cf:7", "cf:10"]);
     assert_eq!(mock.count(), 1);
-    assert!(first.total_hits > 10);
-
-    let second = search_with(
-        &client,
-        &checkpoints,
-        environment_request(EnvironmentFilter::Client, 10),
-    )
-    .await
-    .unwrap();
-    assert_eq!(second.hits.first().map(|hit| hit.mod_id), Some(27));
-    assert_eq!(
-        query_of(&mock.requests.lock()[1].path)["index"],
-        "25",
-        "the second page reads on from where the first stopped"
-    );
-    assert!(
-        second.hits.iter().all(|hit| hit.environment.is_some()),
-        "projects with no environment are never shown"
-    );
-}
-
-#[tokio::test]
-async fn a_filtered_page_reads_at_most_three_more_requests() {
-    use crate::api::curseforge_content::{
-        Checkpoints, EnvironmentFilter, search_with,
-    };
-    let mock = serve(|request| {
-        let query = query_of(&request.path);
-        let index: u64 = query["index"].parse().unwrap();
-        let size: u64 = query["pageSize"].parse().unwrap();
-        let mods = (index + 1..=index + size)
-            .map(|id| format!(r#"{{"id":{id},"classId":6}}"#))
-            .collect::<Vec<_>>()
-            .join(",");
-        Reply::json(
-            200,
-            &format!(
-                r#"{{"data":[{mods}],"pagination":{{"totalCount":9000}}}}"#
-            ),
-        )
-    })
-    .await;
-    let client = client(&mock.url());
-    let checkpoints = Mutex::new(Checkpoints::default());
-    let page = search_with(
-        &client,
-        &checkpoints,
-        environment_request(EnvironmentFilter::Server, 0),
-    )
-    .await
-    .unwrap();
-    assert!(page.hits.is_empty());
-    assert_eq!(mock.count(), 4);
-    assert!(page.total_hits > 10, "the pager still offers a next page");
-}
-
-#[tokio::test]
-async fn a_filtered_search_that_ends_reports_its_exact_total() {
-    use crate::api::curseforge_content::{
-        Checkpoints, EnvironmentFilter, search_with,
-    };
-    let mock = serve(|request| {
-        let query = query_of(&request.path);
-        let index: u64 = query["index"].parse().unwrap();
-        let size: u64 = query["pageSize"].parse().unwrap();
-        let count = 30_u64.saturating_sub(index).min(size);
-        Reply::json(200, &search_page(index, count, 30))
-    })
-    .await;
-    let client = client(&mock.url());
-    let checkpoints = Mutex::new(Checkpoints::default());
-    let page = search_with(
-        &client,
-        &checkpoints,
-        environment_request(EnvironmentFilter::Both, 0),
-    )
-    .await
-    .unwrap();
-    assert_eq!(page.hits.len(), 6);
-    assert_eq!(page.total_hits, 6);
+    assert_eq!(page.total_hits, 400);
 }

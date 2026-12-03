@@ -33,7 +33,11 @@ const messages = defineMessages({
 	},
 	unavailable: {
 		id: 'app.browse.source.curseforge.unavailable',
-		defaultMessage: 'Add CURSEFORGE_API_KEY to packages/app-lib/.env and rebuild',
+		defaultMessage: 'This build of the app has no CurseForge access',
+	},
+	noContentOfType: {
+		id: 'app.browse.source.curseforge.no-content-of-type',
+		defaultMessage: 'CurseForge has no content of this type',
 	},
 	hostingServer: {
 		id: 'app.browse.source.curseforge.hosting-server',
@@ -128,7 +132,7 @@ export function useCurseForgeBrowse(options: UseCurseForgeBrowseOptions) {
 
 	async function search(state: CurseForgeSearchState) {
 		const projectType = curseForgeType.value
-		if (!projectType) throw new Error('CurseForge has no content of this type')
+		if (!projectType) throw new Error(formatMessage(messages.noContentOfType))
 		const result = await searchCurseForge(
 			buildSearchRequest({
 				projectType,

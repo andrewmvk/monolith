@@ -1,7 +1,12 @@
 import type { Labrinth } from '@modrinth/api-client'
 import type { RouteLocationNormalized } from 'vue-router'
 
-import { getCurseForgeFiles, getCurseForgeFilesByIds } from '@/platform/app-lib/curseforge/commands'
+import type { PackLocationCurseForge } from '@/helpers/install'
+import {
+	getCurseForgeFiles,
+	getCurseForgeFilesByIds,
+	getCurseForgeProject,
+} from '@/platform/app-lib/curseforge/commands'
 import {
 	CURSEFORGE_ID_PREFIX,
 	type CurseForgeFile,
@@ -165,9 +170,32 @@ export function toInstallVersion(file: CurseForgeFile): Labrinth.Versions.v2.Ver
 	}
 }
 
-/** Reads the versions of CurseForge projects, for the flows that update content. */
+/** A CurseForge project in the shape the install flows read projects in. */
+function toInstallProject(project: CurseForgeProject): Labrinth.Projects.v2.Project {
+	return toProjectStub({
+		id: project.id,
+		slug: project.slug,
+		title: project.name,
+		description: project.summary,
+		icon_url: project.icon_url,
+		raw_icon_url: project.icon_url,
+		project_type: project.project_type ?? 'mod',
+		actualProjectType: project.project_type ?? 'mod',
+		downloads: project.downloads,
+		followers: project.likes,
+		categories: project.categories.map((category) => category.slug),
+	})
+}
+
+/**
+ * Reads the projects and versions of CurseForge for the flows that install and update content,
+ * which read those of Modrinth when an id is not one of CurseForge.
+ */
 export const curseForgeVersionSource = {
 	handles: isCurseForgeId,
+	async getProject(projectId: string) {
+		return toInstallProject(await getCurseForgeProject(projectId))
+	},
 	async getProjectVersions(projectId: string) {
 		const files = await getCurseForgeFiles(projectId)
 		return files.map(toInstallVersion)
@@ -175,5 +203,17 @@ export const curseForgeVersionSource = {
 	async getVersions(versionIds: string[]) {
 		const files = await getCurseForgeFilesByIds(versionIds)
 		return files.map(toInstallVersion)
+	},
+	modpackLocation(
+		project: Pick<Labrinth.Projects.v2.Project, 'id' | 'title' | 'raw_icon_url'>,
+		versionId: string,
+	): PackLocationCurseForge {
+		return {
+			type: 'fromCurseForge',
+			project_id: project.id,
+			version_id: versionId,
+			title: project.title,
+			icon_url: project.raw_icon_url,
+		}
 	},
 }

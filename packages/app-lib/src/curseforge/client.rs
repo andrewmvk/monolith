@@ -59,15 +59,78 @@ impl Default for RetryPolicy {
     }
 }
 
+/// Values that were read a short while ago, up to a fixed number of them.
+struct TtlCache<K, V> {
+    entries: Mutex<HashMap<K, (Instant, V)>>,
+}
+
+impl<K: Eq + Hash, V: Clone> TtlCache<K, V> {
+    fn new() -> Self {
+        Self {
+            entries: Mutex::new(HashMap::new()),
+        }
+    }
+
+    fn get(&self, key: &K) -> Option<V> {
+        let mut entries = self.entries.lock();
+        match entries.get(key) {
+            Some((stored, value)) if stored.elapsed() < CACHE_TTL => {
+                Some(value.clone())
+            }
+            Some(_) => {
+                entries.remove(key);
+                None
+            }
+            None => None,
+        }
+    }
+
+    fn insert(&self, key: K, value: V) {
+        let mut entries = self.entries.lock();
+        if entries.len() >= CACHE_CAPACITY {
+            entries.retain(|_, (stored, _)| stored.elapsed() < CACHE_TTL);
+        }
+        if entries.len() >= CACHE_CAPACITY {
+            entries.clear();
+        }
+        entries.insert(key, (Instant::now(), value));
+    }
+
+    /// The values of `keys` that are cached, and the keys that are not.
+    fn split(&self, keys: &[K]) -> (Vec<V>, Vec<K>)
+    where
+        K: Copy,
+    {
+        let mut found = Vec::new();
+        let mut missing = Vec::new();
+        for key in keys {
+            match self.get(key) {
+                Some(value) => found.push(value),
+                None => missing.push(*key),
+            }
+        }
+        (found, missing)
+    }
+}
+
+/// Why a request did not give an answer.
+enum Failure {
+    Fatal(crate::Error),
+    Retry {
+        error: crate::Error,
+        retry_after: Option<Duration>,
+    },
+}
+
 pub(crate) struct CurseForgeClient {
     http: reqwest::Client,
     base_url: String,
     key: ApiKey,
     retry: RetryPolicy,
     limiter: Semaphore,
-    cache: Mutex<HashMap<String, (Instant, Bytes)>>,
-    mods: Mutex<HashMap<u32, (Instant, Mod)>>,
-    files: Mutex<HashMap<u32, (Instant, File)>>,
+    responses: TtlCache<String, Bytes>,
+    mods: TtlCache<u32, Mod>,
+    files: TtlCache<u32, File>,
 }
 
 impl fmt::Debug for CurseForgeClient {
@@ -136,9 +199,9 @@ impl CurseForgeClient {
             key,
             retry,
             limiter: Semaphore::new(MAX_CONCURRENT_REQUESTS),
-            cache: Mutex::new(HashMap::new()),
-            mods: Mutex::new(HashMap::new()),
-            files: Mutex::new(HashMap::new()),
+            responses: TtlCache::new(),
+            mods: TtlCache::new(),
+            files: TtlCache::new(),
         })
     }
 
@@ -153,20 +216,6 @@ impl CurseForgeClient {
         format!("{path}?{query}")
     }
 
-    fn cached(&self, key: &str) -> Option<Bytes> {
-        let mut cache = self.cache.lock();
-        match cache.get(key) {
-            Some((stored, body)) if stored.elapsed() < CACHE_TTL => {
-                Some(body.clone())
-            }
-            Some(_) => {
-                cache.remove(key);
-                None
-            }
-            None => None,
-        }
-    }
-
     fn delay(&self, attempt: u32, retry_after: Option<Duration>) -> Duration {
         let backoff = self.retry.base_delay * 2_u32.saturating_pow(attempt);
         let jitter =
@@ -179,6 +228,87 @@ impl CurseForgeClient {
         self.key.redact(text)
     }
 
+    /// One request. It holds a slot of the limiter only while it runs.
+    async fn send_once(
+        &self,
+        method: &Method,
+        path: &str,
+        query: &[(&str, String)],
+        body: Option<&[u8]>,
+        what: &str,
+    ) -> Result<Bytes, Failure> {
+        let _permit = self.limiter.acquire().await.map_err(|_| {
+            Failure::Fatal(
+                ErrorKind::CurseForgeRequest(
+                    "the client was closed".to_owned(),
+                )
+                .into(),
+            )
+        })?;
+        let mut request = self
+            .http
+            .request(method.clone(), format!("{}{path}", self.base_url))
+            .header("x-api-key", self.key.expose())
+            .header(header::ACCEPT, "application/json")
+            .query(query);
+        if let Some(body) = body {
+            request = request
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(body.to_vec());
+        }
+        let response =
+            request.send().await.map_err(|error| Failure::Retry {
+                error: ErrorKind::CurseForgeRequest(
+                    self.describe(&error.without_url().to_string()),
+                )
+                .into(),
+                retry_after: None,
+            })?;
+        let status = response.status();
+        if status.is_success() {
+            return response.bytes().await.map_err(|error| {
+                Failure::Fatal(
+                    ErrorKind::CurseForgeRequest(
+                        self.describe(&error.without_url().to_string()),
+                    )
+                    .into(),
+                )
+            });
+        }
+        match status {
+            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => {
+                Err(Failure::Fatal(ErrorKind::CurseForgeKeyRejected.into()))
+            }
+            StatusCode::NOT_FOUND => Err(Failure::Fatal(
+                ErrorKind::CurseForgeNotFound(what.to_owned()).into(),
+            )),
+            StatusCode::TOO_MANY_REQUESTS => Err(Failure::Retry {
+                error: ErrorKind::CurseForgeRateLimited.into(),
+                retry_after: response
+                    .headers()
+                    .get(header::RETRY_AFTER)
+                    .and_then(|value| value.to_str().ok())
+                    .and_then(|value| value.trim().parse::<u64>().ok())
+                    .map(Duration::from_secs),
+            }),
+            status if status.is_server_error() => Err(Failure::Retry {
+                error: ErrorKind::CurseForgeRequest(format!(
+                    "the service answered with status {}",
+                    status.as_u16()
+                ))
+                .into(),
+                retry_after: None,
+            }),
+            status => Err(Failure::Fatal(
+                ErrorKind::CurseForgeRequest(format!(
+                    "the service answered with status {}",
+                    status.as_u16()
+                ))
+                .into(),
+            )),
+        }
+    }
+
     async fn send(
         &self,
         method: Method,
@@ -187,82 +317,22 @@ impl CurseForgeClient {
         body: Option<&[u8]>,
         what: &str,
     ) -> crate::Result<Bytes> {
-        let _permit = self.limiter.acquire().await.map_err(|_| {
-            ErrorKind::CurseForgeRequest("the client was closed".to_owned())
-        })?;
-        let url = format!("{}{path}", self.base_url);
-        let mut last_error: crate::Error =
-            ErrorKind::CurseForgeRequest("no attempt was made".to_owned())
-                .into();
-
-        for attempt in 0..self.retry.attempts.max(1) {
-            let mut request = self
-                .http
-                .request(method.clone(), &url)
-                .header("x-api-key", self.key.expose())
-                .header(header::ACCEPT, "application/json")
-                .query(query);
-            if let Some(body) = body {
-                request = request
-                    .header(header::CONTENT_TYPE, "application/json")
-                    .body(body.to_vec());
-            }
-            let response = match request.send().await {
-                Ok(response) => response,
-                Err(error) => {
-                    let message =
-                        self.describe(&error.without_url().to_string());
-                    last_error = ErrorKind::CurseForgeRequest(message).into();
-                    tokio::time::sleep(self.delay(attempt, None)).await;
-                    continue;
-                }
-            };
-            let status = response.status();
-            if status.is_success() {
-                return response.bytes().await.map_err(|error| {
-                    ErrorKind::CurseForgeRequest(
-                        self.describe(&error.without_url().to_string()),
-                    )
-                    .into()
-                });
-            }
-            match status {
-                StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => {
-                    return Err(ErrorKind::CurseForgeKeyRejected.into());
-                }
-                StatusCode::NOT_FOUND => {
-                    return Err(
-                        ErrorKind::CurseForgeNotFound(what.to_owned()).into()
-                    );
-                }
-                StatusCode::TOO_MANY_REQUESTS => {
-                    let wait = response
-                        .headers()
-                        .get(header::RETRY_AFTER)
-                        .and_then(|value| value.to_str().ok())
-                        .and_then(|value| value.trim().parse::<u64>().ok())
-                        .map(Duration::from_secs);
-                    last_error = ErrorKind::CurseForgeRateLimited.into();
-                    tokio::time::sleep(self.delay(attempt, wait)).await;
-                }
-                status if status.is_server_error() => {
-                    last_error = ErrorKind::CurseForgeRequest(format!(
-                        "the service answered with status {}",
-                        status.as_u16()
-                    ))
-                    .into();
-                    tokio::time::sleep(self.delay(attempt, None)).await;
-                }
-                status => {
-                    return Err(ErrorKind::CurseForgeRequest(format!(
-                        "the service answered with status {}",
-                        status.as_u16()
-                    ))
-                    .into());
+        let attempts = self.retry.attempts.max(1);
+        let mut attempt = 0;
+        loop {
+            match self.send_once(&method, path, query, body, what).await {
+                Ok(bytes) => return Ok(bytes),
+                Err(Failure::Fatal(error)) => return Err(error),
+                Err(Failure::Retry { error, retry_after }) => {
+                    attempt += 1;
+                    if attempt >= attempts {
+                        return Err(error);
+                    }
+                    tokio::time::sleep(self.delay(attempt - 1, retry_after))
+                        .await;
                 }
             }
         }
-        Err(last_error)
     }
 
     fn parse<T: DeserializeOwned>(&self, body: &Bytes) -> crate::Result<T> {
@@ -281,12 +351,12 @@ impl CurseForgeClient {
         what: &str,
     ) -> crate::Result<T> {
         let key = Self::cache_key(path, query);
-        if let Some(body) = self.cached(&key) {
+        if let Some(body) = self.responses.get(&key) {
             return self.parse(&body);
         }
         let body = self.send(Method::GET, path, query, None, what).await?;
         let parsed = self.parse(&body)?;
-        remember_in(&self.cache, key, body);
+        self.responses.insert(key, body);
         Ok(parsed)
     }
 
@@ -351,13 +421,20 @@ impl CurseForgeClient {
     }
 
     pub(crate) async fn get_mod(&self, mod_id: u32) -> crate::Result<Mod> {
-        let envelope: Envelope<Mod> = self
-            .get(
+        if let Some(project) = self.mods.get(&mod_id) {
+            return Ok(project);
+        }
+        let body = self
+            .send(
+                Method::GET,
                 &format!("/v1/mods/{mod_id}"),
                 &[],
+                None,
                 &format!("project {mod_id}"),
             )
             .await?;
+        let envelope: Envelope<Mod> = self.parse(&body)?;
+        self.mods.insert(mod_id, envelope.data.clone());
         Ok(envelope.data)
     }
 
@@ -365,7 +442,7 @@ impl CurseForgeClient {
         &self,
         mod_ids: &[u32],
     ) -> crate::Result<Vec<Mod>> {
-        let (mut found, missing) = recall(&self.mods, mod_ids);
+        let (mut found, missing) = self.mods.split(mod_ids);
         if !missing.is_empty() {
             let envelope: Envelope<Vec<Mod>> = self
                 .post(
@@ -378,7 +455,7 @@ impl CurseForgeClient {
                 )
                 .await?;
             for project in envelope.data {
-                remember_in(&self.mods, project.id, project.clone());
+                self.mods.insert(project.id, project.clone());
                 found.push(project);
             }
         }
@@ -427,7 +504,7 @@ impl CurseForgeClient {
         &self,
         file_ids: &[u32],
     ) -> crate::Result<Vec<File>> {
-        let (mut found, missing) = recall(&self.files, file_ids);
+        let (mut found, missing) = self.files.split(file_ids);
         if !missing.is_empty() {
             let envelope: Envelope<Vec<File>> = self
                 .post(
@@ -437,7 +514,7 @@ impl CurseForgeClient {
                 )
                 .await?;
             for file in envelope.data {
-                remember_in(&self.files, file.id, file.clone());
+                self.files.insert(file.id, file.clone());
                 found.push(file);
             }
         }
@@ -492,41 +569,6 @@ impl CurseForgeClient {
             .await?;
         Ok(envelope.data)
     }
-}
-
-/// The values of `ids` that were read a short while ago, and the ids that
-/// were not.
-fn recall<T: Clone>(
-    store: &Mutex<HashMap<u32, (Instant, T)>>,
-    ids: &[u32],
-) -> (Vec<T>, Vec<u32>) {
-    let store = store.lock();
-    let mut found = Vec::new();
-    let mut missing = Vec::new();
-    for id in ids {
-        match store.get(id) {
-            Some((stored, value)) if stored.elapsed() < CACHE_TTL => {
-                found.push(value.clone());
-            }
-            _ => missing.push(*id),
-        }
-    }
-    (found, missing)
-}
-
-fn remember_in<K: Eq + Hash, V>(
-    store: &Mutex<HashMap<K, (Instant, V)>>,
-    key: K,
-    value: V,
-) {
-    let mut store = store.lock();
-    if store.len() >= CACHE_CAPACITY {
-        store.retain(|_, (stored, _)| stored.elapsed() < CACHE_TTL);
-    }
-    if store.len() >= CACHE_CAPACITY {
-        store.clear();
-    }
-    store.insert(key, (Instant::now(), value));
 }
 
 fn json_array<T: Serialize>(values: &[T]) -> String {

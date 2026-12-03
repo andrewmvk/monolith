@@ -1,7 +1,7 @@
 use crate::api::Result;
 use theseus::curseforge_content::{
     CurseForgeCategory, CurseForgeFile, CurseForgeProject,
-    CurseForgeSearchRequest, CurseForgeSearchResult, PreparedModpackFile,
+    CurseForgeSearchRequest, CurseForgeSearchResult,
 };
 
 /// CurseForge is a source of content next to Modrinth. The API key is part
@@ -17,7 +17,6 @@ pub fn init<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
             curseforge_get_files,
             curseforge_get_files_by_ids,
             curseforge_get_categories,
-            curseforge_prepare_modpack,
         ])
         .build()
 }
@@ -50,12 +49,8 @@ pub async fn curseforge_get_description(project_id: &str) -> Result<String> {
 #[tauri::command]
 pub async fn curseforge_get_files(
     project_id: &str,
-    game_version: Option<String>,
 ) -> Result<Vec<CurseForgeFile>> {
-    Ok(
-        theseus::curseforge_content::get_files(project_id, game_version)
-            .await?,
-    )
+    Ok(theseus::curseforge_content::get_files(project_id).await?)
 }
 
 #[tauri::command]
@@ -63,20 +58,6 @@ pub async fn curseforge_get_categories(
     project_type: &str,
 ) -> Result<Vec<CurseForgeCategory>> {
     Ok(theseus::curseforge_content::get_categories(project_type).await?)
-}
-
-/// Downloads a modpack and the files it lists and writes the pack the
-/// install-from-file command reads. Files that can only be downloaded from
-/// CurseForge itself are returned for the user to add by hand.
-#[tauri::command]
-pub async fn curseforge_prepare_modpack(
-    project_id: &str,
-    version_id: &str,
-) -> Result<PreparedModpackFile> {
-    Ok(
-        theseus::curseforge_content::prepare_modpack(project_id, version_id)
-            .await?,
-    )
 }
 
 #[tauri::command]
