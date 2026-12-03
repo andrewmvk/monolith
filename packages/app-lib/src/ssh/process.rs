@@ -1,7 +1,7 @@
+use crate::ErrorKind;
 use crate::ssh::exec::{ExecLimits, ExecOutput, tail_lines};
 use crate::ssh::sftp::SftpClient;
-use crate::ssh::shell::{quote, run_script};
-use serde::Serialize;
+use crate::ssh::shell::{failure_detail, quote, run_script};
 use std::time::Duration;
 use tokio::time::{Instant, sleep};
 use tokio_util::sync::CancellationToken;
@@ -10,9 +10,11 @@ pub const PID_FILE: &str = ".monolith/server.pid";
 pub const OUTPUT_FILE: &str = "logs/monolith.out";
 pub const START_SCRIPT: &str = "start.sh";
 pub const START_SCRIPT_MODE: u32 = 0o755;
+const START_SCRIPT_MAX_BYTES: u64 = 4096;
 pub const OUTPUT_TAIL_LINES: u32 = 20;
 const OUTPUT_TAIL_CHARS: usize = 1200;
 const OUTPUT_MARKER: &str = "MONOLITH-OUTPUT";
+const OUTPUT_CAP_KIB: u32 = 1024;
 const BOOTED_LINE: &str = "Done (";
 const EULA_LINE: &str = "agree to the eula";
 
@@ -27,21 +29,20 @@ const START_JARS: [&str; 7] = [
     "minecraft_server.jar",
 ];
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(tag = "kind", content = "name", rename_all = "snake_case")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StartFile {
     Script(String),
     Jar(String),
 }
 
-impl StartFile {
-    pub fn name(&self) -> &str {
-        match self {
-            Self::Script(name) | Self::Jar(name) => name,
-        }
-    }
+/// Whether `name` can be a server jar: any jar that is not an installer.
+fn is_server_jar(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.ends_with(".jar") && !lower.contains("installer")
 }
 
+/// What starts the server: a start script, else a jar that Monolith installs
+/// by name, else the only server jar in the folder.
 pub fn pick_start_file(names: &[String]) -> Option<StartFile> {
     let has = |wanted: &str| names.iter().any(|name| name == wanted);
     START_SCRIPTS
@@ -53,6 +54,13 @@ pub fn pick_start_file(names: &[String]) -> Option<StartFile> {
                 .into_iter()
                 .find(|name| has(name))
                 .map(|name| StartFile::Jar(name.to_owned()))
+        })
+        .or_else(|| {
+            let mut jars = names.iter().filter(|name| is_server_jar(name));
+            match (jars.next(), jars.next()) {
+                (Some(jar), None) => Some(StartFile::Jar(jar.clone())),
+                _ => None,
+            }
         })
 }
 
@@ -69,27 +77,52 @@ pub async fn find_start_file(
     Ok(pick_start_file(&names))
 }
 
+fn jar_command(jar_name: &str) -> String {
+    format!("exec java -jar {} nogui", quote(jar_name))
+}
+
 pub fn start_script_text(jar_name: &str) -> String {
     format!(
-        "#!/bin/sh\ncd \"$(dirname \"$0\")\" || exit 1\nexec java -jar {} nogui\n",
-        quote(jar_name)
+        "#!/bin/sh\ncd \"$(dirname \"$0\")\" || exit 1\n{}\n",
+        jar_command(jar_name)
     )
 }
 
-/// Writes `start.sh` for a server jar unless one exists. Returns whether it
-/// was written.
+/// Whether `text` is a start script that [`start_script_text`] wrote, for
+/// whatever jar.
+fn is_generated_start_script(text: &str) -> bool {
+    text.split_once("exec java -jar '")
+        .and_then(|(_, rest)| rest.strip_suffix("' nogui\n"))
+        .is_some_and(|jar_name| text == start_script_text(jar_name))
+}
+
+/// Writes `start.sh` for a server jar. A `start.sh` that Monolith wrote for
+/// another jar is replaced, so that a changed loader starts the new jar; one
+/// that the owner wrote or edited is never touched. Returns whether it was
+/// written.
 pub async fn ensure_start_script(
     client: &SftpClient,
     jar_name: &str,
 ) -> crate::Result<bool> {
+    let wanted = start_script_text(jar_name);
     if client.file_status(START_SCRIPT).await?.is_some() {
-        return Ok(false);
+        let replaceable = client
+            .read_limited(START_SCRIPT, START_SCRIPT_MAX_BYTES)
+            .await
+            .ok()
+            .and_then(|bytes| String::from_utf8(bytes).ok())
+            .is_some_and(|text| {
+                text != wanted && is_generated_start_script(&text)
+            });
+        if !replaceable {
+            return Ok(false);
+        }
     }
     client
         .write_file_with_mode(
             START_SCRIPT,
-            start_script_text(jar_name).as_bytes(),
-            START_SCRIPT_MODE,
+            wanted.as_bytes(),
+            Some(START_SCRIPT_MODE),
         )
         .await?;
     Ok(true)
@@ -103,9 +136,7 @@ fn run_command(start: &StartFile) -> String {
                 "if [ -x {path} ]; then exec {path}; else exec sh {path}; fi"
             )
         }
-        StartFile::Jar(name) => {
-            format!("exec java -jar {} nogui", quote(name))
-        }
+        StartFile::Jar(name) => jar_command(name),
     };
     format!("exec sh -c {}", quote(&inner))
 }
@@ -130,25 +161,60 @@ pub fn launch_script(start: &StartFile) -> String {
     )
 }
 
+/// The shell script that finds the server's processes. It prints `PID n` for
+/// the process in the PID file and `PROC n command` for each Java process of
+/// the user that runs in the server folder and names a file of that folder in
+/// its command line, so that other Java programs of the user are not taken for
+/// the server. One `ls` reads the folder of every process, and the output
+/// file is emptied when it passes [`OUTPUT_CAP_KIB`]. A PID file that no
+/// longer leads to the server is removed.
+const SCAN_SCRIPT: &str = r#"here=$(pwd -P)
+base=${here%/}
+pidfile=__PID_FILE__
+output=__OUTPUT_FILE__
+ties() {
+  while IFS= read -r word; do
+    word=${word#@}
+    case "$word" in
+      ''|-*) ;;
+      /*) case "$word" in "$base"/*) [ -f "$word" ] && return 0;; esac;;
+      *) [ -f "$word" ] && return 0;;
+    esac
+  done
+  return 1
+}
+pid=''
+[ -f "$pidfile" ] && read -r pid < "$pidfile"
+case "$pid" in ''|*[!0-9]*) pid='';; esac
+if [ -n "$pid" ]; then
+  mine=''
+  if kill -0 "$pid" 2>/dev/null; then
+    if [ -d "/proc/$pid" ]; then
+      [ "$(readlink "/proc/$pid/cwd" 2>/dev/null)" = "$here" ] && mine=1
+    else
+      ps -o command= -p "$pid" 2>/dev/null | tr ' ' '\n' | ties && mine=1
+    fi
+  fi
+  if [ -n "$mine" ]; then echo "PID $pid"; else rm -f "$pidfile"; fi
+fi
+ls -l /proc/[0-9]*/cwd 2>/dev/null | grep -F -- " -> $here" | while IFS= read -r line; do
+  [ "${line#* -> }" = "$here" ] || continue
+  d=${line%% -> *}
+  d=${d##* }
+  d=${d%/cwd}
+  [ -O "$d" ] || continue
+  tr '\000' '\n' < "$d/cmdline" 2>/dev/null | ties || continue
+  printf 'PROC %s %s\n' "${d#/proc/}" "$(tr '\000' ' ' < "$d/cmdline" 2>/dev/null)"
+done
+[ -f "$output" ] && [ -n "$(find "$output" -size +__OUTPUT_CAP__k 2>/dev/null)" ] && : > "$output"
+true
+"#;
+
 pub fn scan_script() -> String {
-    format!(
-        "here=$(pwd -P)\n\
-         pid=''\n\
-         if [ -f {pid_file} ]; then pid=$(cat {pid_file} 2>/dev/null); fi\n\
-         case \"$pid\" in ''|*[!0-9]*) pid='';; esac\n\
-         if [ -n \"$pid\" ] && kill -0 \"$pid\" 2>/dev/null; then\n\
-         if [ -d \"/proc/$pid\" ]; then\n\
-         [ \"$(readlink \"/proc/$pid/cwd\" 2>/dev/null)\" = \"$here\" ] && echo \"PID $pid\"\n\
-         else echo \"PID $pid\"; fi\n\
-         fi\n\
-         for d in /proc/[0-9]*; do\n\
-         [ -d \"$d\" ] && [ -O \"$d\" ] || continue\n\
-         [ \"$(readlink \"$d/cwd\" 2>/dev/null)\" = \"$here\" ] || continue\n\
-         printf 'PROC %s %s\\n' \"${{d#/proc/}}\" \"$(tr '\\000' ' ' < \"$d/cmdline\" 2>/dev/null)\"\n\
-         done\n\
-         true\n",
-        pid_file = quote(PID_FILE),
-    )
+    SCAN_SCRIPT
+        .replace("__PID_FILE__", &quote(PID_FILE))
+        .replace("__OUTPUT_FILE__", &quote(OUTPUT_FILE))
+        .replace("__OUTPUT_CAP__", &OUTPUT_CAP_KIB.to_string())
 }
 
 pub fn start_probe_script() -> String {
@@ -261,10 +327,6 @@ impl Targets {
     pub fn is_running(&self) -> bool {
         self.group.is_some() || !self.java.is_empty()
     }
-
-    pub fn first_pid(&self) -> Option<u32> {
-        self.java.first().copied().or(self.group)
-    }
 }
 
 pub fn targets_of(scan: &ProcessScan) -> Targets {
@@ -339,12 +401,23 @@ pub async fn targets(client: &SftpClient) -> crate::Result<Targets> {
     Ok(targets_of(&scan(client).await?))
 }
 
+/// Runs `script` in the server folder. A script that exits with a status
+/// other than zero fails with what it printed.
 async fn execute(
     client: &SftpClient,
     script: &str,
     limits: ExecLimits,
 ) -> crate::Result<ExecOutput> {
-    run_script(client, script, limits, &CancellationToken::new()).await
+    let output =
+        run_script(client, script, limits, &CancellationToken::new()).await?;
+    match output.exit_code {
+        Some(code) if code != 0 => Err(ErrorKind::SshCommandFailed {
+            code,
+            output: failure_detail(&output),
+        }
+        .into()),
+        _ => Ok(output),
+    }
 }
 
 pub async fn launch(
@@ -452,11 +525,28 @@ mod tests {
     }
 
     #[test]
+    fn a_hand_downloaded_jar_starts_the_server_when_it_is_the_only_one() {
+        assert_eq!(
+            pick_start_file(&names(&["paper-1.21.1-123.jar", "mods"])),
+            Some(StartFile::Jar("paper-1.21.1-123.jar".into()))
+        );
+        assert_eq!(
+            pick_start_file(&names(&["a.jar", "paper.jar"])),
+            Some(StartFile::Jar("paper.jar".into()))
+        );
+    }
+
+    #[test]
     fn nothing_that_only_looks_like_a_start_file_counts() {
         assert_eq!(
-            pick_start_file(&names(&["Start.sh", "my-server.jar", "mods"])),
+            pick_start_file(&names(&["Start.sh", "a.jar", "b.jar", "mods"])),
             None
         );
+        assert_eq!(
+            pick_start_file(&names(&["forge-1.20.1-47.2.0-installer.jar"])),
+            None
+        );
+        assert_eq!(pick_start_file(&names(&["notes.txt", "mods"])), None);
         assert_eq!(pick_start_file(&[]), None);
     }
 
@@ -511,7 +601,6 @@ mod tests {
         assert_eq!(found.group, Some(10));
         assert_eq!(found.java, vec![11]);
         assert!(found.is_running());
-        assert_eq!(found.first_pid(), Some(11));
 
         assert!(!targets_of(&parse_scan("PROC 12 bash\n")).is_running());
         assert!(!targets_of(&parse_scan("")).is_running());
@@ -600,6 +689,20 @@ mod tests {
     fn the_launch_clears_the_output_of_the_last_start() {
         let script = launch_script(&StartFile::Script("start.sh".into()));
         assert!(script.contains(": > 'logs/monolith.out'"));
+    }
+
+    #[test]
+    fn the_scan_reads_every_folder_with_one_listing_and_ties_a_process_to_the_server()
+     {
+        let script = scan_script();
+        assert!(!script.contains("__"));
+        assert_eq!(script.matches("ls -l /proc/[0-9]*/cwd").count(), 1);
+        assert!(script.contains("pidfile='.monolith/server.pid'"));
+        assert!(script.contains("output='logs/monolith.out'"));
+        assert!(script.contains("-size +1024k"));
+        assert!(script.contains("ties()"));
+        assert!(script.contains("rm -f \"$pidfile\""));
+        assert!(script.contains("ps -o command= -p"));
     }
 
     #[test]

@@ -38,7 +38,6 @@ async fn a_command_returns_its_output_and_exit_code() {
 
     assert_eq!(output.exit_code, Some(3));
     assert_eq!(output.text(), "hello\nworld\n");
-    assert!(!output.truncated);
     assert_ne!(output.exit_code, Some(0));
 }
 
@@ -57,7 +56,6 @@ async fn only_the_end_of_a_long_output_is_kept() {
         .await
         .unwrap();
 
-    assert!(output.truncated);
     assert_eq!(output.bytes.len(), 100);
     assert!(output.text().ends_with("xxxEND"));
 }

@@ -26,7 +26,7 @@ interface ModpackInstance {
 
 const messages = defineMessages({
 	updatedTitle: {
-		id: 'modpack-history.instance.updated-title',
+		id: 'modpack-history.updated-title',
 		defaultMessage: 'Modpack updated',
 	},
 	updatedText: {
@@ -34,7 +34,7 @@ const messages = defineMessages({
 		defaultMessage: '{name} is up to date, and your changes were kept.',
 	},
 	updateFailed: {
-		id: 'modpack-history.instance.update-failed',
+		id: 'modpack-history.update-failed',
 		defaultMessage: 'Failed to update the modpack',
 	},
 	needsReviewTitle: {

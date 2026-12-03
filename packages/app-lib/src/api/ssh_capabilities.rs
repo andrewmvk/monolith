@@ -60,8 +60,9 @@ pub(crate) async fn store_capabilities(
 async fn reprobe(id: &str) -> crate::Result<()> {
     let state = State::get().await?;
     let record = load_record(&state, id).await?;
+    let known = record.server.capabilities;
     let probed = with_client(id, Retry::Safe, |client| async move {
-        Ok(client.probe_capabilities().await)
+        Ok(client.probe_capabilities(known).await)
     })
     .await?;
     store_capabilities(&state, id, record.server.capabilities, probed).await

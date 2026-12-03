@@ -4,7 +4,6 @@ import { computed, type MaybeRefOrGetter, ref, toValue } from 'vue'
 export type PowerAction = 'start' | 'stop' | 'restart'
 
 const TRANSITION_MS = 120_000
-const RESTART_SETTLE_MS = 8_000
 
 export const powerMessages = defineMessages({
 	starting: { id: 'app.ssh-servers.console.starting', defaultMessage: 'Starting' },
@@ -20,17 +19,16 @@ export const transitionMessages = {
 
 interface PowerTransition {
 	action: PowerAction
-	startedAt: number
 }
 
 const transitions = ref<Record<string, PowerTransition>>({})
 const expiries = new Map<string, ReturnType<typeof setTimeout>>()
 
-export function isTransitionSettled(
-	transition: PowerTransition,
-	online: boolean | undefined,
-	now: number,
-) {
+/**
+ * Whether the ping shows that `transition` is over. A restart is over when its call returns, since
+ * the server still answers pings while it goes down.
+ */
+export function isTransitionSettled(transition: PowerTransition, online: boolean | undefined) {
 	if (online === undefined) return false
 	switch (transition.action) {
 		case 'start':
@@ -38,7 +36,7 @@ export function isTransitionSettled(
 		case 'stop':
 			return !online
 		case 'restart':
-			return online && now - transition.startedAt >= RESTART_SETTLE_MS
+			return false
 	}
 }
 
@@ -56,7 +54,7 @@ export function useSshPowerTransition(serverId: MaybeRefOrGetter<string>) {
 	function begin(action: PowerAction) {
 		const id = toValue(serverId)
 		clearTimeout(expiries.get(id))
-		transitions.value = { ...transitions.value, [id]: { action, startedAt: Date.now() } }
+		transitions.value = { ...transitions.value, [id]: { action } }
 		expiries.set(id, setTimeout(clear, TRANSITION_MS))
 	}
 

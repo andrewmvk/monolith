@@ -8,7 +8,7 @@
 	>
 		<div class="flex flex-col gap-6">
 			<Admonition type="critical" :header="formatMessage(messages.admonitionHeader)">
-				{{ formatMessage(messages.admonitionBody) }}
+				{{ warning ?? formatMessage(messages.admonitionBody) }}
 			</Admonition>
 			<InlineBackupCreator
 				ref="backupCreator"
@@ -71,6 +71,8 @@ const messages = defineMessages({
 defineProps<{
 	server?: boolean
 	backupTip?: string
+	/** Replaces the text of the warning. */
+	warning?: string
 }>()
 
 const emit = defineEmits<{

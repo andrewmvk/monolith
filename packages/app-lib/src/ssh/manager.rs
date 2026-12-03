@@ -208,14 +208,6 @@ impl SshSessions {
         }
     }
 
-    pub fn close_terminal(&self, id: &str) {
-        if let Some(entry) = self.entries.get(id)
-            && let Some(session) = entry.terminal.lock().take()
-        {
-            session.close();
-        }
-    }
-
     /// Registers the log tail of `id` for `owner`, cancelling the one that
     /// was running.
     pub fn begin_tail(&self, id: &str, owner: &str) -> TailRegistration {

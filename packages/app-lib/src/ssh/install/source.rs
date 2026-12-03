@@ -2,9 +2,9 @@
 //! say about them.
 //!
 //! Vanilla and Fabric each have a single jar that can be fetched and written
-//! over SFTP. Forge, NeoForge and Quilt have an installer that has to be run
-//! with Java on the server, which Monolith only downloads. A jar that has to
-//! be built (Spigot, Bukkit) cannot be installed. Paper and Purpur have a
+//! over SFTP. Forge, NeoForge and Quilt have an installer that only gets
+//! downloaded: the owner runs it with Java on the host. A jar that has to be
+//! built (Spigot, Bukkit) cannot be installed. Paper and Purpur have a
 //! download but are not offered.
 use super::installer::Installer;
 use serde::{Deserialize, Serialize};
@@ -78,9 +78,7 @@ impl InstallTarget {
             Self::Installer(Installer::Quilt) => {
                 vec!["quilt-server-launch.jar".to_owned()]
             }
-            Self::Installer(_) => {
-                vec!["run.sh".to_owned(), "start.sh".to_owned()]
-            }
+            Self::Installer(_) => vec!["run.sh".to_owned()],
         }
     }
 }
@@ -291,8 +289,8 @@ mod tests {
         let files = |loader: &str| target_for(loader).unwrap().start_files();
         assert_eq!(files("fabric"), ["fabric-server-launch.jar"]);
         assert_eq!(files("vanilla"), ["server.jar"]);
-        assert_eq!(files("neoforge"), ["run.sh", "start.sh"]);
-        assert_eq!(files("forge"), ["run.sh", "start.sh"]);
+        assert_eq!(files("neoforge"), ["run.sh"]);
+        assert_eq!(files("forge"), ["run.sh"]);
         assert_eq!(files("quilt"), ["quilt-server-launch.jar"]);
     }
 

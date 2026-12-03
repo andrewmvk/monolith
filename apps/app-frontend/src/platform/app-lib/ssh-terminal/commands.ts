@@ -6,14 +6,12 @@ export function openSshTerminal(
 	serverId: string,
 	cols: number,
 	rows: number,
-	beforePrompt: string | null,
 	onEvent: (event: SshTerminalEvent) => void,
 ): Promise<void> {
 	return invoke('plugin:ssh-terminal|ssh_terminal_open', {
 		serverId,
 		cols,
 		rows,
-		beforePrompt,
 		onEvent: new Channel<SshTerminalEvent>(onEvent),
 	})
 }
@@ -28,8 +26,4 @@ export function resizeSshTerminal(serverId: string, cols: number, rows: number):
 
 export function detachSshTerminal(serverId: string): Promise<void> {
 	return invoke('plugin:ssh-terminal|ssh_terminal_detach', { serverId })
-}
-
-export function closeSshTerminal(serverId: string): Promise<void> {
-	return invoke('plugin:ssh-terminal|ssh_terminal_close', { serverId })
 }

@@ -26,10 +26,6 @@ const messages = defineMessages({
 		id: 'app.ssh-servers.terminal.closed',
 		defaultMessage: 'Session closed. Press any key to open a new one.',
 	},
-	serverLog: {
-		id: 'app.ssh-servers.terminal.server-log',
-		defaultMessage: 'Server log',
-	},
 })
 
 function decode(data: string) {
@@ -45,7 +41,6 @@ export function useSshHostTerminal(serverId: MaybeRefOrGetter<string>) {
 	let attachment = 0
 	let ended = false
 	let reopening = false
-	let pendingServerLog: string[] = []
 
 	function handle(mine: number, event: SshTerminalEvent) {
 		if (mine !== attachment || !screen) return
@@ -63,12 +58,8 @@ export function useSshHostTerminal(serverId: MaybeRefOrGetter<string>) {
 		const mine = attachment
 		ended = false
 		try {
-			await openSshTerminal(
-				toValue(serverId),
-				current.cols,
-				current.rows,
-				takeServerLog(),
-				(event) => handle(mine, event),
+			await openSshTerminal(toValue(serverId), current.cols, current.rows, (event) =>
+				handle(mine, event),
 			)
 			if (mine === attachment) {
 				void resizeSshTerminal(toValue(serverId), current.cols, current.rows).catch(() => undefined)
@@ -85,17 +76,6 @@ export function useSshHostTerminal(serverId: MaybeRefOrGetter<string>) {
 				text: describeSshError(error, formatMessage),
 			})
 		}
-	}
-
-	function takeServerLog(): string | null {
-		if (pendingServerLog.length === 0) return null
-		const lines = pendingServerLog.map((line) => line.replace(/\r/g, ''))
-		pendingServerLog = []
-		return `${DIM}-- ${formatMessage(messages.serverLog)} --\r\n${lines.join('\r\n')}${RESET}\r\n`
-	}
-
-	function showServerLog(lines: string[]) {
-		pendingServerLog = lines
 	}
 
 	function attach(terminal: Terminal) {
@@ -136,5 +116,5 @@ export function useSshHostTerminal(serverId: MaybeRefOrGetter<string>) {
 
 	onBeforeUnmount(detach)
 
-	return { attach, detach, onData, onResize, showServerLog }
+	return { attach, detach, onData, onResize }
 }

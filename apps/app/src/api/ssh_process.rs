@@ -1,6 +1,6 @@
 use crate::api::Result;
 use theseus::ssh_process::{
-    SshProcessStatus, SshRestartOutcome, SshStartReport, SshStopOutcome,
+    SshProcessStatus, SshRestartOutcome, SshStopOutcome,
 };
 
 pub fn init<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
@@ -21,7 +21,7 @@ pub async fn ssh_process_status(server_id: &str) -> Result<SshProcessStatus> {
 }
 
 #[tauri::command]
-pub async fn ssh_process_start(server_id: &str) -> Result<SshStartReport> {
+pub async fn ssh_process_start(server_id: &str) -> Result<()> {
     Ok(theseus::ssh_process::start(server_id).await?)
 }
 

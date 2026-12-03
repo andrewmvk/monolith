@@ -2,7 +2,9 @@
 //! the server jar on it and recording what the user picked.
 //!
 //! A single server jar is downloaded and written, with a `start.sh` that runs
-//! it. For Forge, NeoForge and Quilt only the official installer is
+//! it. A `start.sh` that Monolith wrote for another jar is rewritten, so a
+//! changed loader starts the new jar. For Forge, NeoForge and Quilt only the
+//! official installer is
 //! downloaded, and the owner runs it on the host. The server is never started
 //! or stopped from here.
 use crate::ErrorKind;
@@ -10,14 +12,14 @@ use crate::api::ssh_capabilities::can_run_commands;
 use crate::api::ssh_content::sync_platform;
 use crate::api::ssh_files::with_client;
 use crate::api::ssh_servers::{load_record, not_found, require};
-use crate::ssh::install::installer::download_installer;
 use crate::ssh::install::resolve::{resolve_installer, resolve_source};
-use crate::ssh::install::run::{HttpDownloader, has_any_file, install_jar};
+use crate::ssh::install::run::{HttpDownloader, install_jar};
 use crate::ssh::install::source::{
     InstallTarget, label, platform_support, target_for,
 };
 use crate::ssh::manager::Retry;
 use crate::ssh::process::ensure_start_script;
+use crate::ssh::sftp::SftpClient;
 use crate::ssh::sftp::check_cancelled;
 use crate::ssh::validation::{
     invalid, validate_game_version, validate_loader, validate_loader_version,
@@ -74,6 +76,20 @@ struct Performed {
     bytes: u64,
 }
 
+/// Whether the server has one of `files`, which is how an installation that
+/// was only recorded is told from one that was done.
+async fn has_any_file(
+    client: &SftpClient,
+    files: &[String],
+) -> crate::Result<bool> {
+    for file in files {
+        if client.file_status(file).await?.is_some() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// Whether the server already has a file that starts it as `target`.
 pub(crate) async fn start_file_present(
     id: &str,
@@ -116,8 +132,9 @@ pub async fn set_installation(
 /// Downloads the server jar of a loader and Minecraft version and writes it
 /// to the server's folder, then records the loader and versions for the
 /// server. The jar is `server.jar`, or `fabric-server-launch.jar` for Fabric.
-/// A `start.sh` that runs the jar is written unless one exists, and only
-/// when the server runs commands. For Forge,
+/// A `start.sh` that runs the jar is written when the server runs commands:
+/// a missing one is created, one that Monolith wrote for another jar is
+/// replaced, and one the owner wrote is left alone. For Forge,
 /// NeoForge and Quilt the official installer jar is downloaded into the
 /// server's folder and not run. Nothing on the server changes when the
 /// download fails or is cancelled.
@@ -193,13 +210,14 @@ pub async fn install(
             )
             .await?;
             check_cancelled(cancel)?;
-            let download = with_client(id, Retry::Never, |client| {
+            let bytes = with_client(id, Retry::Never, |client| {
                 let (source, progress) = (&source, progress.clone());
                 async move {
-                    download_installer(
+                    install_jar(
                         &client,
                         &HttpDownloader,
                         source,
+                        &source.name,
                         progress,
                         cancel,
                     )
@@ -210,10 +228,10 @@ pub async fn install(
             Performed {
                 loader: installer.loader(),
                 loader_version: source.loader_version.clone(),
-                file_name: download.file_name,
+                file_name: source.name.clone(),
                 installer_only: true,
                 start_script: false,
-                bytes: download.bytes,
+                bytes,
             }
         }
     };

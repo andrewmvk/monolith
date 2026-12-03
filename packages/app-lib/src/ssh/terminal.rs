@@ -76,13 +76,10 @@ impl TerminalSession {
         self.shared.lock().closed || self.commands.is_closed()
     }
 
-    /// Shows the kept output to `sink`, with `before_prompt` put in front of
-    /// its last line (the prompt of an idle shell), then keeps sending it what
-    /// comes. `before_prompt` is only shown, never kept.
-    pub fn attach(&self, sink: TerminalSink, before_prompt: &[u8]) {
+    /// Shows the kept output to `sink`, then keeps sending it what comes.
+    pub fn attach(&self, sink: TerminalSink) {
         let mut shared = self.shared.lock();
-        let replay =
-            with_text_before_last_line(&shared.scrollback, before_prompt);
+        let replay = shared.scrollback.clone();
         if !replay.is_empty() && !sink(TerminalEvent::Output(replay)) {
             return;
         }
@@ -118,18 +115,6 @@ impl TerminalSession {
     pub fn close(&self) {
         let _ = self.commands.send(Command::Close);
     }
-}
-
-pub fn with_text_before_last_line(output: &[u8], text: &[u8]) -> Vec<u8> {
-    let start = output
-        .iter()
-        .rposition(|byte| *byte == b'\n')
-        .map_or(0, |newline| newline + 1);
-    let mut shown = Vec::with_capacity(output.len() + text.len());
-    shown.extend_from_slice(&output[..start]);
-    shown.extend_from_slice(text);
-    shown.extend_from_slice(&output[start..]);
-    shown
 }
 
 async fn run(

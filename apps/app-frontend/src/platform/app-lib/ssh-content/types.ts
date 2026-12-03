@@ -188,9 +188,7 @@ export interface SshModpackInstallReport {
 	server_jar: string | null
 	/** The installer of Forge, NeoForge or Quilt that was downloaded, for the owner to run. */
 	installer_jar: string | null
-	/** Whether a `start.sh` for the server jar was written. */
-	start_script: boolean
-	/** The safety backup that was made before the server was cleared. */
+	/** The safety backup that was made before the server was cleared or the pack was merged in. */
 	backup: string | null
 	/** Set when the loader of the pack cannot be installed from here. */
 	loader_unsupported: SshUnsupportedReason | null

@@ -1,6 +1,4 @@
-use super::terminal::{
-    TerminalEvent, TerminalSession, TerminalSink, with_text_before_last_line,
-};
+use super::terminal::{TerminalEvent, TerminalSession, TerminalSink};
 use super::tests::{Behavior, connected_client, start_server};
 use crate::ErrorKind;
 use parking_lot::Mutex;
@@ -48,7 +46,7 @@ async fn typed_text_reaches_the_shell_and_its_output_comes_back() {
 
     let session = TerminalSession::start(channel);
     let (sink, events) = collecting_sink();
-    session.attach(sink, &[]);
+    session.attach(sink);
     session.write(b"ls\n").unwrap();
 
     until(|| output_of(&events).ends_with(b"ls\n")).await;
@@ -77,7 +75,7 @@ async fn a_view_that_comes_back_sees_what_it_missed() {
     let session =
         TerminalSession::start(client.open_terminal(80, 24).await.unwrap());
     let (first, first_events) = collecting_sink();
-    session.attach(first, &[]);
+    session.attach(first);
     until(|| output_of(&first_events).starts_with(b"$ ")).await;
 
     session.detach();
@@ -86,7 +84,7 @@ async fn a_view_that_comes_back_sees_what_it_missed() {
     tokio::time::sleep(Duration::from_millis(100)).await;
 
     let (second, second_events) = collecting_sink();
-    session.attach(second, &[]);
+    session.attach(second);
     let seen = output_of(&second_events);
     assert!(seen.starts_with(b"$ "));
     assert!(seen.ends_with(b"while hidden\n"));
@@ -100,7 +98,7 @@ async fn closing_ends_the_session_and_tells_the_view() {
     let session =
         TerminalSession::start(client.open_terminal(80, 24).await.unwrap());
     let (sink, events) = collecting_sink();
-    session.attach(sink, &[]);
+    session.attach(sink);
 
     session.close();
 
@@ -121,54 +119,5 @@ async fn too_much_input_at_once_is_refused() {
         TerminalSession::start(client.open_terminal(80, 24).await.unwrap());
 
     assert!(session.write(&vec![b'x'; 70_000]).is_err());
-    session.close();
-}
-
-#[test]
-fn text_is_put_in_front_of_the_prompt_line_only() {
-    let kept = b"$ ls\r\nfile\r\n\x1b[32muser@host\x1b[0m:~$ ";
-    let shown = with_text_before_last_line(kept, b"-- log --\r\nline\r\n");
-    assert_eq!(
-        shown,
-        b"$ ls\r\nfile\r\n-- log --\r\nline\r\n\x1b[32muser@host\x1b[0m:~$ "
-    );
-}
-
-#[test]
-fn text_goes_before_a_lone_prompt_and_after_a_finished_line() {
-    assert_eq!(with_text_before_last_line(b"$ ", b"log\r\n"), b"log\r\n$ ");
-    assert_eq!(
-        with_text_before_last_line(b"done\r\n", b"log\r\n"),
-        b"done\r\nlog\r\n"
-    );
-    assert_eq!(with_text_before_last_line(b"", b"log\r\n"), b"log\r\n");
-}
-
-#[test]
-fn nothing_is_added_without_text() {
-    let kept = b"a\r\nb";
-    assert_eq!(with_text_before_last_line(kept, b""), kept);
-}
-
-#[tokio::test]
-async fn attaching_with_text_shows_it_before_the_prompt_and_keeps_nothing() {
-    let server = start_server(Behavior::default()).await;
-    let client = connected_client(&server).await.unwrap();
-    let channel = client.open_terminal(80, 24).await.unwrap();
-    let session = TerminalSession::start(channel);
-    let (first, first_events) = collecting_sink();
-    session.attach(first, &[]);
-    until(|| output_of(&first_events).starts_with(b"$ ")).await;
-    session.detach();
-
-    let (second, second_events) = collecting_sink();
-    session.attach(second, b"log\r\n");
-    assert_eq!(output_of(&second_events), b"log\r\n$ ");
-    session.detach();
-
-    let (third, third_events) = collecting_sink();
-    session.attach(third, &[]);
-    assert_eq!(output_of(&third_events), b"$ ");
-    assert_eq!(*server.typed.lock(), b"");
     session.close();
 }

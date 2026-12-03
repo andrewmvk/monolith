@@ -1,8 +1,5 @@
-use super::run::{JarDownloader, install_jar};
 use super::source::JarSource;
 use crate::ErrorKind;
-use crate::ssh::sftp::{ProgressCallback, SftpClient};
-use tokio_util::sync::CancellationToken;
 
 const FORGE_MAVEN: &str =
     "https://maven.minecraftforge.net/net/minecraftforge/forge";
@@ -14,12 +11,6 @@ pub const QUILT_INSTALLER_VERSIONS_URL: &str =
     "https://meta.quiltmc.org/v3/versions/installer";
 const NEOFORGE_LEGACY_GAME_VERSION: &str = "1.20.1";
 const SHA1_HEX_LENGTH: usize = 40;
-
-const ALLOWED_INSTALLER_PREFIXES: [&str; 3] = [
-    "https://maven.minecraftforge.net/",
-    "https://maven.neoforged.net/",
-    "https://maven.quiltmc.org/",
-];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Installer {
@@ -43,12 +34,6 @@ impl Installer {
             other => other.loader(),
         }
     }
-}
-
-pub fn is_allowed_installer_url(url: &str) -> bool {
-    ALLOWED_INSTALLER_PREFIXES
-        .iter()
-        .any(|prefix| url.starts_with(prefix))
 }
 
 pub fn installer_url(
@@ -86,18 +71,15 @@ pub fn installer_source(
     url: String,
     loader_version: &str,
     sha1: &str,
-) -> crate::Result<JarSource> {
-    if !is_allowed_installer_url(&url) {
-        return Err(ErrorKind::SshInstallUnavailable(url).into());
-    }
+) -> JarSource {
     let name = url.rsplit('/').next().unwrap_or("installer.jar").to_owned();
-    Ok(JarSource {
+    JarSource {
         url,
         name,
         size: None,
         sha1: Some(sha1.to_owned()),
         loader_version: Some(loader_version.to_owned()),
-    })
+    }
 }
 
 pub fn pick_quilt_installer(body: &[u8]) -> crate::Result<String> {
@@ -114,30 +96,6 @@ pub fn pick_quilt_installer(body: &[u8]) -> crate::Result<String> {
             ErrorKind::SshInstallUnavailable("the Quilt installer".to_owned())
                 .into()
         })
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct InstallerDownload {
-    pub bytes: u64,
-    pub file_name: String,
-}
-
-/// Puts the official installer jar in the server folder under its own name.
-/// Nothing is run: the owner runs it on the host.
-pub async fn download_installer(
-    client: &SftpClient,
-    downloader: &dyn JarDownloader,
-    source: &JarSource,
-    progress: ProgressCallback,
-    cancel: &CancellationToken,
-) -> crate::Result<InstallerDownload> {
-    let bytes =
-        install_jar(client, downloader, source, &source.name, progress, cancel)
-            .await?;
-    Ok(InstallerDownload {
-        bytes,
-        file_name: source.name.clone(),
-    })
 }
 
 #[cfg(test)]
@@ -172,35 +130,9 @@ mod tests {
     }
 
     #[test]
-    fn every_built_url_is_on_an_allowed_host() {
-        for (installer, game, loader) in [
-            (Installer::Forge, "1.20.1", "47.2.0"),
-            (Installer::NeoForge, "1.21.1", "21.1.77"),
-            (Installer::NeoForge, "1.20.1", "47.1.106"),
-            (Installer::Quilt, "1.21.1", "0.9.1"),
-        ] {
-            assert!(is_allowed_installer_url(&installer_url(
-                installer, game, loader
-            )));
-        }
-        assert!(!is_allowed_installer_url("https://example.com/a.jar"));
-        assert!(!is_allowed_installer_url(
-            "https://maven.minecraftforge.net.evil.example/a.jar"
-        ));
-        assert!(
-            installer_source(
-                "https://example.com/a.jar".to_owned(),
-                "1",
-                &"a".repeat(40)
-            )
-            .is_err()
-        );
-    }
-
-    #[test]
     fn a_source_carries_the_sha1_and_the_file_name() {
         let url = installer_url(Installer::Forge, "1.20.1", "47.2.0");
-        let source = installer_source(url, "47.2.0", &"ab".repeat(20)).unwrap();
+        let source = installer_source(url, "47.2.0", &"ab".repeat(20));
         assert_eq!(source.name, "forge-1.20.1-47.2.0-installer.jar");
         assert_eq!(source.loader_version.as_deref(), Some("47.2.0"));
         assert_eq!(source.sha1, Some("ab".repeat(20)));

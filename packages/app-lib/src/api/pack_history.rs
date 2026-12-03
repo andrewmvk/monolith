@@ -910,7 +910,8 @@ mod update;
 
 pub(crate) use self::first_run::{
     instance_exited, instance_launching, note_instance_written,
-    note_server_written, note_server_written_in,
+    note_server_written, note_server_written_in, server_exited,
+    server_launching,
 };
 
 #[cfg(test)]

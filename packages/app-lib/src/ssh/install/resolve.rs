@@ -190,5 +190,5 @@ pub async fn resolve_installer(
             label(installer.loader())
         ))
     })?;
-    installer_source(url, &loader_version, &sha1)
+    Ok(installer_source(url, &loader_version, &sha1))
 }

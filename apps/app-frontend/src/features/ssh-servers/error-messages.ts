@@ -57,7 +57,7 @@ const messages: Record<SshErrorGroup, MessageDescriptor> = defineMessages({
 	serverProcess: {
 		id: 'app.ssh-servers.error.server-process',
 		defaultMessage:
-			'The server could not be started or stopped. Check that the folder has a start.sh, a run.sh or a server jar, that eula.txt says eula=true, and that the server is not already running.',
+			'The server could not be started or stopped. Check that the folder has a start.sh, a run.sh or a server jar, that eula.txt says eula=true, and that the server is not already running or being set up from a modpack.',
 	},
 	cancelled: {
 		id: 'app.ssh-servers.error.cancelled',
@@ -104,6 +104,8 @@ const groupByCode: Record<string, SshErrorGroup | undefined> = {
 	ssh_server_eula_not_accepted: 'serverProcess',
 	ssh_server_running: 'serverProcess',
 	ssh_exec_timed_out: 'serverProcess',
+	ssh_command_failed: 'serverProcess',
+	ssh_server_installing: 'serverProcess',
 	ssh_terminal_closed: 'other',
 	ssh_cancelled: 'cancelled',
 	ssh_sftp_failed: 'other',

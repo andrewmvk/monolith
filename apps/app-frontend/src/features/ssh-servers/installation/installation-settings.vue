@@ -86,6 +86,7 @@ import { pickLocalPaths } from '@/platform/native-paths'
 
 import { SSH_BROWSE_WORLD_ID, toSshBrowseServerId } from '../browse-context'
 import SshInstallModpackModal from '../modpack/install-modpack-modal.vue'
+import { packMessages } from '../modpack/pack-messages'
 import { useSshModpackProject } from '../modpack/use-modpack-project'
 import { useSshModpackInstall } from '../modpack/use-ssh-modpack-install'
 import { useSshServerBusy } from '../use-operation-progress'
@@ -151,7 +152,7 @@ const messages = defineMessages({
 	installModpackDescription: {
 		id: 'app.ssh-servers.installation.install-modpack-description',
 		defaultMessage:
-			'Sets the server up from a modpack: its loader and Minecraft version, its server jar when Monolith can install it, and its mods, plugins and files. Content already on the server is replaced after you confirm.',
+			'Sets the server up from a modpack: its loader and Minecraft version, its server jar when Monolith can install it, and its mods, plugins and files. The server is backed up and cleared first, and you see what is deleted before you confirm.',
 	},
 	browseModpacks: {
 		id: 'app.ssh-servers.installation.browse-modpacks',
@@ -342,6 +343,9 @@ provideInstallationSettings({
 	editingGameVersionRef: editingGameVersion,
 	platformHasLoaderVersion,
 	editWarning: computed(() => formatMessage(messages.editWarning)),
+	reinstallWarning: computed(() =>
+		formatMessage(packMessages.replaceDescription, { server: props.server.name }),
+	),
 	repairDisabled: computed(
 		() => !currentSupport.value || currentSupport.value.unsupported !== null,
 	),

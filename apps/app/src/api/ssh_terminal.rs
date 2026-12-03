@@ -10,7 +10,6 @@ pub fn init<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
             ssh_terminal_write,
             ssh_terminal_resize,
             ssh_terminal_detach,
-            ssh_terminal_close,
         ])
         .build()
 }
@@ -20,18 +19,10 @@ pub async fn ssh_terminal_open(
     server_id: &str,
     cols: u32,
     rows: u32,
-    before_prompt: Option<String>,
     on_event: Channel<SshTerminalEvent>,
 ) -> Result<()> {
     let listener = Arc::new(move |event| on_event.send(event).is_ok());
-    Ok(theseus::ssh_terminal::open(
-        server_id,
-        cols,
-        rows,
-        before_prompt,
-        listener,
-    )
-    .await?)
+    Ok(theseus::ssh_terminal::open(server_id, cols, rows, listener).await?)
 }
 
 #[tauri::command]
@@ -51,9 +42,4 @@ pub fn ssh_terminal_resize(
 #[tauri::command]
 pub fn ssh_terminal_detach(server_id: &str) {
     theseus::ssh_terminal::detach(server_id);
-}
-
-#[tauri::command]
-pub fn ssh_terminal_close(server_id: &str) {
-    theseus::ssh_terminal::close(server_id);
 }

@@ -1,4 +1,5 @@
 use crate::ErrorKind;
+use crate::ssh::backup::rules;
 use crate::ssh::sftp::{
     EntryKind, ProgressCallback, RemoteEntry, SftpClient, is_protected_path,
 };
@@ -21,8 +22,6 @@ const KEPT_NAMES: [&str; 11] = [
     "banned-ips.txt",
 ];
 
-const NOT_BACKED_UP: [&str; 3] = ["logs", "crash-reports", "cache"];
-
 /// Whether a fresh install leaves a top-level item of the server alone: the
 /// state Monolith keeps, the settings, the EULA, the lists of operators,
 /// whitelist and bans, and what backups and shares already treat as the
@@ -44,9 +43,7 @@ pub fn deletion_targets(entries: &[RemoteEntry]) -> Vec<String> {
 /// Whether the removal needs a safety backup: logs, crash reports and caches
 /// are not part of one.
 pub fn needs_backup(targets: &[String]) -> bool {
-    targets
-        .iter()
-        .any(|target| !NOT_BACKED_UP.contains(&target.as_str()))
+    targets.iter().any(|target| rules::includes(target))
 }
 
 pub fn refuse_when_running(running: bool) -> crate::Result<()> {

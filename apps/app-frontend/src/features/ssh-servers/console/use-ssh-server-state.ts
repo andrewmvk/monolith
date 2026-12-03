@@ -97,14 +97,11 @@ export function useSshServerState(options: { syncChanges?: boolean } = {}) {
 		status,
 		isOnline,
 		isRunning,
-		processQuery,
 		processRunning,
 		phase,
 		rconConfigured,
 		/** Commands are possible unless the ping says the server is not running. */
 		canSendCommands: computed(() => rconConfigured.value && status.value?.online !== false),
-		/** The server can be stopped: it is running and has RCON. */
-		canStop: computed(() => rconConfigured.value && isOnline.value),
 		refreshCapabilities: () =>
 			queryClient.invalidateQueries({ queryKey: sshConsoleKeys.capabilities(serverId.value) }),
 	}

@@ -17,7 +17,6 @@ impl ExecLimits {
 pub struct ExecOutput {
     pub exit_code: Option<u32>,
     pub bytes: Vec<u8>,
-    pub truncated: bool,
 }
 
 impl ExecOutput {
@@ -29,7 +28,6 @@ impl ExecOutput {
 pub struct TailBuffer {
     bytes: Vec<u8>,
     capacity: usize,
-    truncated: bool,
 }
 
 impl TailBuffer {
@@ -37,7 +35,6 @@ impl TailBuffer {
         Self {
             bytes: Vec::new(),
             capacity,
-            truncated: false,
         }
     }
 
@@ -46,7 +43,6 @@ impl TailBuffer {
         if self.bytes.len() > self.capacity {
             let excess = self.bytes.len() - self.capacity;
             self.bytes.drain(..excess);
-            self.truncated = true;
         }
     }
 
@@ -54,7 +50,6 @@ impl TailBuffer {
         ExecOutput {
             exit_code,
             bytes: self.bytes,
-            truncated: self.truncated,
         }
     }
 }
@@ -127,16 +122,15 @@ mod tests {
         buffer.push(b"defg");
         let output = buffer.finish(Some(0));
         assert_eq!(output.bytes, b"cdefg");
-        assert!(output.truncated);
         assert_eq!(output.exit_code, Some(0));
     }
 
     #[test]
-    fn short_output_is_not_marked_truncated() {
+    fn short_output_is_kept_whole() {
         let mut buffer = TailBuffer::new(10);
         buffer.push(b"abc");
         let output = buffer.finish(None);
-        assert!(!output.truncated);
+        assert_eq!(output.bytes, b"abc");
         assert_eq!(output.exit_code, None);
     }
 

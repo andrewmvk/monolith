@@ -1,6 +1,6 @@
 import { defineMessages, injectNotificationManager, useVIntl } from '@modrinth/ui'
 import { useQueryClient } from '@tanstack/vue-query'
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, watch } from 'vue'
 
 import { sendSshCommand } from '@/platform/app-lib/ssh-console/commands'
 import {
@@ -13,11 +13,10 @@ import {
 import { describeSshError, isSshCapabilityDenied } from '../error-messages'
 import { injectSshServerPage } from '../pages/context'
 import { refreshSshServerCapabilities } from '../queries'
+import { useSshServerBusy } from '../use-operation-progress'
 import { useSshCapabilities } from '../use-ssh-capabilities'
 import { isTransitionSettled, type PowerAction, useSshPowerTransition } from './power-transition'
 import { sshConsoleKeys } from './queries'
-import { linesSince, recentLog } from './recent-log'
-import { findStartFailure } from './start-failure'
 import { useSshServerState } from './use-ssh-server-state'
 
 const POLL_MS = 3_000
@@ -47,6 +46,10 @@ const failureMessages: Record<PowerAction, typeof messages.startFailed> = {
 	restart: messages.restartFailed,
 }
 
+/**
+ * Start, stop and restart of a self-hosted server. The action that runs is the power transition of
+ * the server: it is set before the call and ends with the result of the call, or with the ping.
+ */
 export function useSshPower() {
 	const { formatMessage } = useVIntl()
 	const { addNotification } = injectNotificationManager()
@@ -57,25 +60,22 @@ export function useSshPower() {
 	})
 	const { commandsAvailable } = useSshCapabilities(server)
 	const { transition, begin, clear } = useSshPowerTransition(() => server.value?.id ?? '')
+	const serverBusy = useSshServerBusy(() => server.value?.id ?? '')
 
-	const pending = ref<PowerAction | null>(null)
-	const forcing = ref(false)
-	const forceKillOffered = ref(false)
 	let pollTimer: ReturnType<typeof setInterval> | undefined
-	let logMark = 0
 	let seenRunning = false
-	let startCancelled = false
+	let calling = false
 
-	const busy = computed(() =>
-		forcing.value ? 'stop' : (pending.value ?? transition.value?.action ?? null),
-	)
+	const busy = computed(() => transition.value?.action ?? null)
 	const idle = computed(() => busy.value === null)
 	const online = computed(() => phase.value === 'online')
 
 	const canStart = computed(
-		() => commandsAvailable.value && phase.value === 'offline' && idle.value,
+		() => commandsAvailable.value && phase.value === 'offline' && idle.value && !serverBusy.value,
 	)
-	const canRestart = computed(() => commandsAvailable.value && online.value && idle.value)
+	const canRestart = computed(
+		() => commandsAvailable.value && online.value && idle.value && !serverBusy.value,
+	)
 	const canStop = computed(() => {
 		if (!idle.value) return false
 		if (commandsAvailable.value) return phase.value === 'online' || phase.value === 'starting'
@@ -89,7 +89,7 @@ export function useSshPower() {
 
 	function settle() {
 		const current = transition.value
-		if (current && isTransitionSettled(current, status.value?.online, Date.now())) clear()
+		if (current && isTransitionSettled(current, status.value?.online)) clear()
 	}
 
 	function stopPolling() {
@@ -112,73 +112,47 @@ export function useSshPower() {
 	watch(status, settle)
 	onBeforeUnmount(stopPolling)
 
-	function failStart(line: string | null) {
-		const id = server.value?.id
-		if (!id || pending.value !== null || forcing.value) return
-		if (transition.value?.action !== 'start') return
-		clear()
-		addNotification({
-			type: 'error',
-			title: formatMessage(messages.startFailed),
-			text: line ?? formatMessage(messages.stoppedEarly),
-		})
-		refreshProcess()
-	}
-
-	function checkStart() {
-		const id = server.value?.id
-		if (!id || transition.value?.action !== 'start' || pending.value !== null) return
-		const failure = findStartFailure(linesSince(id, logMark))
-		if (failure) failStart(failure)
-	}
-
-	watch(() => recentLog(server.value?.id ?? '').total, checkStart)
-	watch(pending, checkStart)
 	watch(processRunning, (running) => {
 		if (transition.value?.action !== 'start') return
 		if (running) seenRunning = true
-		else if (seenRunning && running === false) {
-			const id = server.value?.id
-			failStart(id ? findStartFailure(linesSince(id, logMark)) : null)
+		else if (seenRunning && running === false && !calling) {
+			clear()
+			addNotification({
+				type: 'error',
+				title: formatMessage(messages.startFailed),
+				text: formatMessage(messages.stoppedEarly),
+			})
+			refreshProcess()
 		}
 	})
 
-	async function perform(id: string, action: PowerAction) {
+	/** Returns whether the server is still running after a stop, so that a force stop is offered. */
+	async function perform(id: string, action: PowerAction): Promise<boolean> {
 		if (action === 'start') {
 			await startSshServer(id)
-			return
+			return false
 		}
 		if (!commandsAvailable.value) {
 			await sendSshCommand(id, 'stop')
-			return
+			return false
 		}
-		if (action === 'stop') {
-			const outcome = await stopSshServer(id)
-			if (outcome === 'still_running') {
-				clear()
-				forceKillOffered.value = true
-			}
-			return
-		}
-		const outcome = await restartSshServer(id)
-		if (outcome.outcome === 'still_running') {
-			clear()
-			forceKillOffered.value = true
-		}
+		if (action === 'stop') return (await stopSshServer(id)) === 'still_running'
+		return (await restartSshServer(id)).outcome === 'still_running'
 	}
 
-	async function run(action: PowerAction) {
+	/** Runs `action`. Resolves to `true` when the server did not stop and can be force stopped. */
+	async function run(action: PowerAction): Promise<boolean> {
 		const id = server.value?.id
-		if (!id || pending.value) return
-		pending.value = action
-		logMark = recentLog(id).total
-		seenRunning = false
-		startCancelled = false
+		if (!id || !idle.value) return false
 		begin(action)
+		calling = true
+		seenRunning = false
+		let stillRunning = false
 		try {
-			await perform(id, action)
+			stillRunning = await perform(id, action)
+			if (stillRunning || action === 'restart') clear()
 		} catch (error) {
-			if (!startCancelled) {
+			if (transition.value?.action === action) {
 				clear()
 				if (isSshCapabilityDenied(error)) void refreshSshServerCapabilities(queryClient, id)
 				addNotification({
@@ -188,17 +162,16 @@ export function useSshPower() {
 				})
 			}
 		} finally {
-			pending.value = null
+			calling = false
 			refreshProcess()
 			void statusQuery.refetch()
 		}
+		return stillRunning
 	}
 
 	async function forceKill() {
 		const id = server.value?.id
-		if (!id || forcing.value) return
-		if (busy.value === 'start') startCancelled = true
-		forcing.value = true
+		if (!id) return
 		begin('stop')
 		try {
 			if ((await killSshServer(id)) === 'still_running') clear()
@@ -211,7 +184,6 @@ export function useSshPower() {
 				text: describeSshError(error, formatMessage),
 			})
 		} finally {
-			forcing.value = false
 			refreshProcess()
 			void statusQuery.refetch()
 		}
@@ -219,7 +191,6 @@ export function useSshPower() {
 
 	return {
 		busy,
-		forceKillOffered,
 		canStart,
 		canRestart,
 		canStop,

@@ -1,12 +1,12 @@
 import { invoke } from '@tauri-apps/api/core'
 
-import type { SshProcessStatus, SshRestartOutcome, SshStartReport, SshStopOutcome } from './types'
+import type { SshProcessStatus, SshRestartOutcome, SshStopOutcome } from './types'
 
 export function getSshProcessStatus(serverId: string): Promise<SshProcessStatus> {
 	return invoke('plugin:ssh-process|ssh_process_status', { serverId })
 }
 
-export function startSshServer(serverId: string): Promise<SshStartReport> {
+export function startSshServer(serverId: string): Promise<void> {
 	return invoke('plugin:ssh-process|ssh_process_start', { serverId })
 }
 

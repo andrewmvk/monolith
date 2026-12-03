@@ -6,12 +6,16 @@
 //! changed to another version or unlinked.
 use super::change::remove_entry;
 use super::install::{download_progress, primary_file};
-use super::modpack_update::{SafeChange, touched_by_pack, with_safety_backup};
+use super::modpack_update::{
+    SafeChange, SafetyBackup, SafetyPlan, restore_safety_backup,
+    touched_by_pack, with_safety_backup,
+};
 use super::refresh::{
     commit, commit_or_warn, level_name, load_server, lock, refresh,
 };
 use super::share::import_pack_from;
 use super::{ProgressCallback, TransferProgress};
+use crate::ErrorKind;
 use crate::api::pack::install_from::{
     CreatePackFile, PackDependency, PackFormat,
 };
@@ -20,9 +24,10 @@ use crate::api::pack_history::{
     self, Capture, Closing, LinkedPack, OpenedPack,
 };
 use crate::api::ssh_backups::{self, BackupTarget};
+use crate::api::ssh_capabilities::can_run_commands;
 use crate::api::ssh_files::with_client;
 use crate::api::ssh_install::{self, InstallationChange, UnsupportedReason};
-use crate::api::ssh_process::server_running;
+use crate::api::ssh_process::{begin_install, server_running};
 use crate::curseforge::modpack::{self as curseforge_pack, ManualDownload};
 use crate::curseforge::{self, ProjectKind, client as curseforge_client};
 use crate::error::input_error;
@@ -35,10 +40,11 @@ use crate::ssh::content::pack_io::read_index;
 use crate::ssh::content::progress::TransferReporter;
 use crate::ssh::content::reconcile::Entry;
 use crate::ssh::fresh;
-use crate::ssh::install::run::needs_server_install;
 use crate::ssh::install::source::{InstallTarget, target_for};
 use crate::ssh::manager::Retry;
+use crate::ssh::process;
 use crate::ssh::sftp::check_cancelled;
+use crate::state::ssh_content;
 use crate::state::ssh_servers;
 use crate::state::ssh_servers::{
     SshModpackSource, SshServer, SshServerModpack,
@@ -46,7 +52,7 @@ use crate::state::ssh_servers::{
 use crate::state::{CachedEntry, State};
 use crate::util::fetch;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
@@ -109,9 +115,8 @@ pub struct ModpackInstallReport {
     /// The installer of Forge, NeoForge or Quilt that was downloaded, for the
     /// owner to run on the host.
     pub installer_jar: Option<String>,
-    /// Whether a `start.sh` for the server jar was written.
-    pub start_script: bool,
-    /// The safety backup that was made before the server was cleared.
+    /// The safety backup that was made before the server was cleared or
+    /// before the pack was merged in.
     pub backup: Option<String>,
     /// Set when the pack's loader cannot be installed from here, so the user
     /// has to install it on the server.
@@ -512,7 +517,6 @@ pub(crate) struct PlatformOutcome {
     pub loader_version: Option<String>,
     pub server_jar: Option<String>,
     pub installer_jar: Option<String>,
-    pub start_script: bool,
     pub loader_unsupported: Option<UnsupportedReason>,
 }
 
@@ -593,25 +597,19 @@ pub(crate) async fn apply_platform(
     };
     let mut server_jar = None;
     let mut installer_jar = None;
-    let mut start_script = false;
     let mut loader_unsupported = None;
     match target_for(&loader) {
         Ok(target) => {
-            let start_file_present = install_server
-                && platform_unchanged
-                && ssh_install::start_file_present(id, target).await?;
-            if needs_server_install(
-                install_server,
-                platform_unchanged,
-                start_file_present,
-            ) {
+            let needs_install = install_server
+                && !(platform_unchanged
+                    && ssh_install::start_file_present(id, target).await?);
+            if needs_install {
                 let installed =
                     ssh_install::install(id, change, progress, cancel).await?;
                 if installed.installer_only {
                     installer_jar = Some(installed.file_name);
                 } else {
                     server_jar = Some(installed.file_name);
-                    start_script = installed.start_script;
                 }
             } else {
                 ssh_install::set_installation(id, change).await?;
@@ -629,9 +627,14 @@ pub(crate) async fn apply_platform(
         loader_version,
         server_jar,
         installer_jar,
-        start_script,
         loader_unsupported,
     })
+}
+
+/// The safety backup of the files a fresh install clears.
+struct FreshBackup {
+    id: String,
+    name: String,
 }
 
 async fn clear_server(
@@ -640,34 +643,52 @@ async fn clear_server(
     pack_name: &str,
     progress: ProgressCallback,
     cancel: &CancellationToken,
-) -> crate::Result<Option<String>> {
+) -> crate::Result<Option<FreshBackup>> {
     let folder = ssh_backups::server_folder(state, id);
-    let backup_name = parking_lot::Mutex::new(None);
+    let can_scan = can_run_commands(load_server(state, id).await?.capabilities);
+    let backup = parking_lot::Mutex::new(None);
     with_client(id, Retry::Never, |client| {
-        let (folder, backup_name) = (&folder, &backup_name);
+        let (folder, backup) = (&folder, &backup);
         let progress = progress.clone();
         async move {
             fresh::wipe(
                 &client,
                 |_| async {
+                    let target = BackupTarget {
+                        pool: &state.pool,
+                        folder,
+                        server_id: id,
+                    };
                     let created = ssh_backups::create_on(
                         &client,
-                        BackupTarget {
-                            pool: &state.pool,
-                            folder,
-                            server_id: id,
-                        },
+                        target,
                         format!("Before installing {pack_name}"),
                         progress.clone(),
                         cancel,
                     )
                     .await?;
                     if !created.skipped.is_empty() {
+                        ssh_backups::discard(target, &created.backup.id).await;
                         return Err(input_error(
                             "some files could not be read for the safety backup, so nothing was deleted",
                         ));
                     }
-                    *backup_name.lock() = Some(created.backup.name);
+                    let running = if can_scan {
+                        process::targets(&client)
+                            .await
+                            .map(|targets| targets.is_running())
+                    } else {
+                        Ok(false)
+                    };
+                    if let Err(error) = running.and_then(fresh::refuse_when_running)
+                    {
+                        ssh_backups::discard(target, &created.backup.id).await;
+                        return Err(error);
+                    }
+                    *backup.lock() = Some(FreshBackup {
+                        id: created.backup.id,
+                        name: created.backup.name,
+                    });
                     Ok(())
                 },
                 progress.clone(),
@@ -688,7 +709,103 @@ async fn clear_server(
     let _guard = lock(id).await;
     let refreshed = refresh(state, id).await?;
     commit_or_warn(state, id, &refreshed, &[]).await;
-    Ok(backup_name.into_inner())
+    Ok(backup.into_inner())
+}
+
+/// Puts the files of the server back from the safety backup of a fresh
+/// install that failed, and brings the records of the server back to match.
+/// Returns whether the files were restored.
+async fn restore_cleared_server(
+    state: &Arc<State>,
+    id: &str,
+    before: &ssh_servers::SshServer,
+    saved_rows: &[ssh_content::ContentRow],
+    backup: &FreshBackup,
+) -> bool {
+    let folder = ssh_backups::server_folder(state, id);
+    let touched = BTreeSet::new();
+    let never = CancellationToken::new();
+    let plan = SafetyPlan {
+        server_id: id,
+        pool: &state.pool,
+        folder: &folder,
+        name: backup.name.clone(),
+        touched: &touched,
+        progress: Arc::new(|_: &TransferProgress| {}),
+        cancel: &never,
+    };
+    let safety = SafetyBackup {
+        id: backup.id.clone(),
+        name: backup.name.clone(),
+        saved_rows: saved_rows.to_vec(),
+    };
+    let restored = with_client(id, Retry::Never, |client| {
+        let (plan, safety) = (&plan, &safety);
+        async move { Ok(restore_safety_backup(&client, plan, safety).await) }
+    })
+    .await
+    .unwrap_or(false);
+    if !restored {
+        return false;
+    }
+    if let Err(error) = ssh_servers::set_installation(
+        id,
+        before.loader.as_deref(),
+        before.game_version.as_deref(),
+        before.loader_version.as_deref(),
+        &state.pool,
+    )
+    .await
+    {
+        tracing::warn!(
+            "could not bring the installation of {id} back: {error}"
+        );
+    }
+    if let Err(error) =
+        ssh_servers::set_modpack(id, before.modpack.as_ref(), &state.pool).await
+    {
+        tracing::warn!(
+            "could not bring the modpack link of {id} back: {error}"
+        );
+    }
+    let _guard = lock(id).await;
+    match refresh(state, id).await {
+        Ok(refreshed) => commit_or_warn(state, id, &refreshed, &[]).await,
+        Err(error) => {
+            tracing::warn!("could not read the content of {id} again: {error}");
+        }
+    }
+    true
+}
+
+/// Turns the failure of a fresh install after the server was cleared into an
+/// error that names the safety backup, once the backup has been put back.
+/// A cancel stays a cancel.
+async fn roll_back(
+    state: &Arc<State>,
+    id: &str,
+    before: &ssh_servers::SshServer,
+    saved_rows: &[ssh_content::ContentRow],
+    backup: Option<FreshBackup>,
+    error: crate::Error,
+) -> crate::Error {
+    let Some(backup) = backup else {
+        return error;
+    };
+    let restored =
+        restore_cleared_server(state, id, before, saved_rows, &backup).await;
+    if matches!(
+        error.downcast_ref::<ErrorKind>(),
+        Some(ErrorKind::SshCancelled)
+    ) {
+        return error;
+    }
+    ErrorKind::ModpackHistoryApplyFailed {
+        reason: error.to_string(),
+        backup: Some(backup.name),
+        restored,
+    }
+    .into()
 }
 
 /// Sets the server up from a modpack, from scratch. The pack is fetched
@@ -696,7 +813,8 @@ async fn clear_server(
 /// and everything but the settings, the lists of operators, whitelist and
 /// bans, and Monolith's own state is removed; if the backup fails, nothing is
 /// deleted. The server jar (or the installer) is put on the server, the
-/// pack's content and files follow, and the server is linked to the pack.
+/// pack's content and files follow, and the server is linked to the pack. If
+/// that fails or is cancelled, the safety backup is put back.
 #[tracing::instrument(skip(progress, cancel))]
 pub async fn install_modpack(
     id: &str,
@@ -728,26 +846,93 @@ pub(crate) async fn install_modpack_as(
     cancel: &CancellationToken,
 ) -> crate::Result<ModpackInstallReport> {
     let state = State::get().await?;
+    let _installing = match mode {
+        InstallMode::Fresh => Some(begin_install(id)?),
+        InstallMode::UpdatePack => None,
+    };
 
     let prepared =
         prepare(&state, &request.source, progress.clone(), cancel).await?;
     let index = read_pack(&prepared.path).await?;
     let link = linked_modpack(prepared.link.clone(), &index, &request.source);
-
-    let backup = match mode {
-        InstallMode::Fresh => {
-            fresh::refuse_when_running(server_running(&state, id).await?)?;
-            clear_server(&state, id, &link.name, progress.clone(), cancel)
-                .await?
-        }
-        InstallMode::UpdatePack => None,
+    let run = PackInstall {
+        state: &state,
+        id,
+        install_server: request.install_server,
+        prepared,
+        index: &index,
+        link,
+        mode,
+        progress: progress.clone(),
+        cancel,
     };
 
-    let platform = apply_platform(
-        &state,
+    match mode {
+        InstallMode::Fresh => {
+            fresh::refuse_when_running(server_running(&state, id).await?)?;
+            let before = load_server(&state, id).await?;
+            let saved_rows = ssh_content::list(id, &state.pool).await?;
+            let backup = clear_server(
+                &state,
+                id,
+                &run.link.name,
+                progress.clone(),
+                cancel,
+            )
+            .await?;
+            match put_pack_on_server(run).await {
+                Ok(report) => Ok(ModpackInstallReport {
+                    backup: backup.map(|backup| backup.name),
+                    ..report
+                }),
+                Err(error) => Err(roll_back(
+                    &state,
+                    id,
+                    &before,
+                    &saved_rows,
+                    backup,
+                    error,
+                )
+                .await),
+            }
+        }
+        InstallMode::UpdatePack => put_pack_on_server(run).await,
+    }
+}
+
+struct PackInstall<'a> {
+    state: &'a Arc<State>,
+    id: &'a str,
+    install_server: bool,
+    prepared: Prepared,
+    index: &'a PackFormat,
+    link: SshServerModpack,
+    mode: InstallMode,
+    progress: ProgressCallback,
+    cancel: &'a CancellationToken,
+}
+
+/// Puts the loader, the content and the files of the pack on the server and
+/// links the server to the pack.
+async fn put_pack_on_server(
+    run: PackInstall<'_>,
+) -> crate::Result<ModpackInstallReport> {
+    let PackInstall {
+        state,
         id,
-        &index,
-        request.install_server,
+        install_server,
+        prepared,
+        index,
+        link,
+        mode,
+        progress,
+        cancel,
+    } = run;
+    let platform = apply_platform(
+        state,
+        id,
+        index,
+        install_server,
         progress.clone(),
         cancel,
     )
@@ -758,20 +943,20 @@ pub(crate) async fn install_modpack_as(
         loader_version,
         server_jar,
         installer_jar,
-        start_script,
         loader_unsupported,
     } = platform;
 
-    let imported = match mode {
+    let (imported, backup) = match mode {
         InstallMode::Fresh => {
-            import_pack_from(
+            let imported = import_pack_from(
                 id,
                 prepared.path.clone(),
                 prepared.curseforge,
                 progress,
                 cancel,
             )
-            .await?
+            .await?;
+            (imported, None)
         }
         InstallMode::UpdatePack => {
             let work = async {
@@ -783,17 +968,16 @@ pub(crate) async fn install_modpack_as(
                     cancel,
                 )
                 .await?;
-                remove_pack_content(&state, id, &imported.content_paths)
-                    .await?;
+                remove_pack_content(state, id, &imported.content_paths).await?;
                 Ok::<_, crate::Error>(imported)
             };
-            let replaced = pack_content_paths(&state, id).await?;
+            let replaced = pack_content_paths(state, id).await?;
             let level_name = level_name(id).await?;
             let touched =
                 touched_by_pack(&prepared.path, &level_name, &replaced).await?;
             with_safety_backup(
                 SafeChange {
-                    state: &state,
+                    state,
                     server_id: id,
                     backup_name: format!("Before modpack {}", index.name),
                     progress: progress.clone(),
@@ -809,12 +993,12 @@ pub(crate) async fn install_modpack_as(
     ssh_servers::set_modpack(id, Some(&link), &state.pool).await?;
     {
         let _guard = lock(id).await;
-        let mut refreshed = refresh(&state, id).await?;
+        let mut refreshed = refresh(state, id).await?;
         let touched = mark_modpack_content(
             &mut refreshed.entries,
             &imported.content_paths,
         );
-        commit(&state, id, &refreshed, &touched).await?;
+        commit(state, id, &refreshed, &touched).await?;
     }
     let capture = match mode {
         InstallMode::Fresh => Capture::Fresh,
@@ -838,7 +1022,6 @@ pub(crate) async fn install_modpack_as(
         files: imported.files,
         server_jar,
         installer_jar,
-        start_script,
         backup,
         loader_unsupported,
         manual_downloads: prepared.manual,
@@ -902,5 +1085,6 @@ mod tests {
             request.source,
             ModpackSourceRequest::Curseforge { ref version_id, .. } if version_id == "cf:2"
         ));
+        assert!(request.install_server);
     }
 }

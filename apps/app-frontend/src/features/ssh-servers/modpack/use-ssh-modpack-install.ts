@@ -30,6 +30,7 @@ import type {
 	SshModpackInstallRequest,
 } from '@/platform/app-lib/ssh-content/types'
 import type { SshServer } from '@/platform/app-lib/ssh-servers/types'
+import { useManualDownloadNotice } from '@/shared/composables/use-manual-download-notice'
 
 import { useSshFailureNotifier } from '../error-messages'
 import { invalidateSshServerInstallation } from '../queries'
@@ -45,7 +46,7 @@ const messages = defineMessages({
 		defaultMessage: 'Modpack installed',
 	},
 	updatedTitle: {
-		id: 'app.ssh-servers.modpack.updated-title',
+		id: 'modpack-history.updated-title',
 		defaultMessage: 'Modpack updated',
 	},
 	updating: {
@@ -57,22 +58,13 @@ const messages = defineMessages({
 		defaultMessage: 'Comparing your changes with {name}',
 	},
 	updateFailed: {
-		id: 'app.ssh-servers.modpack.update-failed',
+		id: 'modpack-history.update-failed',
 		defaultMessage: 'Failed to update the modpack',
 	},
 	installedText: {
 		id: 'app.ssh-servers.modpack.installed-text',
 		defaultMessage:
 			'{name} is set up on {server} with {count, plural, one {# item} other {# items}}.',
-	},
-	manualDownloadsTitle: {
-		id: 'app.ssh-servers.modpack.manual-downloads-title',
-		defaultMessage: 'Some files need a manual download',
-	},
-	manualDownloadsText: {
-		id: 'app.ssh-servers.modpack.manual-downloads-text',
-		defaultMessage:
-			'The authors of these files only allow downloading them from CurseForge, so they were left out: {files}',
 	},
 	serverJarWritten: {
 		id: 'app.ssh-servers.modpack.server-jar-written',
@@ -110,6 +102,7 @@ export function useSshModpackInstall() {
 	const { formatMessage } = useVIntl()
 	const { addNotification } = injectNotificationManager()
 	const queryClient = useQueryClient()
+	const notifyManualDownloads = useManualDownloadNotice()
 	const { runTracked } = useSshOperationTracker()
 	const notifyFailure = useSshFailureNotifier()
 	const notifyHistoryFailure = useModpackHistoryFailureNotifier()
@@ -148,15 +141,7 @@ export function useSshModpackInstall() {
 						})
 					: ''),
 		})
-		if (report.manual_downloads.length > 0) {
-			addNotification({
-				type: 'warning',
-				title: formatMessage(messages.manualDownloadsTitle),
-				text: formatMessage(messages.manualDownloadsText, {
-					files: report.manual_downloads.map((file) => `${file.name} (${file.url})`).join(', '),
-				}),
-			})
-		}
+		notifyManualDownloads(report.manual_downloads)
 	}
 
 	/** Resolves to the report, or to `undefined` when the install failed or was cancelled. */

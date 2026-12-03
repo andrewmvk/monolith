@@ -1135,6 +1135,7 @@ const messages = defineMessages({
 				ref="reinstallModal"
 				:server="ctx.isServer"
 				:backup-tip="ctx.modpack.value?.title"
+				:warning="ctx.reinstallWarning?.value"
 				@reinstall="handleReinstall"
 			/>
 			<ConfirmUnlinkModal

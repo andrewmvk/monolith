@@ -226,7 +226,7 @@ const queryClient = useQueryClient()
 const fail = useSshFailureNotifier()
 
 const messages = defineMessages({
-	header: { id: 'app.ssh-servers.play.config.header', defaultMessage: 'Config files' },
+	header: { id: 'app.ssh-servers.play.config.title', defaultMessage: 'Config files' },
 	introTitle: {
 		id: 'app.ssh-servers.play.config.intro-title',
 		defaultMessage: 'Pick the config files to send with each update.',
@@ -245,7 +245,6 @@ const messages = defineMessages({
 		defaultMessage: 'Search config files',
 	},
 	filterAll: { id: 'app.ssh-servers.play.config.filter-all', defaultMessage: 'All' },
-	filterNew: { id: 'app.ssh-servers.play.config.filter-new', defaultMessage: 'New' },
 	filterSelected: {
 		id: 'app.ssh-servers.play.config.filter-selected',
 		defaultMessage: 'Selected',
@@ -357,7 +356,7 @@ const someSelected = computed(
 )
 
 const filterOptions = computed(() => [
-	{ id: 'new', label: formatMessage(messages.filterNew) },
+	{ id: 'new', label: formatMessage(messages.newFile) },
 	{ id: 'selected', label: formatMessage(messages.filterSelected) },
 ])
 

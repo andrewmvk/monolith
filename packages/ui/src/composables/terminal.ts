@@ -104,7 +104,7 @@ export function useTerminal(options: UseTerminalOptions): UseTerminalReturn {
 		term.options.disableStdin = !interactive
 		term.options.cursorBlink = interactive
 		term.options.convertEol = !interactive
-		term.write(interactive ? '[?25h' : '[?25l')
+		term.write(interactive ? '\x1b[?25h' : '\x1b[?25l')
 	}
 
 	watch(isInteractive, (interactive) => {
@@ -229,17 +229,14 @@ export function useTerminal(options: UseTerminalOptions): UseTerminalReturn {
 					const selection = term.getSelection()
 					if (selection) {
 						e.preventDefault()
-						void navigator.clipboard.writeText(selection)
+						void navigator.clipboard.writeText(selection).catch(() => undefined)
 						term.clearSelection()
 						return false
 					}
 					return !(e.shiftKey || e.metaKey)
 				}
-				if (key === 'v') {
-					e.preventDefault()
-					void navigator.clipboard.readText().then((text) => term.paste(text))
-					return false
-				}
+				// xterm skips the key and leaves it to the browser, whose paste event xterm handles
+				if (key === 'v') return false
 				return true
 			}
 			if (key === 'a') {

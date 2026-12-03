@@ -543,7 +543,6 @@ fn main() {
                         "ssh_terminal_write",
                         "ssh_terminal_resize",
                         "ssh_terminal_detach",
-                        "ssh_terminal_close",
                     ])
                     .default_permission(
                         DefaultPermissionRule::AllowAllCommands,

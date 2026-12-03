@@ -392,6 +392,9 @@ pub enum ErrorKind {
     #[error("the command did not finish within {seconds} seconds{}", output_suffix(.output))]
     SshExecTimedOut { seconds: u64, output: String },
 
+    #[error("the command failed with exit status {code}{}", output_suffix(.output))]
+    SshCommandFailed { code: u32, output: String },
+
     #[error(
         "no start file was found in the server folder: add a start.sh, a run.sh or a server jar"
     )]
@@ -405,6 +408,11 @@ pub enum ErrorKind {
 
     #[error("the server is running, so it has to be stopped first")]
     SshServerRunning,
+
+    #[error(
+        "the server is being set up from a modpack, so it cannot be started yet"
+    )]
+    SshServerInstalling,
 
     #[error("this SSH account cannot open a terminal")]
     SshPtyUnavailable,
@@ -461,7 +469,7 @@ pub enum ErrorKind {
     #[error("stop this instance before undoing a change")]
     ModpackHistoryInstanceRunning,
 
-    #[error("the modpack update failed: {reason}. {}", apply_failed_outcome(.backup, *.restored))]
+    #[error("the modpack change failed: {reason}. {}", apply_failed_outcome(.backup, *.restored))]
     ModpackHistoryApplyFailed {
         reason: String,
         backup: Option<String>,
@@ -620,10 +628,12 @@ impl ErrorKind {
             Self::SshShellUnavailable => "ssh_shell_unavailable",
             Self::SshExecUnavailable => "ssh_exec_unavailable",
             Self::SshExecTimedOut { .. } => "ssh_exec_timed_out",
+            Self::SshCommandFailed { .. } => "ssh_command_failed",
             Self::SshStartFileMissing => "ssh_start_file_missing",
             Self::SshServerStartFailed { .. } => "ssh_server_start_failed",
             Self::SshServerEulaNotAccepted => "ssh_server_eula_not_accepted",
             Self::SshServerRunning => "ssh_server_running",
+            Self::SshServerInstalling => "ssh_server_installing",
             Self::SshPtyUnavailable => "ssh_pty_unavailable",
             Self::SshTerminalClosed => "ssh_terminal_closed",
             Self::CurseForgeUnavailable => "curseforge_unavailable",

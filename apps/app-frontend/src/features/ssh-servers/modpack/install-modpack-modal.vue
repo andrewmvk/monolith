@@ -40,9 +40,8 @@
 		ref="replaceModal"
 		:title="formatMessage(messages.replaceTitle, { name: pack?.name ?? '' })"
 		:description="
-			formatMessage(messages.replaceDescription, {
+			formatMessage(packMessages.replaceDescription, {
 				server: server?.name ?? '',
-				name: pack?.name ?? '',
 			})
 		"
 		:proceed-label="formatMessage(messages.replaceProceed)"
@@ -79,6 +78,7 @@ import { describeSshError } from '../error-messages'
 import { SSH_MOD_LOADERS } from '../installation/platforms'
 import { platformLabel, useSshInstallPlatforms } from '../installation/use-ssh-install'
 import { sshServerQueryOptions } from '../queries'
+import { packMessages } from './pack-messages'
 import { useSshModpackInstall } from './use-ssh-modpack-install'
 
 /** A modpack to set a server up from: one on Modrinth or CurseForge, or a pack on this computer. */
@@ -133,14 +133,6 @@ const messages = defineMessages({
 		id: 'app.ssh-servers.install-modpack.install-button',
 		defaultMessage: 'Install',
 	},
-	readFailed: {
-		id: 'app.ssh-servers.install-modpack.read-failed',
-		defaultMessage: 'This modpack could not be read',
-	},
-	madeFor: {
-		id: 'app.ssh-servers.install-modpack.made-for',
-		defaultMessage: 'Made for {platform}',
-	},
 	serverRuns: {
 		id: 'app.ssh-servers.install-modpack.server-runs',
 		defaultMessage: 'This server runs {platform} now',
@@ -165,11 +157,6 @@ const messages = defineMessages({
 	replaceTitle: {
 		id: 'app.ssh-servers.install-modpack.replace-title',
 		defaultMessage: 'Install {name} from scratch?',
-	},
-	replaceDescription: {
-		id: 'app.ssh-servers.install-modpack.replace-description',
-		defaultMessage:
-			'Everything on {server} is deleted: the world, logs, crash reports, and the old mods, configs and server jar. Only the settings, the EULA, operators, whitelist and bans stay. A backup is made first.',
 	},
 	replaceProceed: {
 		id: 'app.ssh-servers.install-modpack.replace-proceed',
@@ -198,7 +185,9 @@ const installServerTooltip = computed(() => {
 })
 
 const madeFor = computed(() =>
-	pack.value?.platform ? formatMessage(messages.madeFor, { platform: pack.value.platform }) : '',
+	pack.value?.platform
+		? formatMessage(packMessages.madeFor, { platform: pack.value.platform })
+		: '',
 )
 
 const contentSummary = computed(() =>
@@ -292,7 +281,7 @@ async function show(target: SshModpackTarget) {
 		modal.value?.hide()
 		addNotification({
 			type: 'error',
-			title: formatMessage(messages.readFailed),
+			title: formatMessage(packMessages.readFailed),
 			text: describeSshError(error, formatMessage),
 		})
 	}

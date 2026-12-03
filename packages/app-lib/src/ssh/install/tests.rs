@@ -1,8 +1,6 @@
 //! Installing against the in-process SFTP server. Nothing here
 //! reaches the network: downloads are replaced by a fake.
-use super::run::{
-    JarDownloader, has_any_file, install_jar, needs_server_install,
-};
+use super::run::{JarDownloader, install_jar};
 use super::source::JarSource;
 use crate::ErrorKind;
 use crate::ssh::sftp::{ProgressCallback, TransferProgress};
@@ -228,35 +226,4 @@ async fn a_jar_name_cannot_leave_the_server_folder() {
             "{name}"
         );
     }
-}
-#[test]
-fn a_recorded_platform_without_its_start_file_is_installed() {
-    assert!(needs_server_install(true, false, false));
-    assert!(needs_server_install(true, false, true));
-    assert!(needs_server_install(true, true, false));
-    assert!(!needs_server_install(true, true, true));
-    assert!(!needs_server_install(false, true, false));
-    assert!(!needs_server_install(false, false, false));
-}
-
-#[tokio::test]
-async fn the_start_file_tells_an_installed_server_from_a_recorded_one() {
-    let f = Fixture::new().await;
-    let fabric = vec!["fabric-server-launch.jar".to_owned()];
-    assert!(!has_any_file(&f.client, &fabric).await.unwrap());
-
-    f.write("server.jar", b"vanilla");
-    assert!(!has_any_file(&f.client, &fabric).await.unwrap());
-
-    f.write("fabric-server-launch.jar", b"fabric");
-    assert!(has_any_file(&f.client, &fabric).await.unwrap());
-    assert!(
-        has_any_file(
-            &f.client,
-            &["missing.jar".to_owned(), "server.jar".to_owned()]
-        )
-        .await
-        .unwrap()
-    );
-    assert!(!has_any_file(&f.client, &[]).await.unwrap());
 }

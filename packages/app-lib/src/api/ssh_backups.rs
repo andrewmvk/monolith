@@ -357,6 +357,21 @@ pub async fn delete(id: &str, backup_ids: Vec<String>) -> crate::Result<u64> {
     Ok(removed)
 }
 
+/// Deletes a backup that was made for a step that then did not go ahead.
+pub(crate) async fn discard(target: BackupTarget<'_>, backup_id: &str) {
+    if let Err(error) =
+        tokio::fs::remove_file(archive_path(target.folder, backup_id)).await
+        && error.kind() != std::io::ErrorKind::NotFound
+    {
+        tracing::warn!("could not delete the unused backup file: {error}");
+    }
+    if let Err(error) =
+        ssh_backups::delete(target.server_id, backup_id, target.pool).await
+    {
+        tracing::warn!("could not delete the unused backup: {error}");
+    }
+}
+
 /// Copies the zip of a backup to `destination`, written under a temporary
 /// name first.
 #[tracing::instrument]

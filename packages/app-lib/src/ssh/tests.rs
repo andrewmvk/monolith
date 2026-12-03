@@ -117,6 +117,7 @@ struct TestHandler {
     terminal_size: Arc<parking_lot::Mutex<Option<(u32, u32)>>>,
     typed: Arc<parking_lot::Mutex<Vec<u8>>>,
     shells: std::collections::HashSet<ChannelId>,
+    terminals: std::collections::HashSet<ChannelId>,
     channels: HashMap<ChannelId, Channel<Msg>>,
 }
 
@@ -241,11 +242,20 @@ impl server::Handler for TestHandler {
             return Ok(());
         }
         session.channel_success(channel)?;
-        let Some(script) = &self.behavior.exec_script else {
-            return Ok(());
-        };
         let command = String::from_utf8_lossy(data).into_owned();
-        let reply = script(&command);
+        if self.terminals.contains(&channel) {
+            self.executed.lock().push(command);
+            self.shells.insert(channel);
+            session.data(channel, "$ ".as_bytes().to_vec())?;
+            return Ok(());
+        }
+        let reply = match &self.behavior.exec_script {
+            Some(script) => script(&command),
+            None if command.contains("printf monolith") => {
+                ExecReply::ok("monolith")
+            }
+            None => return Ok(()),
+        };
         self.executed.lock().push(command);
         if !reply.output.is_empty() {
             session.data(channel, reply.output)?;
@@ -271,6 +281,7 @@ impl server::Handler for TestHandler {
         session: &mut Session,
     ) -> Result<(), Self::Error> {
         if self.behavior.allow_pty {
+            self.terminals.insert(channel);
             *self.terminal_size.lock() = Some((col_width, row_height));
             session.channel_success(channel)?;
         } else {
@@ -386,6 +397,7 @@ pub(super) async fn start_server(behavior: Behavior) -> TestServer {
                 terminal_size: accept_size.clone(),
                 typed: accept_typed.clone(),
                 shells: std::collections::HashSet::new(),
+                terminals: std::collections::HashSet::new(),
                 channels: HashMap::new(),
             };
             let kill = accept_kill.lock().clone();
@@ -540,7 +552,7 @@ async fn password_auth_with_a_pinned_host_key() {
     drop(sftp);
 
     assert_eq!(
-        connection.probe_capabilities().await,
+        connection.probe_capabilities(None).await,
         SshCapabilities {
             sftp: true,
             exec: true,
@@ -755,11 +767,11 @@ async fn probes_report_missing_capabilities() {
         .unwrap();
 
         assert_eq!(
-            connection.probe_capabilities().await,
+            connection.probe_capabilities(None).await,
             SshCapabilities {
                 sftp: allow_sftp,
                 exec: allow_exec,
-                pty: Some(true)
+                pty: Some(allow_exec)
             }
         );
         if !allow_sftp {
@@ -875,14 +887,93 @@ async fn the_probe_reports_a_missing_terminal() {
     .unwrap();
 
     assert_eq!(
-        connection.probe_capabilities().await,
+        connection.probe_capabilities(None).await,
         SshCapabilities {
             sftp: true,
             exec: true,
             pty: Some(false)
         }
     );
-    let error = connection.open_terminal(80, 24).await.unwrap_err();
+    let error = connection.open_terminal("/", 80, 24).await.unwrap_err();
     assert!(matches!(error_kind(error), ErrorKind::SshPtyUnavailable));
+    connection.disconnect().await;
+}
+
+#[tokio::test]
+async fn a_host_without_sh_does_not_run_commands() {
+    let server = start_server(Behavior {
+        exec_script: Some(Arc::new(|_| {
+            ExecReply::exiting(127, "sh: command not found")
+        })),
+        ..Behavior::default()
+    })
+    .await;
+    let connection = SshConnection::connect(password_params(
+        &server,
+        PASSWORD,
+        Some(&server.fingerprint),
+    ))
+    .await
+    .unwrap();
+
+    assert!(!connection.probe_capabilities(None).await.exec);
+    connection.disconnect().await;
+}
+
+#[tokio::test]
+async fn a_probe_that_cannot_finish_keeps_what_was_known() {
+    let server = start_server(Behavior::default()).await;
+    let connection = SshConnection::connect(password_params(
+        &server,
+        PASSWORD,
+        Some(&server.fingerprint),
+    ))
+    .await
+    .unwrap();
+    server.kill_connections();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+
+    let known = SshCapabilities {
+        sftp: true,
+        exec: true,
+        pty: Some(true),
+    };
+    assert_eq!(connection.probe_capabilities(Some(known)).await, known);
+    assert_eq!(
+        connection.probe_capabilities(None).await,
+        SshCapabilities {
+            sftp: false,
+            exec: false,
+            pty: None
+        }
+    );
+}
+
+#[tokio::test]
+async fn a_terminal_opens_in_the_given_folder_through_the_login_shell() {
+    let server = start_server(Behavior::default()).await;
+    let connection = SshConnection::connect(password_params(
+        &server,
+        PASSWORD,
+        Some(&server.fingerprint),
+    ))
+    .await
+    .unwrap();
+
+    let channel = connection
+        .open_terminal("/srv/o'neil", 90, 30)
+        .await
+        .unwrap();
+    let executed = server.executed.lock().clone();
+
+    assert_eq!(
+        executed,
+        [super::shell::in_directory(
+            "/srv/o'neil",
+            "exec \"${SHELL:-sh}\" -l"
+        )]
+    );
+    assert_eq!(*server.terminal_size.lock(), Some((90, 30)));
+    let _ = channel.close().await;
     connection.disconnect().await;
 }

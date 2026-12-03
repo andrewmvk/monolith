@@ -1,5 +1,5 @@
 use crate::ErrorKind;
-use crate::api::pack_history::first_run;
+use crate::api::pack_history::{server_exited, server_launching};
 use crate::api::ssh_capabilities::{
     commands_allowed, reprobe_on_denial, require_commands,
 };
@@ -11,7 +11,7 @@ use crate::ssh::process::{
     stop_method, wait_until_gone,
 };
 use crate::state::State;
-use dashmap::DashMap;
+use dashmap::{DashMap, DashSet};
 use serde::Serialize;
 use std::future::Future;
 use std::sync::LazyLock;
@@ -27,15 +27,32 @@ const POLL_INTERVAL: Duration = Duration::from_millis(1500);
 static LAST_SEEN_RUNNING: LazyLock<DashMap<String, bool>> =
     LazyLock::new(DashMap::new);
 
-#[derive(Debug, Clone, Serialize)]
-pub struct SshProcessStatus {
-    pub running: bool,
-    pub pid: Option<u32>,
+static INSTALLING: LazyLock<DashSet<String>> = LazyLock::new(DashSet::new);
+
+/// Keeps a server marked as being set up from a modpack, which refuses
+/// [`start`] until it is dropped.
+pub(crate) struct InstallGuard(String);
+
+impl Drop for InstallGuard {
+    fn drop(&mut self) {
+        INSTALLING.remove(&self.0);
+    }
+}
+
+/// Marks `id` as being set up from a modpack. Fails when it already is.
+pub(crate) fn begin_install(id: &str) -> crate::Result<InstallGuard> {
+    if INSTALLING.insert(id.to_owned()) {
+        Ok(InstallGuard(id.to_owned()))
+    } else {
+        Err(crate::error::input_error(
+            "this server is already being set up from a modpack",
+        ))
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
-pub struct SshStartReport {
-    pub start_file: String,
+pub struct SshProcessStatus {
+    pub running: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -48,7 +65,7 @@ pub enum SshStopOutcome {
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "outcome", rename_all = "snake_case")]
 pub enum SshRestartOutcome {
-    Restarted { start_file: String },
+    Restarted,
     StillRunning,
 }
 
@@ -63,23 +80,27 @@ async fn guarded<T>(
     result
 }
 
+async fn note_launch(id: &str) {
+    if let Ok(state) = State::get().await {
+        server_launching(id, &state).await;
+    }
+}
+
+async fn note_exit(id: &str) {
+    if let Ok(state) = State::get().await {
+        server_exited(id, &state).await;
+    }
+}
+
 fn observe_running(id: &str, running: bool) {
     let previous = LAST_SEEN_RUNNING.insert(id.to_owned(), running);
     let id = id.to_owned();
     match (previous, running) {
         (Some(false), true) => {
-            tokio::spawn(async move {
-                if let Ok(state) = State::get().await {
-                    first_run::server_launching(&id, &state).await;
-                }
-            });
+            tokio::spawn(async move { note_launch(&id).await });
         }
         (Some(true), false) => {
-            tokio::spawn(async move {
-                if let Ok(state) = State::get().await {
-                    first_run::server_exited(&id, &state).await;
-                }
-            });
+            tokio::spawn(async move { note_exit(&id).await });
         }
         _ => {}
     }
@@ -140,7 +161,6 @@ pub async fn status(id: &str) -> crate::Result<SshProcessStatus> {
         observe_running(id, targets.is_running());
         Ok(SshProcessStatus {
             running: targets.is_running(),
-            pid: targets.first_pid(),
         })
     })
     .await
@@ -178,29 +198,28 @@ async fn watch_start(id: &str) -> crate::Result<()> {
 /// without stopping. Fails as soon as the server stops again, with the end of
 /// what it printed.
 #[tracing::instrument]
-pub async fn start(id: &str) -> crate::Result<SshStartReport> {
+pub async fn start(id: &str) -> crate::Result<()> {
     guarded(id, async {
         let state = State::get().await?;
         require_commands(&state, id).await?;
+        if INSTALLING.contains(id) {
+            return Err(ErrorKind::SshServerInstalling.into());
+        }
         if current_targets(id).await?.is_running() {
             return Err(ErrorKind::SshServerRunning.into());
         }
-        first_run::server_launching(id, &state).await;
-        let file = with_client(id, Retry::Never, |client| async move {
+        note_launch(id).await;
+        with_client(id, Retry::Never, |client| async move {
             let file =
                 process::find_start_file(&client).await?.ok_or_else(|| {
                     crate::Error::from(ErrorKind::SshStartFileMissing)
                 })?;
-            process::launch(&client, &file).await?;
-            Ok(file)
+            process::launch(&client, &file).await
         })
         .await?;
 
         observe_running(id, true);
-        watch_start(id).await?;
-        Ok(SshStartReport {
-            start_file: file.name().to_owned(),
-        })
+        watch_start(id).await
     })
     .await
 }
@@ -271,8 +290,6 @@ pub async fn restart(id: &str) -> crate::Result<SshRestartOutcome> {
     if stop(id).await? == SshStopOutcome::StillRunning {
         return Ok(SshRestartOutcome::StillRunning);
     }
-    let started = start(id).await?;
-    Ok(SshRestartOutcome::Restarted {
-        start_file: started.start_file,
-    })
+    start(id).await?;
+    Ok(SshRestartOutcome::Restarted)
 }

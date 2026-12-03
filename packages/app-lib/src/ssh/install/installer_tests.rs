@@ -1,4 +1,4 @@
-use super::installer::download_installer;
+use super::run::install_jar;
 use super::source::JarSource;
 use super::tests::FakeDownloader;
 use crate::ErrorKind;
@@ -33,18 +33,19 @@ async fn an_installer_is_downloaded_under_its_own_name_and_never_run() {
     let f = Fixture::with(recording_host()).await;
     let bytes = b"installer jar".to_vec();
 
-    let download = download_installer(
+    let source = installer_source(&bytes);
+    let written = install_jar(
         &f.client,
         &FakeDownloader::new(&bytes),
-        &installer_source(&bytes),
+        &source,
+        &source.name,
         silent(),
         &CancellationToken::new(),
     )
     .await
     .unwrap();
 
-    assert_eq!(download.file_name, INSTALLER_NAME);
-    assert_eq!(download.bytes, bytes.len() as u64);
+    assert_eq!(written, bytes.len() as u64);
     assert_eq!(f.read(INSTALLER_NAME), bytes);
     assert!(f.leftovers().is_empty());
     assert!(f.server.executed.lock().is_empty());
@@ -56,10 +57,11 @@ async fn a_damaged_installer_is_not_put_on_the_server() {
     let mut source = installer_source(b"expected bytes");
     source.sha1 = Some("0".repeat(40));
 
-    let error = download_installer(
+    let error = install_jar(
         &f.client,
         &FakeDownloader::new(b"other bytes"),
         &source,
+        &source.name,
         silent(),
         &CancellationToken::new(),
     )

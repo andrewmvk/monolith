@@ -2,7 +2,6 @@ use crate::ErrorKind;
 use crate::api::ssh_capabilities::{reprobe_on_denial, require_terminal};
 use crate::api::ssh_files::with_client;
 use crate::ssh::manager::{Retry, SshSessions};
-use crate::ssh::shell::quote;
 use crate::ssh::terminal::{TerminalEvent, TerminalSession, TerminalSink};
 use crate::state::State;
 use base64::Engine;
@@ -39,38 +38,34 @@ fn live_session(id: &str) -> crate::Result<Arc<TerminalSession>> {
 /// Shows the terminal of a server to `listener`. A session that is already
 /// open is taken over, with the end of what it printed; otherwise a new shell
 /// opens in the server's folder. Needs a server that opens a terminal.
-#[tracing::instrument(skip(listener, before_prompt))]
+#[tracing::instrument(skip(listener))]
 pub async fn open(
     id: &str,
     cols: u32,
     rows: u32,
-    before_prompt: Option<String>,
     listener: TerminalListener,
 ) -> crate::Result<()> {
     let state = State::get().await?;
     require_terminal(&state, id).await?;
     let sink = sink_for(listener);
 
-    let before_prompt = before_prompt.unwrap_or_default();
     if let Some(session) = SshSessions::global().terminal(id) {
-        session.attach(sink, before_prompt.as_bytes());
+        session.attach(sink);
         return session.resize(cols, rows);
     }
     let opened = with_client(id, Retry::Never, |client| async move {
-        let channel = client.open_terminal(cols, rows).await?;
-        Ok((channel, client.root().to_owned()))
+        client.open_terminal(cols, rows).await
     })
     .await;
-    let (channel, root) = match opened {
-        Ok(opened) => opened,
+    let channel = match opened {
+        Ok(channel) => channel,
         Err(error) => {
             reprobe_on_denial(id, &error).await;
             return Err(error);
         }
     };
     let session = TerminalSession::start(channel);
-    session.attach(sink, before_prompt.as_bytes());
-    session.write(format!("cd {} && clear\n", quote(&root)).as_bytes())?;
+    session.attach(sink);
     SshSessions::global().set_terminal(id, session);
     Ok(())
 }
@@ -91,9 +86,4 @@ pub fn detach(id: &str) {
     if let Some(session) = SshSessions::global().terminal(id) {
         session.detach();
     }
-}
-
-#[tracing::instrument]
-pub fn close(id: &str) {
-    SshSessions::global().close_terminal(id);
 }

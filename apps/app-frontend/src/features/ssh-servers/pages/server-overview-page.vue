@@ -67,7 +67,6 @@ import { computed, watch } from 'vue'
 import { sendSshCommand } from '@/platform/app-lib/ssh-console/commands'
 
 import { transitionMessages, useSshPowerTransition } from '../console/power-transition'
-import { lastLogLines } from '../console/recent-log'
 import { useSshHostTerminal } from '../console/use-ssh-host-terminal'
 import { useSshLogTail } from '../console/use-ssh-log-tail'
 import { useSshServerState } from '../console/use-ssh-server-state'
@@ -78,8 +77,6 @@ import { useConnectionProblem } from '../use-connection-problem'
 import { useSshCapabilities } from '../use-ssh-capabilities'
 import { sshServerPath } from '../use-ssh-server-details'
 import { injectSshServerPage } from './context'
-
-const SERVER_LOG_LINES = 40
 
 const { formatMessage } = useVIntl()
 const serverPage = injectSshServerPage()
@@ -134,21 +131,6 @@ const showTerminal = computed(
 	() => terminalAvailable.value && phase.value === 'offline' && transition.value === undefined,
 )
 const hostTerminal = useSshHostTerminal(() => server.value?.id ?? '')
-let startedFromShell = false
-watch(
-	showTerminal,
-	(shown, wasShown) => {
-		const id = server.value?.id
-		if (!id) return
-		if (!shown && wasShown) {
-			startedFromShell = transition.value === undefined
-		} else if (shown && !wasShown) {
-			if (!startedFromShell) hostTerminal.showServerLog(lastLogLines(id, SERVER_LOG_LINES))
-			startedFromShell = false
-		}
-	},
-	{ flush: 'sync' },
-)
 
 const statusValue = computed(() => {
 	if (transition.value) return formatMessage(transitionMessages[transition.value.action])

@@ -15,7 +15,7 @@
 		</Button>
 	</template>
 	<template v-else>
-		<Button v-if="canStart" type="colored" color="brand" size="xl" @click="run('start')">
+		<Button v-if="canStart" type="colored" color="brand" size="xl" @click="runAction('start')">
 			<PlayIcon aria-hidden="true" />
 			{{ formatMessage(messages.start) }}
 		</Button>
@@ -85,16 +85,15 @@
 <script setup lang="ts">
 import { PlayIcon, SpinnerIcon, StopCircleIcon, UpdatedIcon } from '@modrinth/assets'
 import { Button, commonMessages, ConfirmModal, defineMessages, useVIntl } from '@modrinth/ui'
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 
 import { injectSshServerPage } from '../pages/context'
-import { powerMessages } from './power-transition'
+import { type PowerAction, powerMessages } from './power-transition'
 import { useSshPower } from './use-ssh-power'
 
 const { formatMessage } = useVIntl()
 const { server } = injectSshServerPage()
-const { busy, forceKillOffered, canStart, canRestart, canStop, commandsAvailable, run, forceKill } =
-	useSshPower()
+const { busy, canStart, canRestart, canStop, commandsAvailable, run, forceKill } = useSshPower()
 
 const messages = defineMessages({
 	start: { id: 'app.ssh-servers.console.start', defaultMessage: 'Start' },
@@ -159,11 +158,9 @@ const stopDescription = computed(() =>
 	commandsAvailable.value ? messages.stopDescriptionRestartable : messages.stopDescription,
 )
 
-watch(forceKillOffered, (offered) => {
-	if (!offered) return
-	forceKillOffered.value = false
-	killModal.value?.show()
-})
+async function runAction(action: PowerAction) {
+	if (await run(action)) killModal.value?.show()
+}
 
 function askConfirmation(action: 'stop' | 'restart') {
 	confirming.value = action
@@ -171,6 +168,6 @@ function askConfirmation(action: 'stop' | 'restart') {
 }
 
 function proceed() {
-	void run(confirming.value)
+	void runAction(confirming.value)
 }
 </script>
