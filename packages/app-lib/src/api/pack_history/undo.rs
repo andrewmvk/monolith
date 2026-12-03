@@ -32,7 +32,7 @@ use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 
 const MAX_PACK_FILE_BYTES: u64 = 64 * 1024 * 1024;
-const OVERRIDE_ROOTS: [&str; 2] = ["overrides", "client-overrides"];
+const OVERRIDE_ROOTS: [&str; 2] = ["client-overrides", "overrides"];
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "result", rename_all = "snake_case")]
@@ -213,10 +213,7 @@ async fn undo_instance(
     record_id: &str,
 ) -> crate::Result<UndoEffect> {
     if crate::state::instance_has_running_process(&owner.id, state).await? {
-        return Err(ErrorKind::InputError(
-            "stop this instance before undoing a change".to_owned(),
-        )
-        .into());
+        return Err(ErrorKind::ModpackHistoryInstanceRunning.into());
     }
     let workspace = InstanceWorkspace::open(&owner.id, state).await?;
     let context =
@@ -251,8 +248,12 @@ async fn undo_instance(
             .as_ref()
             .map_or_else(PathBuf::new, |opened| opened.path.clone()),
     };
-    restore_instance_customizations(&workspace, &instance_steps, &source)
-        .await?;
+    let missing =
+        restore_instance_customizations(&workspace, &instance_steps, &source)
+            .await?;
+    if !missing.is_empty() {
+        return Ok(failed(UndoFailure::FileNotInPack, Some(record)));
+    }
     emit_instance(&owner.id, InstancePayloadType::Edited).await?;
     Ok(done(steps.action, record))
 }

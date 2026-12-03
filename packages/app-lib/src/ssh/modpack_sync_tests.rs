@@ -15,7 +15,7 @@ use crate::api::ssh_content::{
 };
 use crate::modpack_history::apply::server_steps;
 use crate::modpack_history::model::{
-    ContentItem, PackSourceKind, Record, RecordKind, UpdateMode,
+    ContentItem, PackSourceKind, Record, RecordKind,
 };
 use crate::modpack_history::plan::Choices;
 use crate::modpack_history::sidecar::{
@@ -271,14 +271,9 @@ async fn unpushed_local_work_is_never_overwritten_by_a_newer_copy() {
         .await
         .unwrap()
         .unwrap();
-    crate::state::modpack_history::set_update_mode(
-        &history.id,
-        UpdateMode::Automatic,
-        120,
-        &second,
-    )
-    .await
-    .unwrap();
+    crate::state::modpack_history::replace_records(&history.id, &[], &second)
+        .await
+        .unwrap();
     assert_eq!(
         sync_history(&server.client, &second, "s1", 130)
             .await
@@ -290,14 +285,6 @@ async fn unpushed_local_work_is_never_overwritten_by_a_newer_copy() {
         .await
         .unwrap()
         .unwrap();
-    crate::state::modpack_history::set_update_mode(
-        &mine.id,
-        UpdateMode::Manual,
-        140,
-        &first,
-    )
-    .await
-    .unwrap();
     crate::state::modpack_history::replace_records(&mine.id, &[], &first)
         .await
         .unwrap();
@@ -363,14 +350,9 @@ async fn a_newer_format_is_never_touched_and_a_restore_is_overwritten() {
         .await
         .unwrap()
         .unwrap();
-    crate::state::modpack_history::set_update_mode(
-        &history.id,
-        UpdateMode::Automatic,
-        130,
-        &first,
-    )
-    .await
-    .unwrap();
+    crate::state::modpack_history::replace_records(&history.id, &[], &first)
+        .await
+        .unwrap();
     sync_history(&server.client, &first, "s1", 140)
         .await
         .unwrap();
@@ -386,7 +368,7 @@ async fn a_newer_format_is_never_touched_and_a_restore_is_overwritten() {
     else {
         panic!("the file is there");
     };
-    assert_eq!(remote.history.unwrap().update_mode, UpdateMode::Automatic);
+    assert!(remote.history.unwrap().records.is_empty());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

@@ -31,6 +31,7 @@ use async_trait::async_trait;
 use dashmap::DashMap;
 use serde::Serialize;
 use sqlx::SqlitePool;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
@@ -157,13 +158,8 @@ fn with_curseforge_identity(
     pack: LinkedPack,
     history: &StoredHistory,
 ) -> LinkedPack {
-    let same_name = pack
-        .name
-        .as_deref()
-        .is_none_or(|name| name == history.identity.pack_name);
     if pack.source != PackSourceKind::File
         || history.identity.source != PackSourceKind::Curseforge
-        || !same_name
     {
         return pack;
     }
@@ -228,14 +224,13 @@ async fn read_owner_link(
     }))
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct HistorySummary {
     pub id: String,
     pub identity: PackIdentity,
     pub active: bool,
     pub update_mode: UpdateMode,
     pub version: Option<PackVersionInfo>,
-    pub baseline_complete: bool,
     pub baseline_missing: bool,
     pub created: i64,
     pub modified: i64,
@@ -250,20 +245,19 @@ impl From<StoredHistory> for HistorySummary {
             update_mode: history.update_mode,
             baseline_missing: history.version.is_none(),
             version: history.version,
-            baseline_complete: history.baseline_complete,
             created: history.created,
             modified: history.modified,
         }
     }
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct History {
     pub summary: HistorySummary,
     pub records: Vec<Record>,
 }
 
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct OwnerHistory {
     pub current: Option<History>,
 }
@@ -354,7 +348,6 @@ pub(crate) fn has_invite_entry(archive: &PackArchive) -> bool {
 }
 
 pub(crate) fn pack_snapshot(
-    owner: &OwnerRef,
     link: &LinkedPack,
     archive: &PackArchive,
     identities: Vec<PackFileIdentity>,
@@ -371,7 +364,6 @@ pub(crate) fn pack_snapshot(
     all_identities.extend(identities);
     let mut snapshot = build_snapshot(SnapshotInput {
         archive,
-        target: snapshot_target(owner),
         version_key: &version_key,
         identities: &all_identities,
     });
@@ -389,8 +381,8 @@ pub(crate) async fn capture_pack(
     now: i64,
     pool: &SqlitePool,
 ) -> crate::Result<Option<StoredHistory>> {
-    let archive = read_pack_archive(pack_path).await?;
-    let (identity, snapshot) = pack_snapshot(owner, link, &archive, identities);
+    let archive = read_pack_archive(pack_path, snapshot_target(owner)).await?;
+    let (identity, snapshot) = pack_snapshot(link, &archive, identities);
     record_baseline(owner, &identity, &snapshot, now, pool)
         .await
         .map(Some)
@@ -400,6 +392,17 @@ pub(crate) struct Reconciled {
     pub records: Vec<Record>,
     pub baseline: Snapshot,
     pub mine: Mine,
+}
+
+fn same_records(stored: &[Record], records: &[Record]) -> bool {
+    let known: BTreeMap<&str, &Record> = stored
+        .iter()
+        .map(|record| (record.id.as_str(), record))
+        .collect();
+    stored.len() == records.len()
+        && records
+            .iter()
+            .all(|record| known.get(record.id.as_str()) == Some(&record))
 }
 
 pub(crate) async fn reconcile_history_full(
@@ -415,7 +418,9 @@ pub(crate) async fn reconcile_history_full(
     let derived = derive(&baseline, &mine);
     let stored = list_records(&history.id, pool).await?;
     let records = reconcile(&stored, derived, &history.id, now);
-    replace_records(&history.id, &records, pool).await?;
+    if !same_records(&stored, &records) {
+        replace_records(&history.id, &records, pool).await?;
+    }
     Ok(Reconciled {
         records,
         baseline,
@@ -600,6 +605,7 @@ pub async fn refresh(owner: OwnerRef) -> crate::Result<OwnerHistory> {
         sync_server_history(&owner.id).await;
     }
     first_run::settle_stale(&owner, &state).await;
+    let before = load_owner_history(&owner, &state.pool).await?;
     let workspace = workspace_of(&owner, &state).await?;
     let source = NetworkPackSource {
         state: Arc::clone(&state),
@@ -613,7 +619,7 @@ pub async fn refresh(owner: OwnerRef) -> crate::Result<OwnerHistory> {
         &state.pool,
     )
     .await?;
-    if owner.kind == OwnerKind::SshServer {
+    if owner.kind == OwnerKind::SshServer && refreshed != before {
         sync_server_history(&owner.id).await;
     }
     Ok(refreshed)
@@ -631,9 +637,6 @@ pub async fn set_update_mode(
         .await?
         .ok_or(ErrorKind::ModpackHistoryNotFound)?;
     store::set_update_mode(&active.id, mode, now(), &state.pool).await?;
-    if owner.kind == OwnerKind::SshServer {
-        sync_server_history(&owner.id).await;
-    }
     Ok(())
 }
 
@@ -915,9 +918,8 @@ pub(crate) use self::undo::PackFiles;
 pub use self::undo::{UndoEffect, UndoResult, undo};
 pub use self::update::{
     AvailableUpdate, InstanceUpdateOutcome, InstanceUpdateRequest,
-    ServerUpdateOutcome, ServerUpdateRequest, UpdateCheck, UpdateSource,
-    UpdateTrigger, apply_instance_update, apply_server_update, check_update,
-    preview_update,
+    ServerUpdateRequest, UpdateCheck, UpdateSource, UpdateTrigger,
+    apply_instance_update, apply_server_update, check_update, preview_update,
 };
 #[cfg(test)]
 pub(crate) use self::update::{

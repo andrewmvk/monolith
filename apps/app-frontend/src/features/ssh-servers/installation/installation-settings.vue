@@ -88,6 +88,7 @@ import { SSH_BROWSE_WORLD_ID, toSshBrowseServerId } from '../browse-context'
 import SshInstallModpackModal from '../modpack/install-modpack-modal.vue'
 import { useSshModpackProject } from '../modpack/use-modpack-project'
 import { useSshModpackInstall } from '../modpack/use-ssh-modpack-install'
+import { useSshServerBusy } from '../use-operation-progress'
 import SshInstallServerModal from './install-server-modal.vue'
 import { platformHasLoaderVersion, SSH_PLATFORMS } from './platforms'
 import { useSshInstall, useSshInstallPlatforms } from './use-ssh-install'
@@ -185,14 +186,16 @@ const catalog = useServerPlatformCatalog({
 	stableFirst: true,
 })
 
-const busy = ref(false)
+const working = ref(false)
+const serverBusy = useSshServerBusy(() => props.server.id)
+const busy = computed(() => working.value || serverBusy.value)
 
 async function whileWorking<T>(task: () => Promise<T>) {
-	busy.value = true
+	working.value = true
 	try {
 		return await task()
 	} finally {
-		busy.value = false
+		working.value = false
 	}
 }
 

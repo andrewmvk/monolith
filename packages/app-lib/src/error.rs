@@ -429,6 +429,9 @@ pub enum ErrorKind {
     #[error("the pack this history started from is not available")]
     ModpackHistoryBaselineMissing,
 
+    #[error("stop this instance before undoing a change")]
+    ModpackHistoryInstanceRunning,
+
     #[error("the modpack update failed: {reason}. {}", apply_failed_outcome(.backup, *.restored))]
     ModpackHistoryApplyFailed {
         reason: String,
@@ -596,6 +599,9 @@ impl ErrorKind {
             Self::ModpackHistoryUnsupported(_) => "modpack_history_unsupported",
             Self::ModpackHistoryBaselineMissing => {
                 "modpack_history_baseline_missing"
+            }
+            Self::ModpackHistoryInstanceRunning => {
+                "modpack_history_instance_running"
             }
             Self::ModpackHistoryApplyFailed { .. } => {
                 "modpack_history_apply_failed"

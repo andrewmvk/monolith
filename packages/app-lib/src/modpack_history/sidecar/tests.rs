@@ -36,7 +36,6 @@ fn history() -> SidecarHistory {
     SidecarHistory {
         identity: identity(),
         active: true,
-        update_mode: UpdateMode::Manual,
         version: Some(PackVersionInfo::new("v1")),
         records: vec![record("a"), record("b")],
         baseline: None,
@@ -224,6 +223,5 @@ fn secrets_never_reach_an_embedded_baseline() {
     assert!(cleaned.files["config/a.toml"].text.is_some());
     assert!(cleaned.files["config/b.toml"].text.is_none());
     assert!(cleaned.files["config/secrets.toml"].text.is_none());
-    assert!(!cleaned.complete);
     assert!(baseline_fits(&cleaned));
 }

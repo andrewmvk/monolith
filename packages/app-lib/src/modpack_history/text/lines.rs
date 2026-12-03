@@ -108,10 +108,6 @@ impl TextLines {
     }
 }
 
-pub fn split_lines(text: &str) -> Vec<String> {
-    TextLines::parse(text).lines
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

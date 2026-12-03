@@ -1,6 +1,6 @@
 import type { InstallJobSnapshot } from '@/generated/app-events/InstallJobSnapshot'
 
-import type { SshModpackInstallReport, SshModpackSource } from '../ssh-content/types'
+import type { SshModpackSource } from '../ssh-content/types'
 
 export type ModpackOwnerKind = 'instance' | 'ssh_server'
 
@@ -54,12 +54,8 @@ export type RecordValue =
 	| { masked: { fingerprint: string } }
 
 export interface RecordDetail {
-	masked: boolean
-	unparsable: boolean
 	dependency: boolean
 	disabled: boolean
-	line_start: number | null
-	line_end: number | null
 }
 
 export interface ModpackRecord {
@@ -85,7 +81,6 @@ export interface ModpackHistorySummary {
 	active: boolean
 	update_mode: ModpackUpdateMode
 	version: ModpackVersionInfo | null
-	baseline_complete: boolean
 	baseline_missing: boolean
 	created: number
 	modified: number
@@ -151,12 +146,6 @@ export interface PlanItem {
 	dependency: boolean
 }
 
-export interface ConflictHunk {
-	base_lines: string[]
-	theirs_lines: string[]
-	mine_lines: string[]
-}
-
 export interface PlanConflict {
 	id: string
 	area: RecordArea
@@ -167,8 +156,6 @@ export interface PlanConflict {
 	base: PlanDisplayValue
 	theirs: PlanDisplayValue
 	mine: PlanDisplayValue
-	default: ModpackChoice
-	hunk: ConflictHunk | null
 }
 
 export interface PlanNotApplicable {
@@ -200,17 +187,7 @@ export type PreviewWarning =
 	| { code: 'server_online' }
 	| { code: 'baseline_rebuilt' }
 
-export interface PlanCounts {
-	content: number
-	files: number
-	config_keys: number
-	conflicts: number
-	not_applicable: number
-}
-
 export interface ModpackUpdatePreview {
-	owner: ModpackOwner
-	history_id: string
 	from: ModpackVersionInfo
 	to: ModpackVersionInfo
 	platform_change: PlatformChange
@@ -218,9 +195,6 @@ export interface ModpackUpdatePreview {
 	kept: PlanItem[]
 	conflicts: PlanConflict[]
 	not_applicable: PlanNotApplicable[]
-	counts: PlanCounts
-	touched_paths: string[]
-	touched_paths_more: number
 	warnings: PreviewWarning[]
 }
 
@@ -228,7 +202,6 @@ export interface ServerUpdateRequest {
 	source: ModpackUpdateSource
 	choices?: ModpackChoices
 	install_server?: boolean
-	trigger?: ModpackUpdateTrigger
 }
 
 export interface InstanceUpdateRequest {
@@ -236,11 +209,6 @@ export interface InstanceUpdateRequest {
 	choices?: ModpackChoices
 	trigger?: ModpackUpdateTrigger
 }
-
-export type ServerUpdateOutcome =
-	| { outcome: 'updated'; report: SshModpackInstallReport }
-	| { outcome: 'needs_review'; conflicts: number }
-	| { outcome: 'not_automatic' }
 
 export type InstanceUpdateOutcome =
 	| { outcome: 'started'; job: InstallJobSnapshot }
@@ -269,6 +237,7 @@ export type UndoFailure =
 	| 'content_not_reinstallable'
 	| 'key_shares_lines_with_others'
 	| 'file_text_unavailable'
+	| 'file_not_in_pack'
 
 export type UndoEffect =
 	| { result: 'done'; action: UndoAction; label: string; path: string }

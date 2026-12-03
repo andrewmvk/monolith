@@ -5516,6 +5516,9 @@
   "modpack-history.error.baseline-missing": {
     "message": "Monolith does not have the original modpack to compare with right now. It comes back after the next install, update or swap of the modpack."
   },
+  "modpack-history.error.instance-running": {
+    "message": "Stop the game before undoing a change."
+  },
   "modpack-history.error.not-found": {
     "message": "No changes are recorded for this modpack."
   },
@@ -5663,6 +5666,9 @@
   "modpack-history.undo.failed.content-not-reinstallable": {
     "message": "{label} cannot be put back, because it is not on Modrinth."
   },
+  "modpack-history.undo.failed.file-not-in-pack": {
+    "message": "The modpack does not have a copy of {label}, so it was not changed."
+  },
   "modpack-history.undo.failed.file-text-unavailable": {
     "message": "The original text of {label} is not kept, so it was not changed."
   },
@@ -5680,6 +5686,9 @@
   },
   "modpack-history.undo.inactive": {
     "message": "Link the same modpack again to undo this."
+  },
+  "modpack-history.undo.instance-running": {
+    "message": "Stop the game to undo a change."
   },
   "modpack-history.undo.running": {
     "message": "Undoing a change in {name}"
@@ -5701,9 +5710,6 @@
   },
   "modpack-history.value.not-set": {
     "message": "not set"
-  },
-  "modpack-history.value.other-version": {
-    "message": "another version"
   },
   "modpack-history.value.side-both": {
     "message": "both"

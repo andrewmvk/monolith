@@ -389,7 +389,6 @@ async fn a_conflict_keeps_the_users_value_until_the_devs_is_chosen() {
     let plan = merge.plan(&Choices::new());
     assert_eq!(plan.conflicts.len(), 1);
     assert_eq!(plan.conflicts[0].key_path.as_deref(), Some("a"));
-    assert_eq!(plan.conflicts[0].default, Choice::Mine);
     let steps = server_steps(&plan, &merge.theirs, &merge.mine);
     apply_server_steps(
         &context.env(&downloads),
@@ -676,7 +675,7 @@ async fn a_curseforge_manual_item_is_never_touched_and_is_listed() {
     )
     .await
     .unwrap();
-    let preview = merge.preview(&server_owner(), &Choices::new());
+    let preview = merge.preview(&Choices::new());
     assert!(
         preview
             .warnings

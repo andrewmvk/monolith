@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "\n\t\tSELECT\n\t\t\tid AS \"id!: String\",\n\t\t\tssh_server_id,\n\t\t\tinstance_id,\n\t\t\tsource AS \"source!: String\",\n\t\t\tproject_id,\n\t\t\tpack_name AS \"pack_name!: String\",\n\t\t\tactive AS \"active!: bool\",\n\t\t\tupdate_mode AS \"update_mode!: String\",\n\t\t\tversion_key,\n\t\t\tversion_label,\n\t\t\tgame_version,\n\t\t\tloader,\n\t\t\tloader_version,\n\t\t\tbaseline_complete AS \"baseline_complete!: bool\",\n\t\t\tcreated AS \"created!: i64\",\n\t\t\tmodified AS \"modified!: i64\",\n\t\t\tdeactivated\n\t\tFROM modpack_histories\n\t\tWHERE (?1 IS NULL OR id = ?1)\n\t\t\tAND (?2 IS NULL OR ssh_server_id = ?2)\n\t\t\tAND (?3 IS NULL OR instance_id = ?3)\n\t\t\tAND (?4 IS NULL OR active = ?4)\n\t\tORDER BY active DESC, COALESCE(deactivated, created) DESC, created DESC\n\t\t",
+  "query": "\n\t\tSELECT\n\t\t\tid AS \"id!: String\",\n\t\t\tssh_server_id,\n\t\t\tinstance_id,\n\t\t\tsource AS \"source!: String\",\n\t\t\tproject_id,\n\t\t\tpack_name AS \"pack_name!: String\",\n\t\t\tactive AS \"active!: bool\",\n\t\t\tupdate_mode AS \"update_mode!: String\",\n\t\t\tversion_key,\n\t\t\tversion_label,\n\t\t\tgame_version,\n\t\t\tloader,\n\t\t\tloader_version,\n\t\t\tcreated AS \"created!: i64\",\n\t\t\tmodified AS \"modified!: i64\",\n\t\t\tdeactivated\n\t\tFROM modpack_histories\n\t\tWHERE (?1 IS NULL OR id = ?1)\n\t\t\tAND (?2 IS NULL OR ssh_server_id = ?2)\n\t\t\tAND (?3 IS NULL OR instance_id = ?3)\n\t\t\tAND (?4 IS NULL OR active = ?4)\n\t\tORDER BY active DESC, COALESCE(deactivated, created) DESC, created DESC\n\t\t",
   "describe": {
     "columns": [
       {
@@ -147,19 +147,8 @@
         }
       },
       {
-        "name": "baseline_complete!: bool",
-        "ordinal": 13,
-        "type_info": "Integer",
-        "origin": {
-          "Table": {
-            "table": "modpack_histories",
-            "name": "baseline_complete"
-          }
-        }
-      },
-      {
         "name": "created!: i64",
-        "ordinal": 14,
+        "ordinal": 13,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -170,7 +159,7 @@
       },
       {
         "name": "modified!: i64",
-        "ordinal": 15,
+        "ordinal": 14,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -181,7 +170,7 @@
       },
       {
         "name": "deactivated",
-        "ordinal": 16,
+        "ordinal": 15,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -210,9 +199,8 @@
       true,
       false,
       false,
-      false,
       true
     ]
   },
-  "hash": "74d1743be9091492c6173d04ba1e1250732a2b2c087566dcb8e419e5a9ac3711"
+  "hash": "94f285aef1641331022dfe938bb3e179bef4acaa7f6a5c10f42b6682c4ff3d4d"
 }

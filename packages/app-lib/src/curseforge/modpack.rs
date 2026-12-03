@@ -66,8 +66,13 @@ async fn resolve_pack_ids(
     if size > MAX_FINGERPRINT_BYTES {
         return None;
     }
-    let bytes = tokio::fs::read(source).await.ok()?;
-    let fingerprint = super::fingerprint::fingerprint(&bytes);
+    let source = source.to_path_buf();
+    let fingerprint = tokio::task::spawn_blocking(move || {
+        super::fingerprint::fingerprint_file(&source)
+    })
+    .await
+    .ok()?
+    .ok()?;
     let matches = client.fingerprint_matches(&[fingerprint]).await.ok()?;
     let file = matches.exact_matches.into_iter().next()?.file;
     let project = client.get_mod(file.mod_id).await.ok()?;

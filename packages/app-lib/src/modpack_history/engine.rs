@@ -2,7 +2,7 @@ use super::model::{ContentId, FileItem, Mine, Snapshot};
 use super::workspace::{FileRead, FileScope, FileStat, Workspace};
 use super::{
     MAX_BINARY_HASH_BYTES, MAX_READ_BYTES_PER_RECONCILE, MAX_TEXT_BYTES,
-    MAX_TRACKED_FILES,
+    MAX_TRACKED_FILES, MAX_WALK_DEPTH,
 };
 use crate::invite::config_bundle::hash_bytes;
 use crate::ssh::content::model::{ContentKind, Side};
@@ -43,6 +43,19 @@ pub fn scope_for(baseline: &Snapshot) -> FileScope {
     scope_for_all(&[baseline])
 }
 
+/// Whether a walk of one of `roots` lists `path`, so that asking for the file
+/// on its own would only find it a second time.
+fn is_walked(path: &str, roots: &[String]) -> bool {
+    roots.iter().any(|root| {
+        path.strip_prefix(root.as_str())
+            .and_then(|rest| rest.strip_prefix('/'))
+            .is_some_and(|rest| {
+                rest.split('/').all(|segment| !segment.starts_with('.'))
+                    && rest.matches('/').count() <= MAX_WALK_DEPTH
+            })
+    })
+}
+
 pub fn scope_for_all(snapshots: &[&Snapshot]) -> FileScope {
     let mut roots: BTreeSet<String> = ALWAYS_TRACKED_ROOTS
         .iter()
@@ -59,10 +72,9 @@ pub fn scope_for_all(snapshots: &[&Snapshot]) -> FileScope {
             paths.insert(path.clone());
         }
     }
-    FileScope {
-        paths,
-        roots: without_nested(roots),
-    }
+    let roots = without_nested(roots);
+    paths.retain(|path| !is_walked(path, &roots));
+    FileScope { paths, roots }
 }
 
 fn unreadable_item(stat: &FileStat, baseline: Option<&FileItem>) -> FileItem {
@@ -135,7 +147,7 @@ pub async fn collect_mine_against(
 
     let mut reads = stream::iter(to_read)
         .map(|stat| async move {
-            let read = workspace.read(&stat.path, MAX_BINARY_HASH_BYTES).await;
+            let read = workspace.read(&stat, MAX_BINARY_HASH_BYTES).await;
             (stat, read)
         })
         .buffered(READ_CONCURRENCY);
@@ -250,7 +262,8 @@ mod tests {
         );
         assert!(scope.paths.contains("options.txt"));
         assert!(scope.paths.contains("mods/sub/y.zs"));
-        assert_eq!(scope.paths.len(), 6);
+        assert!(scope.paths.contains(".hidden/z.txt"));
+        assert_eq!(scope.paths.len(), 3);
     }
 
     #[tokio::test]

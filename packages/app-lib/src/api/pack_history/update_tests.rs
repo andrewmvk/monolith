@@ -518,9 +518,12 @@ async fn a_curseforge_pack_keeps_its_ids_for_an_instance() {
     let owner = instance_owner();
     let pack = curseforge_pack("cf:100", "1.0", "jei-1.jar");
 
-    let archive = crate::modpack_history::snapshot::read_pack_archive(&pack)
-        .await
-        .unwrap();
+    let archive = crate::modpack_history::snapshot::read_pack_archive(
+        &pack,
+        crate::modpack_history::snapshot::SnapshotTarget::Instance,
+    )
+    .await
+    .unwrap();
     let reference = archive.curseforge.as_ref().unwrap();
     assert_eq!(reference.files.len(), 2, "the invalid identity is dropped");
 

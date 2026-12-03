@@ -37,6 +37,7 @@ import { get_loader_versions } from '@/helpers/metadata'
 import { get_game_versions, get_loaders } from '@/helpers/tags'
 import type { Manifest } from '@/helpers/types'
 import { instanceKeys } from '@/pages/instance/query-options'
+import type { ModpackUpdateSource } from '@/platform/app-lib/modpack-history/types'
 import { injectAppEvents } from '@/providers/app-events'
 import { provideInstanceBackup } from '@/providers/instance-backup'
 
@@ -48,7 +49,7 @@ const appEvents = injectAppEvents()
 const filePicker = injectFilePicker()
 const { formatMessage } = useVIntl()
 const queryClient = useQueryClient()
-const { reviewBeforeUpdate } = useInstanceModpackUpdate()
+const { reviewBeforeUpdate, applyUpdate } = useInstanceModpackUpdate()
 const debug = useDebugLogger('AppInstallationSettings')
 const appSettings = useAppSettings()
 
@@ -472,14 +473,16 @@ provideInstallationSettings({
 			instanceId: instance.value.id,
 		})
 		const link = instance.value.link
-		const reviewed =
-			link?.type === 'modrinth_modpack'
-				? await reviewBeforeUpdate(
-						{ id: instance.value.id, name: instance.value.name },
-						{ type: 'modrinth', project_id: link.project_id, version_id: version.id },
-					)
-				: 'proceed'
-		if (reviewed === 'proceed') {
+		if (link?.type === 'modrinth_modpack') {
+			const target = { id: instance.value.id, name: instance.value.name }
+			const source: ModpackUpdateSource = {
+				type: 'modrinth',
+				project_id: link.project_id,
+				version_id: version.id,
+			}
+			const reviewed = await reviewBeforeUpdate(target, source)
+			if (reviewed === 'proceed') await applyUpdate(target, source, {}, 'manual')
+		} else {
 			await update_managed_modrinth_version(instance.value.id, version.id)
 		}
 		await queryClient.invalidateQueries({

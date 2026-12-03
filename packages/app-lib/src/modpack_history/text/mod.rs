@@ -12,13 +12,11 @@ pub enum ConfigFormat {
     Toml,
     Json,
     Properties,
-    ForgeCfg,
-    Yaml,
     Plain,
 }
 
 impl ConfigFormat {
-    pub fn detect(path: &str, text: &str) -> Option<Self> {
+    pub fn detect(path: &str) -> Option<Self> {
         if !has_text_extension(path) {
             return None;
         }
@@ -27,18 +25,12 @@ impl ConfigFormat {
             "toml" => Self::Toml,
             "json" | "json5" | "jsonc" => Self::Json,
             "properties" => Self::Properties,
-            "cfg" if keys::cfg::looks_like_forge(text) => Self::ForgeCfg,
-            "yaml" | "yml" => Self::Yaml,
             _ => Self::Plain,
         })
     }
 
     pub fn is_structured(self) -> bool {
         self != Self::Plain
-    }
-
-    pub fn verifies_values(self) -> bool {
-        !matches!(self, Self::Yaml | Self::Plain)
     }
 }
 
@@ -56,41 +48,31 @@ mod tests {
     #[test]
     fn detects_formats_by_extension() {
         assert_eq!(
-            ConfigFormat::detect("config/a.toml", ""),
+            ConfigFormat::detect("config/a.toml"),
             Some(ConfigFormat::Toml)
         );
         assert_eq!(
-            ConfigFormat::detect("config/a.jsonc", ""),
+            ConfigFormat::detect("config/a.jsonc"),
             Some(ConfigFormat::Json)
         );
         assert_eq!(
-            ConfigFormat::detect("server.properties", ""),
+            ConfigFormat::detect("server.properties"),
             Some(ConfigFormat::Properties)
         );
         assert_eq!(
-            ConfigFormat::detect("config/a.yml", ""),
-            Some(ConfigFormat::Yaml)
-        );
-        assert_eq!(
-            ConfigFormat::detect("config/a.txt", ""),
+            ConfigFormat::detect("config/a.yml"),
             Some(ConfigFormat::Plain)
         );
-        assert_eq!(ConfigFormat::detect("scripts/a.zs", ""), None);
-        assert_eq!(ConfigFormat::detect("mods/a.jar", ""), None);
-    }
-
-    #[test]
-    fn cfg_is_forge_only_with_a_category_or_typed_entry() {
-        let forge = "# Configuration file\n\ngeneral {\n    B:enable=true\n}\n";
-        let plain = "some = value\nother = value\n";
         assert_eq!(
-            ConfigFormat::detect("config/a.cfg", forge),
-            Some(ConfigFormat::ForgeCfg)
-        );
-        assert_eq!(
-            ConfigFormat::detect("config/a.cfg", plain),
+            ConfigFormat::detect("config/a.cfg"),
             Some(ConfigFormat::Plain)
         );
+        assert_eq!(
+            ConfigFormat::detect("config/a.txt"),
+            Some(ConfigFormat::Plain)
+        );
+        assert_eq!(ConfigFormat::detect("scripts/a.zs"), None);
+        assert_eq!(ConfigFormat::detect("mods/a.jar"), None);
     }
 
     #[test]

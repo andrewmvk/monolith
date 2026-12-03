@@ -1,6 +1,6 @@
 use super::model::{
     ContentItem, FileItem, PackIdentity, PackSourceKind, PackVersionInfo,
-    Record, RecordValue, Snapshot, UpdateMode, sha1_hex, truncate_text,
+    Record, RecordValue, Snapshot, sha1_hex, truncate_text,
 };
 use super::text::keys::is_secret_text;
 use super::{
@@ -23,7 +23,6 @@ const MAX_KEY_CHARS: usize = 1024;
 pub struct SidecarHistory {
     pub identity: PackIdentity,
     pub active: bool,
-    pub update_mode: UpdateMode,
     #[serde(default)]
     pub version: Option<PackVersionInfo>,
     #[serde(default)]
@@ -36,8 +35,6 @@ pub struct SidecarHistory {
 pub struct SidecarBaseline {
     pub version: PackVersionInfo,
     #[serde(default)]
-    pub complete: bool,
-    #[serde(default)]
     pub content: Vec<ContentItem>,
     #[serde(default)]
     pub files: BTreeMap<String, FileItem>,
@@ -47,7 +44,6 @@ impl From<&Snapshot> for SidecarBaseline {
     fn from(snapshot: &Snapshot) -> Self {
         Self {
             version: snapshot.version.clone(),
-            complete: snapshot.complete,
             content: snapshot.content.values().cloned().collect(),
             files: snapshot.files.clone(),
         }
@@ -57,7 +53,6 @@ impl From<&Snapshot> for SidecarBaseline {
 impl SidecarBaseline {
     pub fn into_snapshot(self) -> Snapshot {
         let mut snapshot = Snapshot::new(self.version);
-        snapshot.complete = self.complete;
         for item in self.content {
             snapshot.insert_content(item);
         }
@@ -128,9 +123,7 @@ pub fn plan_history_sync(
 }
 
 pub fn is_pristine(history: Option<&SidecarHistory>) -> bool {
-    history.is_none_or(|history| {
-        history.records.is_empty() && history.update_mode == UpdateMode::Manual
-    })
+    history.is_none_or(|history| history.records.is_empty())
 }
 
 pub fn payload_hash(history: Option<&SidecarHistory>) -> String {
@@ -287,7 +280,6 @@ pub fn without_secrets(snapshot: &Snapshot) -> Snapshot {
                 .is_some_and(|text| text.lines().any(is_secret_text));
         if secret {
             file.text = None;
-            cleaned.complete = false;
         }
     }
     cleaned

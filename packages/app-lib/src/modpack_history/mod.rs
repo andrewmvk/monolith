@@ -25,6 +25,3 @@ pub const MAX_EDIT_DISTANCE: usize = 4_000;
 pub const MAX_CONFLICT_HUNKS: usize = 50;
 pub const MAX_RECORDS: usize = 5_000;
 pub const MAX_VALUE_BYTES: usize = 4 * 1024;
-pub const MAX_HUNK_LINES: usize = 40;
-pub const MAX_HUNK_BYTES: usize = 4 * 1024;
-pub const MAX_PREVIEW_PATHS: usize = 200;

@@ -1,12 +1,10 @@
+use super::MAX_VALUE_BYTES;
 use super::model::{
-    Area, ContentId, ContentItem, NotApplicableReason, OwnerRef,
-    PackVersionInfo, RecordKind, RecordValue, truncate_text,
-};
-use super::{
-    MAX_HUNK_BYTES, MAX_HUNK_LINES, MAX_PREVIEW_PATHS, MAX_VALUE_BYTES,
+    Area, ContentId, ContentItem, NotApplicableReason, PackVersionInfo,
+    RecordKind, RecordValue, truncate_text,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 #[derive(
     Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
@@ -138,41 +136,6 @@ pub struct PlanItem {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ConflictHunk {
-    pub base_lines: Vec<String>,
-    pub theirs_lines: Vec<String>,
-    pub mine_lines: Vec<String>,
-}
-
-impl ConflictHunk {
-    pub fn limited(
-        base: &[String],
-        theirs: &[String],
-        mine: &[String],
-    ) -> Self {
-        Self {
-            base_lines: limit_lines(base),
-            theirs_lines: limit_lines(theirs),
-            mine_lines: limit_lines(mine),
-        }
-    }
-}
-
-fn limit_lines(lines: &[String]) -> Vec<String> {
-    let mut budget = MAX_HUNK_BYTES;
-    let mut out = Vec::new();
-    for line in lines.iter().take(MAX_HUNK_LINES) {
-        if line.len() > budget {
-            out.push(truncate_text(line, budget).0);
-            break;
-        }
-        budget -= line.len();
-        out.push(line.clone());
-    }
-    out
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Conflict {
     pub id: ConflictId,
     pub area: Area,
@@ -183,8 +146,6 @@ pub struct Conflict {
     pub base: DisplayValue,
     pub theirs: DisplayValue,
     pub mine: DisplayValue,
-    pub default: Choice,
-    pub hunk: Option<ConflictHunk>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -242,15 +203,6 @@ pub enum PreviewWarning {
     BaselineRebuilt,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PlanCounts {
-    pub content: usize,
-    pub files: usize,
-    pub config_keys: usize,
-    pub conflicts: usize,
-    pub not_applicable: usize,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FileResolution {
@@ -271,8 +223,6 @@ pub struct MergePlan {
     pub conflicts: Vec<Conflict>,
     pub not_applicable: Vec<NotApplicable>,
     pub warnings: Vec<PreviewWarning>,
-    pub counts: PlanCounts,
-    pub touched_paths: BTreeSet<String>,
 }
 
 mod map_as_pairs {
@@ -313,8 +263,6 @@ impl MergePlan {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UpdatePreview {
-    pub owner: OwnerRef,
-    pub history_id: String,
     pub from: PackVersionInfo,
     pub to: PackVersionInfo,
     pub platform_change: PlatformChange,
@@ -322,29 +270,16 @@ pub struct UpdatePreview {
     pub kept: Vec<PlanItem>,
     pub conflicts: Vec<Conflict>,
     pub not_applicable: Vec<NotApplicable>,
-    pub counts: PlanCounts,
-    pub touched_paths: Vec<String>,
-    pub touched_paths_more: usize,
     pub warnings: Vec<PreviewWarning>,
 }
 
 impl UpdatePreview {
     pub fn from_plan(
         plan: &MergePlan,
-        owner: OwnerRef,
-        history_id: String,
         from: PackVersionInfo,
         to: PackVersionInfo,
     ) -> Self {
-        let touched_paths: Vec<String> = plan
-            .touched_paths
-            .iter()
-            .take(MAX_PREVIEW_PATHS)
-            .cloned()
-            .collect();
         Self {
-            owner,
-            history_id,
             from,
             to,
             platform_change: plan.platform_change.clone(),
@@ -352,9 +287,6 @@ impl UpdatePreview {
             kept: plan.kept.clone(),
             conflicts: plan.conflicts.clone(),
             not_applicable: plan.not_applicable.clone(),
-            counts: plan.counts.clone(),
-            touched_paths_more: plan.touched_paths.len() - touched_paths.len(),
-            touched_paths,
             warnings: plan.warnings.clone(),
         }
     }

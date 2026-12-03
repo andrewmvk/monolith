@@ -172,7 +172,7 @@ fn backtrack(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::modpack_history::text::lines::split_lines;
+    use crate::modpack_history::text::lines::TextLines;
 
     fn lines(items: &[&str]) -> Vec<String> {
         items.iter().map(|item| (*item).to_owned()).collect()
@@ -201,10 +201,10 @@ mod tests {
 
     #[test]
     fn crlf_and_missing_trailing_newline_compare_as_lines() {
-        let a = split_lines("a\r\nb\r\nc");
-        let b = split_lines("a\nb\nc\n");
+        let a = TextLines::parse("a\r\nb\r\nc").lines;
+        let b = TextLines::parse("a\nb\nc\n").lines;
         assert_eq!(diff(&a, &b).unwrap(), []);
-        let c = split_lines("a\nB\nc");
+        let c = TextLines::parse("a\nB\nc").lines;
         assert_eq!(diff(&a, &c).unwrap(), [region(1..2, 1..2)]);
     }
 

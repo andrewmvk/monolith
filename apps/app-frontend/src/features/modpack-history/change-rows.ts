@@ -1,14 +1,5 @@
 import { formatLoaderLabel } from '@modrinth/ui'
 
-import {
-	blankRow,
-	type ChangeGroup,
-	type ChangeKind,
-	type ChangeRow,
-	compareRows,
-	type GroupId,
-} from '@/features/server-invites/change-groups'
-import { splitConfigPath } from '@/features/server-invites/change-summary'
 import type {
 	ModpackRecord,
 	ModpackUpdatePreview,
@@ -22,6 +13,15 @@ import type {
 	RecordValue,
 	VersionChange,
 } from '@/platform/app-lib/modpack-history/types'
+import {
+	blankRow,
+	type ChangeGroup,
+	type ChangeKind,
+	type ChangeRow,
+	compareRows,
+	type GroupId,
+} from '@/shared/components/change-groups/change-groups'
+import { splitConfigPath } from '@/shared/components/change-groups/change-summary'
 
 import { type FormatMessage, valueMessages, yourChangeMessages } from './change-messages'
 
@@ -45,8 +45,6 @@ const JOURNAL_SYMBOLS: Record<RecordKind, ChangeKind> = {
 	config_key_changed: 'yours',
 	config_lines_changed: 'yours',
 }
-
-const ID_LIKE_VERSION = /^(?:(?=.*[0-9A-Z])[A-Za-z0-9]{8}|[0-9a-f]{16,}|cf:[0-9]+)$/
 
 function rowItem(area: RecordArea): RowItem {
 	return area === 'content' ? 'mod' : 'config'
@@ -83,13 +81,8 @@ function oneLine(text: string): string {
 	return text.replace(/\s+/g, ' ').trim()
 }
 
-function readableVersion(text: string | null | undefined): string | null {
-	if (!text) return null
-	return ID_LIKE_VERSION.test(text.trim()) ? null : text
-}
-
 function versionOf(value: PlanDisplayValue | null | undefined): string | null {
-	return readableVersion(value?.text)
+	return value?.text || null
 }
 
 function versionChange(from: string | null, to: string | null): string | null {
@@ -230,11 +223,7 @@ function conflictDetail(conflict: PlanConflict, format: FormatMessage): string {
 		return format(valueMessages.conflictHidden)
 	}
 	const unset = format(valueMessages.notSet)
-	const show = (value: PlanDisplayValue) => {
-		if (value.text == null) return unset
-		if (conflict.area !== 'content') return oneLine(value.text)
-		return readableVersion(value.text) ?? format(valueMessages.otherVersion)
-	}
+	const show = (value: PlanDisplayValue) => (value.text == null ? unset : oneLine(value.text))
 	return format(valueMessages.conflict, {
 		mine: show(conflict.mine),
 		theirs: show(conflict.theirs),

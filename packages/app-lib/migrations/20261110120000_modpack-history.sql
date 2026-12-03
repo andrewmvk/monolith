@@ -12,7 +12,6 @@ CREATE TABLE modpack_histories (
 	game_version TEXT NULL,
 	loader TEXT NULL,
 	loader_version TEXT NULL,
-	baseline_complete INTEGER NOT NULL DEFAULT 1,
 	created INTEGER NOT NULL,
 	modified INTEGER NOT NULL,
 	deactivated INTEGER NULL,

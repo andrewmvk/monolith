@@ -54,17 +54,10 @@ pub struct PackFileIdentity {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum EntryText {
-    Text(String),
-    Opaque,
-    OverBudget,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EntryDigest {
     pub sha1: String,
     pub sha512: String,
-    pub text: EntryText,
+    pub text: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -77,6 +70,8 @@ pub struct PackEntry {
 #[derive(Debug, Clone)]
 pub struct PackArchive {
     pub index: PackFormat,
+    pub target: SnapshotTarget,
+    pub plan: ImportPlan,
     pub entries: Vec<PackEntry>,
     pub pack_sha512: String,
     pub curseforge: Option<PackReference>,
@@ -85,7 +80,6 @@ pub struct PackArchive {
 #[derive(Debug, Clone, Copy)]
 pub struct SnapshotInput<'a> {
     pub archive: &'a PackArchive,
-    pub target: SnapshotTarget,
     pub version_key: &'a str,
     pub identities: &'a [PackFileIdentity],
 }
@@ -120,37 +114,79 @@ pub fn modrinth_identities(index: &PackFormat) -> Vec<PackFileIdentity> {
         .collect()
 }
 
-pub async fn read_pack_archive(path: &Path) -> crate::Result<PackArchive> {
+pub async fn read_pack_archive(
+    path: &Path,
+    target: SnapshotTarget,
+) -> crate::Result<PackArchive> {
     let path = path.to_path_buf();
-    tokio::task::spawn_blocking(move || read_archive(&path)).await?
+    tokio::task::spawn_blocking(move || read_archive(&path, target)).await?
 }
 
-fn read_archive(path: &Path) -> crate::Result<PackArchive> {
+fn read_archive(
+    path: &Path,
+    target: SnapshotTarget,
+) -> crate::Result<PackArchive> {
     let pack_sha512 = hash_file(path)?;
     let file = std::fs::File::open(path)?;
     let mut archive = zip::ZipArchive::new(BufReader::new(file))
         .map_err(|_| input_error("this file is not a modpack"))?;
     let index = read_index(&mut archive)?;
     let mut entries = Vec::with_capacity(archive.len());
-    let mut text_budget = MAX_BASELINE_TEXT_BYTES;
     for position in 0..archive.len() {
-        let mut entry = archive.by_index(position)?;
-        let name = entry.name()?.into_owned();
-        let size = entry.size();
-        let digest = if entry.is_dir() || !is_override_entry(&name) {
-            None
-        } else {
-            Some(digest_entry(&mut entry, &name, size, &mut text_budget)?)
+        let entry = archive.by_index(position)?;
+        entries.push(PackEntry {
+            name: entry.name()?.into_owned(),
+            size: entry.size(),
+            digest: None,
+        });
+    }
+    let plan = plan_of(target, &index, &entries);
+    let mut text_budget = MAX_BASELINE_TEXT_BYTES;
+    let carried = plan
+        .content
+        .iter()
+        .map(|content| content.source)
+        .chain(plan.files.iter().map(|file| file.source));
+    for source in carried {
+        let ImportSource::Entry(position) = source else {
+            continue;
         };
-        entries.push(PackEntry { name, size, digest });
+        let mut entry = archive.by_index(position)?;
+        let packed = &mut entries[position];
+        packed.digest = Some(digest_entry(
+            &mut entry,
+            &packed.name,
+            packed.size,
+            &mut text_budget,
+        )?);
     }
     let curseforge = read_reference(&mut archive);
     Ok(PackArchive {
         index,
+        target,
+        plan,
         entries,
         pack_sha512,
         curseforge,
     })
+}
+
+fn plan_of(
+    target: SnapshotTarget,
+    index: &PackFormat,
+    entries: &[PackEntry],
+) -> ImportPlan {
+    let zip_entries: Vec<MrpackZipEntry> = entries
+        .iter()
+        .map(|entry| MrpackZipEntry {
+            name: entry.name.clone(),
+            size: entry.size,
+        })
+        .collect();
+    match target {
+        SnapshotTarget::Server => plan_import(index, &zip_entries, true),
+        SnapshotTarget::Instance => plan_instance(index, &zip_entries),
+    }
 }
 
 const MAX_REFERENCE_BYTES: u64 = 8 * 1024 * 1024;
@@ -249,23 +285,16 @@ fn read_index<R: Read + std::io::Seek>(
     Ok(index)
 }
 
-fn is_override_entry(name: &str) -> bool {
-    [OVERRIDES, CLIENT_OVERRIDES, SERVER_OVERRIDES]
-        .iter()
-        .any(|root| name.starts_with(root))
-}
-
 fn digest_entry(
     reader: &mut impl Read,
     name: &str,
     size: u64,
     text_budget: &mut usize,
 ) -> crate::Result<EntryDigest> {
-    let text_candidate = has_text_extension(name)
-        && usize::try_from(size).is_ok_and(|size| size <= MAX_TEXT_BYTES);
-    let over_budget = text_candidate
-        && usize::try_from(size).is_ok_and(|size| size > *text_budget);
-    let mut kept = (text_candidate && !over_budget).then(Vec::new);
+    let keeps_text = has_text_extension(name)
+        && usize::try_from(size)
+            .is_ok_and(|size| size <= MAX_TEXT_BYTES.min(*text_budget));
+    let mut kept = keeps_text.then(Vec::new);
     let mut sha1 = Sha1::new();
     let mut sha512 = Sha512::new();
     let mut buffer = vec![0; READ_CHUNK_BYTES];
@@ -284,17 +313,10 @@ fn digest_entry(
             }
         }
     }
-    let text = if over_budget {
-        EntryText::OverBudget
-    } else {
-        match kept.as_deref().and_then(mergeable_text) {
-            Some(text) => {
-                *text_budget = text_budget.saturating_sub(text.len());
-                EntryText::Text(text.to_owned())
-            }
-            None => EntryText::Opaque,
-        }
-    };
+    let text = kept.as_deref().and_then(mergeable_text).map(str::to_owned);
+    if let Some(text) = &text {
+        *text_budget = text_budget.saturating_sub(text.len());
+    }
     Ok(EntryDigest {
         sha1: sha1.digest().to_string(),
         sha512: encode_hex(sha512.finalize().as_slice()),
@@ -526,61 +548,34 @@ fn unavailable_item(
     Some(item)
 }
 
-struct FileCandidate {
-    item: FileItem,
-    over_budget: bool,
-}
-
-fn file_candidate(
-    archive: &PackArchive,
-    file: &ImportFile,
-) -> Option<FileCandidate> {
+fn file_item(archive: &PackArchive, file: &ImportFile) -> Option<FileItem> {
     match file.source {
         ImportSource::Entry(position) => {
             let entry = archive.entries.get(position)?;
             let digest = entry.digest.as_ref()?;
             let mut item = FileItem::opaque(digest.sha512.clone(), entry.size);
             item.side = override_side(&entry.name);
-            let over_budget = digest.text == EntryText::OverBudget;
-            if let EntryText::Text(text) = &digest.text {
-                item.text = Some(text.clone());
-            }
-            Some(FileCandidate { item, over_budget })
+            item.text.clone_from(&digest.text);
+            Some(item)
         }
         ImportSource::Download(position) => {
             let listed = archive.index.files.get(position)?;
             let sha512 = listed.hashes.get(&PackFileHash::Sha512)?;
-            Some(FileCandidate {
-                item: FileItem::opaque(
-                    sha512.clone(),
-                    u64::from(listed.file_size),
-                ),
-                over_budget: false,
-            })
+            Some(FileItem::opaque(
+                sha512.clone(),
+                u64::from(listed.file_size),
+            ))
         }
     }
 }
 
 pub fn build_snapshot(input: SnapshotInput<'_>) -> Snapshot {
     let archive = input.archive;
-    let zip_entries: Vec<MrpackZipEntry> = archive
-        .entries
-        .iter()
-        .map(|entry| MrpackZipEntry {
-            name: entry.name.clone(),
-            size: entry.size,
-        })
-        .collect();
-    let plan = match input.target {
-        SnapshotTarget::Server => {
-            plan_import(&archive.index, &zip_entries, true)
-        }
-        SnapshotTarget::Instance => plan_instance(&archive.index, &zip_entries),
-    };
+    let target = archive.target;
     let lookup = IdentityLookup::new(input.identities);
     let mut snapshot = Snapshot::new(version_info(&input));
 
-    for content in &plan.content {
+    for content in &archive.plan.content {
         snapshot.insert_content(content_item(
             &lookup,
             &archive.entries,
@@ -592,36 +587,14 @@ pub fn build_snapshot(input: SnapshotInput<'_>) -> Snapshot {
         .iter()
         .filter(|identity| !identity.available)
     {
-        if let Some(item) = unavailable_item(input.target, identity) {
+        if let Some(item) = unavailable_item(target, identity) {
             snapshot.insert_content(item);
         }
     }
-
-    let candidates: BTreeMap<String, FileCandidate> = plan
-        .files
-        .iter()
-        .filter_map(|file| {
-            Some((file.path.clone(), file_candidate(archive, file)?))
-        })
-        .collect();
-    let mut text_used = 0;
-    for (path, candidate) in candidates {
-        let FileCandidate {
-            mut item,
-            over_budget,
-        } = candidate;
-        if over_budget {
-            snapshot.complete = false;
+    for file in &archive.plan.files {
+        if let Some(item) = file_item(archive, file) {
+            snapshot.insert_file(file.path.clone(), item);
         }
-        if let Some(text) = &item.text {
-            if text_used + text.len() <= MAX_BASELINE_TEXT_BYTES {
-                text_used += text.len();
-            } else {
-                item.text = None;
-                snapshot.complete = false;
-            }
-        }
-        snapshot.insert_file(path, item);
     }
     snapshot
 }
@@ -722,10 +695,9 @@ mod tests {
         target: SnapshotTarget,
         identities: &[PackFileIdentity],
     ) -> Snapshot {
-        let archive = read_pack_archive(pack).await.unwrap();
+        let archive = read_pack_archive(pack, target).await.unwrap();
         build_snapshot(SnapshotInput {
             archive: &archive,
-            target,
             version_key: "version-key",
             identities,
         })
@@ -772,7 +744,9 @@ mod tests {
     #[tokio::test]
     async fn the_archive_is_read_with_hashes_and_text() {
         let pack = fixture();
-        let archive = read_pack_archive(&pack).await.unwrap();
+        let archive = read_pack_archive(&pack, SnapshotTarget::Server)
+            .await
+            .unwrap();
         assert_eq!(
             archive.pack_sha512,
             hash_bytes(&std::fs::read(&pack).unwrap())
@@ -791,16 +765,10 @@ mod tests {
         let digest = text_of("overrides/config/sodium.toml");
         assert_eq!(digest.sha512, hash_bytes(b"a = 1\n"));
         assert_eq!(digest.sha1, Sha1::from("a = 1\n").hexdigest());
-        assert_eq!(digest.text, EntryText::Text("a = 1\n".to_owned()));
-        assert_eq!(
-            text_of("overrides/config/big.json").text,
-            EntryText::Opaque
-        );
-        assert_eq!(
-            text_of("overrides/config/blob.dat").text,
-            EntryText::Opaque
-        );
-        assert_eq!(text_of("overrides/mods/local.jar").text, EntryText::Opaque);
+        assert_eq!(digest.text.as_deref(), Some("a = 1\n"));
+        assert_eq!(text_of("overrides/config/big.json").text, None);
+        assert_eq!(text_of("overrides/config/blob.dat").text, None);
+        assert_eq!(text_of("overrides/mods/local.jar").text, None);
         let index_entry = archive
             .entries
             .iter()
@@ -813,7 +781,11 @@ mod tests {
     async fn a_file_that_is_not_a_pack_is_refused() {
         let output = tempfile::Builder::new().tempfile().unwrap();
         std::fs::write(output.path(), b"not a zip").unwrap();
-        assert!(read_pack_archive(output.path()).await.is_err());
+        assert!(
+            read_pack_archive(output.path(), SnapshotTarget::Server)
+                .await
+                .is_err()
+        );
 
         let without_index = tempfile::Builder::new().tempfile().unwrap();
         let mut writer = zip::ZipWriter::new(without_index.reopen().unwrap());
@@ -821,7 +793,11 @@ mod tests {
             .start_file("a.txt", zip::write::SimpleFileOptions::default())
             .unwrap();
         writer.finish().unwrap();
-        assert!(read_pack_archive(without_index.path()).await.is_err());
+        assert!(
+            read_pack_archive(without_index.path(), SnapshotTarget::Server)
+                .await
+                .is_err()
+        );
 
         let other_game = write_pack(
             &json!({
@@ -830,7 +806,11 @@ mod tests {
             }),
             &[],
         );
-        assert!(read_pack_archive(&other_game).await.is_err());
+        assert!(
+            read_pack_archive(&other_game, SnapshotTarget::Server)
+                .await
+                .is_err()
+        );
     }
 
     #[tokio::test]
@@ -843,7 +823,6 @@ mod tests {
         assert_eq!(snapshot.version.game_version.as_deref(), Some("1.21.1"));
         assert_eq!(snapshot.version.loader.as_deref(), Some("fabric"));
         assert_eq!(snapshot.version.loader_version.as_deref(), Some("0.16.0"));
-        assert!(snapshot.complete);
 
         assert_eq!(
             content_paths(&snapshot),
@@ -1006,7 +985,6 @@ mod tests {
 
         let snapshot = snapshot_of(&pack, SnapshotTarget::Server, &[]).await;
 
-        assert!(!snapshot.complete);
         assert_eq!(snapshot.files.len(), 17);
         let stored = snapshot
             .files
@@ -1021,7 +999,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_pack_in_budget_is_complete_and_lists_every_file() {
+    async fn a_pack_in_budget_lists_every_file() {
         let pack = write_pack(
             &index(vec![
                 listed("config/listed.toml", &"e".repeat(40), None),
@@ -1033,7 +1011,6 @@ mod tests {
             ],
         );
         let snapshot = snapshot_of(&pack, SnapshotTarget::Server, &[]).await;
-        assert!(snapshot.complete);
         assert_eq!(content_paths(&snapshot), vec!["mods/ok.jar"]);
         assert_eq!(
             file_paths(&snapshot),
@@ -1058,7 +1035,9 @@ mod tests {
             ]),
             &[],
         );
-        let archive = read_pack_archive(&pack).await.unwrap();
+        let archive = read_pack_archive(&pack, SnapshotTarget::Server)
+            .await
+            .unwrap();
         let identities = modrinth_identities(&archive.index);
         assert_eq!(
             identities,
@@ -1074,7 +1053,6 @@ mod tests {
         );
         let snapshot = build_snapshot(SnapshotInput {
             archive: &archive,
-            target: SnapshotTarget::Server,
             version_key: "k",
             identities: &identities,
         });

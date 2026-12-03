@@ -241,6 +241,14 @@ async fn an_instance_pack_is_tracked_through_a_temp_folder() {
     assert_eq!(kept.len(), records.len());
 }
 
+fn stat_of(path: &str) -> FileStat {
+    FileStat {
+        path: path.to_owned(),
+        size: 2,
+        modified: None,
+    }
+}
+
 #[tokio::test]
 async fn ignored_files_and_unsafe_paths_are_never_read() {
     let folder = tempfile::tempdir().unwrap();
@@ -281,7 +289,7 @@ async fn ignored_files_and_unsafe_paths_are_never_read() {
         "config/../options.txt",
     ] {
         assert_eq!(
-            workspace.read(unsafe_path, 1024).await.unwrap(),
+            workspace.read(&stat_of(unsafe_path), 1024).await.unwrap(),
             FileRead::Missing
         );
     }
@@ -307,7 +315,7 @@ async fn a_link_inside_the_folder_is_not_followed() {
     assert!(workspace.files(&scope).await.unwrap().is_empty());
     assert_eq!(
         workspace
-            .read("config/linked/secret.txt", 1024)
+            .read(&stat_of("config/linked/secret.txt"), 1024)
             .await
             .unwrap(),
         FileRead::Missing

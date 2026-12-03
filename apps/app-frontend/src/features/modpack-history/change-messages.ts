@@ -41,7 +41,6 @@ export const yourChangeMessages: Record<RecordKind, MessageDescriptor> = defineM
 export const valueMessages = defineMessages({
 	change: { id: 'modpack-history.value.change', defaultMessage: '{before} → {after}' },
 	notSet: { id: 'modpack-history.value.not-set', defaultMessage: 'not set' },
-	otherVersion: { id: 'modpack-history.value.other-version', defaultMessage: 'another version' },
 	hidden: { id: 'modpack-history.value.hidden', defaultMessage: 'changed' },
 	sideChange: {
 		id: 'modpack-history.value.side-change',

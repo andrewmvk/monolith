@@ -113,11 +113,20 @@ impl FakeWorkspace {
     }
 
     pub fn with_file(self, path: &str, bytes: &[u8]) -> Self {
+        self.with_file_modified(path, bytes, 1)
+    }
+
+    pub fn with_file_modified(
+        self,
+        path: &str,
+        bytes: &[u8],
+        modified: i64,
+    ) -> Self {
         self.state.lock().files.insert(
             path.to_owned(),
             FakeFile {
                 bytes: bytes.to_vec(),
-                modified: 1,
+                modified,
             },
         );
         self
@@ -159,9 +168,13 @@ impl Workspace for FakeWorkspace {
             .collect())
     }
 
-    async fn read(&self, path: &str, limit: u64) -> crate::Result<FileRead> {
+    async fn read(
+        &self,
+        stat: &FileStat,
+        limit: u64,
+    ) -> crate::Result<FileRead> {
         let state = self.state.lock();
-        let Some(file) = state.files.get(path) else {
+        let Some(file) = state.files.get(&stat.path) else {
             return Ok(FileRead::Missing);
         };
         let size = file.bytes.len() as u64;

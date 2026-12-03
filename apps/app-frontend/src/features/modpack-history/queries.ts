@@ -28,8 +28,8 @@ export const reconciledModpackHistoryQueryOptions = (owner: ModpackOwner) => ({
 	networkMode: 'always' as const,
 	queryKey: modpackHistoryKeys.reconciled(owner),
 	queryFn: () => refreshModpackHistory(owner),
-	staleTime: 0,
-	gcTime: 0,
+	staleTime: 30_000,
+	gcTime: 60_000,
 	refetchOnWindowFocus: false,
 	retry: false,
 })

@@ -19,8 +19,8 @@
 import { defineMessages, useVIntl } from '@modrinth/ui'
 import { computed } from 'vue'
 
-import { changeSymbols } from '@/features/server-invites/change-symbols'
 import type { RecordKind } from '@/platform/app-lib/modpack-history/types'
+import { changeSymbols } from '@/shared/components/change-groups/change-symbols'
 
 import { yourChangeMessages } from './change-messages'
 

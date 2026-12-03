@@ -1,4 +1,6 @@
-use super::{KeyIndex, Spans, text_lines};
+use super::{KeyIndex, Spans};
+use ::toml::Spanned;
+use ::toml::de::{DeTable, DeValue};
 use serde_json::Value as Json;
 use std::collections::BTreeMap;
 
@@ -6,7 +8,7 @@ pub fn index(text: &str) -> Option<KeyIndex> {
     let table: ::toml::Table = ::toml::from_str(text).ok()?;
     let mut values = BTreeMap::new();
     flatten_table(&table, "", &mut values);
-    let spans = scan_spans(&text_lines(text));
+    let spans = scan_spans(text);
     Some(KeyIndex::from_values(values, &spans))
 }
 
@@ -87,214 +89,71 @@ fn to_json(value: &::toml::Value) -> Json {
     }
 }
 
-fn join_segments(segments: &[String]) -> String {
-    segments
-        .iter()
-        .map(|segment| quote_key(segment))
-        .collect::<Vec<_>>()
-        .join(".")
-}
-
-fn parse_key(input: &str) -> Option<(Vec<String>, &str)> {
-    let mut segments = Vec::new();
-    let mut rest = input;
-    loop {
-        rest = rest.trim_start();
-        let (segment, after) = if let Some(quoted) = rest.strip_prefix('"') {
-            read_basic(quoted)?
-        } else if let Some(quoted) = rest.strip_prefix('\'') {
-            let end = quoted.find('\'')?;
-            (quoted[..end].to_owned(), &quoted[end + 1..])
-        } else {
-            let end = rest
-                .find(|c: char| {
-                    !(c.is_ascii_alphanumeric() || matches!(c, '_' | '-'))
-                })
-                .unwrap_or(rest.len());
-            if end == 0 {
-                return None;
-            }
-            (rest[..end].to_owned(), &rest[end..])
-        };
-        segments.push(segment);
-        rest = after.trim_start();
-        match rest.strip_prefix('.') {
-            Some(next) => rest = next,
-            None => return Some((segments, rest)),
-        }
-    }
-}
-
-fn read_basic(input: &str) -> Option<(String, &str)> {
-    let mut out = String::new();
-    let mut chars = input.char_indices();
-    while let Some((index, c)) = chars.next() {
-        match c {
-            '"' => return Some((out, &input[index + 1..])),
-            '\\' => {
-                let (_, escaped) = chars.next()?;
-                out.push(match escaped {
-                    'n' => '\n',
-                    't' => '\t',
-                    other => other,
-                });
-            }
-            other => out.push(other),
-        }
-    }
-    None
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Quote {
-    Basic,
-    Literal,
-    MultiBasic,
-    MultiLiteral,
-}
-
-#[derive(Default)]
-struct ValueState {
-    quote: Option<Quote>,
-    depth: i32,
-}
-
-impl ValueState {
-    fn is_open(&self) -> bool {
-        matches!(self.quote, Some(Quote::MultiBasic | Quote::MultiLiteral))
-            || self.depth > 0
-    }
-
-    fn scan_line(&mut self, line: &str) {
-        let chars: Vec<char> = line.chars().collect();
-        let triple = |at: usize, quote: char| {
-            chars
-                .get(at..at + 3)
-                .is_some_and(|slice| slice.iter().all(|c| *c == quote))
-        };
-        let mut index = 0;
-        while index < chars.len() {
-            let c = chars[index];
-            match self.quote {
-                None => match c {
-                    '#' => break,
-                    '"' if triple(index, '"') => {
-                        self.quote = Some(Quote::MultiBasic);
-                        index += 3;
-                        continue;
-                    }
-                    '\'' if triple(index, '\'') => {
-                        self.quote = Some(Quote::MultiLiteral);
-                        index += 3;
-                        continue;
-                    }
-                    '"' => self.quote = Some(Quote::Basic),
-                    '\'' => self.quote = Some(Quote::Literal),
-                    '[' | '{' => self.depth += 1,
-                    ']' | '}' => self.depth -= 1,
-                    _ => {}
-                },
-                Some(Quote::Basic) => match c {
-                    '\\' => index += 1,
-                    '"' => self.quote = None,
-                    _ => {}
-                },
-                Some(Quote::Literal) => {
-                    if c == '\'' {
-                        self.quote = None;
-                    }
-                }
-                Some(Quote::MultiBasic) => match c {
-                    '\\' => index += 1,
-                    '"' if triple(index, '"') => {
-                        self.quote = None;
-                        index += 3;
-                        continue;
-                    }
-                    _ => {}
-                },
-                Some(Quote::MultiLiteral) => {
-                    if c == '\'' && triple(index, '\'') {
-                        self.quote = None;
-                        index += 3;
-                        continue;
-                    }
-                }
-            }
-            index += 1;
-        }
-        if matches!(self.quote, Some(Quote::Basic | Quote::Literal)) {
-            self.quote = None;
-        }
-    }
-}
-
-fn value_end(lines: &[String], start: usize, first: &str) -> usize {
-    let mut state = ValueState::default();
-    let mut index = start;
-    let mut text = first;
-    loop {
-        state.scan_line(text);
-        index += 1;
-        if !state.is_open() || index >= lines.len() {
-            return index;
-        }
-        text = &lines[index];
-    }
-}
-
-fn scan_spans(lines: &[String]) -> Spans {
+fn scan_spans(text: &str) -> Spans {
     let mut spans = Spans::default();
-    let mut table = String::new();
-    let mut array_counts: BTreeMap<String, usize> = BTreeMap::new();
-    let mut index = 0;
-    while index < lines.len() {
-        let trimmed = lines[index].trim();
-        if trimmed.is_empty() || trimmed.starts_with('#') {
-            index += 1;
-            continue;
-        }
-        if let Some(rest) = trimmed.strip_prefix("[[") {
-            if let Some((segments, _)) = parse_key(rest) {
-                let path = join_segments(&segments);
-                let count = array_counts.entry(path.clone()).or_insert(0);
-                table = format!("{path}[{count}]");
-                *count += 1;
-                spans.insert(table.clone(), index..index + 1);
-            }
-            index += 1;
-            continue;
-        }
-        if let Some(rest) = trimmed.strip_prefix('[') {
-            if let Some((segments, _)) = parse_key(rest) {
-                table = join_segments(&segments);
-                spans.insert(table.clone(), index..index + 1);
-            }
-            index += 1;
-            continue;
-        }
-        if let Some((segments, rest)) = parse_key(trimmed)
-            && let Some(value) = rest.trim_start().strip_prefix('=')
-        {
-            let end = value_end(lines, index, value);
-            let key = join_segments(&segments);
-            let path = if table.is_empty() {
-                key
-            } else {
-                format!("{table}.{key}")
-            };
-            spans.insert(path, index..end);
-            index = end;
-            continue;
-        }
-        index += 1;
+    if let Ok(document) = DeTable::parse(text) {
+        let mut line_starts = vec![0];
+        line_starts.extend(text.match_indices('\n').map(|(at, _)| at + 1));
+        let line_of = |offset: usize| {
+            line_starts.partition_point(|start| *start <= offset) - 1
+        };
+        span_table(document.get_ref(), "", &line_of, &mut spans);
     }
     spans
+}
+
+fn span_table(
+    table: &DeTable<'_>,
+    prefix: &str,
+    line_of: &impl Fn(usize) -> usize,
+    spans: &mut Spans,
+) {
+    for (key, value) in table {
+        let path = join(prefix, key.get_ref());
+        let first = line_of(key.span().start);
+        span_value(value, &path, first, line_of, spans);
+    }
+}
+
+fn span_value(
+    value: &Spanned<DeValue<'_>>,
+    path: &str,
+    first: usize,
+    line_of: &impl Fn(usize) -> usize,
+    spans: &mut Spans,
+) {
+    match value.get_ref() {
+        DeValue::Table(table) if !table.is_empty() => {
+            span_table(table, path, line_of, spans);
+        }
+        DeValue::Array(items)
+            if !items.is_empty()
+                && items.iter().all(|item| {
+                    matches!(item.get_ref(), DeValue::Table(_))
+                }) =>
+        {
+            for (index, item) in items.iter().enumerate() {
+                if let DeValue::Table(table) = item.get_ref() {
+                    span_table(
+                        table,
+                        &format!("{path}[{index}]"),
+                        line_of,
+                        spans,
+                    );
+                }
+            }
+        }
+        _ => {
+            let last = line_of(value.span().end.saturating_sub(1)).max(first);
+            spans.insert(path.to_owned(), first..last + 1);
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::modpack_history::text::lines::TextLines;
 
     const SODIUM_LIKE: &str =
         include_str!("../../fixtures/sodium-options.toml");
@@ -316,7 +175,7 @@ mod tests {
     #[test]
     fn spans_cover_multi_line_values() {
         let index = index(SODIUM_LIKE).unwrap();
-        let lines = text_lines(SODIUM_LIKE);
+        let lines = TextLines::parse(SODIUM_LIKE).lines;
         let span = index.entries["advanced.excluded_mods"]
             .lines
             .clone()

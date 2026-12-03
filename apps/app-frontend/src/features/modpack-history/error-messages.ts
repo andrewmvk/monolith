@@ -5,8 +5,6 @@ import {
 	useVIntl,
 } from '@modrinth/ui'
 
-import { describeSshError, sshErrorCode } from '@/features/ssh-servers/error-messages'
-
 const messages = defineMessages({
 	notFound: {
 		id: 'modpack-history.error.not-found',
@@ -26,6 +24,10 @@ const messages = defineMessages({
 		id: 'modpack-history.error.apply-failed',
 		defaultMessage: 'The update did not finish.',
 	},
+	instanceRunning: {
+		id: 'modpack-history.error.instance-running',
+		defaultMessage: 'Stop the game before undoing a change.',
+	},
 })
 
 const messageByCode: Record<string, MessageDescriptor> = {
@@ -33,6 +35,7 @@ const messageByCode: Record<string, MessageDescriptor> = {
 	modpack_history_unsupported: messages.unsupported,
 	modpack_history_baseline_missing: messages.baselineMissing,
 	modpack_history_apply_failed: messages.applyFailed,
+	modpack_history_instance_running: messages.instanceRunning,
 }
 
 const NOT_TRACKED_CODES = new Set([
@@ -41,25 +44,34 @@ const NOT_TRACKED_CODES = new Set([
 	'modpack_history_baseline_missing',
 ])
 
-export function isNotTrackedError(error: unknown): boolean {
-	const code = sshErrorCode(error)
-	return code !== undefined && NOT_TRACKED_CODES.has(code)
+interface ErrorFields {
+	code?: string
+	message?: string
 }
 
-function backendMessage(error: unknown): string | undefined {
-	if (typeof error !== 'object' || error === null) return undefined
+/** Narrows a caught value, which can be anything, to the fields an app error carries. */
+function errorFields(error: unknown): ErrorFields {
+	if (typeof error !== 'object' || error === null) return {}
+	const code: unknown = Reflect.get(error, 'code')
 	const message: unknown = Reflect.get(error, 'message')
-	return typeof message === 'string' ? message : undefined
+	return {
+		code: typeof code === 'string' ? code : undefined,
+		message: typeof message === 'string' ? message : undefined,
+	}
+}
+
+export function isNotTrackedError(error: unknown): boolean {
+	const { code } = errorFields(error)
+	return code !== undefined && NOT_TRACKED_CODES.has(code)
 }
 
 export function describeModpackHistoryError(
 	error: unknown,
 	formatMessage: (message: MessageDescriptor) => string,
 ): string {
-	const code = sshErrorCode(error)
+	const { code, message } = errorFields(error)
 	const descriptor = code ? messageByCode[code] : undefined
-	if (!descriptor) return describeSshError(error, formatMessage)
-	const message = backendMessage(error)
+	if (!descriptor) return message ?? String(error)
 	const detail = code === 'modpack_history_apply_failed' && message ? ` ${message}` : ''
 	return formatMessage(descriptor) + detail
 }
@@ -68,7 +80,7 @@ export function useModpackHistoryFailureNotifier() {
 	const { formatMessage } = useVIntl()
 	const { addNotification } = injectNotificationManager()
 	return (title: string, error: unknown) => {
-		if (sshErrorCode(error) === 'ssh_cancelled') return
+		if (errorFields(error).code === 'ssh_cancelled') return
 		addNotification({
 			title,
 			text: describeModpackHistoryError(error, formatMessage),

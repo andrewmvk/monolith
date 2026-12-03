@@ -1,6 +1,6 @@
 use crate::ErrorKind;
 use crate::modpack_history::MAX_TEXT_BYTES;
-use crate::modpack_history::first_run::{FirstRun, LaunchSnapshot};
+use crate::modpack_history::first_run::{FirstRun, Launch};
 use crate::modpack_history::model::{
     ContentItem, FileItem, OwnerKind, OwnerRef, PackIdentity, PackSourceKind,
     PackVersionInfo, Record, Snapshot, UpdateMode,
@@ -82,7 +82,6 @@ pub(crate) struct StoredHistory {
     pub active: bool,
     pub update_mode: UpdateMode,
     pub version: Option<PackVersionInfo>,
-    pub baseline_complete: bool,
     pub created: i64,
     pub modified: i64,
     pub deactivated: Option<i64>,
@@ -102,7 +101,6 @@ struct HistoryRow {
     game_version: Option<String>,
     loader: Option<String>,
     loader_version: Option<String>,
-    baseline_complete: bool,
     created: i64,
     modified: i64,
     deactivated: Option<i64>,
@@ -146,7 +144,6 @@ impl TryFrom<HistoryRow> for StoredHistory {
             active: row.active,
             update_mode: mode_from_name(&row.update_mode)?,
             version,
-            baseline_complete: row.baseline_complete,
             created: row.created,
             modified: row.modified,
             deactivated: row.deactivated,
@@ -193,7 +190,6 @@ async fn select_histories(
 			game_version,
 			loader,
 			loader_version,
-			baseline_complete AS \"baseline_complete!: bool\",
 			created AS \"created!: i64\",
 			modified AS \"modified!: i64\",
 			deactivated
@@ -472,14 +468,13 @@ pub(crate) async fn replace_baseline(
 ) -> crate::Result<()> {
     let columns = baseline_columns(snapshot)?;
     let version = &snapshot.version;
-    let complete = i64::from(snapshot.complete);
 
     let mut transaction = pool.begin().await?;
     sqlx::query!(
         "
 		UPDATE modpack_histories
 		SET version_key = ?, version_label = ?, game_version = ?, loader = ?,
-			loader_version = ?, baseline_complete = ?, modified = ?
+			loader_version = ?, modified = ?
 		WHERE id = ?
 		",
         version.version_key,
@@ -487,7 +482,6 @@ pub(crate) async fn replace_baseline(
         version.game_version,
         version.loader,
         version.loader_version,
-        complete,
         now,
         history_id,
     )
@@ -575,7 +569,6 @@ pub(crate) async fn load_baseline(
     .await?;
 
     let mut snapshot = Snapshot::new(version);
-    snapshot.complete = history.baseline_complete;
     for row in rows {
         match row.item_kind.as_str() {
             ITEM_KIND_CONTENT => {
@@ -613,7 +606,7 @@ pub(crate) async fn get_first_run(
     match row.state.as_str() {
         "pending" => Ok(Some(FirstRun::Pending)),
         "running" => {
-            let launch: LaunchSnapshot = row
+            let launch: Launch = row
                 .launch
                 .as_deref()
                 .map(serde_json::from_str)
@@ -846,11 +839,7 @@ mod tests {
             label: "key".to_owned(),
             before: Some(RecordValue::text("1")),
             after: Some(RecordValue::secret("hunter2")),
-            detail: RecordDetail {
-                masked: true,
-                line_start: Some(3),
-                ..RecordDetail::default()
-            },
+            detail: RecordDetail::default(),
             first_seen: 10,
             modified: 10,
         }
@@ -997,10 +986,7 @@ mod tests {
             Some(FirstRun::Pending)
         );
 
-        let mut launch = LaunchSnapshot::default();
-        launch
-            .hashes
-            .insert("config/a.toml".to_owned(), "h".to_owned());
+        let mut launch = Launch::at(7);
         launch.note_written(["config/b.toml"]);
         let running = FirstRun::Running(launch);
         set_first_run(&history.id, Some(&running), &pool)
@@ -1120,7 +1106,6 @@ mod tests {
             .unwrap();
         let history = get_history(&history.id, &pool).await.unwrap().unwrap();
         assert_eq!(history.version.as_ref(), Some(&saved.version));
-        assert!(history.baseline_complete);
         assert_eq!(history.modified, 77);
         let loaded = load_baseline(&history, &pool).await.unwrap().unwrap();
         assert_eq!(loaded, saved);
@@ -1152,13 +1137,11 @@ mod tests {
             .unwrap();
 
         let mut next = Snapshot::new(PackVersionInfo::new("v2"));
-        next.complete = false;
         next.insert_file("config/new.toml", FileItem::from_text("a = 1"));
         replace_baseline(&history.id, &next, 2, &pool)
             .await
             .unwrap();
         let stored = get_history(&history.id, &pool).await.unwrap().unwrap();
-        assert!(!stored.baseline_complete);
         assert_eq!(load_baseline(&stored, &pool).await.unwrap().unwrap(), next);
 
         let mut broken = snapshot();

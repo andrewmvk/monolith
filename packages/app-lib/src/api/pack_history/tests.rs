@@ -1,4 +1,4 @@
-use super::first_run::{settle, take_launch_snapshot};
+use super::first_run::{mark_launched, settle};
 use super::test_support::{
     FixturePackSource, file_link, instance_owner, modrinth_link, server_owner,
 };
@@ -530,6 +530,9 @@ async fn a_new_baseline_waits_for_the_first_run() {
     );
 }
 
+const LAUNCHED_AT: i64 = 10;
+const DURING_RUN: i64 = 12;
+
 #[tokio::test]
 async fn the_files_a_mod_writes_on_the_first_run_are_not_edits() {
     let pool = pool_with_owners().await;
@@ -537,23 +540,26 @@ async fn the_files_a_mod_writes_on_the_first_run_are_not_edits() {
     let history = captured_as(&pool, &owner, Capture::Fresh).await;
     let content = baseline_content(&history, &pool).await;
 
-    let before = workspace(untouched_files(), content.clone());
-    take_launch_snapshot(&owner, &before, &pool).await.unwrap();
+    mark_launched(&owner, LAUNCHED_AT, &pool).await.unwrap();
     assert!(matches!(
         get_first_run(&history.id, &pool).await.unwrap(),
         Some(FirstRun::Running(_))
     ));
 
     let after = workspace(
-        files_with(
-            &[("config/sodium.toml", REWRITTEN_SODIUM)],
-            &[("config/mod.toml", b"level = 3\n")],
-        ),
+        files_with(&[("config/sodium.toml", REWRITTEN_SODIUM)], &[]),
         content.clone(),
-    );
+    )
+    .with_file_modified("config/mod.toml", b"level = 3\n", DURING_RUN);
     settle(&owner, &after, &pool).await.unwrap();
     assert_eq!(get_first_run(&history.id, &pool).await.unwrap(), None);
-    assert!(records_of(&owner, &after, &pool, 30).await.is_empty());
+    let records = records_of(&owner, &after, &pool, 30).await;
+    assert!(!records.is_empty());
+    assert!(
+        records
+            .iter()
+            .all(|record| record.path == "config/sodium.toml")
+    );
 
     let stored = get_history(&history.id, &pool).await.unwrap().unwrap();
     let baseline = load_baseline(&stored, &pool).await.unwrap().unwrap();
@@ -563,54 +569,42 @@ async fn the_files_a_mod_writes_on_the_first_run_are_not_edits() {
     );
     assert_eq!(
         baseline.files["config/sodium.toml"].origin,
-        FileOrigin::Generated
+        FileOrigin::Pack
     );
     assert_eq!(baseline.files["config/plain.txt"].origin, FileOrigin::Pack);
 
     let edited = workspace(
-        files_with(
-            &[("config/sodium.toml", REWRITTEN_SODIUM)],
-            &[("config/mod.toml", b"level = 9\n")],
-        ),
+        files_with(&[("config/sodium.toml", REWRITTEN_SODIUM)], &[]),
         content,
-    );
+    )
+    .with_file_modified("config/mod.toml", b"level = 9\n", 30);
     let records = records_of(&owner, &edited, &pool, 40).await;
-    assert!(!records.is_empty());
     assert!(
         records
             .iter()
-            .all(|record| record.path == "config/mod.toml")
+            .any(|record| record.path == "config/mod.toml")
     );
 }
 
 #[tokio::test]
-async fn what_the_user_changed_before_the_launch_stays_an_edit_after_the_run() {
+async fn what_the_user_added_before_the_launch_stays_an_edit_after_the_run() {
     let pool = pool_with_owners().await;
     let owner = server_owner();
     let history = captured_as(&pool, &owner, Capture::Fresh).await;
     let content = baseline_content(&history, &pool).await;
 
-    let before = workspace(
-        files_with(
-            &[("config/plain.txt", b"one\nTWO\nthree\nfour\nfive\nsix\n")],
-            &[("config/mine.toml", b"u = 1\n")],
-        ),
-        content.clone(),
-    );
-    take_launch_snapshot(&owner, &before, &pool).await.unwrap();
+    mark_launched(&owner, LAUNCHED_AT, &pool).await.unwrap();
     let after = workspace(
         files_with(
             &[(
                 "config/plain.txt",
                 b"one\nTWO\nthree\nfour\nfive\nsix\nseven\n",
             )],
-            &[
-                ("config/mine.toml", b"u = 1\n"),
-                ("config/mod.toml", b"level = 3\n"),
-            ],
+            &[("config/mine.toml", b"u = 1\n")],
         ),
         content,
-    );
+    )
+    .with_file_modified("config/mod.toml", b"level = 3\n", DURING_RUN);
     settle(&owner, &after, &pool).await.unwrap();
 
     let records = records_of(&owner, &after, &pool, 30).await;
@@ -628,24 +622,16 @@ async fn a_path_the_app_wrote_during_the_run_stays_an_edit_after_the_run() {
     let history = captured_as(&pool, &owner, Capture::Fresh).await;
     let content = baseline_content(&history, &pool).await;
 
-    let before = workspace(untouched_files(), content.clone());
-    take_launch_snapshot(&owner, &before, &pool).await.unwrap();
+    mark_launched(&owner, LAUNCHED_AT, &pool).await.unwrap();
     let running = get_first_run(&history.id, &pool).await.unwrap();
     let noted = FirstRun::written(running, ["config/typed.toml"]);
     set_first_run(&history.id, noted.as_ref(), &pool)
         .await
         .unwrap();
 
-    let after = workspace(
-        files_with(
-            &[],
-            &[
-                ("config/typed.toml", b"typed = 1\n"),
-                ("config/mod.toml", b"level = 3\n"),
-            ],
-        ),
-        content,
-    );
+    let after = workspace(untouched_files(), content)
+        .with_file_modified("config/typed.toml", b"typed = 1\n", DURING_RUN)
+        .with_file_modified("config/mod.toml", b"level = 3\n", DURING_RUN);
     settle(&owner, &after, &pool).await.unwrap();
     let records = records_of(&owner, &after, &pool, 30).await;
     assert!(!records.is_empty());
@@ -663,11 +649,11 @@ async fn a_run_that_was_never_seen_to_exit_settles_later() {
     let history = captured_as(&pool, &owner, Capture::Fresh).await;
     let content = baseline_content(&history, &pool).await;
 
-    let before = workspace(untouched_files(), content.clone());
-    take_launch_snapshot(&owner, &before, &pool).await.unwrap();
-    let later = workspace(
-        files_with(&[], &[("config/mod.toml", b"level = 3\n")]),
-        content,
+    mark_launched(&owner, LAUNCHED_AT, &pool).await.unwrap();
+    let later = workspace(untouched_files(), content).with_file_modified(
+        "config/mod.toml",
+        b"level = 3\n",
+        DURING_RUN,
     );
     assert!(!records_of(&owner, &later, &pool, 30).await.is_empty());
 
@@ -681,7 +667,7 @@ async fn a_launch_without_a_waiting_history_changes_nothing() {
     let pool = pool_with_owners().await;
     let owner = server_owner();
     let disk = workspace(untouched_files(), Vec::new());
-    take_launch_snapshot(&owner, &disk, &pool).await.unwrap();
+    mark_launched(&owner, LAUNCHED_AT, &pool).await.unwrap();
     settle(&owner, &disk, &pool).await.unwrap();
 
     let history = captured_as(&pool, &owner, Capture::Fresh).await;
@@ -699,11 +685,11 @@ async fn generated_files_stay_in_the_baseline_when_the_pack_is_updated() {
     let history = captured_as(&pool, &owner, Capture::Fresh).await;
     let content = baseline_content(&history, &pool).await;
 
-    let before = workspace(untouched_files(), content.clone());
-    take_launch_snapshot(&owner, &before, &pool).await.unwrap();
-    let after = workspace(
-        files_with(&[], &[("config/mod.toml", b"level = 3\n")]),
-        content,
+    mark_launched(&owner, LAUNCHED_AT, &pool).await.unwrap();
+    let after = workspace(untouched_files(), content).with_file_modified(
+        "config/mod.toml",
+        b"level = 3\n",
+        DURING_RUN,
     );
     settle(&owner, &after, &pool).await.unwrap();
 

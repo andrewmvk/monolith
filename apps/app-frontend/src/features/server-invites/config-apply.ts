@@ -1,6 +1,7 @@
 import type { ConfigChoices, ConfigPlan } from '@/platform/app-lib/server-invites/types'
+import type { ChangeChoice } from '@/shared/components/change-groups/change-groups'
 
-export type ConfigChoice = 'mine' | 'owner'
+export type ConfigChoice = ChangeChoice
 
 export interface ConfigApplyRequest {
 	bundle: string
@@ -20,7 +21,7 @@ export function replacedCount(
 	picked: Record<string, ConfigChoice>,
 ) {
 	return (plan?.changes ?? []).filter(
-		(change) => change.conflict && picked[change.path] === 'owner',
+		(change) => change.conflict && picked[change.path] === 'theirs',
 	).length
 }
 
@@ -32,8 +33,8 @@ export function configRequest(
 	return {
 		bundle: plan.bundle,
 		choices: {
-			use_owner: conflicts.filter((c) => picked[c.path] === 'owner').map((c) => c.path),
-			keep_mine: conflicts.filter((c) => picked[c.path] !== 'owner').map((c) => c.path),
+			use_owner: conflicts.filter((c) => picked[c.path] === 'theirs').map((c) => c.path),
+			keep_mine: conflicts.filter((c) => picked[c.path] !== 'theirs').map((c) => c.path),
 		},
 	}
 }

@@ -1,76 +1,15 @@
-import type {
-	ConfigChange,
-	ConfigConflictReason,
-	InviteDiff,
-} from '@/platform/app-lib/server-invites/types'
-
-import { splitConfigPath } from './change-summary'
-
-type ItemKind = 'mod' | 'config' | 'game' | 'loader'
-
-export type ChangeKind =
-	| 'added'
-	| 'updated'
-	| 'removed'
-	| 'yours'
-	| 'kept'
-	| 'disabled'
-	| 'enabled'
-	| 'inapplicable'
-
-export type GroupId = 'game' | 'mods' | 'configs' | 'inapplicable'
-
-export interface ChangeRow {
-	id: string
-	item: ItemKind
-	change: ChangeKind
-	name: string
-	folder: string
-	shortFolder: string
-	fullPath: string | null
-	version: string | null
-	external: boolean
-	dependency: boolean
-	disabled: boolean
-	conflict: boolean
-	reason: ConfigConflictReason | null
-	configPath: string | null
-	choiceName?: string
-	detail?: string | null
-}
-
-export interface ChangeGroup {
-	id: GroupId
-	rows: ChangeRow[]
-	choices: number
-}
+import type { ConfigChange, InviteDiff } from '@/platform/app-lib/server-invites/types'
+import {
+	blankRow,
+	type ChangeGroup,
+	type ChangeKind,
+	type ChangeRow,
+	compareRows,
+	type GroupId,
+} from '@/shared/components/change-groups/change-groups'
+import { splitConfigPath } from '@/shared/components/change-groups/change-summary'
 
 const GROUP_ORDER: GroupId[] = ['game', 'mods', 'configs', 'inapplicable']
-
-const CHANGE_ORDER: Record<ChangeKind, number> = {
-	yours: 0,
-	added: 1,
-	updated: 2,
-	enabled: 3,
-	disabled: 4,
-	removed: 5,
-	kept: 6,
-	inapplicable: 7,
-}
-
-export const blankRow = {
-	name: '',
-	folder: '',
-	shortFolder: '',
-	fullPath: null,
-	version: null,
-	external: false,
-	dependency: false,
-	disabled: false,
-	conflict: false,
-	reason: null,
-	configPath: null,
-} satisfies Omit<ChangeRow, 'id' | 'item' | 'change'>
 
 function versionChange(current: string | null, next: string | null) {
 	if (current && next) return `${current} → ${next}`
@@ -128,14 +67,6 @@ function configRow(change: ConfigChange): ChangeRow {
 		reason: change.reason,
 		configPath: change.path,
 	}
-}
-
-export function compareRows(a: ChangeRow, b: ChangeRow) {
-	return (
-		Number(b.external) - Number(a.external) ||
-		CHANGE_ORDER[a.change] - CHANGE_ORDER[b.change] ||
-		(a.fullPath ?? a.name).localeCompare(b.fullPath ?? b.name)
-	)
 }
 
 function groupIdOf(row: ChangeRow): GroupId {

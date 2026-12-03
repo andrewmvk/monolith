@@ -58,7 +58,10 @@ export function usePackContentChanges(owner: () => ModpackOwner | null) {
 			const target = owner()
 			if (!target) return
 			try {
-				const data = await queryClient.fetchQuery(reconciledModpackHistoryQueryOptions(target))
+				const data = await queryClient.fetchQuery({
+					...reconciledModpackHistoryQueryOptions(target),
+					staleTime: 0,
+				})
 				queryClient.setQueryData(modpackHistoryKeys.stored(target), data)
 			} catch {
 				return

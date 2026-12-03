@@ -123,8 +123,13 @@ import { useHistoryActions } from './use-history-actions'
 import { useUndoModpackChange } from './use-undo-modpack-change'
 
 const props = withDefaults(
-	defineProps<{ owner: ModpackOwner; ownerName: string; automaticUpdates?: boolean }>(),
-	{ automaticUpdates: true },
+	defineProps<{
+		owner: ModpackOwner
+		ownerName: string
+		automaticUpdates?: boolean
+		undoBlockedReason?: string | null
+	}>(),
+	{ automaticUpdates: true, undoBlockedReason: null },
 )
 
 const { formatMessage } = useVIntl()
@@ -150,7 +155,8 @@ const errorText = computed(() =>
 const currentUndoReason = computed(() => {
 	const summary = current.value?.summary
 	if (!summary?.active) return formatMessage(undoMessages.inactive)
-	return summary.baseline_missing ? formatMessage(undoMessages.baselineMissing) : null
+	if (summary.baseline_missing) return formatMessage(undoMessages.baselineMissing)
+	return props.undoBlockedReason
 })
 
 watch(history, (data) => {

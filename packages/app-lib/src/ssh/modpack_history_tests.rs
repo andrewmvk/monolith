@@ -15,7 +15,9 @@ use crate::modpack_history::model::{
 use crate::modpack_history::testing::{
     kinds, listed_file, pack_index, pool_with_owners, write_pack,
 };
-use crate::modpack_history::workspace::{FileRead, FileScope, Workspace};
+use crate::modpack_history::workspace::{
+    FileRead, FileScope, FileStat, Workspace,
+};
 
 const SODIUM_TOML: &[u8] = b"quality = \"high\"\ntoken = \"abc\"\n";
 const PLAIN_TXT: &[u8] = b"one\ntwo\nthree\nfour\nfive\nsix\n";
@@ -209,24 +211,45 @@ async fn the_workspace_reads_only_what_is_safe_and_classifies_files() {
         ]
     );
 
+    let stat_of = |path: &str, size: u64| FileStat {
+        path: path.to_owned(),
+        size,
+        modified: None,
+    };
     assert_eq!(
-        workspace.read("config/a.toml", 1 << 20).await.unwrap(),
+        workspace
+            .read(&stat_of("config/a.toml", 6), 1 << 20)
+            .await
+            .unwrap(),
         FileRead::Text("a = 1\n".to_owned())
     );
     assert!(matches!(
-        workspace.read("config/blob.dat", 1 << 20).await.unwrap(),
+        workspace
+            .read(&stat_of("config/blob.dat", 4), 1 << 20)
+            .await
+            .unwrap(),
         FileRead::Binary { size: 4, .. }
     ));
+    let big = 2 * 1024 * 1024;
     assert!(matches!(
-        workspace.read("config/big.txt", 1 << 20).await.unwrap(),
+        workspace
+            .read(&stat_of("config/big.txt", big), 1 << 20)
+            .await
+            .unwrap(),
         FileRead::TooLarge { .. }
     ));
     assert!(matches!(
-        workspace.read("config/big.txt", 4 << 20).await.unwrap(),
+        workspace
+            .read(&stat_of("config/big.txt", big), 4 << 20)
+            .await
+            .unwrap(),
         FileRead::Binary { .. }
     ));
     assert_eq!(
-        workspace.read("config/gone.toml", 1 << 20).await.unwrap(),
+        workspace
+            .read(&stat_of("config/gone.toml", 4), 1 << 20)
+            .await
+            .unwrap(),
         FileRead::Missing
     );
 }

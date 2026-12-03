@@ -8,10 +8,10 @@
 import { computed } from 'vue'
 
 import type { ConfigChange, InviteDiff } from '@/platform/app-lib/server-invites/types'
+import ChangeGroupCard from '@/shared/components/change-groups/change-group.vue'
 
-import ChangeGroupCard from './change-group.vue'
-import { buildChangeGroups } from './change-groups'
 import type { ConfigChoice } from './config-apply'
+import { buildChangeGroups } from './invite-change-groups'
 
 const props = withDefaults(
 	defineProps<{

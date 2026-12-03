@@ -79,6 +79,10 @@ export const undoFailedMessages: Record<UndoFailure, MessageDescriptor> = define
 		id: 'modpack-history.undo.failed.file-text-unavailable',
 		defaultMessage: 'The original text of {label} is not kept, so it was not changed.',
 	},
+	file_not_in_pack: {
+		id: 'modpack-history.undo.failed.file-not-in-pack',
+		defaultMessage: 'The modpack does not have a copy of {label}, so it was not changed.',
+	},
 })
 
 export const undoMessages = defineMessages({
@@ -97,6 +101,10 @@ export const undoMessages = defineMessages({
 	baselineMissing: {
 		id: 'modpack-history.undo.baseline-missing',
 		defaultMessage: 'The original modpack is not available right now.',
+	},
+	instanceRunning: {
+		id: 'modpack-history.undo.instance-running',
+		defaultMessage: 'Stop the game to undo a change.',
 	},
 	confirmTitle: {
 		id: 'modpack-history.undo.confirm-title',

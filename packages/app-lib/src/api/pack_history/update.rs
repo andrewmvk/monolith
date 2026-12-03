@@ -1,9 +1,9 @@
 use super::{
     Capture, LinkedPack, NetworkPackSource, OwnerLink, PackSource, Reconciled,
-    capture_pack, follow_link, lock_owner, now, pack_snapshot, read_owner_link,
-    rebuild_baseline, reconcile_history, reconcile_history_full,
-    reject_unsupported, sync_server_history, sync_server_history_locked,
-    workspace_of,
+    capture_pack, follow_link, is_baseline_missing, lock_owner, now,
+    pack_snapshot, read_owner_link, rebuild_baseline, reconcile_history,
+    reconcile_history_full, reject_unsupported, snapshot_target,
+    sync_server_history, sync_server_history_locked, workspace_of,
 };
 use crate::ErrorKind;
 use crate::api::instance::InstanceWorkspace;
@@ -43,11 +43,15 @@ use crate::state::modpack_history::{
 use crate::state::ssh_servers::SshServerModpack;
 use crate::state::{CachedEntry, ssh_servers};
 use async_trait::async_trait;
+use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
+use std::time::{Duration, Instant};
 use tokio_util::sync::CancellationToken;
+
+const STASH_LIFETIME: Duration = Duration::from_secs(15 * 60);
 
 pub use crate::api::ssh_content::ModpackSourceRequest as UpdateSource;
 
@@ -86,8 +90,6 @@ pub struct ServerUpdateRequest {
     pub choices: Choices,
     #[serde(default = "default_true")]
     pub install_server: bool,
-    #[serde(default)]
-    pub trigger: UpdateTrigger,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -97,14 +99,6 @@ pub struct InstanceUpdateRequest {
     pub choices: Choices,
     #[serde(default)]
     pub trigger: UpdateTrigger,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(tag = "outcome", rename_all = "snake_case")]
-pub enum ServerUpdateOutcome {
-    Updated { report: Box<ModpackInstallReport> },
-    NeedsReview { conflicts: usize },
-    NotAutomatic,
 }
 
 #[derive(Debug, Serialize)]
@@ -140,16 +134,10 @@ impl Merge {
         plan_merge(&self.base, &self.theirs, &self.mine, choices)
     }
 
-    pub(crate) fn preview(
-        &self,
-        owner: &OwnerRef,
-        choices: &Choices,
-    ) -> UpdatePreview {
+    pub(crate) fn preview(&self, choices: &Choices) -> UpdatePreview {
         let plan = self.plan(choices);
         let mut preview = UpdatePreview::from_plan(
             &plan,
-            owner.clone(),
-            self.history.id.clone(),
             self.base.version.clone(),
             self.theirs.version.clone(),
         );
@@ -198,13 +186,10 @@ pub(crate) async fn gather_merge(
         ),
     };
 
-    let archive = read_pack_archive(&new_pack.path).await?;
-    let (identity, theirs) = pack_snapshot(
-        owner,
-        &new_pack.link,
-        &archive,
-        new_pack.identities.clone(),
-    );
+    let archive =
+        read_pack_archive(&new_pack.path, snapshot_target(owner)).await?;
+    let (identity, theirs) =
+        pack_snapshot(&new_pack.link, &archive, new_pack.identities.clone());
     if !history.identity.is_same_pack(&identity) {
         return Err(ErrorKind::ModpackHistoryUnsupported(
             "this is not a version of the modpack that is linked".to_owned(),
@@ -346,6 +331,40 @@ struct OpenedUpdate {
     server_link: Option<crate::state::ssh_servers::SshServerModpack>,
 }
 
+struct Stashed {
+    owner: OwnerRef,
+    source: UpdateSource,
+    since: Instant,
+    opened: OpenedUpdate,
+}
+
+/// The pack that was prepared last, kept for a short while so that the review
+/// of an update and the update itself do not prepare the same pack twice.
+static STASHED: LazyLock<Mutex<Option<Stashed>>> =
+    LazyLock::new(|| Mutex::new(None));
+
+fn stash_opened(owner: &OwnerRef, source: &UpdateSource, opened: OpenedUpdate) {
+    *STASHED.lock() = Some(Stashed {
+        owner: owner.clone(),
+        source: source.clone(),
+        since: Instant::now(),
+        opened,
+    });
+}
+
+fn take_stashed(
+    owner: &OwnerRef,
+    source: &UpdateSource,
+) -> Option<OpenedUpdate> {
+    let mut stashed = STASHED.lock();
+    let kept = stashed.take_if(|kept| {
+        kept.owner == *owner
+            && kept.source == *source
+            && kept.since.elapsed() < STASH_LIFETIME
+    });
+    kept.map(|kept| kept.opened)
+}
+
 async fn open_update_pack(
     owner: &OwnerRef,
     state: &Arc<State>,
@@ -353,6 +372,9 @@ async fn open_update_pack(
     progress: ProgressCallback,
     cancel: &CancellationToken,
 ) -> crate::Result<OpenedUpdate> {
+    if let Some(opened) = take_stashed(owner, source) {
+        return Ok(opened);
+    }
     match owner.kind {
         OwnerKind::SshServer => {
             let prepared = prepare(state, source, progress, cancel).await?;
@@ -442,10 +464,11 @@ pub async fn preview_update(
     if merge.journal_is_empty() {
         return Ok(None);
     }
-    let mut preview = merge.preview(&owner, &Choices::new());
+    let mut preview = merge.preview(&Choices::new());
     if owner.kind == OwnerKind::SshServer && server_is_online(&owner.id).await {
         preview.warnings.push(PreviewWarning::ServerOnline);
     }
+    stash_opened(&owner, &source, opened);
     Ok(Some(preview))
 }
 
@@ -515,7 +538,7 @@ pub async fn apply_server_update(
     request: ServerUpdateRequest,
     progress: ProgressCallback,
     cancel: &CancellationToken,
-) -> crate::Result<ServerUpdateOutcome> {
+) -> crate::Result<ModpackInstallReport> {
     let state = State::get().await?;
     let owner = OwnerRef {
         kind: OwnerKind::SshServer,
@@ -550,13 +573,6 @@ pub async fn apply_server_update(
     )
     .await?;
     let plan = merge.plan(&request.choices);
-    match gate(request.trigger, merge.history.update_mode, &plan) {
-        Gate::Go => {}
-        Gate::NotAutomatic => return Ok(ServerUpdateOutcome::NotAutomatic),
-        Gate::NeedsReview { conflicts } => {
-            return Ok(ServerUpdateOutcome::NeedsReview { conflicts });
-        }
-    }
     if merge.journal_is_empty() {
         drop(guard);
         let report = install_modpack_as(
@@ -568,9 +584,7 @@ pub async fn apply_server_update(
         )
         .await?;
         sync_server_history(server_id).await;
-        return Ok(ServerUpdateOutcome::Updated {
-            report: Box::new(report),
-        });
+        return Ok(report);
     }
 
     let steps = server_steps(&plan, &merge.theirs, &merge.mine);
@@ -619,9 +633,7 @@ pub async fn apply_server_update(
         ),
     }
     sync_server_history_locked(server_id, &state).await;
-    Ok(ServerUpdateOutcome::Updated {
-        report: Box::new(updated),
-    })
+    Ok(updated)
 }
 
 fn location_of(
@@ -699,7 +711,7 @@ pub async fn apply_instance_update(
     };
     let merge = {
         let _guard = lock_owner(&owner).await;
-        gather_merge(
+        match gather_merge(
             &owner,
             &link,
             &workspace,
@@ -708,14 +720,23 @@ pub async fn apply_instance_update(
             now(),
             &state.pool,
         )
-        .await?
+        .await
+        {
+            Ok(merge) => Some(merge),
+            Err(error) if is_baseline_missing(&error) => None,
+            Err(error) => return Err(error),
+        }
     };
-    let plan = merge.plan(&request.choices);
-    match gate(request.trigger, merge.history.update_mode, &plan) {
-        Gate::Go => {}
-        Gate::NotAutomatic => return Ok(InstanceUpdateOutcome::NotAutomatic),
-        Gate::NeedsReview { conflicts } => {
-            return Ok(InstanceUpdateOutcome::NeedsReview { conflicts });
+    if let Some(merge) = &merge {
+        let plan = merge.plan(&request.choices);
+        match gate(request.trigger, merge.history.update_mode, &plan) {
+            Gate::Go => {}
+            Gate::NotAutomatic => {
+                return Ok(InstanceUpdateOutcome::NotAutomatic);
+            }
+            Gate::NeedsReview { conflicts } => {
+                return Ok(InstanceUpdateOutcome::NeedsReview { conflicts });
+            }
         }
     }
     let title = crate::state::get_instance(instance_id, &state.pool)
@@ -729,13 +750,16 @@ pub async fn apply_instance_update(
         _ => None,
     };
     let location = location_of(&request.source, title, persisted)?;
-    if merge.journal_is_empty() {
+    if merge.as_ref().is_none_or(Merge::journal_is_empty) {
         let job = crate::install::install_pack_update_to_existing_instance(
             instance_id.to_owned(),
             location,
         )
         .await?;
         return Ok(InstanceUpdateOutcome::Started { job: Box::new(job) });
+    }
+    if !matches!(request.source, UpdateSource::Curseforge { .. }) {
+        stash_opened(&owner, &request.source, opened);
     }
     let job = crate::install::install_customized_pack_to_existing_instance(
         instance_id.to_owned(),
@@ -820,6 +844,9 @@ pub(crate) async fn plan_instance_merge(
             project_id: project_id.clone(),
             version_id: version_id.clone(),
         },
+        CreatePackLocation::FromFile { path } => {
+            UpdateSource::File { path: path.clone() }
+        }
         CreatePackLocation::FromCurseForge {
             project_id,
             version_id,
@@ -828,9 +855,6 @@ pub(crate) async fn plan_instance_merge(
             project_id: project_id.clone(),
             version_id: version_id.clone(),
         },
-        CreatePackLocation::FromFile { path } => {
-            UpdateSource::File { path: path.clone() }
-        }
     };
     let silent: ProgressCallback = Arc::new(|_| {});
     let opened = open_update_pack(
@@ -903,7 +927,8 @@ pub(crate) async fn restore_with(
     let backup = StagedFiles {
         root: staging_dir.map(crate::install::recovery::staged_instance_root),
     };
-    restore_instance_customizations(workspace, steps, &backup).await
+    restore_instance_customizations(workspace, steps, &backup).await?;
+    Ok(())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

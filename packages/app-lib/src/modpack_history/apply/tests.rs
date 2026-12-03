@@ -361,3 +361,25 @@ async fn a_file_missing_from_the_backup_falls_back_to_the_text_that_was_read() {
     .unwrap();
     assert_eq!(workspace.file_bytes("config/p.txt").unwrap(), b"p edited\n");
 }
+
+#[tokio::test]
+async fn a_file_that_nothing_has_a_copy_of_is_reported() {
+    let workspace =
+        FakeWorkspace::new(EFFECT).with_file("config/lost.bin", b"pack");
+    let steps = InstanceSteps {
+        restore_files: vec![RestoreFile {
+            path: "config/lost.bin".to_owned(),
+            text: None,
+        }],
+        ..InstanceSteps::default()
+    };
+    let missing = restore_instance_customizations(
+        &workspace,
+        &steps,
+        &StagedBackup(HashMap::new()),
+    )
+    .await
+    .unwrap();
+    assert_eq!(missing, ["config/lost.bin"]);
+    assert_eq!(workspace.file_bytes("config/lost.bin").unwrap(), b"pack");
+}

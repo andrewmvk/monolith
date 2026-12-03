@@ -46,7 +46,11 @@ pub struct BaseEffect {
 pub trait Workspace: Send + Sync {
     async fn files(&self, scope: &FileScope) -> crate::Result<Vec<FileStat>>;
 
-    async fn read(&self, path: &str, limit: u64) -> crate::Result<FileRead>;
+    async fn read(
+        &self,
+        file: &FileStat,
+        limit: u64,
+    ) -> crate::Result<FileRead>;
 
     async fn content(&self) -> crate::Result<Vec<ContentItem>>;
 }

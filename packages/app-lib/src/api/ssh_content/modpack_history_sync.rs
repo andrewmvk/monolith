@@ -10,7 +10,7 @@ use crate::ssh::sftp::SftpClient;
 use crate::state::modpack_history::{
     StoredHistory, active_history, get_sync, history_for_pack, list_records,
     load_baseline, replace_baseline, replace_records, set_history_active,
-    set_sync, set_update_mode,
+    set_sync,
 };
 use chrono::{DateTime, Utc};
 use sqlx::SqlitePool;
@@ -67,7 +67,6 @@ async fn local_history(
     let sidecar = SidecarHistory {
         identity: history.identity.clone(),
         active: true,
-        update_mode: history.update_mode,
         version: history.version.clone(),
         records,
         baseline,
@@ -90,7 +89,6 @@ async fn adopt(
         return Ok(());
     };
     let target = history_for_pack(&owner, &remote.identity, now, pool).await?;
-    set_update_mode(&target.id, remote.update_mode, now, pool).await?;
     let records: Vec<Record> = remote
         .records
         .iter()

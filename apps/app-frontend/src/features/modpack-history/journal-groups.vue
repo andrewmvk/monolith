@@ -27,9 +27,9 @@ import { UndoIcon } from '@modrinth/assets'
 import { IconButton, useVIntl } from '@modrinth/ui'
 import { computed } from 'vue'
 
-import ChangeGroupCard from '@/features/server-invites/change-group.vue'
-import type { ConfigChoice } from '@/features/server-invites/config-apply'
 import type { ModpackRecord } from '@/platform/app-lib/modpack-history/types'
+import ChangeGroupCard from '@/shared/components/change-groups/change-group.vue'
+import type { ChangeChoice } from '@/shared/components/change-groups/change-groups'
 
 import { buildJournalGroups } from './change-rows'
 import { undoMessages } from './undo-messages'
@@ -43,7 +43,7 @@ const emit = defineEmits<{ undo: [recordId: string] }>()
 
 const { formatMessage } = useVIntl()
 
-const noChoices: Record<string, ConfigChoice> = {}
+const noChoices: Record<string, ChangeChoice> = {}
 
 const groups = computed(() => buildJournalGroups(props.records, formatMessage))
 </script>

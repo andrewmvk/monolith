@@ -19,11 +19,7 @@ import {
 	applyServerModpackUpdate,
 	previewModpackUpdate,
 } from '@/platform/app-lib/modpack-history/commands'
-import type {
-	ModpackChoices,
-	ModpackUpdateSource,
-	ServerUpdateOutcome,
-} from '@/platform/app-lib/modpack-history/types'
+import type { ModpackChoices, ModpackUpdateSource } from '@/platform/app-lib/modpack-history/types'
 import { installSshModpack, unlinkSshModpack } from '@/platform/app-lib/ssh-content/commands'
 import type {
 	SshModpackInstallReport,
@@ -179,26 +175,22 @@ export function useSshModpackInstall() {
 		server: SshServer,
 		source: ModpackUpdateSource,
 		choices: ModpackChoices,
-	): Promise<ServerUpdateOutcome | undefined> {
+	): Promise<void> {
 		const name = server.modpack?.name ?? server.name
 		try {
-			const outcome = await runTracked(
+			const report = await runTracked(
 				{ server, label: formatMessage(messages.updating, { name }) },
 				(operationId, onProgress) =>
 					applyServerModpackUpdate(
 						server.id,
-						{ source, choices, install_server: true, trigger: 'manual' },
+						{ source, choices, install_server: true },
 						operationId,
 						onProgress,
 					),
 			)
-			if (outcome.outcome === 'updated') {
-				announceReport(server, outcome.report, messages.updatedTitle)
-			}
-			return outcome
+			announceReport(server, report, messages.updatedTitle)
 		} catch (error) {
 			notifyHistoryFailure(formatMessage(messages.updateFailed), error)
-			return undefined
 		} finally {
 			invalidateModpackOwner(queryClient, { kind: 'ssh_server', id: server.id })
 		}

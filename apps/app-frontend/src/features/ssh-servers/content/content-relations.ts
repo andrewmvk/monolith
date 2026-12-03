@@ -82,10 +82,7 @@ export function affectedDependents(
 }
 
 /** Turns items into list entries without repeats, ordered by title so long lists can be scanned. */
-export function toRelationEntries(
-	items: SshContentItem[],
-	listedPaths: ReadonlySet<string>,
-): RelationEntry[] {
+export function toRelationEntries(items: SshContentItem[]): RelationEntry[] {
 	const unique = new Map(items.map((item) => [item.path, item]))
 	return [...unique.values()]
 		.map((item) => ({
@@ -93,7 +90,6 @@ export function toRelationEntries(
 			title: contentItemTitle(item),
 			iconUrl: item.project?.icon_url ?? item.embedded_icon ?? undefined,
 			enabled: item.enabled,
-			listed: listedPaths.has(item.path),
 		}))
 		.sort((a, b) => titleCollator.compare(a.title, b.title))
 }

@@ -1,8 +1,6 @@
 use super::{lock_owner, workspace_of};
 use crate::modpack_history::engine::collect_mine;
-use crate::modpack_history::first_run::{
-    FirstRun, LaunchSnapshot, Settle, generated_files,
-};
+use crate::modpack_history::first_run::{FirstRun, Settle, generated_files};
 use crate::modpack_history::model::{OwnerKind, OwnerRef};
 use crate::modpack_history::workspace::Workspace;
 use crate::state::State;
@@ -13,8 +11,7 @@ use crate::state::modpack_history::{
 use sqlx::SqlitePool;
 use std::time::Duration;
 
-const INSTANCE_LAUNCH_CAP: Duration = Duration::from_secs(3);
-const LONG_CAP: Duration = Duration::from_secs(30);
+const SETTLE_CAP: Duration = Duration::from_secs(30);
 
 fn server_owner(server_id: &str) -> OwnerRef {
     OwnerRef {
@@ -52,9 +49,11 @@ async fn waiting_history(
     Ok(Some((history, state)))
 }
 
-pub(crate) async fn take_launch_snapshot(
+/// Starts the waiting first run of `owner` at `at`. It only reads and writes
+/// the database, so it never delays the launch.
+pub(crate) async fn mark_launched(
     owner: &OwnerRef,
-    workspace: &dyn Workspace,
+    at: i64,
     pool: &SqlitePool,
 ) -> crate::Result<()> {
     let Some((history, state)) = waiting_history(owner, pool).await? else {
@@ -63,11 +62,7 @@ pub(crate) async fn take_launch_snapshot(
     if state != Some(FirstRun::Pending) {
         return Ok(());
     }
-    let Some(baseline) = load_baseline(&history, pool).await? else {
-        return Ok(());
-    };
-    let mine = collect_mine(workspace, &baseline).await?;
-    let next = FirstRun::launched(state, LaunchSnapshot::of(&mine));
+    let next = FirstRun::launched(state, at);
     set_first_run(&history.id, next.as_ref(), pool).await
 }
 
@@ -93,74 +88,61 @@ pub(crate) async fn settle(
     set_first_run(&history.id, next.as_ref(), pool).await
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum FirstRunStep {
-    Launch,
-    Exit,
-}
-
-impl FirstRunStep {
-    fn description(self) -> &'static str {
-        match self {
-            Self::Launch => "take the snapshot of the first run",
-            Self::Exit => "read the files of the first run",
+async fn is_running(owner: &OwnerRef, pool: &SqlitePool) -> bool {
+    match waiting_history(owner, pool).await {
+        Ok(Some((_, Some(FirstRun::Running(_))))) => true,
+        Ok(_) => false,
+        Err(error) => {
+            tracing::warn!(
+                "could not read the first run of {}: {error}",
+                owner.id
+            );
+            false
         }
     }
 }
 
-pub(crate) async fn run_bounded(
-    owner: &OwnerRef,
-    step: FirstRunStep,
-    cap: Duration,
-    state: &State,
-) {
-    let what = step.description();
-    let result = tokio::time::timeout(cap, async {
+/// Reads the files of `owner` after a first run. Nothing is opened unless a
+/// run is going, so owners without one pay for a single query.
+async fn settle_run(owner: &OwnerRef, state: &State) {
+    if !is_running(owner, &state.pool).await {
+        return;
+    }
+    let result = tokio::time::timeout(SETTLE_CAP, async {
         let _guard = lock_owner(owner).await;
         let workspace = workspace_of(owner, state).await?;
-        match step {
-            FirstRunStep::Launch => {
-                take_launch_snapshot(owner, workspace.as_ref(), &state.pool)
-                    .await
-            }
-            FirstRunStep::Exit => {
-                settle(owner, workspace.as_ref(), &state.pool).await
-            }
-        }
+        settle(owner, workspace.as_ref(), &state.pool).await
     })
     .await;
     match result {
         Ok(Ok(())) => {}
         Ok(Err(error)) => tracing::warn!(
-            "could not {what} for the change history of {}: {error}",
+            "could not read the files of the first run of {}: {error}",
             owner.id
         ),
         Err(_) => tracing::warn!(
-            "{what} for the change history of {} took too long",
+            "reading the files of the first run of {} took too long",
             owner.id
         ),
     }
 }
 
 pub(crate) async fn instance_launching(instance_id: &str, state: &State) {
-    let owner = instance_owner(instance_id);
-    if matches!(
-        crate::api::server_invite::is_invite_instance(instance_id, state).await,
-        Ok(true)
-    ) {
-        return;
+    if let Err(error) = mark_launched(
+        &instance_owner(instance_id),
+        chrono::Utc::now().timestamp(),
+        &state.pool,
+    )
+    .await
+    {
+        tracing::warn!(
+            "could not start the first run of {instance_id}: {error}"
+        );
     }
-    run_bounded(&owner, FirstRunStep::Launch, INSTANCE_LAUNCH_CAP, state).await;
 }
 
 pub(crate) async fn instance_exited(instance_id: &str, state: &State) {
-    run_bounded(
-        &instance_owner(instance_id),
-        FirstRunStep::Exit,
-        LONG_CAP,
-        state,
-    )
-    .await;
+    settle_run(&instance_owner(instance_id), state).await;
 }
 
 pub(crate) async fn settle_stale(owner: &OwnerRef, state: &State) {
@@ -172,22 +154,8 @@ pub(crate) async fn settle_stale(owner: &OwnerRef, state: &State) {
         }
         OwnerKind::SshServer => None,
     };
-    if running != Some(false) {
-        return;
-    }
-    let waiting = match waiting_history(owner, &state.pool).await {
-        Ok(Some((_, Some(FirstRun::Running(_))))) => true,
-        Ok(_) => false,
-        Err(error) => {
-            tracing::warn!(
-                "could not read the first run of {}: {error}",
-                owner.id
-            );
-            false
-        }
-    };
-    if waiting {
-        run_bounded(owner, FirstRunStep::Exit, LONG_CAP, state).await;
+    if running == Some(false) {
+        settle_run(owner, state).await;
     }
 }
 

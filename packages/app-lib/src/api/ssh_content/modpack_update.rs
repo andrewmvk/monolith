@@ -1,5 +1,7 @@
+use super::change::{remove_entry_file, set_entry_state};
 use super::modpack::{
     ModpackInstallReport, Prepared, apply_platform, read_pack,
+    server_jar_replaced,
 };
 use super::refresh::{level_name, load_server, lock};
 use super::share::{ModrinthDownloads, present_hashes, store_imported};
@@ -28,6 +30,7 @@ use crate::ssh::manager::Retry;
 use crate::ssh::sftp::{SftpClient, local_error};
 use crate::state::State;
 use crate::state::ssh_content::{self, ContentRow};
+use crate::state::ssh_servers;
 use crate::util::fetch::IoSemaphore;
 use async_trait::async_trait;
 use sqlx::SqlitePool;
@@ -159,16 +162,8 @@ async fn set_flags(
     let state = EntryState {
         side: flag.side,
         enabled: flag.enabled,
-    }
-    .for_kind(entry.file.kind);
-    let file_active = state.file_active(entry.file.kind);
-    if file_active == entry.file.disabled {
-        ops::set_disabled(env.client, &entry.file.path, !file_active).await?;
-        entry.file.disabled = !file_active;
-    }
-    entry.row.set_state(state);
-    entry.row.side_locked = true;
-    ssh_content::upsert(env.server_id, &entry.row, env.pool).await?;
+    };
+    set_entry_state(env.client, entry, state, true).await?;
     Ok(Some(entry.file.path.clone()))
 }
 
@@ -202,10 +197,16 @@ pub(crate) async fn apply_server_steps(
             continue;
         };
         let active_path = entry.file.path.clone();
-        ops::remove(env.client, &active_path).await?;
-        ssh_content::delete(env.server_id, &active_path, env.pool).await?;
-        entries.retain(|entry| entry.file.path != active_path);
-        touched.insert(active_path);
+        touched.extend(
+            remove_entry_file(
+                env.client,
+                env.pool,
+                env.server_id,
+                &mut entries,
+                &active_path,
+            )
+            .await?,
+        );
     }
 
     let mut outcome = ImportOutcome::default();
@@ -424,21 +425,39 @@ pub(crate) struct ServerUpdateRun<'a> {
     pub cancel: &'a CancellationToken,
 }
 
+/// What the server's record said it runs before an update.
+struct RecordedPlatform {
+    loader: Option<String>,
+    game_version: Option<String>,
+    loader_version: Option<String>,
+}
+
+/// What a change to a server's content is guarded by: a backup of `touched`
+/// that is restored when the change fails.
+pub(crate) struct SafeChange<'a> {
+    pub state: &'a Arc<State>,
+    pub server_id: &'a str,
+    pub backup_name: String,
+    pub progress: ProgressCallback,
+    pub cancel: &'a CancellationToken,
+    pub touched: BTreeSet<String>,
+}
+
 struct GlobalSafetyNet<'a> {
-    run: &'a ServerUpdateRun<'a>,
-    touched: BTreeSet<String>,
+    change: &'a SafeChange<'a>,
+    platform: RecordedPlatform,
 }
 
 impl GlobalSafetyNet<'_> {
     fn plan<'p>(&'p self, folder: &'p Path) -> SafetyPlan<'p> {
         SafetyPlan {
-            server_id: self.run.server_id,
-            pool: &self.run.state.pool,
+            server_id: self.change.server_id,
+            pool: &self.change.state.pool,
             folder,
-            name: self.run.backup_name.clone(),
-            touched: &self.touched,
-            progress: self.run.progress.clone(),
-            cancel: self.run.cancel,
+            name: self.change.backup_name.clone(),
+            touched: &self.change.touched,
+            progress: self.change.progress.clone(),
+            cancel: self.change.cancel,
         }
     }
 }
@@ -446,10 +465,12 @@ impl GlobalSafetyNet<'_> {
 #[async_trait]
 impl SafetyNet for GlobalSafetyNet<'_> {
     async fn create(&self) -> crate::Result<Option<SafetyBackup>> {
-        let folder =
-            ssh_backups::server_folder(self.run.state, self.run.server_id);
+        let folder = ssh_backups::server_folder(
+            self.change.state,
+            self.change.server_id,
+        );
         let plan = self.plan(&folder);
-        with_client(self.run.server_id, Retry::Never, |client| {
+        with_client(self.change.server_id, Retry::Never, |client| {
             let plan = &plan;
             async move { create_safety_backup(&client, plan).await }
         })
@@ -457,16 +478,83 @@ impl SafetyNet for GlobalSafetyNet<'_> {
     }
 
     async fn restore(&self, backup: &SafetyBackup) -> bool {
-        let folder =
-            ssh_backups::server_folder(self.run.state, self.run.server_id);
+        let folder = ssh_backups::server_folder(
+            self.change.state,
+            self.change.server_id,
+        );
         let plan = self.plan(&folder);
-        with_client(self.run.server_id, Retry::Never, |client| {
-            let plan = &plan;
-            async move { Ok(restore_safety_backup(&client, plan, backup).await) }
-        })
-        .await
-        .unwrap_or(false)
+        let restored =
+            with_client(self.change.server_id, Retry::Never, |client| {
+                let plan = &plan;
+                async move {
+                    Ok(restore_safety_backup(&client, plan, backup).await)
+                }
+            })
+            .await
+            .unwrap_or(false);
+        if restored {
+            let before = &self.platform;
+            if let Err(error) = ssh_servers::set_installation(
+                self.change.server_id,
+                before.loader.as_deref(),
+                before.game_version.as_deref(),
+                before.loader_version.as_deref(),
+                &self.change.state.pool,
+            )
+            .await
+            {
+                tracing::warn!(
+                    "could not bring back the loader of {}: {error}",
+                    self.change.server_id
+                );
+            }
+        }
+        restored
     }
+}
+
+/// Runs `work` after a backup of what it touches. When it fails, the backup
+/// is restored together with the loader the server's record named before.
+pub(crate) async fn with_safety_backup<T>(
+    change: SafeChange<'_>,
+    work: impl Future<Output = crate::Result<T>>,
+) -> crate::Result<T> {
+    let server = load_server(change.state, change.server_id).await?;
+    let net = GlobalSafetyNet {
+        platform: RecordedPlatform {
+            loader: server.loader,
+            game_version: server.game_version,
+            loader_version: server.loader_version,
+        },
+        change: &change,
+    };
+    change_with_safety(&net, work).await
+}
+
+/// The paths that putting `pack` on a server writes, and `replaced`, the
+/// paths of content that is removed afterwards.
+pub(crate) async fn touched_by_pack(
+    pack: &Path,
+    level_name: &str,
+    replaced: &[String],
+) -> crate::Result<BTreeSet<String>> {
+    let mut reader =
+        MrpackZipReader::new(&CreatePackFile::Path(pack.to_path_buf())).await?;
+    let index = read_index(&mut reader).await?;
+    let plan = plan_import(&index, reader.entries(), true);
+    let mut touched = BTreeSet::new();
+    for item in &plan.content {
+        let active =
+            format!("{}/{}", item.kind.folder(level_name), item.file_name);
+        touched.insert(format!("{active}.disabled"));
+        touched.insert(active);
+    }
+    touched.extend(plan.files.into_iter().map(|file| file.path));
+    for path in replaced {
+        touched.insert(format!("{path}.disabled"));
+        touched.insert(path.clone());
+    }
+    Ok(touched)
 }
 
 async fn change_server(
@@ -512,11 +600,22 @@ pub(crate) async fn run_server_update(
     run: ServerUpdateRun<'_>,
 ) -> crate::Result<ModpackInstallReport> {
     let level_name = level_name(run.server_id).await?;
-    let net = GlobalSafetyNet {
-        touched: touched_server_paths(run.steps, &level_name),
-        run: &run,
+    let server = load_server(run.state, run.server_id).await?;
+    let index = read_pack(&run.prepared.path).await?;
+    let mut touched = touched_server_paths(run.steps, &level_name);
+    touched.extend(
+        server_jar_replaced(&server, &index, run.install_server)
+            .map(str::to_owned),
+    );
+    let change = SafeChange {
+        state: run.state,
+        server_id: run.server_id,
+        backup_name: run.backup_name.clone(),
+        progress: run.progress.clone(),
+        cancel: run.cancel,
+        touched,
     };
-    change_with_safety(&net, change_server(&run)).await
+    with_safety_backup(change, change_server(&run)).await
 }
 
 pub(crate) async fn apply_steps_to_server(
@@ -529,6 +628,7 @@ pub(crate) async fn apply_steps_to_server(
     progress: ProgressCallback,
     cancel: &CancellationToken,
 ) -> crate::Result<AppliedServer> {
+    let _content_lock = lock(id).await;
     let server = load_server(state, id).await?;
     let header = ManifestServer {
         loader: server.loader.as_deref(),
@@ -542,7 +642,6 @@ pub(crate) async fn apply_steps_to_server(
         meta: super::install::download_meta(&server),
         curseforge,
     };
-    let _guard = lock(id).await;
     with_client(id, Retry::Never, |client| {
         let (downloads, level) = (&downloads, level.as_str());
         let progress = progress.clone();

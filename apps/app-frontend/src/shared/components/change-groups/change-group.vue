@@ -133,13 +133,12 @@ import { type Component, computed } from 'vue'
 
 import type { ConfigConflictReason } from '@/platform/app-lib/server-invites/types'
 
-import type { ChangeGroup, ChangeRow, GroupId } from './change-groups'
+import type { ChangeChoice, ChangeGroup, ChangeRow, GroupId } from './change-groups'
 import { changeSymbols } from './change-symbols'
-import type { ConfigChoice } from './config-apply'
 
 const props = defineProps<{ group: ChangeGroup; theirsLabel?: string }>()
 
-const choices = defineModel<Record<string, ConfigChoice>>({ required: true })
+const choices = defineModel<Record<string, ChangeChoice>>({ required: true })
 
 const { formatMessage } = useVIntl()
 
@@ -226,8 +225,8 @@ const externalStyle = {
 	backgroundColor: 'color-mix(in srgb, var(--color-orange) 10%, transparent)',
 }
 
-const choiceItems: ConfigChoice[] = ['mine', 'owner']
-const neutralChoices: ConfigChoice[] = ['mine']
+const choiceItems: ChangeChoice[] = ['mine', 'theirs']
+const neutralChoices: ChangeChoice[] = ['mine']
 
 const label = computed(() => formatMessage(groupMessages[props.group.id]))
 
@@ -235,10 +234,10 @@ const conflictPaths = computed(() =>
 	props.group.rows.flatMap((row) => (row.conflict && row.configPath ? [row.configPath] : [])),
 )
 
-const groupChoice = computed<ConfigChoice | undefined>(() => {
+const groupChoice = computed<ChangeChoice | undefined>(() => {
 	const picked = conflictPaths.value.map((path) => choices.value[path] ?? 'mine')
 	if (picked.every((choice) => choice === 'mine')) return 'mine'
-	if (picked.every((choice) => choice === 'owner')) return 'owner'
+	if (picked.every((choice) => choice === 'theirs')) return 'theirs'
 	return undefined
 })
 
@@ -283,16 +282,16 @@ function marker(row: ChangeRow) {
 	return null
 }
 
-function choiceLabel(choice: ConfigChoice) {
+function choiceLabel(choice: ChangeChoice) {
 	if (choice === 'mine') return formatMessage(messages.keepMine)
 	return props.theirsLabel ?? formatMessage(messages.useOwners)
 }
 
-function setChoice(path: string, choice: ConfigChoice | undefined) {
+function setChoice(path: string, choice: ChangeChoice | undefined) {
 	if (choice) choices.value = { ...choices.value, [path]: choice }
 }
 
-function setGroup(choice: ConfigChoice | undefined) {
+function setGroup(choice: ChangeChoice | undefined) {
 	if (!choice) return
 	choices.value = {
 		...choices.value,

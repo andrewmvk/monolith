@@ -171,12 +171,46 @@ impl ContentItem {
             .to_owned()
     }
 
-    pub fn version_text(&self) -> Option<String> {
-        self.version_label
-            .clone()
-            .or_else(|| self.version_id.clone())
-            .or_else(|| self.sha512.as_ref().map(|hash| short_hash(hash)))
+    /// The changes of the enabled flag and the side that turn `self` into
+    /// `to`, as the record kinds that describe them.
+    pub fn state_changes(&self, to: &Self) -> Vec<StateChange> {
+        let mut changes = Vec::new();
+        if self.enabled != to.enabled {
+            changes.push(StateChange {
+                kind: if to.enabled {
+                    RecordKind::ContentEnabled
+                } else {
+                    RecordKind::ContentDisabled
+                },
+                before: enabled_text(self.enabled),
+                after: enabled_text(to.enabled),
+            });
+        }
+        if self.side != to.side {
+            changes.push(StateChange {
+                kind: RecordKind::ContentSideChanged,
+                before: self.side.as_str(),
+                after: to.side.as_str(),
+            });
+        }
+        changes
     }
+
+    /// The name of the version, when it has one that a person can read.
+    pub fn version_text(&self) -> Option<String> {
+        self.version_label.clone()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StateChange {
+    pub kind: RecordKind,
+    pub before: &'static str,
+    pub after: &'static str,
+}
+
+fn enabled_text(enabled: bool) -> &'static str {
+    if enabled { "enabled" } else { "disabled" }
 }
 
 pub fn short_hash(hash: &str) -> String {
@@ -258,7 +292,6 @@ impl PackVersionInfo {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Snapshot {
     pub version: PackVersionInfo,
-    pub complete: bool,
     pub content: BTreeMap<ContentId, ContentItem>,
     pub files: BTreeMap<String, FileItem>,
 }
@@ -267,7 +300,6 @@ impl Snapshot {
     pub fn new(version: PackVersionInfo) -> Self {
         Self {
             version,
-            complete: true,
             content: BTreeMap::new(),
             files: BTreeMap::new(),
         }
@@ -448,13 +480,9 @@ pub fn truncate_text(text: &str, max_bytes: usize) -> (String, bool) {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RecordDetail {
-    pub masked: bool,
-    pub unparsable: bool,
     pub dependency: bool,
     #[serde(default)]
     pub disabled: bool,
-    pub line_start: Option<usize>,
-    pub line_end: Option<usize>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

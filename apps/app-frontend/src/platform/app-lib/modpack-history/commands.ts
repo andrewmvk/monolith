@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 
 import { progressChannel } from '../progress-channel'
+import type { SshModpackInstallReport } from '../ssh-content/types'
 import type { SshTransferProgress } from '../ssh-files/types'
 import type {
 	InstanceUpdateOutcome,
@@ -11,7 +12,6 @@ import type {
 	ModpackUpdateMode,
 	ModpackUpdatePreview,
 	ModpackUpdateSource,
-	ServerUpdateOutcome,
 	ServerUpdateRequest,
 	UndoResult,
 } from './types'
@@ -51,7 +51,7 @@ export function applyServerModpackUpdate(
 	request: ServerUpdateRequest,
 	operationId: string,
 	onProgress: (progress: SshTransferProgress) => void,
-): Promise<ServerUpdateOutcome> {
+): Promise<SshModpackInstallReport> {
 	return invoke('plugin:modpack-history|modpack_history_apply_server_update', {
 		serverId,
 		request,

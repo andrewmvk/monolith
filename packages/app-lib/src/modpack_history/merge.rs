@@ -3,9 +3,9 @@ use super::model::{
     RecordKind, Snapshot, sha1_hex, short_hash,
 };
 use super::plan::{
-    Choice, Choices, Conflict, ConflictHunk, ConflictId, DisplayValue,
-    FileResolution, MergePlan, NotApplicable, Outcome, PackChange, PlanItem,
-    PlanItemKind, PlatformChange, PreviewWarning,
+    Choice, Choices, Conflict, ConflictId, DisplayValue, FileResolution,
+    MergePlan, NotApplicable, Outcome, PackChange, PlanItem, PlanItemKind,
+    PlatformChange, PreviewWarning,
 };
 use super::text::ConfigFormat;
 use super::text::diff3::{Pick, merge3};
@@ -101,10 +101,6 @@ fn version_display(item: Option<&ContentItem>) -> Option<DisplayValue> {
     item.map(|item| DisplayValue::optional(item.version_text().as_deref()))
 }
 
-fn enabled_text(enabled: bool) -> &'static str {
-    if enabled { "enabled" } else { "disabled" }
-}
-
 fn state_matches(a: &ContentItem, b: &ContentItem) -> bool {
     a.version_token() == b.version_token()
         && a.enabled == b.enabled
@@ -161,30 +157,17 @@ impl Builder<'_> {
             let b = available(&base.content, id);
             let t = available(&theirs.content, id);
             let m = mine.content.get(id).cloned();
+            if let (None, None, Some(m)) = (&b, &t, &m)
+                && base.content.contains_key(id)
+            {
+                let still_listed = theirs.content.contains_key(id);
+                if !still_listed {
+                    self.removed_by_pack(id, m, m);
+                }
+                continue;
+            }
             self.content_item(id, b.as_ref(), t.as_ref(), m.as_ref());
         }
-    }
-
-    fn set_content(
-        &mut self,
-        id: &ContentId,
-        result: Option<ContentItem>,
-        mine: Option<&ContentItem>,
-    ) {
-        let changed = match (&result, mine) {
-            (None, None) => false,
-            (Some(result), Some(mine)) => !state_matches(result, mine),
-            _ => true,
-        };
-        if changed {
-            let path = mine
-                .map(|item| item.path.clone())
-                .or_else(|| result.as_ref().map(|item| item.path.clone()));
-            if let Some(path) = path {
-                self.plan.touched_paths.insert(path);
-            }
-        }
-        self.plan.content.insert(id.clone(), result);
     }
 
     fn content_spec(
@@ -221,7 +204,7 @@ impl Builder<'_> {
         match (base, theirs, mine) {
             (None, None, None) => {}
             (None, None, Some(m)) => {
-                self.set_content(id, Some(m.clone()), Some(m));
+                self.plan.content.insert(id.clone(), Some(m.clone()));
                 self.unchecked_added += 1;
                 let item = self.content_spec(
                     id,
@@ -233,7 +216,7 @@ impl Builder<'_> {
                 self.plan.kept.push(item);
             }
             (None, Some(t), None) => {
-                self.set_content(id, Some(t.clone()), None);
+                self.plan.content.insert(id.clone(), Some(t.clone()));
                 let item = self.content_spec(
                     id,
                     t,
@@ -245,7 +228,7 @@ impl Builder<'_> {
             }
             (None, Some(t), Some(m)) => self.both_added(id, t, m),
             (Some(b), None, None) => {
-                self.set_content(id, None, None);
+                self.plan.content.insert(id.clone(), None);
                 let item = self.content_spec(
                     id,
                     b,
@@ -257,7 +240,7 @@ impl Builder<'_> {
             }
             (Some(b), None, Some(m)) => self.removed_by_pack(id, b, m),
             (Some(b), Some(t), None) => {
-                self.set_content(id, None, None);
+                self.plan.content.insert(id.clone(), None);
                 let item = self.content_spec(
                     id,
                     b,
@@ -274,7 +257,7 @@ impl Builder<'_> {
     fn both_added(&mut self, id: &ContentId, t: &ContentItem, m: &ContentItem) {
         let mut result = m.clone();
         take_version(&mut result, t);
-        self.set_content(id, Some(result), Some(m));
+        self.plan.content.insert(id.clone(), Some(result));
         let item = self.content_spec(
             id,
             m,
@@ -309,8 +292,6 @@ impl Builder<'_> {
             base: side(base),
             theirs: side(theirs),
             mine: side(mine),
-            default: Choice::Mine,
-            hunk: None,
         });
         choice
     }
@@ -321,10 +302,9 @@ impl Builder<'_> {
         b: &ContentItem,
         m: &ContentItem,
     ) {
-        self.set_content(id, None, Some(m));
-        let enabled_changed = b.enabled != m.enabled;
-        let side_changed = b.side != m.side;
-        if !(enabled_changed || side_changed) {
+        self.plan.content.insert(id.clone(), None);
+        let changes = b.state_changes(m);
+        if changes.is_empty() {
             let item = self.content_spec(
                 id,
                 b,
@@ -335,38 +315,17 @@ impl Builder<'_> {
             self.plan.applied.push(item);
             return;
         }
-        let mut entries: Vec<(RecordKind, DisplayValue, DisplayValue)> =
-            Vec::new();
-        if enabled_changed {
-            let kind = if m.enabled {
-                RecordKind::ContentEnabled
-            } else {
-                RecordKind::ContentDisabled
-            };
-            entries.push((
-                kind,
-                DisplayValue::text(enabled_text(b.enabled)),
-                DisplayValue::text(enabled_text(m.enabled)),
-            ));
-        }
-        if side_changed {
-            entries.push((
-                RecordKind::ContentSideChanged,
-                DisplayValue::text(b.side.as_str()),
-                DisplayValue::text(m.side.as_str()),
-            ));
-        }
-        for (kind, before, after) in entries {
+        for change in changes {
             self.plan.not_applicable.push(NotApplicable {
                 record_id: None,
                 target_key: id.target_key(),
-                kind,
+                kind: change.kind,
                 label: b.label(),
                 path: m.path.clone(),
                 key_path: None,
                 reason: NotApplicableReason::TargetRemovedByPack,
-                before: Some(before),
-                after: Some(after),
+                before: Some(DisplayValue::text(change.before)),
+                after: Some(DisplayValue::text(change.after)),
             });
         }
     }
@@ -397,7 +356,7 @@ impl Builder<'_> {
 
         let changes_mine = !state_matches(&result, m);
         let outcome_is_pure = state_matches(&result, t);
-        self.set_content(id, Some(result), Some(m));
+        self.plan.content.insert(id.clone(), Some(result));
         if changes_mine {
             let outcome = if outcome_is_pure {
                 Outcome::PackUpdated
@@ -417,21 +376,13 @@ impl Builder<'_> {
         if has_conflict || !state_matches(m, t) {
             return;
         }
-        let kind = if t.enabled != b.enabled {
-            if t.enabled {
-                RecordKind::ContentEnabled
-            } else {
-                RecordKind::ContentDisabled
-            }
-        } else if t.side != b.side {
-            RecordKind::ContentSideChanged
-        } else {
+        let Some(change) = b.state_changes(t).first().copied() else {
             return;
         };
         let item = self.content_spec(
             id,
             m,
-            PlanItemKind::Record(kind),
+            PlanItemKind::Record(change.kind),
             Outcome::Superseded,
             [Some(b), Some(t), Some(m)],
         );
@@ -541,7 +492,6 @@ impl Builder<'_> {
                 ),
             };
             self.plan.files.insert(path.to_owned(), resolution);
-            self.plan.touched_paths.insert(path.to_owned());
             let item = self.file_spec(
                 path,
                 Area::File,
@@ -586,27 +536,10 @@ impl Builder<'_> {
                     Choice::Mine => FileResolution::Keep,
                     Choice::Theirs => FileResolution::Pack,
                 };
-                self.record_file_choice(path, resolution, mine.is_some());
+                self.plan.files.insert(path.to_owned(), resolution);
             }
             _ => {}
         }
-    }
-
-    fn record_file_choice(
-        &mut self,
-        path: &str,
-        resolution: FileResolution,
-        mine_exists: bool,
-    ) {
-        let changes_owner = match &resolution {
-            FileResolution::Keep => false,
-            FileResolution::Remove => mine_exists,
-            FileResolution::Pack | FileResolution::Write { .. } => true,
-        };
-        if changes_owner {
-            self.plan.touched_paths.insert(path.to_owned());
-        }
-        self.plan.files.insert(path.to_owned(), resolution);
     }
 
     fn both_changed_file(
@@ -629,7 +562,7 @@ impl Builder<'_> {
                 items,
             } = self.text_merge(path, base_text, theirs_text, mine_text)
             {
-                self.record_file_choice(path, resolution, true);
+                self.plan.files.insert(path.to_owned(), resolution);
                 self.plan.conflicts.extend(conflicts);
                 self.plan.applied.extend(items);
                 return;
@@ -641,7 +574,7 @@ impl Builder<'_> {
             Choice::Mine => FileResolution::Keep,
             Choice::Theirs => FileResolution::Pack,
         };
-        self.record_file_choice(path, resolution, true);
+        self.plan.files.insert(path.to_owned(), resolution);
     }
 
     fn whole_file_conflict(
@@ -653,7 +586,12 @@ impl Builder<'_> {
     ) -> Choice {
         let target_key = format!("file:{path}");
         let id = conflict_id(&target_key, 0);
-        let secret = is_secret_text(path);
+        let secret = is_secret_text(path)
+            || [base, theirs, mine]
+                .into_iter()
+                .flatten()
+                .filter_map(|file| file.text.as_deref())
+                .any(|text| text.lines().any(is_secret_text));
         let show = |file: Option<&FileItem>| -> DisplayValue {
             match file {
                 None => DisplayValue::absent(),
@@ -679,8 +617,6 @@ impl Builder<'_> {
             base: show(base),
             theirs: show(theirs),
             mine: show(mine),
-            default: Choice::Mine,
-            hunk: None,
         });
         choice
     }
@@ -692,7 +628,7 @@ impl Builder<'_> {
         theirs: &str,
         mine: &str,
     ) -> TextMerge {
-        let Some(format) = ConfigFormat::detect(path, mine) else {
+        let Some(format) = ConfigFormat::detect(path) else {
             return TextMerge::Whole;
         };
         let base_lines = TextLines::parse(base.unwrap_or(""));
@@ -719,22 +655,18 @@ impl Builder<'_> {
         });
         let rendered = mine_lines.with_lines(lines.clone()).render();
 
-        let indexes = KeyIndexes::build(path, format, base, theirs, mine);
+        let indexes = KeyIndexes::build(format, base, theirs, mine);
         let mut key_items = Vec::new();
         if let Some(indexes) = &indexes {
             let states = key_states(indexes);
-            if format.verifies_values() {
-                let Some(actual) = keys::index(format, &rendered) else {
-                    return TextMerge::Whole;
-                };
-                if !states_match(&states, &actual.values()) {
-                    return TextMerge::Whole;
-                }
-                key_items = states
-                    .iter()
-                    .filter_map(|state| state.item(path))
-                    .collect();
+            let Some(actual) = keys::index(format, &rendered) else {
+                return TextMerge::Whole;
+            };
+            if !states_match(&states, &actual.values()) {
+                return TextMerge::Whole;
             }
+            key_items =
+                states.iter().filter_map(|state| state.item(path)).collect();
         }
 
         let conflicts = hunks
@@ -792,14 +724,6 @@ impl Builder<'_> {
     }
 
     fn finish(mut self) -> MergePlan {
-        let applied_in = |plan: &MergePlan, area: Area| {
-            plan.applied.iter().filter(|item| item.area == area).count()
-        };
-        self.plan.counts.content = applied_in(&self.plan, Area::Content);
-        self.plan.counts.files = applied_in(&self.plan, Area::File);
-        self.plan.counts.config_keys = applied_in(&self.plan, Area::Config);
-        self.plan.counts.conflicts = self.plan.conflicts.len();
-        self.plan.counts.not_applicable = self.plan.not_applicable.len();
         if self.unchecked_added > 0
             && self.plan.platform_change.changes_game_or_loader()
         {
@@ -828,7 +752,6 @@ struct KeyIndexes {
 
 impl KeyIndexes {
     fn build(
-        path: &str,
         format: ConfigFormat,
         base: Option<&str>,
         theirs: &str,
@@ -838,17 +761,9 @@ impl KeyIndexes {
             return None;
         }
         let base_index = match base {
-            Some(text) => {
-                if ConfigFormat::detect(path, text) != Some(format) {
-                    return None;
-                }
-                keys::index(format, text)?
-            }
+            Some(text) => keys::index(format, text)?,
             None => KeyIndex::default(),
         };
-        if ConfigFormat::detect(path, theirs) != Some(format) {
-            return None;
-        }
         Some(Self {
             base: base_index,
             theirs: keys::index(format, theirs)?,
@@ -1033,14 +948,6 @@ fn hunk_conflict(
         base,
         theirs,
         mine,
-        default: Choice::Mine,
-        hunk: (!secret).then(|| {
-            ConflictHunk::limited(
-                &hunk.base_lines,
-                &hunk.theirs_lines,
-                &hunk.mine_lines,
-            )
-        }),
     }
 }
 

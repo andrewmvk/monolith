@@ -9,7 +9,6 @@ use super::text::keys::{self, KeyIndex, is_secret_text};
 use super::text::lines::TextLines;
 use crate::ssh::content::model::file_name;
 use std::collections::{BTreeMap, BTreeSet};
-use std::ops::Range;
 
 const CONTEXT_LINES: usize = 2;
 
@@ -37,10 +36,6 @@ pub fn derive(baseline: &Snapshot, mine: &Mine) -> Vec<DerivedRecord> {
     records
 }
 
-fn enabled_text(enabled: bool) -> &'static str {
-    if enabled { "enabled" } else { "disabled" }
-}
-
 fn content_record(
     kind: RecordKind,
     item: &ContentItem,
@@ -60,7 +55,6 @@ fn content_record(
         detail: RecordDetail {
             dependency: item.dependency,
             disabled: kind == RecordKind::ContentAdded && !item.enabled,
-            ..RecordDetail::default()
         },
         modified: None,
     }
@@ -92,25 +86,12 @@ fn derive_content(baseline: &Snapshot, mine: &Mine) -> Vec<DerivedRecord> {
                 None,
             )),
             (Some(b), Some(m)) => {
-                if b.enabled != m.enabled {
-                    let kind = if m.enabled {
-                        RecordKind::ContentEnabled
-                    } else {
-                        RecordKind::ContentDisabled
-                    };
+                for change in b.state_changes(m) {
                     records.push(content_record(
-                        kind,
+                        change.kind,
                         m,
-                        Some(enabled_text(b.enabled).to_owned()),
-                        Some(enabled_text(m.enabled).to_owned()),
-                    ));
-                }
-                if b.side != m.side {
-                    records.push(content_record(
-                        RecordKind::ContentSideChanged,
-                        m,
-                        Some(b.side.as_str().to_owned()),
-                        Some(m.side.as_str().to_owned()),
+                        Some(change.before.to_owned()),
+                        Some(change.after.to_owned()),
                     ));
                 }
             }
@@ -192,29 +173,22 @@ fn derive_edit(
     let (Some(base_text), Some(mine_text)) = (&base.text, &mine.text) else {
         return whole_file();
     };
-    let Some(format) = ConfigFormat::detect(path, mine_text) else {
+    let Some(format) = ConfigFormat::detect(path) else {
         return whole_file();
     };
-    let mut unparsable = false;
     if format.is_structured()
-        && ConfigFormat::detect(path, base_text) == Some(format)
-    {
-        match (
+        && let (Some(base_index), Some(mine_index)) = (
             keys::index(format, base_text),
             keys::index(format, mine_text),
-        ) {
-            (Some(base_index), Some(mine_index)) => {
-                let records =
-                    key_records(path, &base_index, &mine_index, mine.modified);
-                if !records.is_empty() {
-                    return records;
-                }
-            }
-            _ => unparsable = true,
+        )
+    {
+        let records =
+            key_records(path, &base_index, &mine_index, mine.modified);
+        if !records.is_empty() {
+            return records;
         }
     }
-    let records =
-        line_records(path, base_text, mine_text, unparsable, mine.modified);
+    let records = line_records(path, base_text, mine_text, mine.modified);
     if records.is_empty() {
         whole_file()
     } else {
@@ -242,7 +216,6 @@ fn key_records(
             (Some(b), None) => (ConfigChange::Removed, Some(&b.value), None),
             _ => continue,
         };
-        let lines = after.and_then(|entry| entry.lines.clone());
         records.push(DerivedRecord {
             kind: RecordKind::ConfigKeyChanged,
             area: Area::Config,
@@ -253,12 +226,7 @@ fn key_records(
             label: key.clone(),
             before: before_text.map(|text| RecordValue::for_key(key, text)),
             after: after_text.map(|text| RecordValue::for_key(key, text)),
-            detail: RecordDetail {
-                masked: is_secret_text(key),
-                line_start: lines.as_ref().map(|range| range.start),
-                line_end: lines.as_ref().map(|range| range.end),
-                ..RecordDetail::default()
-            },
+            detail: RecordDetail::default(),
             modified,
         });
     }
@@ -293,7 +261,6 @@ fn line_records(
     path: &str,
     base_text: &str,
     mine_text: &str,
-    unparsable: bool,
     modified: Option<i64>,
 ) -> Vec<DerivedRecord> {
     let base = TextLines::parse(base_text).lines;
@@ -321,7 +288,6 @@ fn line_records(
             })
         };
         let end = region.base.end.max(region.base.start + 1);
-        let span: Range<usize> = region.other.clone();
         records.push(DerivedRecord {
             kind: RecordKind::ConfigLinesChanged,
             area: Area::Config,
@@ -337,13 +303,7 @@ fn line_records(
             ),
             before: value(before_lines),
             after: value(after_lines),
-            detail: RecordDetail {
-                masked: secret,
-                unparsable,
-                line_start: Some(span.start),
-                line_end: Some(span.end),
-                ..RecordDetail::default()
-            },
+            detail: RecordDetail::default(),
             modified,
         });
     }
@@ -539,7 +499,6 @@ mod tests {
         let records = derive(&base, &mine);
         assert_eq!(records.len(), 1);
         let record = &records[0];
-        assert!(record.detail.masked);
         let (
             Some(RecordValue::Masked { fingerprint: a }),
             Some(RecordValue::Masked { fingerprint: b }),
@@ -584,7 +543,6 @@ mod tests {
         mine.insert_file("config/a.toml", FileItem::from_text("a = = 1\n"));
         let records = derive(&base, &mine);
         assert_eq!(kinds(&records), [RecordKind::ConfigLinesChanged]);
-        assert!(records[0].detail.unparsable);
     }
 
     #[test]

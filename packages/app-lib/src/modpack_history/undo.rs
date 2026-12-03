@@ -37,6 +37,7 @@ pub enum UndoFailure {
     ContentNotReinstallable,
     KeySharesLinesWithOthers,
     FileTextUnavailable,
+    FileNotInPack,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -336,7 +337,7 @@ fn revert_key(
     mine_text: &str,
     key: &str,
 ) -> Result<(String, UndoAction), UndoFailure> {
-    let format = ConfigFormat::detect(path, mine_text)
+    let format = ConfigFormat::detect(path)
         .filter(|format| format.is_structured())
         .ok_or(UndoFailure::KeySharesLinesWithOthers)?;
     let base_index = keys::index(format, base_text)

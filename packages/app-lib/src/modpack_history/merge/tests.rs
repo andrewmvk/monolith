@@ -59,8 +59,6 @@ fn content_pack_updates_an_untouched_item() {
     );
     assert_eq!(result_version(&plan, "a").as_deref(), Some("2"));
     assert_eq!(outcomes(&plan.applied), [Outcome::PackUpdated]);
-    assert_eq!(plan.counts.content, 1);
-    assert!(plan.touched_paths.contains("mods/a.jar"));
 }
 
 #[test]
@@ -102,7 +100,6 @@ fn content_user_already_has_the_new_version() {
     );
     assert_eq!(result_version(&plan, "a").as_deref(), Some("2"));
     assert!(plan.applied.is_empty());
-    assert!(plan.touched_paths.is_empty());
 }
 
 #[test]
@@ -140,7 +137,6 @@ fn content_pack_removes_an_item_the_user_changed() {
             .all(|entry| entry.reason
                 == NotApplicableReason::TargetRemovedByPack)
     );
-    assert_eq!(plan.counts.not_applicable, 2);
 }
 
 #[test]
@@ -153,7 +149,6 @@ fn content_user_removal_stays_when_the_pack_keeps_or_updates_the_item() {
         );
         assert_eq!(plan.content[&id_of("a")], None);
         assert_eq!(outcomes(&plan.kept), [Outcome::YourRemovalKept]);
-        assert!(plan.touched_paths.is_empty());
     }
 }
 
@@ -260,7 +255,6 @@ fn files_pack_changes_a_file_the_user_did_not_edit() {
         Some(FileResolution::Pack)
     );
     assert_eq!(outcomes(&plan.applied), [Outcome::PackUpdated]);
-    assert!(plan.touched_paths.contains("config/a.toml"));
 }
 
 #[test]
@@ -275,7 +269,6 @@ fn files_user_edit_is_kept_when_the_pack_did_not_change_it() {
         Some(FileResolution::Keep)
     );
     assert_eq!(outcomes(&plan.kept), [Outcome::YourChangeKept]);
-    assert!(plan.touched_paths.is_empty());
 }
 
 #[test]
@@ -295,7 +288,6 @@ fn files_both_edited_text_files_merge_by_lines() {
     assert_eq!(plan.applied.len(), 1);
     assert_eq!(plan.applied[0].key_path.as_deref(), Some("a.x"));
     assert_eq!(plan.applied[0].area, Area::Config);
-    assert_eq!(plan.counts.config_keys, 1);
 }
 
 #[test]
@@ -376,7 +368,6 @@ fn files_pack_adds_a_file() {
         Some(FileResolution::Keep)
     );
     assert!(same.conflicts.is_empty());
-    assert!(same.touched_paths.is_empty());
 }
 
 #[test]
@@ -427,7 +418,6 @@ fn files_user_removal_against_a_pack_change_conflicts() {
         resolution(&chosen, "config/a.toml"),
         Some(FileResolution::Pack)
     );
-    assert!(chosen.touched_paths.contains("config/a.toml"));
 }
 
 #[test]
@@ -473,8 +463,6 @@ fn text_key_conflict_is_labelled_with_the_key_and_takes_a_choice() {
     assert_eq!(conflict.base.text.as_deref(), Some("1"));
     assert_eq!(conflict.theirs.text.as_deref(), Some("5"));
     assert_eq!(conflict.mine.text.as_deref(), Some("6"));
-    assert_eq!(conflict.default, Choice::Mine);
-    assert!(conflict.hunk.is_some());
     assert_eq!(resolution(&plan, path), Some(FileResolution::Keep));
 
     let mut choices = Choices::new();
@@ -522,7 +510,6 @@ fn text_clean_merge_that_breaks_the_keys_becomes_a_file_conflict() {
     let mine = "{\n  \"a\": {\n    \"v\": 5\n  }\n}\n";
     let plan = merge_one("config/a.json", base, theirs, mine, &Choices::new());
     assert_eq!(plan.conflicts.len(), 1);
-    assert!(plan.conflicts[0].hunk.is_none());
     assert_eq!(plan.conflicts[0].area, Area::File);
     assert_eq!(
         resolution(&plan, "config/a.json"),
@@ -537,7 +524,6 @@ fn text_two_inserted_entries_that_duplicate_a_key_become_a_file_conflict() {
     let mine = "{\n  \"b\": 3,\n  \"a\": 1,\n  \"c\": 2\n}\n";
     let plan = merge_one("config/a.json", base, theirs, mine, &Choices::new());
     assert_eq!(plan.conflicts.len(), 1);
-    assert!(plan.conflicts[0].hunk.is_none());
     assert_eq!(
         resolution(&plan, "config/a.json"),
         Some(FileResolution::Keep)
@@ -586,9 +572,8 @@ fn text_plain_conflicts_are_labelled_with_line_ranges() {
     assert_eq!(plan.conflicts[0].label, "motd.txt lines 2-2");
     assert_eq!(plan.conflicts[0].key_path, None);
     assert_eq!(plan.conflicts[0].area, Area::File);
-    let hunk = plan.conflicts[0].hunk.clone().unwrap();
-    assert_eq!(hunk.theirs_lines, ["TWO"]);
-    assert_eq!(hunk.mine_lines, ["two!"]);
+    assert_eq!(plan.conflicts[0].theirs.text.as_deref(), Some("TWO"));
+    assert_eq!(plan.conflicts[0].mine.text.as_deref(), Some("two!"));
 }
 
 #[test]
@@ -605,7 +590,6 @@ fn text_secret_conflicts_show_no_values() {
     assert!(
         conflict.base.masked && conflict.theirs.masked && conflict.mine.masked
     );
-    assert!(conflict.hunk.is_none());
     let shown = format!("{conflict:?}");
     assert!(!shown.contains("=b") && !shown.contains("=c"));
 }
@@ -632,7 +616,6 @@ fn text_more_than_fifty_hunks_make_the_file_one_conflict() {
         &Choices::new(),
     );
     assert_eq!(plan.conflicts.len(), 1);
-    assert!(plan.conflicts[0].hunk.is_none());
 }
 
 #[test]
@@ -666,4 +649,40 @@ fn scripts_are_not_line_merged() {
         resolution(&plan, "scripts/a.zs"),
         Some(FileResolution::Keep)
     );
+}
+
+#[test]
+fn files_a_whole_file_conflict_masks_a_file_with_a_secret_line() {
+    let base =
+        snapshot(&[], &[("server.properties", "rcon.password=a\nport=1\n")]);
+    let theirs =
+        snapshot(&[], &[("server.properties", "rcon.password=b\nport=2\n")]);
+    let mine = mine_of(&[], &[]);
+    let plan = run(&base, &theirs, &mine);
+    assert_eq!(plan.conflicts.len(), 1);
+    let conflict = &plan.conflicts[0];
+    assert!(conflict.theirs.masked);
+    assert!(conflict.theirs.text.is_none());
+    assert!(!format!("{conflict:?}").contains("=b"));
+}
+
+#[test]
+fn content_a_manual_download_the_user_supplied_is_pack_content_not_an_addition()
+{
+    let mut manual = mod_item("m", "1");
+    manual.unavailable = true;
+    let base = snapshot(&[manual.clone()], &[]);
+    let mine = mine_of(&[mod_item("m", "1")], &[]);
+
+    let still_listed = snapshot(&[manual], &[]);
+    let plan = run(&base, &still_listed, &mine);
+    assert!(plan.kept.is_empty());
+    assert!(plan.applied.is_empty());
+    assert!(plan.content.is_empty());
+
+    let dropped = snapshot(&[], &[]);
+    let plan = run(&base, &dropped, &mine);
+    assert!(plan.kept.is_empty());
+    assert_eq!(outcomes(&plan.applied), [Outcome::PackRemoved]);
+    assert_eq!(plan.content[&id_of("m")], None);
 }

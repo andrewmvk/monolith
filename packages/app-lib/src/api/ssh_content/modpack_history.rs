@@ -156,19 +156,18 @@ impl Workspace for SshWorkspace {
         Ok(found)
     }
 
-    async fn read(&self, path: &str, limit: u64) -> crate::Result<FileRead> {
-        let Some(status) =
-            skip_unreachable(self.client.file_status(path).await, None)?
-        else {
-            return Ok(FileRead::Missing);
-        };
-        if status.size > limit {
-            return Ok(FileRead::TooLarge { size: status.size });
+    async fn read(
+        &self,
+        file: &FileStat,
+        limit: u64,
+    ) -> crate::Result<FileRead> {
+        if file.size > limit {
+            return Ok(FileRead::TooLarge { size: file.size });
         }
         let digest = skip_unreachable(
             self.client
                 .digest_file(
-                    path,
+                    &file.path,
                     MAX_TEXT_BYTES as u64,
                     &CancellationToken::new(),
                     &|_| {},
@@ -184,7 +183,7 @@ impl Workspace for SshWorkspace {
             Some(text) => FileRead::Text(text.to_owned()),
             None => FileRead::Binary {
                 sha512: digest.sha512,
-                size: status.size,
+                size: file.size,
             },
         })
     }

@@ -61,9 +61,8 @@ import {
 import { useQuery } from '@tanstack/vue-query'
 import { computed, ref } from 'vue'
 
-import ChangeGroupCard from '@/features/server-invites/change-group.vue'
-import type { ConfigChoice } from '@/features/server-invites/config-apply'
-import type { ModpackChoices, ModpackVersionInfo } from '@/platform/app-lib/modpack-history/types'
+import type { ModpackChoices } from '@/platform/app-lib/modpack-history/types'
+import ChangeGroupCard from '@/shared/components/change-groups/change-group.vue'
 
 import { buildPreviewGroups } from './change-rows'
 import type { ModpackReview, ModpackReviewRequest } from './context'
@@ -75,7 +74,7 @@ const automaticInstances = useAutomaticInstanceUpdates()
 
 const modal = ref<InstanceType<typeof ContentDiffModal>>()
 const request = ref<ModpackReviewRequest>()
-const choices = ref<Record<string, ConfigChoice>>({})
+const choices = ref<ModpackChoices>({})
 const noDiffs: ContentDiffItem[] = []
 
 const messages = defineMessages({
@@ -91,11 +90,6 @@ const messages = defineMessages({
 	},
 })
 
-function versionName(version: ModpackVersionInfo) {
-	if (version.label) return version.label
-	return version.version_key.length <= 16 ? version.version_key : null
-}
-
 const packName = computed(() => request.value?.packName ?? '')
 const groups = computed(() =>
 	request.value ? buildPreviewGroups(request.value.preview, formatMessage) : [],
@@ -107,19 +101,11 @@ const warnings = computed(
 const versionChange = computed(() => {
 	const preview = request.value?.preview
 	if (!preview) return null
-	const from = versionName(preview.from)
-	const to = versionName(preview.to)
+	const from = preview.from.label
+	const to = preview.to.label
 	if (from && to) return `${from} → ${to}`
 	return to ?? from
 })
-
-function toChoices(): ModpackChoices {
-	const picked: ModpackChoices = {}
-	for (const [id, choice] of Object.entries(choices.value)) {
-		picked[id] = choice === 'owner' ? 'theirs' : 'mine'
-	}
-	return picked
-}
 
 function open(next: ModpackReviewRequest) {
 	request.value = next
@@ -131,7 +117,7 @@ function open(next: ModpackReviewRequest) {
 
 function confirmUpdate() {
 	const current = request.value
-	if (current) void current.confirm(toChoices()).catch(() => undefined)
+	if (current) void current.confirm(choices.value).catch(() => undefined)
 }
 
 const review: ModpackReview = { open }

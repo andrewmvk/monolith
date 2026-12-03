@@ -221,13 +221,16 @@ pub trait BackupSource: Send + Sync {
     async fn read(&self, path: &str) -> crate::Result<Option<Vec<u8>>>;
 }
 
+/// Puts back the files of `steps` and returns the ones that could not be
+/// restored because neither the backup nor the step has a copy of them.
 pub async fn restore_instance_customizations(
     workspace: &dyn EditableWorkspace,
     steps: &InstanceSteps,
     backup: &dyn BackupSource,
-) -> crate::Result<()> {
+) -> crate::Result<Vec<String>> {
     let effect = workspace.base_effect();
     let mut writes = Vec::new();
+    let mut missing = Vec::new();
     let restores = steps.restore_files.iter().filter(|_| {
         effect.overwrites_pack_files || effect.removes_old_pack_files
     });
@@ -241,6 +244,7 @@ pub async fn restore_instance_customizations(
                         "the backup has no copy of {}, so the pack's file stays",
                         file.path
                     );
+                    missing.push(file.path.clone());
                     continue;
                 }
             },
@@ -263,7 +267,7 @@ pub async fn restore_instance_customizations(
     if !steps.content.is_empty() {
         workspace.apply_content(steps.content.clone()).await?;
     }
-    Ok(())
+    Ok(missing)
 }
 
 #[cfg(test)]

@@ -4,10 +4,10 @@ use tauri::Runtime;
 use tauri::ipc::Channel;
 use theseus::pack_history::{
     InstanceUpdateOutcome, InstanceUpdateRequest, OwnerHistory, OwnerRef,
-    ServerUpdateOutcome, ServerUpdateRequest, UndoResult, UpdateCheck,
-    UpdateMode, UpdatePreview, UpdateSource,
+    ServerUpdateRequest, UndoResult, UpdateCheck, UpdateMode, UpdatePreview,
+    UpdateSource,
 };
-use theseus::ssh_content::TransferProgress;
+use theseus::ssh_content::{ModpackInstallReport, TransferProgress};
 
 pub fn init<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
     tauri::plugin::Builder::new("modpack-history")
@@ -76,7 +76,7 @@ pub async fn modpack_history_apply_server_update<R: Runtime>(
     request: ServerUpdateRequest,
     operation_id: String,
     on_progress: Channel<TransferProgress>,
-) -> Result<ServerUpdateOutcome> {
+) -> Result<ModpackInstallReport> {
     let guard = OperationGuard::new(&window, &operations, operation_id);
     Ok(theseus::pack_history::apply_server_update(
         server_id,

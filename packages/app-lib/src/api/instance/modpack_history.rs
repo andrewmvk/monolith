@@ -330,9 +330,13 @@ impl Workspace for InstanceWorkspace {
         )
     }
 
-    async fn read(&self, path: &str, limit: u64) -> crate::Result<FileRead> {
+    async fn read(
+        &self,
+        file: &FileStat,
+        limit: u64,
+    ) -> crate::Result<FileRead> {
         let root = self.root.clone();
-        let path = path.to_owned();
+        let path = file.path.clone();
         tokio::task::spawn_blocking(move || read_file(&root, &path, limit))
             .await?
     }

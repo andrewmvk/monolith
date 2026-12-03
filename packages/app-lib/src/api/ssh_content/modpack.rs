@@ -6,7 +6,8 @@
 //! changed to another version or unlinked.
 use super::change::remove_entry;
 use super::install::{download_progress, primary_file};
-use super::refresh::{commit, load_server, lock, refresh};
+use super::modpack_update::{SafeChange, touched_by_pack, with_safety_backup};
+use super::refresh::{commit, level_name, load_server, lock, refresh};
 use super::share::import_pack_from;
 use super::{ProgressCallback, TransferProgress};
 use crate::api::pack::install_from::{
@@ -29,7 +30,9 @@ use crate::ssh::content::reconcile::Entry;
 use crate::ssh::install::source::platform_for;
 use crate::ssh::sftp::check_cancelled;
 use crate::state::ssh_servers;
-use crate::state::ssh_servers::{SshModpackSource, SshServerModpack};
+use crate::state::ssh_servers::{
+    SshModpackSource, SshServer, SshServerModpack,
+};
 use crate::state::{CachedEntry, State};
 use crate::util::fetch;
 use serde::{Deserialize, Serialize};
@@ -39,7 +42,7 @@ use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 
 /// Where the modpack comes from.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ModpackSourceRequest {
     Modrinth {
@@ -377,6 +380,7 @@ async fn remove_existing(
     state: &State,
     id: &str,
     replace: ReplaceContent,
+    keep: &[String],
 ) -> crate::Result<()> {
     if replace == ReplaceContent::Keep {
         return Ok(());
@@ -390,6 +394,7 @@ async fn remove_existing(
             replace == ReplaceContent::All || entry.row.from_modpack
         })
         .map(|entry| entry.file.path.clone())
+        .filter(|path| !keep.contains(path))
         .collect();
     let mut touched = Vec::new();
     let result: crate::Result<()> = async {
@@ -406,6 +411,28 @@ async fn remove_existing(
         commit(state, id, &refreshed, &touched).await
     };
     result.and(committed)
+}
+
+/// The paths of the content that `replace` removes, as they are before the
+/// pack is put on the server.
+async fn replaced_paths(
+    state: &State,
+    id: &str,
+    replace: ReplaceContent,
+) -> crate::Result<Vec<String>> {
+    if replace == ReplaceContent::Keep {
+        return Ok(Vec::new());
+    }
+    let _guard = lock(id).await;
+    let refreshed = refresh(state, id).await?;
+    Ok(refreshed
+        .entries
+        .iter()
+        .filter(|entry| {
+            replace == ReplaceContent::All || entry.row.from_modpack
+        })
+        .map(|entry| entry.file.path.clone())
+        .collect())
 }
 
 /// Marks the content at `paths`, and only that, as having come with the
@@ -488,6 +515,58 @@ pub(crate) struct PlatformOutcome {
     pub loader_unsupported: Option<UnsupportedReason>,
 }
 
+/// The Minecraft version and loader a pack asks the server to run.
+struct PlatformGoal {
+    game_version: String,
+    loader: String,
+    loader_version: Option<String>,
+}
+
+impl PlatformGoal {
+    fn of(index: &PackFormat) -> crate::Result<Self> {
+        let game_version = index
+            .dependencies
+            .get(&PackDependency::Minecraft)
+            .cloned()
+            .ok_or_else(|| {
+                input_error(
+                    "this modpack does not say which Minecraft version it is for",
+                )
+            })?;
+        let (loader, loader_version) = match loader_of(&index.dependencies) {
+            Some((name, version)) => (name.to_owned(), Some(version)),
+            None => ("vanilla".to_owned(), None),
+        };
+        Ok(Self {
+            game_version,
+            loader,
+            loader_version,
+        })
+    }
+
+    fn is_recorded_for(&self, server: &SshServer) -> bool {
+        server.loader.as_deref() == Some(self.loader.as_str())
+            && server.game_version.as_deref()
+                == Some(self.game_version.as_str())
+            && server.loader_version == self.loader_version
+    }
+}
+
+/// The server jar that putting `index` on `server` writes over, if any.
+pub(crate) fn server_jar_replaced(
+    server: &SshServer,
+    index: &PackFormat,
+    install_server: bool,
+) -> Option<&'static str> {
+    let goal = PlatformGoal::of(index).ok()?;
+    if !install_server || goal.is_recorded_for(server) {
+        return None;
+    }
+    platform_for(&goal.loader)
+        .ok()
+        .map(|platform| platform.jar_name())
+}
+
 pub(crate) async fn apply_platform(
     state: &State,
     id: &str,
@@ -497,19 +576,13 @@ pub(crate) async fn apply_platform(
     cancel: &CancellationToken,
 ) -> crate::Result<PlatformOutcome> {
     let server = load_server(state, id).await?;
-    let game_version = index
-        .dependencies
-        .get(&PackDependency::Minecraft)
-        .cloned()
-        .ok_or_else(|| {
-            input_error(
-                "this modpack does not say which Minecraft version it is for",
-            )
-        })?;
-    let (loader, loader_version) = match loader_of(&index.dependencies) {
-        Some((name, version)) => (name.to_owned(), Some(version)),
-        None => ("vanilla".to_owned(), None),
-    };
+    let goal = PlatformGoal::of(index)?;
+    let platform_unchanged = goal.is_recorded_for(&server);
+    let PlatformGoal {
+        game_version,
+        loader,
+        loader_version,
+    } = goal;
 
     let change = InstallationChange {
         loader: Some(loader.clone()),
@@ -518,9 +591,6 @@ pub(crate) async fn apply_platform(
     };
     let mut server_jar = None;
     let mut loader_unsupported = None;
-    let platform_unchanged = server.loader.as_deref() == Some(loader.as_str())
-        && server.game_version.as_deref() == Some(game_version.as_str())
-        && server.loader_version == loader_version;
     match platform_for(&loader) {
         Ok(_) if install_server && !platform_unchanged => {
             let installed =
@@ -588,15 +658,39 @@ pub(crate) async fn install_modpack_as(
         loader_unsupported,
     } = platform;
 
-    remove_existing(&state, id, request.replace).await?;
-    let imported = import_pack_from(
-        id,
-        prepared.path.clone(),
-        prepared.curseforge,
-        progress,
-        cancel,
-    )
-    .await?;
+    let replaced = replaced_paths(&state, id, request.replace).await?;
+    let work = async {
+        let imported = import_pack_from(
+            id,
+            prepared.path.clone(),
+            prepared.curseforge,
+            progress.clone(),
+            cancel,
+        )
+        .await?;
+        remove_existing(&state, id, request.replace, &imported.content_paths)
+            .await?;
+        Ok::<_, crate::Error>(imported)
+    };
+    let imported = if request.replace == ReplaceContent::Keep {
+        work.await?
+    } else {
+        let level_name = level_name(id).await?;
+        let touched =
+            touched_by_pack(&prepared.path, &level_name, &replaced).await?;
+        with_safety_backup(
+            SafeChange {
+                state: &state,
+                server_id: id,
+                backup_name: format!("Before modpack {}", index.name),
+                progress: progress.clone(),
+                cancel,
+                touched,
+            },
+            work,
+        )
+        .await?
+    };
 
     let link = linked_modpack(prepared.link.clone(), &index, &request.source);
     ssh_servers::set_modpack(id, Some(&link), &state.pool).await?;

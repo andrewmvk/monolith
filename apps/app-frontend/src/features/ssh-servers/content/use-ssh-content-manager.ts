@@ -7,6 +7,7 @@ import {
 	type ContentItem,
 	type ContentManagerContext,
 	type ContentSide,
+	type ContentSourceKind,
 	type ContentWarningType,
 	defineMessages,
 	type DependencyNode,
@@ -204,8 +205,8 @@ export function useSshContentManager(
 		}
 	}
 
-	const packSourceKind = computed(() =>
-		toValue(server)?.modpack?.source === modrinth ? modrinth_modpack : imported_modpack,
+	const packSourceKind = computed<ContentSourceKind>(() =>
+		toValue(server)?.modpack?.source === 'modrinth' ? 'modrinth_modpack' : 'imported_modpack',
 	)
 
 	function toContentItem(item: SshContentItem): ContentItem {
@@ -273,23 +274,18 @@ export function useSshContentManager(
 	const modpackItems = computed(() =>
 		linkedModpack.value ? allItems.value.filter((item) => item.from_modpack) : [],
 	)
-	const rawItems = allItems
-	const contentItems = computed<ContentItem[]>(() => rawItems.value.map(toContentItem))
+	const contentItems = computed<ContentItem[]>(() => allItems.value.map(toContentItem))
 	const itemsByPath = computed(() => new Map(allItems.value.map((item) => [item.path, item])))
 	const relations = computed(() => buildContentRelations(allItems.value))
 
-	/** The paths of the rows the content table lists. */
-	const listedPaths = computed(() => new Set(rawItems.value.map((item) => item.path)))
-
 	/** What each row is linked to, ready for the pills in the table. Rows without links are absent. */
 	const relationEntries = computed(() => {
-		const listed = listedPaths.value
 		const entries = new Map<string, ContentRelationEntries>()
 		for (const [path, linked] of relations.value) {
 			if (linked.requiredBy.length === 0 && linked.requires.length === 0) continue
 			entries.set(path, {
-				requiredBy: toRelationEntries(linked.requiredBy, listed),
-				requires: toRelationEntries(linked.requires, listed),
+				requiredBy: toRelationEntries(linked.requiredBy),
+				requires: toRelationEntries(linked.requires),
 			})
 		}
 		return entries
@@ -300,7 +296,7 @@ export function useSshContentManager(
 	}
 
 	function dependentEntries(losses: ContentSideLoss[]) {
-		return toRelationEntries(affectedDependents(relations.value, losses), listedPaths.value)
+		return toRelationEntries(affectedDependents(relations.value, losses))
 	}
 
 	const modpackProject = useSshModpackProject(server)
