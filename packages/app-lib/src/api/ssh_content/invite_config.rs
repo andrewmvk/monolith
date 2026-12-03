@@ -43,12 +43,6 @@ struct Listed {
     size: u64,
 }
 
-struct Inspected {
-    path: String,
-    size: u64,
-    eligibility: Eligibility,
-}
-
 fn remote_path(path: &str) -> String {
     join(CONFIG_ROOT, path)
 }
@@ -95,10 +89,20 @@ async fn list_config_files(
     Ok((files, truncated))
 }
 
+/// Whether a file of the server may be published as a config file, from what
+/// its listing says. That it is text is checked when it is read to publish.
+fn eligibility_of(file: &Listed) -> Eligibility {
+    if !is_config_path(&file.path) || !has_text_extension(&file.path) {
+        Eligibility::NotText
+    } else if file.size > MAX_FILE_BYTES {
+        Eligibility::TooLarge
+    } else {
+        Eligibility::Ok
+    }
+}
+
 fn is_candidate(file: &Listed) -> bool {
-    is_config_path(&file.path)
-        && has_text_extension(&file.path)
-        && file.size <= MAX_FILE_BYTES
+    eligibility_of(file) == Eligibility::Ok
 }
 
 async fn read_text(
@@ -127,34 +131,12 @@ async fn read_text(
     }
 }
 
-async fn inspect(
-    client: &SftpClient,
-    file: Listed,
-) -> crate::Result<Inspected> {
-    let Listed { path, size } = file;
-    let eligibility = if !is_config_path(&path) || !has_text_extension(&path) {
-        Eligibility::NotText
-    } else if size > MAX_FILE_BYTES {
-        Eligibility::TooLarge
-    } else {
-        match read_text(client, &path).await? {
-            Ok(_) => Eligibility::Ok,
-            Err(eligibility) => eligibility,
-        }
-    };
-    Ok(Inspected {
-        path,
-        size,
-        eligibility,
-    })
-}
-
 pub(super) async fn load_selection(
     pool: &SqlitePool,
     id: &str,
 ) -> crate::Result<ConfigSelection> {
     Ok(ConfigSelection::parse(
-        ssh_servers::config_bundle(id, pool).await?.as_deref(),
+        ssh_servers::config_selection(id, pool).await?.as_deref(),
     ))
 }
 
@@ -163,7 +145,7 @@ async fn store_selection(
     id: &str,
     selection: &ConfigSelection,
 ) -> crate::Result<()> {
-    ssh_servers::set_config_bundle(id, &selection.to_json()?, pool).await
+    ssh_servers::set_config_selection(id, &selection.to_json()?, pool).await
 }
 
 #[tracing::instrument]
@@ -171,30 +153,19 @@ pub async fn config_review(id: &str) -> crate::Result<ConfigReview> {
     let state = State::get().await?;
     load_server(&state, id).await?;
     let selection = load_selection(&state.pool, id).await?;
-    let (inspected, truncated) =
+    let (listed, truncated) =
         with_client(id, Retry::Safe, |client| async move {
-            let (listed, truncated) = list_config_files(&client).await?;
-            let client = &client;
-            let inspected: Vec<crate::Result<Inspected>> =
-                futures::stream::iter(listed)
-                    .map(|file| inspect(client, file))
-                    .buffered(READ_CONCURRENCY)
-                    .collect()
-                    .await;
-            Ok((
-                inspected.into_iter().collect::<crate::Result<Vec<_>>>()?,
-                truncated,
-            ))
+            list_config_files(&client).await
         })
         .await?;
-    let files = inspected
+    let files = listed
         .into_iter()
         .map(|file| ConfigCandidate {
             is_new: selection.is_new(&file.path),
             selected: selection.selected.contains(&file.path),
+            eligibility: eligibility_of(&file),
             path: file.path,
             size: file.size,
-            eligibility: file.eligibility,
         })
         .collect();
     Ok(ConfigReview {
@@ -357,7 +328,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn remembering_a_publication_keeps_a_selection_saved_meanwhile() {
+    async fn remembering_a_publication_keeps_the_saved_selection() {
         let pool = pool_with_server().await;
         store_selection(
             &pool,

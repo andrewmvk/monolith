@@ -1,4 +1,8 @@
-import type { ConfigChange, InviteDiff } from '@/platform/app-lib/server-invites/types'
+import type {
+	ConfigChange,
+	ConfigConflictReason,
+	InviteDiff,
+} from '@/platform/app-lib/server-invites/types'
 
 import { splitConfigPath } from './change-summary'
 
@@ -20,6 +24,7 @@ export interface ChangeRow {
 	external: boolean
 	dependency: boolean
 	conflict: boolean
+	reason: ConfigConflictReason | null
 	configPath: string | null
 }
 
@@ -48,6 +53,7 @@ const blankRow = {
 	external: false,
 	dependency: false,
 	conflict: false,
+	reason: null,
 	configPath: null,
 } satisfies Omit<ChangeRow, 'id' | 'item' | 'change'>
 
@@ -104,6 +110,7 @@ function configRow(change: ConfigChange): ChangeRow {
 		shortFolder,
 		fullPath: `config/${change.path}`,
 		conflict: change.conflict,
+		reason: change.reason,
 		configPath: change.path,
 	}
 }

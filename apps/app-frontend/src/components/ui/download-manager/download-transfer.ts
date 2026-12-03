@@ -23,6 +23,31 @@ function getDownloadProgress(job: InstallJobSnapshot) {
 	return null
 }
 
+/** Smooths the speed of one transfer from the byte counts it reports. */
+export function createRateTracker() {
+	let previousBytes = 0
+	let previousTime = performance.now()
+	let rate = 0
+	let lastRead = previousTime
+
+	return {
+		/** `counting` is false while the bytes reported are not part of the transfer speed. */
+		update(bytes: number, counting = true) {
+			const now = performance.now()
+			if (!counting || bytes < previousBytes) {
+				rate = 0
+			} else if (bytes > previousBytes) {
+				const sample = ((bytes - previousBytes) * 1000) / Math.max(1, now - previousTime)
+				rate = rate ? rate * 0.6 + sample * 0.4 : sample
+				lastRead = now
+			}
+			previousBytes = bytes
+			previousTime = now
+			return { rate, lastRead }
+		},
+	}
+}
+
 export function createDownloadTransferTracker() {
 	const samples = new Map<string, TransferSample>()
 

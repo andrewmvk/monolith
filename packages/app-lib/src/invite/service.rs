@@ -23,6 +23,9 @@ const KEY_HEADER: &str = "X-Monolith-Key";
 const TIMESTAMP_HEADER: &str = "X-Monolith-Timestamp";
 const SIGNATURE_HEADER: &str = "X-Monolith-Signature";
 const DOCUMENT_SIGNATURE_HEADER: &str = "X-Monolith-Doc-Signature";
+const BUNDLE_HEADER: &str = "X-Monolith-Bundle";
+const TRY_AGAIN_LATER: &str =
+    "the update service did not answer, try again later";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UpdateService {
@@ -173,101 +176,93 @@ fn endpoint(base: &str, id: &str, route: &str) -> crate::Result<url::Url> {
         .map_err(|_| failed("the address of the update service is not valid"))
 }
 
-fn status_error(status: u16) -> crate::Error {
-    failed(match status {
-        413 => "the update service refused the file as too large".to_owned(),
-        429 => "the update service is busy, try again in a minute".to_owned(),
-        401 | 403 | 409 => {
-            format!("the update service did not accept the request ({status})")
-        }
-        code => format!("the update service answered with status {code}"),
-    })
-}
-
 fn network_error(error: reqwest::Error) -> crate::Error {
     failed(error.without_url().to_string())
 }
 
+/// What a publication does to the config files the update service holds
+/// next to the update.
+pub enum BundleChange {
+    Keep,
+    Replace(Vec<u8>),
+    Drop,
+}
+
 async fn signed_write(
     key: &PublishKey,
-    method: Method,
-    route: &str,
     body: Vec<u8>,
-    document_signature: Option<String>,
+    document_signature: String,
+    bundle_header: Option<String>,
 ) -> crate::Result<()> {
     let base = base_url().ok_or_else(|| {
         failed("this build of Monolith has no update service set up")
     })?;
     let service = key.service();
-    let url = endpoint(base, &service.id, route)?;
+    let url = endpoint(base, &service.id, "update")?;
     let timestamp = chrono::Utc::now().timestamp();
     let signature = key.sign(
-        request_message(method.as_str(), url.path(), timestamp, &body)
+        request_message(Method::PUT.as_str(), url.path(), timestamp, &body)
             .as_bytes(),
     );
     let mut request = CLIENT
-        .request(method, url)
+        .put(url)
         .timeout(Duration::from_secs(60))
         .header(KEY_HEADER, &service.public_key)
         .header(TIMESTAMP_HEADER, timestamp.to_string())
         .header(SIGNATURE_HEADER, signature)
+        .header(DOCUMENT_SIGNATURE_HEADER, document_signature)
         .body(body);
-    if let Some(signature) = document_signature {
-        request = request.header(DOCUMENT_SIGNATURE_HEADER, signature);
+    if let Some(value) = bundle_header {
+        request = request.header(BUNDLE_HEADER, value);
     }
     let response = request.send().await.map_err(network_error)?;
-    let status = response.status();
-    if status.is_success() {
+    if response.status().is_success() {
         Ok(())
     } else {
-        tracing::debug!("update service: a write was answered with {status}");
-        Err(status_error(status.as_u16()))
+        Err(failed(TRY_AGAIN_LATER))
     }
 }
 
+/// Publishes an update and, in the same request, what happens to its config
+/// files, so players never see an update that points at files that are gone.
 pub async fn publish_update(
     key: &PublishKey,
     document: Vec<u8>,
+    bundle: BundleChange,
 ) -> crate::Result<()> {
     if document.len() > MAX_DESCRIPTOR_BYTES {
         return Err(failed("the update information is too large"));
     }
     let signature = key.sign_document(&document);
-    signed_write(key, Method::PUT, "update", document, Some(signature)).await
-}
-
-pub async fn put_bundle(
-    key: &PublishKey,
-    archive: Vec<u8>,
-) -> crate::Result<()> {
-    if archive.is_empty() || archive.len() > MAX_ZIP_BYTES {
-        return Err(failed("the config files are too large to publish"));
-    }
-    signed_write(key, Method::PUT, "bundle", archive, None).await
-}
-
-pub async fn delete_bundle(key: &PublishKey) -> crate::Result<()> {
-    signed_write(key, Method::DELETE, "bundle", Vec::new(), None).await
-}
-
-pub async fn touch(key: &PublishKey) -> crate::Result<()> {
-    signed_write(key, Method::POST, "touch", Vec::new(), None).await
+    let (body, bundle_header) = match bundle {
+        BundleChange::Keep => (document, None),
+        BundleChange::Drop => (document, Some("none".to_owned())),
+        BundleChange::Replace(archive) => {
+            if archive.is_empty() || archive.len() > MAX_ZIP_BYTES {
+                return Err(failed(
+                    "the config files are too large to publish",
+                ));
+            }
+            let header = archive.len().to_string();
+            let mut body = document;
+            body.extend_from_slice(&archive);
+            (body, Some(header))
+        }
+    };
+    signed_write(key, body, signature, bundle_header).await
 }
 
 fn signed_descriptor(
     service: &UpdateService,
     body: &[u8],
     signature: Option<&str>,
-) -> crate::Result<Option<UpdateDescriptor>> {
+) -> crate::Result<UpdateDescriptor> {
     if !signature
         .is_some_and(|signature| service.check_document(body, signature))
     {
-        tracing::debug!(
-            "update service: the update is not signed by the owner"
-        );
-        return Ok(None);
+        return Err(failed("the update is not signed by the owner"));
     }
-    UpdateDescriptor::parse(body).map(Some)
+    UpdateDescriptor::parse(body)
 }
 
 fn interpret(
@@ -278,12 +273,29 @@ fn interpret(
 ) -> crate::Result<Option<UpdateDescriptor>> {
     match status {
         404 => Ok(None),
-        200..=299 => signed_descriptor(service, body, signature),
-        code => Err(status_error(code)),
+        200..=299 => signed_descriptor(service, body, signature).map(Some),
+        _ => Err(failed(TRY_AGAIN_LATER)),
     }
 }
 
+/// The update an owner published for the invite, or `None` when there is
+/// none. An update that is not signed by the owner, or that belongs to
+/// another invite, is an error.
 pub async fn fetch_update(
+    service: &UpdateService,
+    invite_id: &str,
+    timeout: Duration,
+) -> crate::Result<Option<UpdateDescriptor>> {
+    let Some(descriptor) = fetch_signed_update(service, timeout).await? else {
+        return Ok(None);
+    };
+    if descriptor.invite_id != invite_id {
+        return Err(failed("the update is for another server"));
+    }
+    Ok(Some(descriptor))
+}
+
+async fn fetch_signed_update(
     service: &UpdateService,
     timeout: Duration,
 ) -> crate::Result<Option<UpdateDescriptor>> {
@@ -341,7 +353,7 @@ async fn get_bundle_bytes(
         return Ok(None);
     }
     if !(200..=299).contains(&status) {
-        return Err(status_error(status));
+        return Err(failed(TRY_AGAIN_LATER));
     }
     let too_large = || failed("the config files are too large");
     if response
@@ -420,13 +432,11 @@ pub async fn fetch_bundle(
                 .and_then(|archive| verified_archive(archive, &reference)))
         },
         move || async move {
-            let descriptor =
-                fetch_update(service, timeout).await?.ok_or_else(|| {
-                    failed("the owner no longer publishes updates")
-                })?;
-            if descriptor.invite_id != invite_id {
-                return Err(failed("the update is for another server"));
-            }
+            let descriptor = fetch_update(service, invite_id, timeout)
+                .await?
+                .ok_or_else(|| {
+                failed("the owner no longer publishes updates")
+            })?;
             Ok(descriptor.config_bundle)
         },
     )
@@ -447,7 +457,6 @@ mod tests {
             game_version: Some("1.21.1".to_owned()),
             loader: None,
             loader_version: None,
-            changelog: None,
             address: None,
             items: Vec::new(),
             config_bundle: None,
@@ -600,19 +609,13 @@ mod tests {
         let read = interpret(&service, 200, Some(&signature), &body).unwrap();
         assert_eq!(read.unwrap().revision, 3);
 
-        assert!(interpret(&service, 200, None, &body).unwrap().is_none());
+        assert!(interpret(&service, 200, None, &body).is_err());
         let mut tampered = body.clone();
         tampered[10] ^= 1;
-        assert!(
-            interpret(&service, 200, Some(&signature), &tampered)
-                .unwrap()
-                .is_none()
-        );
+        assert!(interpret(&service, 200, Some(&signature), &tampered).is_err());
         let (other, _) = PublishKey::generate().unwrap();
         assert!(
-            interpret(&other.service(), 200, Some(&signature), &body)
-                .unwrap()
-                .is_none()
+            interpret(&other.service(), 200, Some(&signature), &body).is_err()
         );
     }
 

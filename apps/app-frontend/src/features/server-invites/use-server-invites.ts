@@ -2,6 +2,7 @@ import {
 	defineMessages,
 	injectNotificationManager,
 	injectPopupNotificationManager,
+	useDebugLogger,
 	useVIntl,
 } from '@modrinth/ui'
 import { useQueryClient } from '@tanstack/vue-query'
@@ -27,7 +28,7 @@ import {
 	checkServerInviteUpdate,
 	getServerInvite,
 	linkServerInvite,
-	listServerInvites,
+	prepareServerInviteUpdate,
 	readServerInvite,
 	stageOwnServerInvite,
 } from '@/platform/app-lib/server-invites/commands'
@@ -66,14 +67,6 @@ const messages = defineMessages({
 	updatedText: {
 		id: 'server-invites.toast.updated-text',
 		defaultMessage: 'Its content now matches revision {revision} of the server.',
-	},
-	updateAvailable: {
-		id: 'server-invites.toast.update-available',
-		defaultMessage: 'Update available for {server}',
-	},
-	updateAvailableText: {
-		id: 'server-invites.toast.update-available-text',
-		defaultMessage: 'Press Play to review what changed before you join.',
 	},
 	updateCheckFailed: {
 		id: 'server-invites.toast.update-check-failed',
@@ -125,13 +118,28 @@ const messages = defineMessages({
 		defaultMessage:
 			'{count, plural, one {# config file} other {# config files}} of {server} could not be written.',
 	},
+	configSkipped: {
+		id: 'server-invites.toast.config-skipped',
+		defaultMessage: 'Some config files were left alone',
+	},
+	configSkippedText: {
+		id: 'server-invites.toast.config-skipped-text',
+		defaultMessage:
+			'{count, plural, one {# config file} other {# config files}} of {server} {count, plural, one {is a link or not a regular file, so it was} other {are links or not regular files, so they were}} not changed.',
+	},
 })
+
+function stagedPathOf(preview: InvitePreview) {
+	if (!preview.staged_path) throw new Error('The invite has not been prepared.')
+	return preview.staged_path
+}
 
 /**
  * Joins self-hosted servers from invites and keeps the instances they made up to date, without any
  * account: invites are files, and updates are fetched from the link an invite carries.
  */
 export function useServerInvites(modals: Ref<InviteModals | undefined>) {
+	const debug = useDebugLogger('ServerInvites')
 	const { formatMessage } = useVIntl()
 	const { handleError, addNotification } = injectNotificationManager()
 	const popupNotifications = injectPopupNotificationManager()
@@ -140,7 +148,6 @@ export function useServerInvites(modals: Ref<InviteModals | undefined>) {
 	const router = useRouter()
 	const instanceLaunch = injectInstanceLaunchState()
 	const { runTracked } = useSshOperationTracker()
-	const notifiedRevisions = new Set<string>()
 	const checking = reactive(new Set<string>())
 
 	function refresh() {
@@ -149,14 +156,14 @@ export function useServerInvites(modals: Ref<InviteModals | undefined>) {
 	}
 
 	async function finishLink(instanceId: string, preview: InvitePreview) {
-		await linkServerInvite(instanceId, preview.staged_path)
+		await linkServerInvite(instanceId, stagedPathOf(preview))
 		await ensureManagedServerWorldExists(instanceId, preview.server_name, preview.address)
 		refresh()
 	}
 
 	async function installNew(preview: InvitePreview) {
 		const job = await install_create_modpack_instance(
-			{ type: 'fromFile', path: preview.staged_path },
+			{ type: 'fromFile', path: stagedPathOf(preview) },
 			{ name: preview.server_name },
 		)
 		const instanceId = installJobInstanceId(job)
@@ -169,7 +176,7 @@ export function useServerInvites(modals: Ref<InviteModals | undefined>) {
 	async function installUpdatePack(instanceId: string, preview: InvitePreview) {
 		const job = await install_pack_to_existing_instance(instanceId, {
 			type: 'fromFile',
-			path: preview.staged_path,
+			path: stagedPathOf(preview),
 		})
 		await wait_for_install_job(appEvents, job.job_id)
 	}
@@ -234,43 +241,58 @@ export function useServerInvites(modals: Ref<InviteModals | undefined>) {
 				type: 'warning',
 			})
 		}
+		if (report.skipped > 0) {
+			addNotification({
+				title: formatMessage(messages.configSkipped),
+				text: formatMessage(messages.configSkippedText, { server, count: report.skipped }),
+				type: 'warning',
+			})
+		}
 		refresh()
 	}
 
+	/**
+	 * Installs an update, then records it as installed whatever happens to its config files, which
+	 * are applied afterwards and keep what they could not apply waiting for a retry.
+	 */
 	async function runUpdate(
 		instanceId: string,
 		preview: InvitePreview,
 		options: { announce?: boolean; config?: ConfigApplyRequest } = {},
 	) {
+		let installed: InvitePreview
 		try {
-			await installUpdatePack(instanceId, preview)
+			installed = preview.staged_path
+				? preview
+				: await prepareServerInviteUpdate(instanceId, preview.revision)
+			await installUpdatePack(instanceId, installed)
+			await finishLink(instanceId, installed)
 		} catch (error) {
 			handleError(toError(error))
 			throw error
 		}
 		if (options.config) {
 			try {
-				await applyConfig(instanceId, preview.server_name, options.config)
+				await applyConfig(instanceId, installed.server_name, options.config)
 			} catch (error) {
 				handleError(toError(error))
 				refresh()
-				return false
 			}
-		}
-		try {
-			await finishLink(instanceId, preview)
-		} catch (error) {
-			handleError(toError(error))
-			throw error
 		}
 		if (options.announce) {
 			addNotification({
-				title: formatMessage(messages.updated, { server: preview.server_name }),
-				text: formatMessage(messages.updatedText, { revision: preview.revision }),
+				title: formatMessage(messages.updated, { server: installed.server_name }),
+				text: formatMessage(messages.updatedText, { revision: installed.revision }),
 				type: 'success',
 			})
 		}
-		return true
+	}
+
+	function installAutomatically(instanceId: string, update: InviteUpdate) {
+		return runUpdate(instanceId, update.preview, {
+			announce: true,
+			config: automaticConfigRequest(update.config),
+		})
 	}
 
 	async function handleFile(path: string) {
@@ -306,7 +328,7 @@ export function useServerInvites(modals: Ref<InviteModals | undefined>) {
 			return true
 		}
 		modals.value?.showUpdate({
-			update: { revision: preview.revision, changelog: null, preview, config: null },
+			update: { revision: preview.revision, preview, config: null },
 			mode: 'update',
 			confirm: () => runUpdate(existing, preview),
 		})
@@ -332,7 +354,7 @@ export function useServerInvites(modals: Ref<InviteModals | undefined>) {
 		let update: InviteUpdate | null
 		checking.add(instanceId)
 		try {
-			update = (await checkServerInviteUpdate(instanceId, false)).update
+			update = (await checkServerInviteUpdate(instanceId)).update
 		} catch (error) {
 			addNotification({
 				title: formatMessage(messages.updateCheckFailed, { server: link.server_name }),
@@ -346,10 +368,7 @@ export function useServerInvites(modals: Ref<InviteModals | undefined>) {
 		if (!update) return true
 		if (link.auto_update) {
 			try {
-				await runUpdate(instanceId, update.preview, {
-					announce: true,
-					config: automaticConfigRequest(update.config),
-				})
+				await installAutomatically(instanceId, update)
 			} catch {
 				return false
 			}
@@ -388,7 +407,7 @@ export function useServerInvites(modals: Ref<InviteModals | undefined>) {
 			}
 			let check: InviteCheck
 			try {
-				check = await checkServerInviteUpdate(instanceId, false)
+				check = await checkServerInviteUpdate(instanceId)
 			} catch (error) {
 				addNotification({
 					title: formatMessage(messages.updateCheckFailed, { server: link.server_name }),
@@ -414,10 +433,7 @@ export function useServerInvites(modals: Ref<InviteModals | undefined>) {
 			}
 			const found = update
 			if (link.auto_update) {
-				await runUpdate(instanceId, found.preview, {
-					announce: true,
-					config: automaticConfigRequest(found.config),
-				}).catch(() => undefined)
+				await installAutomatically(instanceId, found).catch(() => undefined)
 				return
 			}
 			modals.value?.showUpdate({
@@ -452,7 +468,7 @@ export function useServerInvites(modals: Ref<InviteModals | undefined>) {
 			}
 			if (preview.diffs.length > 0) {
 				modals.value?.showUpdate({
-					update: { revision: preview.revision, changelog: null, preview, config: null },
+					update: { revision: preview.revision, preview, config: null },
 					mode: 'play',
 					confirm: async () => {
 						await runUpdate(existing, preview)
@@ -468,35 +484,6 @@ export function useServerInvites(modals: Ref<InviteModals | undefined>) {
 		}
 	}
 
-	/** Looks at every invite whose update link was not looked at for a few hours, and stays quiet otherwise. */
-	async function checkAll() {
-		const links = await listServerInvites()
-		for (const link of links) {
-			if (!link.service_id || checking.has(link.instance_id)) continue
-			const processes = await get_by_instance_id(link.instance_id).catch(() => [])
-			if (Array.isArray(processes) && processes.length) continue
-			const update = (await checkServerInviteUpdate(link.instance_id, true).catch(() => null))
-				?.update
-			if (!update) continue
-			if (link.auto_update) {
-				await runUpdate(link.instance_id, update.preview, {
-					announce: true,
-					config: automaticConfigRequest(update.config),
-				}).catch(() => undefined)
-				continue
-			}
-			const key = `${link.invite_id}:${update.revision}`
-			if (notifiedRevisions.has(key)) continue
-			notifiedRevisions.add(key)
-			addNotification({
-				title: formatMessage(messages.updateAvailable, { server: link.server_name }),
-				text: formatMessage(messages.updateAvailableText),
-				type: 'info',
-			})
-		}
-		return links.length
-	}
-
 	return {
 		handleFile,
 		pickAndJoin,
@@ -505,6 +492,5 @@ export function useServerInvites(modals: Ref<InviteModals | undefined>) {
 		isChecking: (instanceId: string) => checking.has(instanceId),
 		playInstance,
 		playOwnServer,
-		checkAll,
 	}
 }

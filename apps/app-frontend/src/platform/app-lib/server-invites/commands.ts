@@ -33,24 +33,24 @@ export function getServerInviteServerSidePaths(instanceId: string): Promise<stri
 	return invoke('plugin:server-invites|server_invite_server_side_paths', { instanceId })
 }
 
-export function listServerInvites(): Promise<InviteLink[]> {
-	return invoke('plugin:server-invites|server_invite_list')
-}
-
 export function setServerInviteAutoUpdate(instanceId: string, autoUpdate: boolean): Promise<void> {
 	return invoke('plugin:server-invites|server_invite_set_auto_update', { instanceId, autoUpdate })
 }
 
 /**
  * Looks at the update link of an invite and resolves to what it found: the newest published
- * revision, and the update when it is newer. A `background` check leaves invites alone that were
- * looked at recently; one made for Play does not.
+ * revision, and the update when it is newer.
  */
-export function checkServerInviteUpdate(
+export function checkServerInviteUpdate(instanceId: string): Promise<InviteCheck> {
+	return invoke('plugin:server-invites|server_invite_check_update', { instanceId })
+}
+
+/** Builds the pack of a newer revision, once the player confirmed it, so it can be installed. */
+export function prepareServerInviteUpdate(
 	instanceId: string,
-	background: boolean,
-): Promise<InviteCheck> {
-	return invoke('plugin:server-invites|server_invite_check_update', { instanceId, background })
+	revision: number,
+): Promise<InvitePreview> {
+	return invoke('plugin:server-invites|server_invite_prepare_update', { instanceId, revision })
 }
 
 export function getServerInviteState(serverId: string): Promise<InviteState> {
@@ -96,11 +96,6 @@ export function publishServerUpdate(
 		operationId,
 		onProgress: progressChannel(onProgress),
 	})
-}
-
-/** Asks the update service to keep what the server published, when it was not asked for a week. */
-export function refreshServerPublication(serverId: string): Promise<void> {
-	return invoke('plugin:server-invites|server_invite_refresh', { serverId })
 }
 
 export function getServerConfigCandidates(serverId: string): Promise<ConfigReview> {

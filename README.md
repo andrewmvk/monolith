@@ -27,7 +27,7 @@ The fork is meant to follow newer Modrinth commits without losing its features. 
 CurseForge support is switched off unless the build has an API key.
 
 1. Get your own key from CurseForge for this app. Do not reuse a key that belongs to another application.
-2. Put `CURSEFORGE_API_KEY=<your key>` on its own line in `packages/app-lib/.env`. That file is gitignored. **Never commit the key or paste it into an issue, a log or a document.**
+2. Put `CURSEFORGE_API_KEY='<your key>'` on its own line in `packages/app-lib/.env`, in single quotes because the key contains `$` characters. That file is gitignored. **Never commit the key or paste it into an issue, a log or a document.**
 3. Rebuild. The key is compiled into the binary, so share builds only with people you trust. If cargo does not notice an edit to `.env`, touch the file to force a rebuild.
 
 Without the key the app builds and runs normally, and the CurseForge source is disabled with an explanation.

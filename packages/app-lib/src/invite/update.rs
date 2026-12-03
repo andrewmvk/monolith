@@ -12,7 +12,6 @@ use serde::{Deserialize, Serialize};
 
 pub const UPDATE_FORMAT: u32 = 1;
 pub const MAX_DESCRIPTOR_BYTES: usize = 1024 * 1024;
-const MAX_CHANGELOG_CHARS: usize = 4000;
 const MAX_ITEMS: usize = 10_000;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -26,8 +25,6 @@ pub struct UpdateDescriptor {
     pub game_version: Option<String>,
     pub loader: Option<String>,
     pub loader_version: Option<String>,
-    #[serde(default)]
-    pub changelog: Option<String>,
     /// The address players join with. Files published before it existed
     /// have none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -71,12 +68,7 @@ impl UpdateDescriptor {
                 "the server address in the update is not valid",
             ));
         }
-        if descriptor.items.len() > MAX_ITEMS
-            || descriptor
-                .changelog
-                .as_ref()
-                .is_some_and(|text| text.chars().count() > MAX_CHANGELOG_CHARS)
-        {
+        if descriptor.items.len() > MAX_ITEMS {
             return Err(invalid("the update information is damaged"));
         }
         for item in &descriptor.items {
@@ -161,7 +153,6 @@ mod tests {
             game_version: Some("1.21.1".to_owned()),
             loader: Some("fabric".to_owned()),
             loader_version: Some("0.16.0".to_owned()),
-            changelog: Some("New mods".to_owned()),
             address: Some("play.example.com:25566".to_owned()),
             items,
             config_bundle: None,

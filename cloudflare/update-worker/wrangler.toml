@@ -4,11 +4,11 @@ compatibility_date = "2026-11-30"
 
 [[kv_namespaces]]
 binding = "UPDATES"
-id = "b3217abca68149b4961afdb8f54b9b62"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
 
 [[ratelimits]]
 name = "RATE_WRITE"
-namespace_id = "795584"
+namespace_id = "1001"
 
   [ratelimits.simple]
   limit = 10
@@ -16,7 +16,7 @@ namespace_id = "795584"
 
 [[ratelimits]]
 name = "RATE_READ"
-namespace_id = "826779"
+namespace_id = "1002"
 
   [ratelimits.simple]
   limit = 120

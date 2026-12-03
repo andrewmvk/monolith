@@ -143,7 +143,6 @@ import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 
 import ExportModal from '@/components/ui/ExportModal.vue'
-import { refreshServerPublication } from '@/platform/app-lib/server-invites/commands'
 import { provideBreadcrumbParent, useBreadcrumb, useRootBreadcrumb } from '@/shared/breadcrumbs'
 
 import { provideSshInlineBackup } from '../backups/provide-ssh-inline-backup'
@@ -232,14 +231,6 @@ const capabilities = computed(() => (server.value ? describeCapabilities(server.
 const iconSrc = useSshServerIcon(serverId)
 
 const settingsModal = ref<InstanceType<typeof SshServerSettingsModal>>()
-
-watch(
-	serverId,
-	(id) => {
-		if (id) void refreshServerPublication(id).catch(() => undefined)
-	},
-	{ immediate: true },
-)
 
 const exportModal = ref<InstanceType<typeof ExportModal>>()
 const packTransfer = useSshPackTransfer()

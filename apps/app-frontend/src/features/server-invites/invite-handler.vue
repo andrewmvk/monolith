@@ -24,7 +24,6 @@
 				:server-name="serverName"
 				:revision="revision"
 				:installed-revision="installedRevision"
-				:changelog="changelog"
 			/>
 		</template>
 		<template #extra>
@@ -55,7 +54,6 @@ import {
 	defineMessages,
 	useVIntl,
 } from '@modrinth/ui'
-import { useQuery } from '@tanstack/vue-query'
 import { computed, ref } from 'vue'
 
 import type { ConfigPlan, InviteDiff, InviteFile } from '@/platform/app-lib/server-invites/types'
@@ -70,7 +68,6 @@ import {
 import ConfigReplaceConfirm from './config-replace-confirm.vue'
 import CustomFiles from './custom-files.vue'
 import JoinInviteModal from './join-invite-modal.vue'
-import { serverInviteKeys } from './queries'
 import UpdateChanges from './update-changes.vue'
 import UpdateSummary from './update-summary.vue'
 import {
@@ -90,7 +87,6 @@ const updateMode = ref<UpdateMode>('play')
 const serverName = ref('')
 const revision = ref(0)
 const installedRevision = ref<number | null>(null)
-const changelog = ref<string | null>(null)
 const canPlayAsIs = ref(false)
 const replaceModal = ref<InstanceType<typeof ConfigReplaceConfirm>>()
 const configPlan = ref<ConfigPlan>()
@@ -136,7 +132,6 @@ const modals = computed<InviteModals>(() => ({
 		serverName.value = update.preview.server_name
 		revision.value = update.revision
 		installedRevision.value = update.preview.installed_revision
-		changelog.value = update.changelog
 		updateModal.value?.show()
 	},
 }))
@@ -181,13 +176,4 @@ function replaceDismissed() {
 const playWithoutUpdating = () => {
 	runPending(pendingPlayAsIs)
 }
-
-useQuery({
-	queryKey: serverInviteKeys.updates(),
-	queryFn: invites.checkAll,
-	refetchInterval: 60 * 60 * 1000,
-	refetchOnWindowFocus: false,
-	staleTime: 60 * 60 * 1000,
-	retry: false,
-})
 </script>

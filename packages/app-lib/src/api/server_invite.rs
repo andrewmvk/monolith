@@ -10,7 +10,7 @@ use crate::api::pack::install_from::{
 use crate::invite::config_bundle::{self, ConfigBundleRef};
 use crate::invite::config_sync::{self, ConfigState};
 pub use crate::invite::config_sync::{ConfigChoices, ConfigPlan, ConfigReport};
-use crate::invite::diff::{DiffKind, InviteDiff, diff_packs};
+use crate::invite::diff::{InviteDiff, diff_packs};
 use crate::invite::manifest::{
     InviteManifest, ItemLinks, LinkedItem, MANIFEST_FORMAT, curseforge_items,
     is_allowed_icon,
@@ -18,10 +18,11 @@ use crate::invite::manifest::{
 use crate::invite::read::{
     InstalledPack, InviteFile, ReadInvite, is_invite, read_invite,
 };
-use crate::invite::service::{fetch_bundle, fetch_update};
+use crate::invite::service::{UpdateService, fetch_bundle, fetch_update};
 use crate::invite::stage::{
     StagedPack, pack_file_name, remove_old, stage_file,
 };
+use crate::invite::update::UpdateDescriptor;
 use crate::ssh::content::model::Side;
 use crate::ssh::content::pack::{env_for_side, pack_dependency_for};
 use crate::state::State;
@@ -42,12 +43,13 @@ fn input_error(message: impl Into<String>) -> crate::Error {
 #[derive(Debug, Clone, Serialize)]
 pub struct InvitePreview {
     /// The copy of the invite the app owns, which is what gets installed.
-    pub staged_path: PathBuf,
+    /// An update is built only when the player confirms it, so the preview
+    /// of one has none.
+    pub staged_path: Option<PathBuf>,
     pub invite_id: String,
     pub server_name: String,
     pub address: String,
     pub revision: u64,
-    pub service_id: Option<String>,
     pub game_version: Option<String>,
     pub loader: Option<String>,
     pub loader_version: Option<String>,
@@ -55,8 +57,6 @@ pub struct InvitePreview {
     /// CurseForge content its author does not allow to be linked, to get
     /// by hand.
     pub manual: Vec<LinkedItem>,
-    /// Files the invite carries, which an update by link does not change.
-    pub custom_files: usize,
     /// The instance this invite was installed as before, if it was.
     pub instance_id: Option<String>,
     pub installed_revision: Option<u64>,
@@ -68,7 +68,6 @@ pub struct InvitePreview {
 #[derive(Debug, Clone, Serialize)]
 pub struct InviteUpdate {
     pub revision: u64,
-    pub changelog: Option<String>,
     pub preview: InvitePreview,
     pub config: Option<ConfigPlan>,
 }
@@ -82,48 +81,70 @@ pub struct InviteCheck {
     pub update: Option<InviteUpdate>,
 }
 
-fn is_newer_revision(published: u64, installed: u64) -> bool {
-    published > installed
+fn installed_of(row: &InviteLink) -> InstalledPack {
+    serde_json::from_str(&row.installed).unwrap_or_else(|error| {
+        tracing::warn!(
+            "the list of installed files of an invite is damaged: {error}"
+        );
+        InstalledPack::default()
+    })
 }
 
-fn installed_of(row: &InviteLink) -> InstalledPack {
-    serde_json::from_str(&row.installed).unwrap_or_default()
+/// Whether an invite for a server that is already joined comes from the owner
+/// it was joined with. The invite id is known to every player, so only the
+/// key of the update service tells the owner's invite from a copy.
+fn is_same_owner(
+    joined: Option<&InviteLink>,
+    incoming: Option<&UpdateService>,
+) -> bool {
+    match (joined.and_then(InviteLink::service), incoming) {
+        (Some(known), Some(incoming)) => known == *incoming,
+        _ => true,
+    }
+}
+
+fn refuse_other_owner(
+    joined: Option<&InviteLink>,
+    incoming: Option<&UpdateService>,
+) -> crate::Result<()> {
+    if is_same_owner(joined, incoming) {
+        Ok(())
+    } else {
+        Err(input_error(
+            "this invite comes from another owner than the one you joined this server with",
+        ))
+    }
 }
 
 async fn preview_of(
-    staged: &StagedPack,
+    staged: Option<&StagedPack>,
     read: ReadInvite,
     state: &State,
 ) -> crate::Result<InvitePreview> {
     let linked =
         server_invites::get_by_invite(&read.manifest.invite_id, &state.pool)
             .await?;
+    refuse_other_owner(linked.as_ref(), read.manifest.update_service.as_ref())?;
     let diffs = linked
         .as_ref()
         .map(|row| diff_packs(&installed_of(row), &read.installed))
         .unwrap_or_default();
     let manifest = read.manifest;
     Ok(InvitePreview {
-        staged_path: staged.path.clone(),
+        staged_path: staged.map(|staged| staged.path.clone()),
         invite_id: manifest.invite_id,
         server_name: manifest.server_name.trim().to_owned(),
         address: manifest.address.trim().to_owned(),
         revision: manifest.revision,
-        service_id: manifest.update_service.map(|service| service.id),
         game_version: read.installed.game_version.clone(),
         loader: read.installed.loader.clone(),
         loader_version: read.installed.loader_version.clone(),
-        custom_files: read
-            .installed
-            .files
-            .iter()
-            .filter(|f| f.embedded)
-            .count(),
         files: read.installed.files,
         manual: manifest
             .curseforge
             .into_iter()
             .filter(|item| item.url.is_none())
+            .map(LinkedItem::with_trusted_page_url)
             .collect(),
         instance_id: linked.as_ref().map(|row| row.instance_id.clone()),
         installed_revision: linked.as_ref().map(|row| row.revision),
@@ -150,7 +171,7 @@ pub async fn read(path: PathBuf) -> crate::Result<Option<InvitePreview>> {
     let Some(read) = read_invite(&staged.path).await? else {
         return Ok(None);
     };
-    Ok(Some(preview_of(&staged, read, &state).await?))
+    Ok(Some(preview_of(Some(&staged), read, &state).await?))
 }
 
 /// Records that the instance was made from, or updated to, the invite in
@@ -161,8 +182,13 @@ pub async fn link(
     staged_path: PathBuf,
 ) -> crate::Result<InviteLink> {
     let state = State::get().await?;
-    if !staged_path.starts_with(state.directories.invites_dir()) {
-        return Err(input_error("this invite was not read by the app"));
+    let not_read = || input_error("this invite was not read by the app");
+    let staged_path =
+        dunce::canonicalize(&staged_path).map_err(|_| not_read())?;
+    let invites_dir = dunce::canonicalize(state.directories.invites_dir())
+        .map_err(|_| not_read())?;
+    if !staged_path.starts_with(&invites_dir) {
+        return Err(not_read());
     }
     let read = read_invite(&staged_path)
         .await?
@@ -170,6 +196,10 @@ pub async fn link(
     let existing =
         server_invites::get_by_invite(&read.manifest.invite_id, &state.pool)
             .await?;
+    refuse_other_owner(
+        existing.as_ref(),
+        read.manifest.update_service.as_ref(),
+    )?;
     let config_state = if existing
         .as_ref()
         .is_none_or(|row| row.instance_id != instance_id)
@@ -194,8 +224,7 @@ pub async fn link(
             .as_ref()
             .map(|service| service.public_key.clone()),
         revision: read.manifest.revision,
-        auto_update: existing.as_ref().is_some_and(|row| row.auto_update),
-        last_checked: existing.and_then(|row| row.last_checked),
+        auto_update: existing.is_some_and(|row| row.auto_update),
         installed: serde_json::to_string(&read.installed)?,
         config_state: String::new(),
         config_pending: Vec::new(),
@@ -242,11 +271,6 @@ async fn use_pack_icon(
 pub async fn get(instance_id: &str) -> crate::Result<Option<InviteLink>> {
     let state = State::get().await?;
     server_invites::get_by_instance(instance_id, &state.pool).await
-}
-
-pub async fn list() -> crate::Result<Vec<InviteLink>> {
-    let state = State::get().await?;
-    server_invites::list(&state.pool).await
 }
 
 pub async fn set_auto_update(
@@ -322,6 +346,27 @@ pub(crate) fn item_links(items: &[LinkedItem]) -> BTreeMap<String, ItemLinks> {
         .collect()
 }
 
+/// Where a file the invite carried is in the instance now, with the path to
+/// carry it under. A file the player disabled keeps its `.disabled` name, so
+/// an update does not enable it again.
+async fn carried_location(
+    instance_dir: &Path,
+    path: &str,
+) -> Option<(PathBuf, String)> {
+    let enabled = path.trim_end_matches(".disabled");
+    for candidate in [
+        path.to_owned(),
+        enabled.to_owned(),
+        format!("{enabled}.disabled"),
+    ] {
+        let local = instance_dir.join(&candidate);
+        if tokio::fs::try_exists(&local).await.unwrap_or(false) {
+            return Some((local, candidate));
+        }
+    }
+    None
+}
+
 /// Makes the pack that brings an instance to the revision of an
 /// `update.json`: the files it lists, linked, and the files the invite
 /// carried, as they are in the instance now.
@@ -357,7 +402,11 @@ async fn build_update_pack(
     let mut carried = Vec::new();
     let mut embedded = BTreeMap::new();
     for file in installed.files.iter().filter(|file| file.embedded) {
-        let local = instance_dir.join(&file.path);
+        let Some((local, path)) =
+            carried_location(instance_dir, &file.path).await
+        else {
+            continue;
+        };
         let Ok(metadata) = tokio::fs::metadata(&local).await else {
             continue;
         };
@@ -366,7 +415,7 @@ async fn build_update_pack(
         } else {
             "client-overrides"
         };
-        let entry = format!("{folder}/{}", file.path);
+        let entry = format!("{folder}/{path}");
         embedded.insert(entry.clone(), hash_file(&local).await?.sha512);
         carried.push((ReadableContent::Local(local), entry, metadata.len()));
     }
@@ -402,35 +451,61 @@ async fn build_update_pack(
     .await?
 }
 
-/// How long a background check leaves an invite alone after looking at it.
-const BACKGROUND_CHECK_EVERY_SECS: i64 = 4 * 60 * 60;
-/// How long a check made because the player pressed Play may wait for the
-/// update link, so a link that is down never keeps the game from starting.
-const PLAY_CHECK_TIMEOUT: Duration = Duration::from_secs(6);
-const BACKGROUND_CHECK_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long a check may wait for the update link, so a link that is down
+/// never keeps the game from starting.
+const CHECK_TIMEOUT: Duration = Duration::from_secs(6);
+const DESCRIPTOR_TIMEOUT: Duration = Duration::from_secs(20);
+const BUNDLE_TIMEOUT: Duration = Duration::from_secs(60);
 
-/// Whether an invite is to be looked at now. A check the player asked for
-/// by pressing Play always is; a background one waits until the last look is
-/// a few hours old.
-fn is_check_due(last_checked: Option<i64>, now: i64, background: bool) -> bool {
-    if !background {
-        return true;
-    }
-    match last_checked {
-        Some(last) => last > now || now - last >= BACKGROUND_CHECK_EVERY_SECS,
-        None => true,
+/// What an update changes, worked out from its `update.json` and the files
+/// the instance holds now, without building the pack that installs it.
+fn update_preview(
+    row: &InviteLink,
+    descriptor: &UpdateDescriptor,
+) -> InvitePreview {
+    let installed = installed_of(row);
+    let mut next = descriptor.installed_pack();
+    next.files
+        .extend(installed.files.iter().filter(|file| file.embedded).cloned());
+    next.files.sort_by(|a, b| a.path.cmp(&b.path));
+    let diffs = diff_packs(&installed, &next);
+    let address = descriptor.address.as_deref().map_or_else(
+        || row.address.clone(),
+        |address| address.trim().to_owned(),
+    );
+    InvitePreview {
+        staged_path: None,
+        invite_id: row.invite_id.clone(),
+        server_name: row.server_name.clone(),
+        address,
+        revision: descriptor.revision,
+        game_version: next.game_version,
+        loader: next.loader,
+        loader_version: next.loader_version,
+        files: next.files,
+        manual: descriptor
+            .items
+            .iter()
+            .filter(|item| item.url.is_none())
+            .cloned()
+            .map(LinkedItem::with_trusted_page_url)
+            .collect(),
+        instance_id: Some(row.instance_id.clone()),
+        installed_revision: Some(row.revision),
+        diffs,
     }
 }
 
+/// Whether an update has a higher revision than what is installed.
+fn is_newer(descriptor: &UpdateDescriptor, row: &InviteLink) -> bool {
+    descriptor.revision > row.revision
+}
+
 /// Looks at the `update.json` of an invite. When it is a newer revision,
-/// builds the update, reads it like any invite and says what it changes.
-/// A `background` check skips invites looked at recently; one made for
-/// Play never does and gives up on the service quickly.
+/// says what it changes: the files it would put in the instance are only
+/// built when the player confirms, see [`prepare_update`].
 #[tracing::instrument]
-pub async fn check_update(
-    instance_id: &str,
-    background: bool,
-) -> crate::Result<InviteCheck> {
+pub async fn check_update(instance_id: &str) -> crate::Result<InviteCheck> {
     let state = State::get().await?;
     let Some(mut row) =
         server_invites::get_by_instance(instance_id, &state.pool).await?
@@ -440,26 +515,11 @@ pub async fn check_update(
     let Some(service) = row.service() else {
         return Ok(InviteCheck::default());
     };
-    let now = chrono::Utc::now().timestamp();
-    if !is_check_due(row.last_checked, now, background) {
-        return Ok(InviteCheck::default());
-    }
-    let timeout = if background {
-        BACKGROUND_CHECK_TIMEOUT
-    } else {
-        PLAY_CHECK_TIMEOUT
-    };
-    let descriptor = fetch_update(&service, timeout).await;
-    server_invites::set_last_checked(instance_id, now, &state.pool).await?;
-    let Some(descriptor) = descriptor? else {
+    let Some(descriptor) =
+        fetch_update(&service, &row.invite_id, CHECK_TIMEOUT).await?
+    else {
         return Ok(InviteCheck::default());
     };
-    if descriptor.invite_id != row.invite_id {
-        return Err(ErrorKind::InviteUpdateFailed(
-            "the update is for another server".to_owned(),
-        )
-        .into());
-    }
     if let Some(address) = descriptor
         .address
         .as_deref()
@@ -469,10 +529,9 @@ pub async fn check_update(
         server_invites::set_address(instance_id, address, &state.pool).await?;
         row.address = address.to_owned();
     }
-    let newer = is_newer_revision(descriptor.revision, row.revision);
+    let newer = is_newer(&descriptor, &row);
     tracing::info!(
         instance = instance_id,
-        background,
         installed_revision = row.revision,
         fetched_revision = descriptor.revision,
         newer,
@@ -484,11 +543,55 @@ pub async fn check_update(
             update: None,
         });
     }
-    let instance_dir = crate::api::instance::get_full_path(instance_id).await?;
     let config = match &descriptor.config_bundle {
-        Some(bundle) => config_plan_of(&row, bundle, &instance_dir).await,
+        Some(bundle) => {
+            let instance_dir =
+                crate::api::instance::get_full_path(instance_id).await?;
+            config_plan_for(&row, bundle, &instance_dir)
+                .await
+                .unwrap_or_else(|error| {
+                    tracing::warn!(
+                        "could not compare the config files: {error}"
+                    );
+                    None
+                })
+        }
         None => None,
     };
+    Ok(InviteCheck {
+        latest_revision: Some(descriptor.revision),
+        update: Some(InviteUpdate {
+            revision: descriptor.revision,
+            preview: update_preview(&row, &descriptor),
+            config,
+        }),
+    })
+}
+
+/// Builds the pack that brings the instance to `revision` of the update the
+/// owner published, and keeps a copy of it that cannot change, ready to be
+/// installed.
+#[tracing::instrument]
+pub async fn prepare_update(
+    instance_id: &str,
+    revision: u64,
+) -> crate::Result<InvitePreview> {
+    let state = State::get().await?;
+    let row = server_invites::get_by_instance(instance_id, &state.pool)
+        .await?
+        .ok_or_else(|| input_error("this instance is not an invite"))?;
+    let service = row
+        .service()
+        .ok_or_else(|| input_error("this invite has no update service"))?;
+    let descriptor = fetch_update(&service, &row.invite_id, DESCRIPTOR_TIMEOUT)
+        .await?
+        .filter(|descriptor| descriptor.revision == revision)
+        .ok_or_else(|| {
+            input_error(
+                "the owner published another update; check for updates again",
+            )
+        })?;
+    let instance_dir = crate::api::instance::get_full_path(instance_id).await?;
     let built = build_update_pack(&row, &descriptor, &instance_dir).await?;
     let staged = stage_file(
         &built,
@@ -501,41 +604,24 @@ pub async fn check_update(
     let read = read_invite(&staged.path)
         .await?
         .ok_or_else(|| input_error("the update could not be read"))?;
-    let mut preview = preview_of(&staged, read, &state).await?;
-    drop_local_file_changes(&mut preview.diffs);
-    Ok(InviteCheck {
-        latest_revision: Some(descriptor.revision),
-        update: Some(InviteUpdate {
-            revision: descriptor.revision,
-            changelog: descriptor.changelog,
-            preview,
-            config,
-        }),
-    })
+    preview_of(Some(&staged), read, &state).await
 }
 
-fn drop_local_file_changes(diffs: &mut Vec<InviteDiff>) {
-    diffs.retain(|diff| diff.kind != DiffKind::ConfigFilesUpdated);
-}
-
-async fn config_plan_of(
+/// What the files of the bundle would change in the instance, or `None`
+/// when nothing would.
+async fn config_plan_for(
     row: &InviteLink,
     bundle: &ConfigBundleRef,
     instance_dir: &Path,
-) -> Option<ConfigPlan> {
-    let state = ConfigState::parse(&row.config_state);
-    match config_sync::plan(instance_dir, &state, bundle).await {
-        Ok(plan) if !plan.changes.is_empty() => Some(plan),
-        Ok(_) => None,
-        Err(error) => {
-            tracing::warn!("could not compare the config files: {error}");
-            None
-        }
-    }
+) -> crate::Result<Option<ConfigPlan>> {
+    let plan = config_sync::plan(
+        instance_dir,
+        &ConfigState::parse(&row.config_state),
+        bundle,
+    )
+    .await?;
+    Ok((!plan.changes.is_empty()).then_some(plan))
 }
-
-const CONFIG_DESCRIPTOR_TIMEOUT: Duration = Duration::from_secs(20);
-const CONFIG_BUNDLE_TIMEOUT: Duration = Duration::from_secs(60);
 
 async fn published_bundle(
     row: &InviteLink,
@@ -543,18 +629,9 @@ async fn published_bundle(
     let Some(service) = row.service() else {
         return Ok(None);
     };
-    let Some(descriptor) =
-        fetch_update(&service, CONFIG_DESCRIPTOR_TIMEOUT).await?
-    else {
-        return Ok(None);
-    };
-    if descriptor.invite_id != row.invite_id {
-        return Err(ErrorKind::InviteUpdateFailed(
-            "the update is for another server".to_owned(),
-        )
-        .into());
-    }
-    Ok(descriptor.config_bundle)
+    Ok(fetch_update(&service, &row.invite_id, DESCRIPTOR_TIMEOUT)
+        .await?
+        .and_then(|descriptor| descriptor.config_bundle))
 }
 
 #[tracing::instrument]
@@ -571,13 +648,7 @@ pub async fn config_plan(
         return Ok(None);
     };
     let instance_dir = crate::api::instance::get_full_path(instance_id).await?;
-    let plan = config_sync::plan(
-        &instance_dir,
-        &ConfigState::parse(&row.config_state),
-        &bundle,
-    )
-    .await?;
-    Ok((!plan.changes.is_empty()).then_some(plan))
+    config_plan_for(&row, &bundle, &instance_dir).await
 }
 
 #[tracing::instrument]
@@ -613,13 +684,32 @@ pub async fn apply_config(
         let service = row
             .service()
             .ok_or_else(|| input_error("this invite has no update service"))?;
-        let fetched = fetch_bundle(
+        let fetched = match fetch_bundle(
             &service,
             &row.invite_id,
             &reference,
-            CONFIG_BUNDLE_TIMEOUT,
+            BUNDLE_TIMEOUT,
         )
-        .await?;
+        .await
+        {
+            Ok(fetched) => fetched,
+            Err(error) => {
+                let (config_state, _) = config_sync::commit(
+                    instance_dir,
+                    config_state,
+                    prepared,
+                    Vec::new(),
+                )
+                .await?;
+                server_invites::set_config_state(
+                    instance_id,
+                    &config_state.to_json()?,
+                    &state.pool,
+                )
+                .await?;
+                return Err(error);
+            }
+        };
         let prepared = if fetched.reference.sha512 == reference.sha512 {
             prepared
         } else {
@@ -653,39 +743,7 @@ pub async fn apply_config(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    const NOW: i64 = 1_800_000_000;
-
-    #[test]
-    fn pressing_play_always_checks() {
-        assert!(is_check_due(None, NOW, false));
-        assert!(is_check_due(Some(NOW), NOW, false));
-        assert!(is_check_due(Some(NOW - 60), NOW, false));
-    }
-
-    #[test]
-    fn background_checks_wait_for_the_window() {
-        assert!(is_check_due(None, NOW, true));
-        assert!(!is_check_due(Some(NOW), NOW, true));
-        assert!(!is_check_due(
-            Some(NOW - BACKGROUND_CHECK_EVERY_SECS + 1),
-            NOW,
-            true
-        ));
-        assert!(is_check_due(
-            Some(NOW - BACKGROUND_CHECK_EVERY_SECS),
-            NOW,
-            true
-        ));
-        assert!(is_check_due(Some(NOW + 100), NOW, true));
-    }
-
-    #[test]
-    fn only_a_higher_published_revision_is_an_update() {
-        assert!(is_newer_revision(6, 5));
-        assert!(!is_newer_revision(5, 5));
-        assert!(!is_newer_revision(4, 5));
-    }
+    use crate::invite::service::PublishKey;
 
     #[test]
     fn a_check_that_read_nothing_says_nothing() {
@@ -694,30 +752,124 @@ mod tests {
         assert!(check.update.is_none());
     }
 
-    fn diff(kind: DiffKind) -> InviteDiff {
-        InviteDiff {
-            kind,
-            file_name: None,
-            current_version_name: None,
-            new_version_name: None,
-            file_count: None,
-            file_names: None,
-            external: false,
+    fn published(revision: u64, items: Vec<LinkedItem>) -> UpdateDescriptor {
+        UpdateDescriptor {
+            format: crate::invite::update::UPDATE_FORMAT,
+            invite_id: "a".to_owned(),
+            revision,
+            icon_url: None,
+            game_version: Some("1.21.1".to_owned()),
+            loader: None,
+            loader_version: None,
+            address: None,
+            items,
+            config_bundle: None,
+        }
+    }
+
+    #[test]
+    fn only_a_higher_revision_is_an_update() {
+        let mut row = joined_with(None);
+        row.revision = 5;
+        assert!(is_newer(&published(6, Vec::new()), &row));
+        assert!(!is_newer(&published(5, Vec::new()), &row));
+        assert!(!is_newer(&published(4, Vec::new()), &row));
+    }
+
+    fn joined_with(service: Option<UpdateService>) -> InviteLink {
+        InviteLink {
+            invite_id: "a".to_owned(),
+            instance_id: "i1".to_owned(),
+            server_name: "Server".to_owned(),
+            address: "play.example.com".to_owned(),
+            service_id: service.as_ref().map(|service| service.id.clone()),
+            service_key: service.map(|service| service.public_key),
+            revision: 1,
+            auto_update: false,
+            installed: "{}".to_owned(),
+            config_state: "{}".to_owned(),
+            config_pending: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn an_invite_for_a_joined_server_must_come_from_the_same_owner() {
+        let owner = PublishKey::generate().unwrap().0.service();
+        let other = PublishKey::generate().unwrap().0.service();
+        let joined = joined_with(Some(owner.clone()));
+
+        assert!(is_same_owner(Some(&joined), Some(&owner)));
+        assert!(!is_same_owner(Some(&joined), Some(&other)));
+        assert!(refuse_other_owner(Some(&joined), Some(&other)).is_err());
+    }
+
+    #[test]
+    fn an_invite_that_pins_nothing_yet_is_accepted() {
+        let owner = PublishKey::generate().unwrap().0.service();
+        assert!(is_same_owner(None, Some(&owner)));
+        assert!(is_same_owner(Some(&joined_with(None)), Some(&owner)));
+        assert!(is_same_owner(Some(&joined_with(Some(owner))), None));
+    }
+
+    /// A Modrinth file of its own project, named after the file, so two of
+    /// them are never taken for versions of the same project.
+    fn linked(path: &str, sha512: &str) -> LinkedItem {
+        let name = path.rsplit('/').next().unwrap().to_owned();
+        LinkedItem {
+            source: "modrinth".to_owned(),
+            path: path.to_owned(),
+            name: name.clone(),
+            project_id: None,
+            version_id: None,
+            url: Some(format!(
+                "https://cdn.modrinth.com/data/{name}/versions/v/{name}"
+            )),
+            page_url: None,
+            sha1: Some("a".repeat(40)),
+            sha512: Some(sha512.repeat(128)),
+            size: 1,
+            side: "both".to_owned(),
+            requires: Vec::new(),
             dependency: false,
         }
     }
 
     #[test]
-    fn edits_of_the_player_are_not_changes_of_the_update() {
-        let mut diffs = vec![
-            diff(DiffKind::Added),
-            diff(DiffKind::ConfigFilesUpdated),
-            diff(DiffKind::Updated),
-        ];
+    fn an_update_is_previewed_from_its_descriptor_and_keeps_the_carried_files()
+    {
+        let carried = InviteFile {
+            path: "config/mine.toml".to_owned(),
+            file_name: "mine.toml".to_owned(),
+            embedded: true,
+            sha512: "c".repeat(128),
+            key: "config/mine.toml".to_owned(),
+            ..InviteFile::default()
+        };
+        let installed = InstalledPack {
+            game_version: Some("1.21.1".to_owned()),
+            files: vec![
+                carried,
+                InviteFile::from_item(&linked("mods/old.jar", "a")),
+            ],
+            ..InstalledPack::default()
+        };
+        let mut row = joined_with(None);
+        row.installed = serde_json::to_string(&installed).unwrap();
+        let descriptor = published(2, vec![linked("mods/new.jar", "b")]);
 
-        drop_local_file_changes(&mut diffs);
+        let preview = update_preview(&row, &descriptor);
 
-        let kinds: Vec<DiffKind> = diffs.iter().map(|diff| diff.kind).collect();
-        assert_eq!(kinds, vec![DiffKind::Added, DiffKind::Updated]);
+        assert!(preview.staged_path.is_none());
+        assert_eq!(preview.installed_revision, Some(1));
+        assert!(preview.files.iter().any(|file| file.embedded));
+        let kinds: Vec<_> =
+            preview.diffs.iter().map(|diff| diff.kind).collect();
+        assert_eq!(
+            kinds,
+            vec![
+                crate::invite::diff::DiffKind::Added,
+                crate::invite::diff::DiffKind::Removed
+            ]
+        );
     }
 }

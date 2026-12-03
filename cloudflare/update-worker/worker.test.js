@@ -82,7 +82,11 @@ async function hashHex(bytes) {
 }
 
 async function signedRequest(identity, method, what, options = {}) {
-	const body = options.body ?? new Uint8Array(0)
+	const document = options.body ?? new Uint8Array(0)
+	const bundle = options.bundle ?? new Uint8Array(0)
+	const body = new Uint8Array(document.byteLength + bundle.byteLength)
+	body.set(document)
+	body.set(bundle, document.byteLength)
 	const id = options.id ?? identity.id
 	const path = `/v1/${id}/${what}`
 	const timestamp = String(options.timestamp ?? clock)
@@ -90,7 +94,11 @@ async function signedRequest(identity, method, what, options = {}) {
 	const signature =
 		options.signature ??
 		(await identity.sign(
-			`monolith-update-v1\n${method}\n${path}\n${timestamp}\n${await hashHex(signedBody)}`,
+			`monolith-update-v1
+${method}
+${path}
+${timestamp}
+${await hashHex(signedBody)}`,
 		))
 	const headers = {
 		'x-monolith-key': options.keyText ?? identity.keyText,
@@ -98,11 +106,14 @@ async function signedRequest(identity, method, what, options = {}) {
 		'x-monolith-signature': signature,
 		'cf-connecting-ip': options.ip ?? '203.0.113.7',
 	}
-	if (what === 'update' && method === 'PUT' && !options.skipDocument) {
+	if (method === 'PUT' && !options.skipDocument) {
 		headers['x-monolith-doc-signature'] =
 			options.documentSignature ??
-			(await identity.sign(`monolith-update-v1-doc\n${id}\n${await hashHex(body)}`))
+			(await identity.sign(`monolith-update-v1-doc
+${id}
+${await hashHex(document)}`))
 	}
+	if (bundle.byteLength > 0) headers['x-monolith-bundle'] = String(bundle.byteLength)
 	return new Request(`${BASE}${path}`, {
 		method,
 		headers: { ...headers, ...(options.headers ?? {}) },
@@ -136,6 +147,7 @@ describe('update worker', () => {
 		assert.deepEqual(registration.metadata, { t: START, w: START, d: '20270115', n: 1 })
 		assert.ok(env.UPDATES.store.has(`u:${owner.id}`))
 		assert.equal(env.UPDATES.store.get('reg:20270115').value, '1')
+		assert.equal(env.UPDATES.store.get('bytes:20270115').value, String(UPDATE_BODY.byteLength))
 	})
 
 	it('rejects a key that does not hash to the id', async () => {
@@ -198,13 +210,11 @@ describe('update worker', () => {
 		const oversizedUpdate = 1024 * 1024 + 1
 		const header = await publish({ headers: { 'content-length': String(oversizedUpdate) } })
 		assert.equal(header.status, 413)
-		const oversizedBundle = 6 * 1024 * 1024 + 1
-		const bundleHeader = await send(
-			await signedRequest(owner, 'PUT', 'bundle', {
-				body: BUNDLE_BODY,
-				headers: { 'content-length': String(oversizedBundle) },
-			}),
-		)
+		const oversizedBundle = 4 * 1024 * 1024 + 1
+		const bundleHeader = await publish({
+			bundle: BUNDLE_BODY,
+			headers: { 'content-length': String(oversizedBundle) },
+		})
 		assert.equal(bundleHeader.status, 413)
 
 		let cancelled = false
@@ -227,10 +237,12 @@ describe('update worker', () => {
 		assert.equal(env.UPDATES.puts.length, 0)
 	})
 
-	it('accepts a bundle of exactly the maximum size', async () => {
-		const body = new Uint8Array(6 * 1024 * 1024).fill(7)
-		const response = await send(await signedRequest(owner, 'PUT', 'bundle', { body }))
-		assert.equal(response.status, 204)
+	it('accepts a bundle of exactly the maximum size and refuses a larger one', async () => {
+		const largest = new Uint8Array(3 * 1024 * 1024).fill(7)
+		assert.equal((await publish({ bundle: largest })).status, 204)
+		clock += 31
+		const larger = new Uint8Array(3 * 1024 * 1024 + 1).fill(7)
+		assert.equal((await publish({ bundle: larger })).status, 400)
 	})
 
 	it('verifies the document signature and serves it on GET', async () => {
@@ -252,76 +264,58 @@ describe('update worker', () => {
 		assert.deepEqual(env.UPDATES.puts[0].metadata, { s: expected })
 	})
 
-	it('stores, serves and deletes the bundle', async () => {
-		const put = await send(await signedRequest(owner, 'PUT', 'bundle', { body: BUNDLE_BODY }))
-		assert.equal(put.status, 204)
+	it('stores the bundle with the update, serves it, leaves it alone and deletes it', async () => {
+		assert.equal((await publish({ bundle: BUNDLE_BODY })).status, 204)
 		const get = await send(new Request(`${BASE}/v1/${owner.id}/bundle`))
 		assert.equal(get.status, 200)
 		assert.deepEqual(new Uint8Array(await get.arrayBuffer()), BUNDLE_BODY)
+		const served = await send(new Request(`${BASE}/v1/${owner.id}/update`))
+		assert.deepEqual(new Uint8Array(await served.arrayBuffer()), UPDATE_BODY)
 
 		clock += 31
-		const removed = await send(await signedRequest(owner, 'DELETE', 'bundle'))
-		assert.equal(removed.status, 204)
+		assert.equal((await publish()).status, 204)
+		assert.ok(env.UPDATES.store.has(`b:${owner.id}`))
+		assert.deepEqual(env.UPDATES.deletes, [])
+
+		clock += 31
+		assert.equal((await publish({ headers: { 'x-monolith-bundle': 'none' } })).status, 204)
 		assert.deepEqual(env.UPDATES.deletes, [`b:${owner.id}`])
 		const gone = await send(new Request(`${BASE}/v1/${owner.id}/bundle`))
 		assert.equal(gone.status, 404)
 	})
 
-	it('rejects an empty bundle', async () => {
-		const response = await send(await signedRequest(owner, 'PUT', 'bundle', { body: new Uint8Array(0) }))
-		assert.equal(response.status, 400)
-	})
-
-	it('answers 404 to a signed delete or touch for an unknown id', async () => {
-		assert.equal((await send(await signedRequest(owner, 'DELETE', 'bundle'))).status, 404)
-		assert.equal((await send(await signedRequest(owner, 'POST', 'touch'))).status, 404)
-	})
-
-	it('touch re-puts stored values with a fresh ttl', async () => {
-		await publish()
-		clock += 31
-		await send(await signedRequest(owner, 'PUT', 'bundle', { body: BUNDLE_BODY }))
-		clock += 31
-		const before = env.UPDATES.puts.length
-		const response = await send(await signedRequest(owner, 'POST', 'touch'))
-		assert.equal(response.status, 204)
-		const touched = env.UPDATES.puts.slice(before)
-		assert.deepEqual(touched.map((put) => put.key).sort(), [`b:${owner.id}`, `k:${owner.id}`, `u:${owner.id}`])
-		for (const put of touched) assert.equal(put.expirationTtl, TTL)
-		const update = touched.find((put) => put.key.startsWith('u:'))
-		assert.deepEqual(new Uint8Array(update.value), UPDATE_BODY)
-		assert.equal(typeof update.metadata.s, 'string')
-		const bundle = touched.find((put) => put.key.startsWith('b:'))
-		assert.deepEqual(new Uint8Array(bundle.value), BUNDLE_BODY)
-		assert.equal(env.UPDATES.store.get(`k:${owner.id}`).metadata.t, clock)
-	})
-
-	it('touch answers 404 when nothing is stored for a registered id', async () => {
-		await publish()
-		env.UPDATES.expire(`u:${owner.id}`)
-		clock += 31
-		assert.equal((await send(await signedRequest(owner, 'POST', 'touch'))).status, 404)
+	it('rejects a bundle header that does not fit the body', async () => {
+		for (const value of ['0', '999', 'abc', '-1', '1.5']) {
+			const response = await publish({ headers: { 'x-monolith-bundle': value } })
+			assert.equal(response.status, 400, value)
+		}
+		assert.equal(env.UPDATES.puts.length, 0)
 	})
 
 	it('sets a 60 day expirationTtl on every content and registration write', async () => {
-		await publish()
-		clock += 31
-		await send(await signedRequest(owner, 'PUT', 'bundle', { body: BUNDLE_BODY }))
-		clock += 31
-		await send(await signedRequest(owner, 'DELETE', 'bundle'))
-		const contentPuts = env.UPDATES.puts.filter((put) => !put.key.startsWith('reg:'))
-		assert.equal(contentPuts.length, 5)
+		await publish({ bundle: BUNDLE_BODY })
+		const contentPuts = env.UPDATES.puts.filter(
+			(put) => !put.key.startsWith('reg:') && !put.key.startsWith('bytes:'),
+		)
+		assert.deepEqual(contentPuts.map((put) => put.key).sort(), [
+			`b:${owner.id}`,
+			`k:${owner.id}`,
+			`u:${owner.id}`,
+		])
 		for (const put of contentPuts) assert.equal(put.expirationTtl, TTL)
-		const counter = env.UPDATES.puts.find((put) => put.key.startsWith('reg:'))
-		assert.equal(counter.expirationTtl, 172800)
+		const counters = env.UPDATES.puts.filter(
+			(put) => put.key.startsWith('reg:') || put.key.startsWith('bytes:'),
+		)
+		assert.equal(counters.length, 2)
+		for (const counter of counters) assert.equal(counter.expirationTtl, 172800)
 	})
 
-	it('costs two kv writes per publish after registration', async () => {
+	it('costs three kv writes per publish after registration', async () => {
 		await publish()
 		clock += 31
 		const before = env.UPDATES.puts.length
 		await publish({ body: encoder.encode('{"version":"1.0.1"}') })
-		assert.equal(env.UPDATES.puts.length - before, 2)
+		assert.equal(env.UPDATES.puts.length - before, 3)
 	})
 
 	it('answers 404 for missing, expired, unknown routes and invalid ids', async () => {
@@ -343,7 +337,9 @@ describe('update worker', () => {
 		const wrongMethods = [
 			['POST', 'update'],
 			['DELETE', 'update'],
-			['PUT', 'touch'],
+			['PUT', 'bundle'],
+			['DELETE', 'bundle'],
+			['POST', 'touch'],
 			['PATCH', 'bundle'],
 		]
 		for (const [method, what] of wrongMethods) {
@@ -385,51 +381,6 @@ describe('update worker', () => {
 		assert.equal((await publish()).status, 204)
 	})
 
-	it('lets an update follow a bundle write within seconds', async () => {
-		const bundle = await send(await signedRequest(owner, 'PUT', 'bundle', { body: BUNDLE_BODY }))
-		assert.equal(bundle.status, 204)
-		clock += 2
-		assert.equal((await publish()).status, 204)
-		assert.equal(env.UPDATES.store.get(`k:${owner.id}`).metadata.n, 2)
-	})
-
-	it('does not let bundle writes reset or consult the 30 second interval', async () => {
-		assert.equal((await publish()).status, 204)
-		clock += 1
-		assert.equal((await send(await signedRequest(owner, 'PUT', 'bundle', { body: BUNDLE_BODY }))).status, 204)
-		clock += 1
-		assert.equal((await send(await signedRequest(owner, 'DELETE', 'bundle'))).status, 204)
-		clock += 1
-		const early = await publish()
-		assert.equal(early.status, 429)
-		assert.equal(early.headers.get('retry-after'), '27')
-		clock += 27
-		assert.equal((await publish()).status, 204)
-	})
-
-	it('applies the 30 second interval to touch', async () => {
-		assert.equal((await publish()).status, 204)
-		clock += 5
-		const early = await send(await signedRequest(owner, 'POST', 'touch'))
-		assert.equal(early.status, 429)
-		assert.equal(early.headers.get('retry-after'), '25')
-		clock += 25
-		assert.equal((await send(await signedRequest(owner, 'POST', 'touch'))).status, 204)
-		clock += 5
-		assert.equal((await publish()).status, 429)
-	})
-
-	it('counts bundle writes toward the daily cap', async () => {
-		for (let index = 0; index < 50; index += 1) {
-			clock += 1
-			const response = await send(await signedRequest(owner, 'PUT', 'bundle', { body: BUNDLE_BODY }))
-			assert.equal(response.status, 204, `write ${index + 1}`)
-		}
-		clock += 1
-		const blocked = await send(await signedRequest(owner, 'PUT', 'bundle', { body: BUNDLE_BODY }))
-		assert.equal(blocked.status, 429)
-	})
-
 	it('maps a kv write 429 to 429 with Retry-After 2', async () => {
 		const put = env.UPDATES.put.bind(env.UPDATES)
 		env.UPDATES.put = async (key, value, options) => {
@@ -456,13 +407,26 @@ describe('update worker', () => {
 
 	it('caps new registrations per UTC day but lets known ids keep writing', async () => {
 		assert.equal((await publish()).status, 204)
-		await env.UPDATES.put('reg:20270115', '300', { expirationTtl: 172800 })
+		await env.UPDATES.put('reg:20270115', '100', { expirationTtl: 172800 })
 		const newcomer = await createIdentity()
 		const refused = await send(await signedRequest(newcomer, 'PUT', 'update', { body: UPDATE_BODY }))
 		assert.equal(refused.status, 429)
 		assert.ok(Number(refused.headers.get('retry-after')) > 0)
 		assert.equal(env.UPDATES.store.has(`k:${newcomer.id}`), false)
 		clock += 31
+		assert.equal((await publish()).status, 204)
+	})
+
+	it('caps the bytes stored per UTC day and resets at midnight', async () => {
+		const limit = 16 * 1024 * 1024
+		await env.UPDATES.put('bytes:20270115', String(limit - UPDATE_BODY.byteLength + 1), {
+			expirationTtl: 172800,
+		})
+		const refused = await publish()
+		assert.equal(refused.status, 429)
+		assert.equal(Number(refused.headers.get('retry-after')), 86400 - (clock % 86400))
+		assert.equal(env.UPDATES.store.has(`u:${owner.id}`), false)
+		clock = Date.UTC(2027, 0, 16, 0, 0, 5) / 1000
 		assert.equal((await publish()).status, 204)
 	})
 

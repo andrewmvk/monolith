@@ -15,6 +15,7 @@ mod list;
 mod modpack;
 mod platform;
 mod refresh;
+mod requires;
 mod share;
 
 use crate::state::{
@@ -30,7 +31,7 @@ pub use self::install::{
 };
 pub use self::invite::{
     InviteState, PublishReport, create_invite, invite_state, publish_update,
-    refresh_published_update, stage_own_invite,
+    stage_own_invite,
 };
 pub use self::invite_config::{
     ConfigCandidate, ConfigReview, config_review, save_config_selection,

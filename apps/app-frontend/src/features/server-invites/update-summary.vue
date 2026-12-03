@@ -6,18 +6,6 @@
 			<BulletDivider />
 			<span class="shrink-0">{{ revisionLabel }}</span>
 		</div>
-
-		<div
-			v-if="changelog"
-			class="flex flex-col gap-1 rounded-xl border border-solid border-surface-5 bg-surface-2 p-3"
-		>
-			<span class="text-xs font-semibold text-secondary">
-				{{ formatMessage(messages.ownerNote) }}
-			</span>
-			<p class="m-0 max-h-24 overflow-y-auto whitespace-pre-line text-sm text-primary">
-				{{ changelog }}
-			</p>
-		</div>
 	</div>
 </template>
 
@@ -30,7 +18,6 @@ const props = defineProps<{
 	serverName: string
 	revision: number
 	installedRevision?: number | null
-	changelog?: string | null
 }>()
 
 const { formatMessage } = useVIntl()
@@ -41,7 +28,6 @@ const messages = defineMessages({
 		id: 'server-invites.update.revision-change',
 		defaultMessage: 'Revision {from} → {to}',
 	},
-	ownerNote: { id: 'server-invites.update.owner-note', defaultMessage: 'Note from the owner' },
 })
 
 const revisionLabel = computed(() =>

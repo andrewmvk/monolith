@@ -748,6 +748,9 @@ const startInstance = async (
 			mayLaunch = await serverInvites.beforePlay(instanceId, () =>
 				startInstance(context, address, skipOfflineWarning, true),
 			)
+		} catch (error) {
+			handleSevereError(error, { instanceId })
+			return
 		} finally {
 			loading.value = false
 		}

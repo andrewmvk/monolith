@@ -3,11 +3,11 @@
 //! the CurseForge content linked, and an update is what such a pack holds,
 //! as a self-contained `update.json`.
 use super::ProgressCallback;
-use super::install::{curseforge_requires, modrinth_requires};
 use super::invite_config::{
     build_published_bundle, load_selection, pinned_paths, remember_published,
 };
 use super::refresh::load_server;
+use super::requires::{curseforge_requires, modrinth_requirements};
 use super::share::{ExportRequest, ExportedPack, export_pack};
 use crate::api::pack::install_from::EnvType;
 use crate::api::pack::install_from::PackFile;
@@ -20,7 +20,7 @@ use crate::error::input_error;
 use crate::invite::manifest::{
     InviteManifest, LinkedItem, MANIFEST_FORMAT, curseforge_items,
 };
-use crate::invite::service::{self, PublishKey};
+use crate::invite::service::{self, BundleChange, PublishKey};
 use crate::invite::update::{
     UPDATE_FORMAT, UpdateDescriptor, is_allowed_download,
 };
@@ -33,14 +33,12 @@ use crate::ssh::content::reconcile::Entry;
 use crate::ssh::manager::Retry;
 use crate::ssh::sftp::local_error;
 use crate::state::ssh_servers::{self, SshServer};
-use crate::state::{CachedEntry, SideType, State};
+use crate::state::{SideType, State};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
-use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 
-/// What an invite shares of a server: the content folders and the folders
 const INVITE_PATHS: [&str; 7] = [
     "mods",
     "datapacks",
@@ -50,8 +48,6 @@ const INVITE_PATHS: [&str; 7] = [
     "defaultconfigs",
     "kubejs",
 ];
-const REFRESH_AFTER_SECS: i64 = 7 * 24 * 60 * 60;
-const BETWEEN_WRITES: Duration = Duration::from_millis(1500);
 
 /// A CurseForge file of the server, with what CurseForge says about it.
 pub(super) struct CurseForgeEntry {
@@ -70,6 +66,7 @@ pub(super) struct CurseForgeEntry {
 /// site again.
 pub(super) struct StoredLinks {
     project_id: Option<String>,
+    version_id: Option<String>,
     requires: Option<Vec<String>>,
     dependency: bool,
 }
@@ -90,6 +87,7 @@ pub(super) fn stored_links(entries: &[Entry]) -> HashMap<String, StoredLinks> {
                 pack_path(row.kind, &row.path),
                 StoredLinks {
                     project_id: row.project_id.clone(),
+                    version_id: row.version_id.clone(),
                     requires: row.requires.clone(),
                     dependency: row
                         .dependency_of
@@ -227,57 +225,12 @@ fn client_side(side: Side) -> String {
     .to_owned()
 }
 
-fn modrinth_ids(url: &str) -> (Option<String>, Option<String>) {
-    let mut parts = url
-        .strip_prefix("https://cdn.modrinth.com/data/")
-        .unwrap_or_default()
-        .split('/');
-    let project = parts.next().filter(|part| !part.is_empty());
-    let version = (parts.next() == Some("versions"))
-        .then(|| parts.next())
-        .flatten()
-        .filter(|part| !part.is_empty());
-    (project.map(str::to_owned), version.map(str::to_owned))
-}
-
 fn curseforge_requirements(entry: &CurseForgeEntry) -> Vec<String> {
     entry
         .file
         .as_ref()
         .map(curseforge_requires)
         .unwrap_or_default()
-}
-
-/// The projects the Modrinth versions of the pack need, by version. A
-/// version that cannot be looked up is left out, so what it brings in is
-/// not labelled instead of labelled wrongly.
-pub(super) async fn modrinth_requirements(
-    state: &State,
-    version_ids: &[&str],
-) -> HashMap<String, Vec<String>> {
-    if version_ids.is_empty() {
-        return HashMap::new();
-    }
-    match CachedEntry::get_version_many(
-        version_ids,
-        None,
-        &state.pool,
-        &state.api_semaphore,
-    )
-    .await
-    {
-        Ok(versions) => versions
-            .into_iter()
-            .map(|version| {
-                let needed = modrinth_requires(&version);
-                (version.id, needed)
-            })
-            .collect(),
-        Err(error) => {
-            tracing::warn!("could not read what the content needs: {error}");
-            HashMap::new()
-        }
-    }
 }
 
 async fn manual_item(
@@ -343,17 +296,11 @@ fn link_items(
                 Some(entry.project_id.clone()),
                 Some(entry.version_id.clone()),
             ),
-            None => {
-                let (project, version) =
-                    modrinth_ids(url.as_deref().unwrap_or_default());
-                (
-                    "modrinth",
-                    project.or_else(|| {
-                        kept.and_then(|links| links.project_id.clone())
-                    }),
-                    version,
-                )
-            }
+            None => (
+                "modrinth",
+                kept.and_then(|links| links.project_id.clone()),
+                kept.and_then(|links| links.version_id.clone()),
+            ),
         };
         let requires =
             match (kept.and_then(|links| links.requires.clone()), curseforge) {
@@ -415,20 +362,15 @@ pub(super) async fn describe(
         .map(|entry| (entry.pack_path.as_str(), entry))
         .collect();
 
-    let modrinth_versions: Vec<String> = plan
+    let modrinth_versions: Vec<&str> = plan
         .index
         .files
         .iter()
         .filter(|file| !by_pack_path.contains_key(file.path.as_str()))
-        .filter(|file| {
-            stored
-                .get(file.path.as_str())
-                .is_none_or(|links| links.requires.is_none())
-        })
-        .filter_map(|file| modrinth_ids(file.downloads.first()?).1)
+        .filter_map(|file| stored.get(file.path.as_str()))
+        .filter(|links| links.requires.is_none())
+        .filter_map(|links| links.version_id.as_deref())
         .collect();
-    let modrinth_versions: Vec<&str> =
-        modrinth_versions.iter().map(String::as_str).collect();
     let modrinth_needs = modrinth_requirements(state, &modrinth_versions).await;
 
     let mut items =
@@ -464,7 +406,6 @@ pub(super) async fn describe(
         game_version: manifest.game_version.clone(),
         loader: manifest.loader.clone(),
         loader_version: manifest.loader_version.clone(),
-        changelog: None,
         address: Some(manifest.address.trim().to_owned()),
         items,
         config_bundle: None,
@@ -611,30 +552,19 @@ pub async fn publish_update(
         .ok_or_else(|| input_error("nothing is selected to share"))?;
     descriptor.config_bundle =
         bundle.as_ref().map(|bundle| bundle.reference.clone());
-    let wrote_bundle = match &bundle {
-        Some(bundle) => {
-            service::put_bundle(&key, bundle.archive.clone()).await?;
-            true
-        }
-        None if selection.bundle_published => {
-            service::delete_bundle(&key).await?;
-            true
-        }
-        None => false,
+    let bundle_change = match &bundle {
+        Some(bundle) => BundleChange::Replace(bundle.archive.clone()),
+        None if selection.bundle_published => BundleChange::Drop,
+        None => BundleChange::Keep,
     };
-    remember_published(&state.pool, id, bundle.is_some()).await?;
-    if wrote_bundle {
-        tokio::time::sleep(BETWEEN_WRITES).await;
-    }
-    service::publish_update(&key, serde_json::to_vec_pretty(&descriptor)?)
-        .await?;
-    ssh_servers::set_published_revision(id, revision, &state.pool).await?;
-    ssh_servers::set_service_synced_at(
-        id,
-        chrono::Utc::now().timestamp(),
-        &state.pool,
+    service::publish_update(
+        &key,
+        serde_json::to_vec_pretty(&descriptor)?,
+        bundle_change,
     )
     .await?;
+    remember_published(&state.pool, id, bundle.is_some()).await?;
+    ssh_servers::set_published_revision(id, revision, &state.pool).await?;
     Ok(PublishReport {
         revision,
         config_files: descriptor
@@ -642,31 +572,6 @@ pub async fn publish_update(
             .as_ref()
             .map_or(0, |bundle| bundle.files.len()),
     })
-}
-
-/// Asks the update service to keep what the server published, when the last
-/// publish or refresh is older than [`REFRESH_AFTER_SECS`]. The service
-/// forgets files that nobody refreshes.
-pub async fn refresh_published_update(id: &str) -> crate::Result<()> {
-    if !service::is_configured() {
-        return Ok(());
-    }
-    let state = State::get().await?;
-    let server = load_server(&state, id).await?;
-    if server.published_revision.is_none() {
-        return Ok(());
-    }
-    let now = chrono::Utc::now().timestamp();
-    let synced = ssh_servers::service_synced_at(id, &state.pool).await?;
-    if synced
-        .is_some_and(|synced| (0..REFRESH_AFTER_SECS).contains(&(now - synced)))
-    {
-        return Ok(());
-    }
-    let key = publish_key(&state, id).await?;
-    service::touch(&key).await?;
-    ssh_servers::set_service_synced_at(id, now, &state.pool).await?;
-    Ok(())
 }
 
 #[cfg(test)]
@@ -696,6 +601,7 @@ mod tests {
     ) -> StoredLinks {
         StoredLinks {
             project_id: Some(project.to_owned()),
+            version_id: Some(format!("{project}-version")),
             requires: requires
                 .map(|ids| ids.iter().map(|id| (*id).to_owned()).collect()),
             dependency,
@@ -730,16 +636,25 @@ mod tests {
     }
 
     #[test]
-    fn a_file_without_a_record_falls_back_to_what_the_site_said() {
+    fn a_file_without_what_it_needs_falls_back_to_what_the_site_said() {
         let files =
             vec![modrinth_file("mods/litematica.jar", "litematica-id", "v1")];
-        let needs =
-            HashMap::from([("v1".to_owned(), vec!["malilib-id".to_owned()])]);
+        let stored = HashMap::from([(
+            "mods/litematica.jar".to_owned(),
+            kept("litematica-id", None, false),
+        )]);
+        let needs = HashMap::from([(
+            "litematica-id-version".to_owned(),
+            vec!["malilib-id".to_owned()],
+        )]);
 
-        let items =
-            link_items(&files, &HashMap::new(), &HashMap::new(), &needs);
+        let items = link_items(&files, &HashMap::new(), &stored, &needs);
 
         assert_eq!(items[0].requires, vec!["malilib-id".to_owned()]);
+        assert_eq!(
+            items[0].version_id.as_deref(),
+            Some("litematica-id-version")
+        );
         assert!(!items[0].dependency);
     }
 
@@ -769,7 +684,6 @@ mod tests {
             game_version: Some("1.21.1".to_owned()),
             loader: None,
             loader_version: None,
-            changelog: None,
             address: None,
             items,
             config_bundle: None,
@@ -802,20 +716,6 @@ mod tests {
         assert_eq!(
             labelled,
             vec![("litematica.jar", false), ("malilib.jar", true)]
-        );
-    }
-
-    #[test]
-    fn modrinth_ids_come_from_the_download_address() {
-        assert_eq!(
-            modrinth_ids(
-                "https://cdn.modrinth.com/data/AABB/versions/CCDD/a.jar"
-            ),
-            (Some("AABB".to_owned()), Some("CCDD".to_owned()))
-        );
-        assert_eq!(
-            modrinth_ids("https://edge.forgecdn.net/files/1/2/a.jar"),
-            (None, None)
         );
     }
 }

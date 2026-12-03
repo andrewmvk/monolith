@@ -47,6 +47,17 @@ pub struct LinkedItem {
     pub dependency: bool,
 }
 
+impl LinkedItem {
+    /// The item with its page address dropped unless it is on the CurseForge
+    /// website, so an invite cannot send a player to any other site.
+    pub fn with_trusted_page_url(mut self) -> Self {
+        self.page_url = self
+            .page_url
+            .filter(|url| crate::curseforge::download::is_page_address(url));
+        self
+    }
+}
+
 /// How one file of an invite relates to the others: the project it belongs
 /// to, the projects it needs and whether it came in as a dependency. The
 /// pack itself carries none of this, and the diff of an update needs it to
@@ -245,6 +256,39 @@ impl InviteManifest {
 mod tests {
     use super::*;
     use crate::invite::service::PublishKey;
+
+    #[test]
+    fn a_manual_download_page_must_be_on_the_curseforge_website() {
+        let page = |url: &str| LinkedItem {
+            source: "curseforge".to_owned(),
+            path: "mods/a.jar".to_owned(),
+            name: "a.jar".to_owned(),
+            project_id: None,
+            version_id: None,
+            url: None,
+            page_url: Some(url.to_owned()),
+            sha1: None,
+            sha512: None,
+            size: 1,
+            side: "both".to_owned(),
+            requires: Vec::new(),
+            dependency: false,
+        };
+        let kept = |url: &str| page(url).with_trusted_page_url().page_url;
+        assert!(
+            kept("https://www.curseforge.com/minecraft/mc-mods/a/files/1")
+                .is_some()
+        );
+        for url in [
+            "https://evil.example/a",
+            "http://www.curseforge.com/a",
+            "https://www.curseforge.com.evil.example/a",
+            "https://www.curseforge.com@evil.example/a",
+            "javascript:alert(1)",
+        ] {
+            assert!(kept(url).is_none(), "{url}");
+        }
+    }
 
     fn service() -> UpdateService {
         PublishKey::generate().unwrap().0.service()

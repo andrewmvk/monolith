@@ -28,8 +28,15 @@ pub struct ConfigState {
 }
 
 impl ConfigState {
+    /// The state saved in `json`. A record that cannot be read counts as
+    /// empty, which asks the player about every edited file again.
     pub fn parse(json: &str) -> Self {
-        serde_json::from_str(json).unwrap_or_default()
+        serde_json::from_str(json).unwrap_or_else(|error| {
+            tracing::warn!(
+                "the saved state of the config files is damaged: {error}"
+            );
+            Self::default()
+        })
     }
 
     pub fn to_json(&self) -> crate::Result<String> {
@@ -85,12 +92,28 @@ pub enum ChangeKind {
     Removed,
 }
 
+/// Why a file the update wants to change is a conflict.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConflictReason {
+    /// The player changed it after the owner's version was installed.
+    Edited,
+    /// The player kept their version before, and the owner changed the
+    /// file since.
+    Kept,
+    /// It was on the computer before the owner shared it, and differs.
+    Existing,
+    /// The player has not decided about it yet.
+    Waiting,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ConfigChange {
     pub path: String,
     pub kind: ChangeKind,
     pub size: u64,
     pub conflict: bool,
+    pub reason: Option<ConflictReason>,
     pub kept: bool,
 }
 
@@ -118,10 +141,20 @@ struct Decision {
     size: u64,
     local: Local,
     step: Step,
+    reason: Option<ConflictReason>,
 }
 
 fn local_of<'a>(locals: &'a BTreeMap<String, Local>, path: &str) -> &'a Local {
     locals.get(path).unwrap_or(&Local::Missing)
+}
+
+fn conflict_reason(record: Option<&ConfigRecord>) -> ConflictReason {
+    match record {
+        None => ConflictReason::Existing,
+        Some(record) if record.pending => ConflictReason::Waiting,
+        Some(record) if record.written.is_some() => ConflictReason::Edited,
+        Some(_) => ConflictReason::Kept,
+    }
 }
 
 fn decide(
@@ -133,6 +166,7 @@ fn decide(
     for file in &reference.files {
         let local = local_of(locals, &file.path).clone();
         let record = state.files.get(&file.path);
+        let mut reason = None;
         let step = match &local {
             Local::Unsafe => Step::Skip,
             Local::Missing => Step::Write { conflict: false },
@@ -149,6 +183,9 @@ fn decide(
                 if declined {
                     Step::Declined
                 } else {
+                    if !untouched {
+                        reason = Some(conflict_reason(record));
+                    }
                     Step::Write {
                         conflict: !untouched,
                     }
@@ -161,6 +198,7 @@ fn decide(
             size: file.size,
             local,
             step,
+            reason,
         });
     }
     let listed: BTreeSet<&str> =
@@ -185,6 +223,7 @@ fn decide(
             size: 0,
             local,
             step,
+            reason: None,
         });
     }
     decisions
@@ -199,6 +238,7 @@ fn changes_of(decisions: &[Decision]) -> Vec<ConfigChange> {
                 kind,
                 size: decision.size,
                 conflict,
+                reason: decision.reason.filter(|_| conflict),
                 kept,
             };
             match decision.step {
@@ -247,6 +287,8 @@ pub struct ConfigReport {
     pub kept: usize,
     pub pending: usize,
     pub failed: usize,
+    /// Files left alone because they are links or not plain files.
+    pub skipped: usize,
 }
 
 fn is_link(path: &Path) -> bool {
@@ -455,7 +497,10 @@ pub async fn commit(
                         },
                     );
                 }
-                Step::Declined | Step::Skip => {}
+                Step::Declined => {}
+                Step::Skip => {
+                    report.skipped += usize::from(local == Local::Unsafe);
+                }
                 Step::Write { conflict } => {
                     let use_owner =
                         !conflict || choices.use_owner.contains(&path);
@@ -474,7 +519,15 @@ pub async fn commit(
                         continue;
                     }
                     let Some(bytes) = contents.remove(&path) else {
-                        report.failed += 1;
+                        report.pending += 1;
+                        state.files.insert(
+                            path,
+                            ConfigRecord {
+                                offered,
+                                written: None,
+                                pending: true,
+                            },
+                        );
                         continue;
                     };
                     match write_checked(&instance_dir, &path, &bytes, &local) {
@@ -633,6 +686,47 @@ mod tests {
         );
         assert_eq!(found[0].1, Step::Write { conflict: true });
         assert_eq!(found[1].1, Step::Write { conflict: true });
+    }
+
+    #[test]
+    fn a_conflict_says_why_the_file_differs() {
+        let bundle = reference(&[
+            ("edited.toml", "new"),
+            ("existing.toml", "new"),
+            ("kept.toml", "new"),
+            ("waiting.toml", "new"),
+        ]);
+        let mut state = ConfigState::default();
+        state
+            .files
+            .insert("edited.toml".to_owned(), record("old", Some("old")));
+        state
+            .files
+            .insert("kept.toml".to_owned(), record("older", None));
+        let mut waiting = record("new", None);
+        waiting.pending = true;
+        state.files.insert("waiting.toml".to_owned(), waiting);
+        let locals: BTreeMap<String, Local> =
+            ["edited", "existing", "kept", "waiting"]
+                .into_iter()
+                .map(|name| (format!("{name}.toml"), file_of("mine")))
+                .collect();
+
+        let changes = changes_of(&decide(&bundle, &state, &locals));
+
+        let reasons: Vec<(&str, Option<ConflictReason>)> = changes
+            .iter()
+            .map(|change| (change.path.as_str(), change.reason))
+            .collect();
+        assert_eq!(
+            reasons,
+            vec![
+                ("edited.toml", Some(ConflictReason::Edited)),
+                ("existing.toml", Some(ConflictReason::Existing)),
+                ("kept.toml", Some(ConflictReason::Kept)),
+                ("waiting.toml", Some(ConflictReason::Waiting)),
+            ]
+        );
     }
 
     #[test]

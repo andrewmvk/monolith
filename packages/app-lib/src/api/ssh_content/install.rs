@@ -4,6 +4,7 @@
 use super::refresh::{
     Refreshed, commit, load_server, lock, put_entry, refresh,
 };
+use super::requires::{curseforge_requires, modrinth_requires};
 use super::{ContentKind, ProgressCallback, ResolveContentPlan};
 use crate::ErrorKind;
 use crate::api::ssh_files::with_client;
@@ -24,9 +25,7 @@ use crate::state::instances::commands::{
 };
 use crate::state::ssh_content;
 use crate::state::ssh_servers::SshServer;
-use crate::state::{
-    CacheBehaviour, CachedEntry, DependencyType, State, Version, VersionFile,
-};
+use crate::state::{CacheBehaviour, CachedEntry, State, Version, VersionFile};
 use crate::util::fetch::{self, DownloadMeta, DownloadReason};
 use modrinth_content_management::{
     ContentMetadataProvider, ContentType, Error as ResolveError,
@@ -272,29 +271,6 @@ struct Prepared {
     /// The projects of the same batch that need this one, which makes it a
     /// dependency when the batch installs it.
     required_by: Vec<String>,
-}
-
-pub(super) fn curseforge_requires(
-    file: &curseforge::model::File,
-) -> Vec<String> {
-    file.dependencies
-        .iter()
-        .filter(|dependency| {
-            dependency.relation_type == curseforge::model::RELATION_REQUIRED
-        })
-        .map(|dependency| curseforge::prefixed_id(dependency.mod_id))
-        .collect()
-}
-
-pub(super) fn modrinth_requires(version: &Version) -> Vec<String> {
-    version
-        .dependencies
-        .iter()
-        .filter(|dependency| {
-            matches!(dependency.dependency_type, DependencyType::Required)
-        })
-        .filter_map(|dependency| dependency.project_id.clone())
-        .collect()
 }
 
 /// For each item of a batch, the other projects of the batch that need it.

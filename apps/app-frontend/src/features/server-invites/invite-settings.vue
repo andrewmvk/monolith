@@ -22,7 +22,7 @@ const messages = defineMessages({
 	intro: {
 		id: 'server-invites.settings.description',
 		defaultMessage:
-			'This instance was made from an invite to {server}. Monolith looks for updates from the owner every few hours and when you press Play.',
+			'This instance was made from an invite to {server}. Monolith looks for updates from the owner when you press Play.',
 	},
 	automatic: {
 		id: 'server-invites.settings.automatic',
@@ -44,7 +44,7 @@ const messages = defineMessages({
 	pendingDescription: {
 		id: 'server-invites.settings.config-pending-description',
 		defaultMessage:
-			'The owner changed these files, but you edited them, so Monolith left them alone.',
+			'These config files from the owner are not applied yet: you edited them, or they could not be downloaded.',
 	},
 	pendingReview: {
 		id: 'server-invites.settings.config-pending-review',

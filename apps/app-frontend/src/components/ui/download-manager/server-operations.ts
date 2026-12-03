@@ -2,6 +2,8 @@ import { reactive, ref } from 'vue'
 
 import type { SshTransferProgress } from '@/platform/app-lib/ssh-files/types'
 
+import { createRateTracker } from './download-transfer'
+
 export interface ServerOperationTask {
 	id: string
 	serverName: string
@@ -58,8 +60,7 @@ export function trackServerOperation(options: {
 		},
 	})
 	serverOperations.value.set(task.id, task)
-	let previousBytes = 0
-	let previousTime = performance.now()
+	const speed = createRateTracker()
 
 	function finish(status: ServerOperationTask['status']) {
 		task.status = status
@@ -71,20 +72,10 @@ export function trackServerOperation(options: {
 	return {
 		update(progress: SshTransferProgress) {
 			if (task.status !== 'running') return
-			const now = performance.now()
-			if (progress.bytes_done < previousBytes) {
-				task.rate = 0
-			} else if (progress.bytes_done > previousBytes) {
-				const rate =
-					((progress.bytes_done - previousBytes) * 1000) / Math.max(1, now - previousTime)
-				task.rate = task.rate ? task.rate * 0.6 + rate * 0.4 : rate
-				task.lastRead = now
-			}
+			Object.assign(task, speed.update(progress.bytes_done))
 			task.currentFile = progress.current_file
 			task.doneBytes = progress.bytes_done
 			task.totalBytes = progress.bytes_total
-			previousBytes = progress.bytes_done
-			previousTime = now
 		},
 		succeed() {
 			finish('succeeded')

@@ -517,54 +517,26 @@ pub(crate) async fn set_publish_key(
     Ok(())
 }
 
-pub(crate) async fn service_synced_at(
+pub(crate) async fn config_selection(
     id: &str,
     pool: &SqlitePool,
-) -> crate::Result<Option<i64>> {
+) -> crate::Result<Option<String>> {
     Ok(sqlx::query!(
-        "SELECT service_synced_at FROM ssh_servers WHERE id = ?",
+        "SELECT config_selection FROM ssh_servers WHERE id = ?",
         id
     )
     .fetch_optional(pool)
     .await?
-    .and_then(|row| row.service_synced_at))
+    .and_then(|row| row.config_selection))
 }
 
-pub(crate) async fn set_service_synced_at(
-    id: &str,
-    seconds: i64,
-    pool: &SqlitePool,
-) -> crate::Result<()> {
-    sqlx::query!(
-        "UPDATE ssh_servers SET service_synced_at = ? WHERE id = ?",
-        seconds,
-        id,
-    )
-    .execute(pool)
-    .await?;
-
-    Ok(())
-}
-
-pub(crate) async fn config_bundle(
-    id: &str,
-    pool: &SqlitePool,
-) -> crate::Result<Option<String>> {
-    Ok(
-        sqlx::query!("SELECT config_bundle FROM ssh_servers WHERE id = ?", id)
-            .fetch_optional(pool)
-            .await?
-            .and_then(|row| row.config_bundle),
-    )
-}
-
-pub(crate) async fn set_config_bundle(
+pub(crate) async fn set_config_selection(
     id: &str,
     selection: &str,
     pool: &SqlitePool,
 ) -> crate::Result<()> {
     sqlx::query!(
-        "UPDATE ssh_servers SET config_bundle = ? WHERE id = ?",
+        "UPDATE ssh_servers SET config_selection = ? WHERE id = ?",
         selection,
         id,
     )

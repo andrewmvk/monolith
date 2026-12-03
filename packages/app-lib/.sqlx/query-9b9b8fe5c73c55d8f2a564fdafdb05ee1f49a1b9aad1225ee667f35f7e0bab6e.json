@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "\n\t\tSELECT\n\t\t\tinvite_id AS \"invite_id!: String\",\n\t\t\tinstance_id AS \"instance_id!: String\",\n\t\t\tserver_name AS \"server_name!: String\",\n\t\t\taddress AS \"address!: String\",\n\t\t\tservice_id,\n\t\t\tservice_key,\n\t\t\trevision AS \"revision!: u64\",\n\t\t\tauto_update AS \"auto_update!: bool\",\n\t\t\tlast_checked,\n\t\t\tinstalled AS \"installed!: String\",\n\t\t\tconfig_state AS \"config_state!: String\"\n\t\tFROM server_invites\n\t\tWHERE (?1 IS NULL OR instance_id = ?1) AND (?2 IS NULL OR invite_id = ?2)\n\t\tORDER BY created\n\t\t",
+  "query": "\n\t\tSELECT\n\t\t\tinvite_id AS \"invite_id!: String\",\n\t\t\tinstance_id AS \"instance_id!: String\",\n\t\t\tserver_name AS \"server_name!: String\",\n\t\t\taddress AS \"address!: String\",\n\t\t\tservice_id,\n\t\t\tservice_key,\n\t\t\trevision AS \"revision!: u64\",\n\t\t\tauto_update AS \"auto_update!: bool\",\n\t\t\tinstalled AS \"installed!: String\",\n\t\t\tconfig_state AS \"config_state!: String\"\n\t\tFROM server_invites\n\t\tWHERE (?1 IS NULL OR instance_id = ?1) AND (?2 IS NULL OR invite_id = ?2)\n\t\tORDER BY created\n\t\t",
   "describe": {
     "columns": [
       {
@@ -92,19 +92,8 @@
         }
       },
       {
-        "name": "last_checked",
-        "ordinal": 8,
-        "type_info": "Integer",
-        "origin": {
-          "Table": {
-            "table": "server_invites",
-            "name": "last_checked"
-          }
-        }
-      },
-      {
         "name": "installed!: String",
-        "ordinal": 9,
+        "ordinal": 8,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -115,7 +104,7 @@
       },
       {
         "name": "config_state!: String",
-        "ordinal": 10,
+        "ordinal": 9,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -137,10 +126,9 @@
       true,
       false,
       false,
-      true,
       false,
       false
     ]
   },
-  "hash": "7c052f33b8e5ea157e547b723d44516acf32b42ddd3ce8f7d018b86269c9fea8"
+  "hash": "9b9b8fe5c73c55d8f2a564fdafdb05ee1f49a1b9aad1225ee667f35f7e0bab6e"
 }

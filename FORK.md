@@ -81,7 +81,7 @@ The Tauri command lists in `apps/app/build.rs` and `apps/app/capabilities/plugin
 
 ## Build variables
 
-Both are optional, live in `packages/app-lib/.env` (gitignored) and are read by `packages/app-lib/build.rs` without `$` expansion. Adding a variable is a user step. Touch `.env` if cargo does not notice an edit.
+Both are optional, live in `packages/app-lib/.env` (gitignored) and are read by `packages/app-lib/build.rs`. Put a value that contains `$` in single quotes. Adding a variable is a user step. Touch `.env` if cargo does not notice an edit.
 
 | Variable              | Feature        | Without it                           |
 | --------------------- | -------------- | ------------------------------------ |
@@ -97,6 +97,8 @@ Done once by the owner:
 3. Set `namespace_id` of the two `[[ratelimits]]` blocks to two different positive integers, as strings, that no other rate limit of your account uses.
 4. In `cloudflare/update-worker`: `pnpm dlx wrangler deploy`.
 5. Put the printed `https://...workers.dev` address in `.env` as `MONOLITH_UPDATE_URL`, then rebuild.
+
+The worker address is public. Anyone who finds it can register ids until the daily caps of the worker are used, which blocks new publishing until the next UTC day.
 
 ## Keeping up with upstream
 

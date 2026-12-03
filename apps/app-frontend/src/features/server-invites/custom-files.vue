@@ -51,8 +51,7 @@ const formatBytes = useFormatBytes()
 const messages = defineMessages({
 	title: {
 		id: 'server-invites.custom-files.title',
-		defaultMessage:
-			'{count, plural, one {# custom file is} other {# custom files are}} not changed by this update',
+		defaultMessage: '{count, plural, one {# custom file} other {# custom files}}',
 	},
 	reasonConfig: {
 		id: 'server-invites.custom-files.reason.config',

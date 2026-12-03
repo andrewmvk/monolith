@@ -1695,13 +1695,15 @@ async fn remove_existing_pack_content(
             ..
         } => (content_project_id.clone(), content_version_id.clone()),
         InstanceLink::ImportedModpack { .. } => {
+            let disabled_project_ids =
+                disabled_project_ids(instance_id, state).await?;
             remove_existing_imported_pack_content(
                 instance_id,
                 &metadata,
                 state,
             )
             .await?;
-            return Ok(HashSet::new());
+            return Ok(disabled_project_ids);
         }
         _ => return Ok(HashSet::new()),
     };

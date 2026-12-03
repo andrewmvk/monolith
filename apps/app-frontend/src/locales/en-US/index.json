@@ -5501,6 +5501,30 @@
   "server-invites.changes.choice-count": {
     "message": "{count, plural, one {# file needs your choice} other {# files need your choice}}"
   },
+  "server-invites.changes.conflict-edited": {
+    "message": "Edited by you"
+  },
+  "server-invites.changes.conflict-edited-detail": {
+    "message": "You changed this file after the owner’s version was installed, and the update changes it too."
+  },
+  "server-invites.changes.conflict-existing": {
+    "message": "Already on your computer"
+  },
+  "server-invites.changes.conflict-existing-detail": {
+    "message": "This file was on your computer before the owner shared it, and it differs from the owner’s version."
+  },
+  "server-invites.changes.conflict-kept": {
+    "message": "Kept yours before"
+  },
+  "server-invites.changes.conflict-kept-detail": {
+    "message": "You kept your own version of this file last time, and the owner has changed it again."
+  },
+  "server-invites.changes.conflict-waiting": {
+    "message": "Waiting for your choice"
+  },
+  "server-invites.changes.conflict-waiting-detail": {
+    "message": "This file differs from the owner’s version, and you have not chosen which one to keep yet."
+  },
   "server-invites.changes.dependency": {
     "message": "Dependency"
   },
@@ -5547,7 +5571,7 @@
     "message": "Apply choices"
   },
   "server-invites.config.pending.description": {
-    "message": "The owner changed these files, but you edited them too, so Monolith left them alone. Choose which version to keep."
+    "message": "These config files from the owner are not applied yet. Where you changed a file too, choose which version to keep."
   },
   "server-invites.config.pending.done": {
     "message": "Config files updated"
@@ -5583,7 +5607,7 @@
     "message": "Other file"
   },
   "server-invites.custom-files.title": {
-    "message": "{count, plural, one {# custom file is} other {# custom files are}} not changed by this update"
+    "message": "{count, plural, one {# custom file} other {# custom files}}"
   },
   "server-invites.join.column.file": {
     "message": "File"
@@ -5631,13 +5655,13 @@
     "message": "Config files waiting for you"
   },
   "server-invites.settings.config-pending-description": {
-    "message": "The owner changed these files, but you edited them, so Monolith left them alone."
+    "message": "These config files from the owner are not applied yet: you edited them, or they could not be downloaded."
   },
   "server-invites.settings.config-pending-review": {
     "message": "Review files"
   },
   "server-invites.settings.description": {
-    "message": "This instance was made from an invite to {server}. Monolith looks for updates from the owner every few hours and when you press Play."
+    "message": "This instance was made from an invite to {server}. Monolith looks for updates from the owner when you press Play."
   },
   "server-invites.toast.already-joined": {
     "message": "You already joined {server}"
@@ -5654,6 +5678,12 @@
   "server-invites.toast.config-pending-text": {
     "message": "{server} was updated. {count, plural, one {# config file you edited was} other {# config files you edited were}} not changed. Review {count, plural, one {it} other {them}} in the settings of the instance."
   },
+  "server-invites.toast.config-skipped": {
+    "message": "Some config files were left alone"
+  },
+  "server-invites.toast.config-skipped-text": {
+    "message": "{count, plural, one {# config file} other {# config files}} of {server} {count, plural, one {is a link or not a regular file, so it was} other {are links or not regular files, so they were}} not changed."
+  },
   "server-invites.toast.not-an-invite": {
     "message": "This file is not an invite to a server."
   },
@@ -5669,12 +5699,6 @@
   "server-invites.toast.up-to-date-text": {
     "message": "You have revision {revision}."
   },
-  "server-invites.toast.update-available": {
-    "message": "Update available for {server}"
-  },
-  "server-invites.toast.update-available-text": {
-    "message": "Press Play to review what changed before you join."
-  },
   "server-invites.toast.update-check-failed": {
     "message": "Could not check {server} for updates"
   },
@@ -5689,9 +5713,6 @@
   },
   "server-invites.update.confirm-play": {
     "message": "Update and play"
-  },
-  "server-invites.update.owner-note": {
-    "message": "Note from the owner"
   },
   "server-invites.update.play-as-is": {
     "message": "Play without updating"

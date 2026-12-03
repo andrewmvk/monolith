@@ -14,10 +14,10 @@
 				<SpinnerIcon class="animate-spin" aria-hidden="true" />
 				{{ formatMessage(messages.loading) }}
 			</p>
-			<p v-else-if="conflicts.length === 0" class="m-0 px-6 text-secondary">
+			<p v-else-if="changes.length === 0" class="m-0 px-6 text-secondary">
 				{{ formatMessage(messages.nothingToReview) }}
 			</p>
-			<UpdateChanges v-else v-model="choices" :configs="conflicts" />
+			<UpdateChanges v-else v-model="choices" :configs="changes" />
 		</div>
 
 		<template #actions>
@@ -29,7 +29,7 @@
 				<Button
 					type="colored"
 					color="brand"
-					:disabled="conflicts.length === 0 || applying"
+					:disabled="changes.length === 0 || applying"
 					@click="apply"
 				>
 					<SpinnerIcon v-if="applying" class="animate-spin" aria-hidden="true" />
@@ -88,7 +88,7 @@ const query = useQuery(
 )
 
 const plan = computed(() => query.data.value ?? undefined)
-const conflicts = computed(() => plan.value?.changes.filter((change) => change.conflict) ?? [])
+const changes = computed(() => plan.value?.changes ?? [])
 const replacedFiles = computed(() => replacedCount(plan.value, choices.value))
 
 const messages = defineMessages({
@@ -99,7 +99,7 @@ const messages = defineMessages({
 	description: {
 		id: 'server-invites.config.pending.description',
 		defaultMessage:
-			'The owner changed these files, but you edited them too, so Monolith left them alone. Choose which version to keep.',
+			'These config files from the owner are not applied yet. Where you changed a file too, choose which version to keep.',
 	},
 	loading: {
 		id: 'server-invites.config.pending.loading',

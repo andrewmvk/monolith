@@ -12,10 +12,13 @@ use std::io::{Cursor, Read, Write};
 
 pub const CONFIG_ROOT: &str = "config";
 pub const BUNDLE_FORMAT: u32 = 1;
+/// The config text of a large modpack is a few megabytes and compresses five
+/// to ten times, so these limits leave room without letting one owner fill
+/// the update service.
 pub const MAX_FILES: usize = 500;
 pub const MAX_FILE_BYTES: u64 = 2 * 1024 * 1024;
-pub const MAX_TOTAL_BYTES: u64 = 16 * 1024 * 1024;
-pub const MAX_ZIP_BYTES: usize = 6 * 1024 * 1024;
+pub const MAX_TOTAL_BYTES: u64 = 8 * 1024 * 1024;
+pub const MAX_ZIP_BYTES: usize = 3 * 1024 * 1024;
 const MAX_PATH_CHARS: usize = 240;
 
 const TEXT_EXTENSIONS: [&str; 14] = [
@@ -426,14 +429,14 @@ mod tests {
                 char::from(b'a' + ((state >> 33) % 26) as u8)
             })
             .collect();
-        let files: Vec<BundleFile> = (0..3)
+        let files: Vec<BundleFile> = (0..2)
             .map(|index| file(&format!("big{index}.txt"), &noise))
             .collect();
         let built = build(files).unwrap();
         assert!(built.archive.len() <= MAX_ZIP_BYTES);
         assert_eq!(
             read(&built.archive, &built.reference, None).unwrap().len(),
-            3
+            2
         );
     }
 

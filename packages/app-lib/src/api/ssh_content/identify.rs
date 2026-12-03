@@ -1,8 +1,7 @@
 //! Telling what a content file is: hashing it, looking it up on Modrinth and
 //! checking whether a newer version fits the server.
 use super::SshContentItem;
-use super::install::curseforge_requires;
-use super::invite::modrinth_requirements;
+use super::requires::{curseforge_requires, modrinth_requirements};
 use crate::ErrorKind;
 use crate::api::ssh_files::with_client;
 use crate::curseforge;

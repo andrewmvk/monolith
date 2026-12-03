@@ -73,7 +73,12 @@
 						v-if="marker(row) || row.folder"
 						class="flex min-w-0 items-center gap-1 text-xs text-secondary"
 					>
-						<span v-if="marker(row)" class="shrink-0" :class="marker(row)?.tone">
+						<span
+							v-if="marker(row)"
+							v-tooltip="marker(row)?.detail"
+							class="shrink-0"
+							:class="marker(row)?.tone"
+						>
 							{{ marker(row)?.text }}
 						</span>
 						<span v-if="marker(row) && row.folder" class="shrink-0" aria-hidden="true">·</span>
@@ -110,11 +115,13 @@
 
 <script setup lang="ts">
 import { CircleAlertIcon, FileCogIcon, GameIcon, PackageIcon, PencilIcon } from '@modrinth/assets'
-import { defineMessages, SegmentedControl, useVIntl } from '@modrinth/ui'
+import { defineMessages, type MessageDescriptor, SegmentedControl, useVIntl } from '@modrinth/ui'
 import { type Component, computed } from 'vue'
 
+import type { ConfigConflictReason } from '@/platform/app-lib/server-invites/types'
+
 import type { ChangeGroup, ChangeRow, GroupId } from './change-groups'
-import { changeMessages, changeSymbols } from './change-symbols'
+import { changeSymbols } from './change-symbols'
 import type { ConfigChoice } from './config-apply'
 
 const props = defineProps<{ group: ChangeGroup }>()
@@ -143,6 +150,42 @@ const messages = defineMessages({
 	keptDetail: {
 		id: 'server-invites.changes.kept-detail',
 		defaultMessage: 'You edited it, so it stays',
+	},
+	conflictEdited: {
+		id: 'server-invites.changes.conflict-edited',
+		defaultMessage: 'Edited by you',
+	},
+	conflictEditedDetail: {
+		id: 'server-invites.changes.conflict-edited-detail',
+		defaultMessage:
+			'You changed this file after the owner’s version was installed, and the update changes it too.',
+	},
+	conflictKept: {
+		id: 'server-invites.changes.conflict-kept',
+		defaultMessage: 'Kept yours before',
+	},
+	conflictKeptDetail: {
+		id: 'server-invites.changes.conflict-kept-detail',
+		defaultMessage:
+			'You kept your own version of this file last time, and the owner has changed it again.',
+	},
+	conflictExisting: {
+		id: 'server-invites.changes.conflict-existing',
+		defaultMessage: 'Already on your computer',
+	},
+	conflictExistingDetail: {
+		id: 'server-invites.changes.conflict-existing-detail',
+		defaultMessage:
+			'This file was on your computer before the owner shared it, and it differs from the owner’s version.',
+	},
+	conflictWaiting: {
+		id: 'server-invites.changes.conflict-waiting',
+		defaultMessage: 'Waiting for your choice',
+	},
+	conflictWaitingDetail: {
+		id: 'server-invites.changes.conflict-waiting-detail',
+		defaultMessage:
+			'This file differs from the owner’s version, and you have not chosen which one to keep yet.',
 	},
 	gameVersion: { id: 'server-invites.changes.game-version', defaultMessage: 'Game version' },
 	loader: { id: 'server-invites.changes.loader', defaultMessage: 'Loader' },
@@ -190,10 +233,31 @@ function rowName(row: ChangeRow) {
 	return row.name
 }
 
+const conflictMarkers: Record<
+	ConfigConflictReason,
+	{ text: MessageDescriptor; detail: MessageDescriptor }
+> = {
+	edited: { text: messages.conflictEdited, detail: messages.conflictEditedDetail },
+	kept: { text: messages.conflictKept, detail: messages.conflictKeptDetail },
+	existing: { text: messages.conflictExisting, detail: messages.conflictExistingDetail },
+	waiting: { text: messages.conflictWaiting, detail: messages.conflictWaitingDetail },
+}
+
 function marker(row: ChangeRow) {
-	if (row.conflict) return { text: formatMessage(changeMessages.yours), tone: 'text-orange' }
-	if (row.change === 'kept') return { text: formatMessage(messages.keptDetail), tone: '' }
-	if (row.dependency) return { text: formatMessage(messages.dependency), tone: '' }
+	if (row.conflict) {
+		const found = conflictMarkers[row.reason ?? 'edited']
+		return {
+			text: formatMessage(found.text),
+			detail: formatMessage(found.detail),
+			tone: 'text-orange',
+		}
+	}
+	if (row.change === 'kept') {
+		return { text: formatMessage(messages.keptDetail), detail: undefined, tone: '' }
+	}
+	if (row.dependency) {
+		return { text: formatMessage(messages.dependency), detail: undefined, tone: '' }
+	}
 	return null
 }
 

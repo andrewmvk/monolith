@@ -15,12 +15,11 @@ pub struct InviteLink {
     pub server_name: String,
     pub address: String,
     pub service_id: Option<String>,
+    #[serde(skip)]
     pub service_key: Option<String>,
     /// The revision of the pack that is installed.
     pub revision: u64,
     pub auto_update: bool,
-    /// Seconds since the Unix epoch of the last look at the update service.
-    pub last_checked: Option<i64>,
     /// What the installed pack holds, as JSON.
     #[serde(skip)]
     pub installed: String,
@@ -63,7 +62,6 @@ async fn select(
 			service_key,
 			revision AS \"revision!: u64\",
 			auto_update AS \"auto_update!: bool\",
-			last_checked,
 			installed AS \"installed!: String\",
 			config_state AS \"config_state!: String\"
 		FROM server_invites
@@ -86,7 +84,6 @@ async fn select(
             service_key: row.service_key,
             revision: row.revision,
             auto_update: row.auto_update,
-            last_checked: row.last_checked,
             installed: row.installed,
             config_state: String::new(),
             config_pending: Vec::new(),
@@ -96,6 +93,7 @@ async fn select(
     .collect())
 }
 
+#[cfg(test)]
 pub(crate) async fn list(pool: &SqlitePool) -> crate::Result<Vec<InviteLink>> {
     select(None, None, pool).await
 }
@@ -121,8 +119,8 @@ pub(crate) async fn get_by_invite(
 }
 
 /// Records that an instance was made from an invite, or that the invite's
-/// instance was updated. The player's choice of updating automatically and
-/// the time of the last look at the update service are kept.
+/// instance was updated. The player's choice of updating automatically is
+/// kept.
 pub(crate) async fn upsert(
     row: &InviteLink,
     pool: &SqlitePool,
@@ -142,10 +140,10 @@ pub(crate) async fn upsert(
         "
 		INSERT INTO server_invites (
 			invite_id, instance_id, server_name, address, service_id,
-			service_key, revision, auto_update, last_checked, installed,
-			config_state, created
+			service_key, revision, auto_update, installed, config_state,
+			created
 		)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (invite_id) DO UPDATE SET
 			config_state = CASE
 				WHEN server_invites.instance_id != excluded.instance_id
@@ -168,7 +166,6 @@ pub(crate) async fn upsert(
         row.service_key,
         revision,
         auto_update,
-        row.last_checked,
         row.installed,
         row.config_state,
         created,
@@ -188,21 +185,6 @@ pub(crate) async fn set_auto_update(
     sqlx::query!(
         "UPDATE server_invites SET auto_update = ? WHERE instance_id = ?",
         auto_update,
-        instance_id,
-    )
-    .execute(pool)
-    .await?;
-    Ok(())
-}
-
-pub(crate) async fn set_last_checked(
-    instance_id: &str,
-    checked: i64,
-    pool: &SqlitePool,
-) -> crate::Result<()> {
-    sqlx::query!(
-        "UPDATE server_invites SET last_checked = ? WHERE instance_id = ?",
-        checked,
         instance_id,
     )
     .execute(pool)
@@ -278,7 +260,6 @@ mod tests {
             service_key: Some("k".to_owned()),
             revision,
             auto_update: false,
-            last_checked: None,
             installed: "{}".to_owned(),
             config_state: "{}".to_owned(),
             config_pending: Vec::new(),
@@ -307,13 +288,11 @@ mod tests {
         let pool = pool().await;
         upsert(&row("a", "i1", 1), &pool).await.unwrap();
         set_auto_update("i1", true, &pool).await.unwrap();
-        set_last_checked("i1", 50, &pool).await.unwrap();
 
         upsert(&row("a", "i1", 4), &pool).await.unwrap();
         let stored = get_by_invite("a", &pool).await.unwrap().unwrap();
         assert_eq!(stored.revision, 4);
         assert!(stored.auto_update);
-        assert_eq!(stored.last_checked, Some(50));
         assert_eq!(
             get_by_instance("i1", &pool)
                 .await

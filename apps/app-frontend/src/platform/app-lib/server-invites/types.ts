@@ -49,20 +49,17 @@ export interface InviteDiff {
 
 /** What the player is shown before an invite is installed. */
 export interface InvitePreview {
-	/** The copy of the invite the app owns, which is what gets installed. */
-	staged_path: string
+	/** The copy of the invite the app owns, which is what gets installed. An update has none until it is prepared. */
+	staged_path: string | null
 	invite_id: string
 	server_name: string
 	address: string
 	revision: number
-	service_id: string | null
 	game_version: string | null
 	loader: string | null
 	loader_version: string | null
 	files: InviteFile[]
 	manual: InviteLinkedItem[]
-	/** Files the invite carries, which an update by link does not change. */
-	custom_files: number
 	/** The instance this invite was installed as before, if it was. */
 	instance_id: string | null
 	installed_revision: number | null
@@ -76,16 +73,13 @@ export interface InviteLink {
 	server_name: string
 	address: string
 	service_id: string | null
-	service_key: string | null
 	revision: number
 	auto_update: boolean
-	last_checked: number | null
 	config_pending: string[]
 }
 
 export interface InviteUpdate {
 	revision: number
-	changelog: string | null
 	preview: InvitePreview
 	config: ConfigPlan | null
 }
@@ -98,11 +92,15 @@ export interface InviteCheck {
 
 type ConfigChangeKind = 'added' | 'changed' | 'removed'
 
+/** Why a file the update wants to change is a conflict. */
+export type ConfigConflictReason = 'edited' | 'kept' | 'existing' | 'waiting'
+
 export interface ConfigChange {
 	path: string
 	kind: ConfigChangeKind
 	size: number
 	conflict: boolean
+	reason: ConfigConflictReason | null
 	kept: boolean
 }
 
@@ -122,6 +120,7 @@ export interface ConfigReport {
 	kept: number
 	pending: number
 	failed: number
+	skipped: number
 }
 
 type ConfigEligibility = 'ok' | 'too_large' | 'not_text' | 'unreadable'
