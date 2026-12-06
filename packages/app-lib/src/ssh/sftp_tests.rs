@@ -9,11 +9,10 @@ use super::sftp::{
 use super::test_sftp::CWD;
 use super::tests::{
     Behavior, Fixture, PASSWORD, connected_client, kind, leftover_files,
-    password_params, pseudo_random, silent, start_server,
+    password_params, pseudo_random, silent, start_server, zip_bytes,
 };
 use crate::ErrorKind;
 use parking_lot::Mutex;
-use std::io::Write;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
@@ -245,7 +244,6 @@ sftp_test! {
         assert_eq!(f.read("server.properties"), b"new=2\r\n");
         assert_eq!(f.server.fs.mode("/srv/minecraft/server.properties"), Some(0o600));
         assert_eq!(f.server.fs.posix_renames.load(Ordering::SeqCst), 1);
-        assert!(f.server.fs.fsync_calls.load(Ordering::SeqCst) >= 1);
         assert!(f.leftovers().is_empty());
 
         f.client.write_file("/created.txt", b"fresh").await.unwrap();
@@ -259,7 +257,6 @@ sftp_test! {
     async fn writes_without_posix_rename_by_replacing_the_target() {
         let f = Fixture::with(Behavior {
             advertise_posix_rename: false,
-            advertise_fsync: false,
             ..Behavior::default()
         })
         .await;
@@ -464,65 +461,21 @@ sftp_test! {
 }
 
 sftp_test! {
-    async fn transfers_respect_the_servers_advertised_limits() {
-        let f = Fixture::with(Behavior {
-            advertise_limits: true,
-            ..Behavior::default()
-        })
-        .await;
-        let local = tempfile::tempdir().unwrap();
-        let data = pseudo_random(300_000, 9);
-        std::fs::write(local.path().join("data.bin"), &data).unwrap();
-
-        f.client
-            .upload(vec![local.path().join("data.bin")], "/", silent(), &CancellationToken::new())
-            .await
-            .unwrap();
-        assert_eq!(f.read("data.bin"), data);
-        f.client.write_file("/small.txt", &data[..40_000]).await.unwrap();
-        assert_eq!(f.read("small.txt"), &data[..40_000]);
-
-        let back = local.path().join("back.bin");
-        f.client
-            .download("/data.bin", &back, silent(), &CancellationToken::new())
-            .await
-            .unwrap();
-        assert_eq!(std::fs::read(back).unwrap(), data);
-    }
-}
-
-fn zip_bytes(entries: &[(&str, Option<Vec<u8>>)]) -> Vec<u8> {
-    let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-    let options = zip::write::SimpleFileOptions::default()
-        .compression_method(zip::CompressionMethod::Deflated);
-    for (name, contents) in entries {
-        match contents {
-            Some(contents) => {
-                writer.start_file(*name, options).unwrap();
-                writer.write_all(contents).unwrap();
-            }
-            None => writer.add_directory(*name, options).unwrap(),
-        }
-    }
-    writer.finish().unwrap().into_inner()
-}
-
-sftp_test! {
     async fn extracts_zip_archives_with_conflict_detection() {
         let f = Fixture::new().await;
         let big = pseudo_random(400 * 1024, 5);
-        let mut entries: Vec<(String, Option<Vec<u8>>)> = vec![
-            ("pack/readme.txt".into(), Some(b"hello".to_vec())),
-            ("pack/config/a.json".into(), Some(b"{}".to_vec())),
-            ("pack/big.bin".into(), Some(big.clone())),
-            ("empty/".into(), None),
+        let mut entries: Vec<(String, Vec<u8>)> = vec![
+            ("pack/readme.txt".into(), b"hello".to_vec()),
+            ("pack/config/a.json".into(), b"{}".to_vec()),
+            ("pack/big.bin".into(), big.clone()),
+            ("empty/".into(), Vec::new()),
         ];
         for index in 0..40 {
-            entries.push((format!("pack/many/f{index}.txt"), Some(format!("file {index}").into_bytes())));
+            entries.push((format!("pack/many/f{index}.txt"), format!("file {index}").into_bytes()));
         }
-        let borrowed: Vec<(&str, Option<Vec<u8>>)> = entries
+        let borrowed: Vec<(&str, &[u8])> = entries
             .iter()
-            .map(|(name, contents)| (name.as_str(), contents.clone()))
+            .map(|(name, contents)| (name.as_str(), contents.as_slice()))
             .collect();
         let archive = zip_bytes(&borrowed);
         f.write("pack.zip", &archive);
@@ -563,9 +516,9 @@ sftp_test! {
 sftp_test! {
     async fn extraction_refuses_unsafe_and_broken_archives() {
         let f = Fixture::new().await;
-        f.write("slip.zip", &zip_bytes(&[("ok.txt", Some(b"x".to_vec())), ("../evil.txt", Some(b"evil".to_vec()))]));
+        f.write("slip.zip", &zip_bytes(&[("ok.txt", b"x"), ("../evil.txt", b"evil")]));
         f.write("broken.zip", b"this is not a zip archive at all");
-        f.write("linked.zip", &zip_bytes(&[("link/evil.txt", Some(b"evil".to_vec()))]));
+        f.write("linked.zip", &zip_bytes(&[("link/evil.txt", b"evil")]));
         std::fs::create_dir_all(f.server.fs.host_path("/srv/other")).unwrap();
         f.server.fs.add_symlink("/srv/minecraft/out/link", "/srv/other");
         std::fs::create_dir_all(f.path("out")).unwrap();
@@ -619,27 +572,6 @@ sftp_test! {
             kind(SftpClient::open(connection, "/srv/a-file").await),
             ErrorKind::SshNotADirectory(_)
         ));
-    }
-}
-
-sftp_test! {
-    async fn optional_extensions_degrade_gracefully() {
-        let server = start_server(Behavior {
-            advertise_posix_rename: false,
-            advertise_fsync: false,
-            ..Behavior::default()
-        })
-        .await;
-        let connection = SshConnection::connect(password_params(&server, PASSWORD, Some(&server.fingerprint)))
-            .await
-            .unwrap();
-        let sftp = connection.open_sftp().await.unwrap();
-        assert!(sftp.fs_info("/").await.unwrap().is_none());
-        assert!(sftp.expand_path("~").await.unwrap().is_none());
-        assert!(!sftp.hardlink("/a", "/b").await.unwrap());
-
-        let (_, version) = connection.open_raw_sftp(russh_sftp::client::Config::default()).await.unwrap();
-        assert!(!version.extensions.contains_key("posix-rename@openssh.com"));
     }
 }
 

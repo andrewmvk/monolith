@@ -372,9 +372,7 @@ pub enum ErrorKind {
     #[error("the RCON command failed: {0}")]
     SshRconFailed(String),
 
-    #[error(
-        "{0} cannot be installed from here, since that needs Java to run on the server"
-    )]
+    #[error("{0} cannot be installed from here")]
     SshInstallUnsupported(String),
 
     #[error("there is no server download for {0}")]

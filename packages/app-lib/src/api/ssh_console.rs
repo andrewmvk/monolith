@@ -23,6 +23,7 @@ use serde::Serialize;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::sleep;
+use tokio_util::sync::CancellationToken;
 
 const POLL_INTERVAL: Duration = Duration::from_secs(1);
 const RETRY_DELAYS: [Duration; 4] = [
@@ -237,6 +238,17 @@ async fn poll_once(
     .await
 }
 
+/// Waits for `delay`. Returns `false` when the tail was cancelled meanwhile.
+async fn sleep_unless_cancelled(
+    token: &CancellationToken,
+    delay: Duration,
+) -> bool {
+    tokio::select! {
+        () = token.cancelled() => false,
+        () = sleep(delay) => true,
+    }
+}
+
 async fn run_tail(
     id: String,
     registration: TailRegistration,
@@ -293,19 +305,17 @@ async fn run_tail(
                 }
                 let delay = RETRY_DELAYS[failures.min(RETRY_DELAYS.len() - 1)];
                 failures += 1;
-                tokio::select! {
-                    () = token.cancelled() => return,
-                    () = sleep(delay) => {}
+                if !sleep_unless_cancelled(&token, delay).await {
+                    return;
                 }
                 continue;
             }
         }
 
-        if !tailer.has_backlog() {
-            tokio::select! {
-                () = token.cancelled() => return,
-                () = sleep(POLL_INTERVAL) => {}
-            }
+        if !tailer.has_backlog()
+            && !sleep_unless_cancelled(&token, POLL_INTERVAL).await
+        {
+            return;
         }
     }
 }
@@ -313,7 +323,7 @@ async fn run_tail(
 fn rcon_error(error: RconError) -> crate::Error {
     match error {
         RconError::AuthFailed => ErrorKind::SshRconAuthFailed.into(),
-        RconError::Closed | RconError::NotSent => {
+        RconError::Closed => {
             ErrorKind::SshRconUnreachable("the connection was closed".into())
                 .into()
         }
@@ -378,7 +388,7 @@ pub async fn send_command(id: &str, command: &str) -> crate::Result<String> {
         let client = session.as_mut().expect("the session was just opened");
         match client.command(command).await {
             Ok(output) => return Ok(output),
-            Err(error @ (RconError::NotSent | RconError::Closed)) => {
+            Err(error @ RconError::Closed) => {
                 *session = None;
                 if retries == 0 {
                     return Err(rcon_error(error));

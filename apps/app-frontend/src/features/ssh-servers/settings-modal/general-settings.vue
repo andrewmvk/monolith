@@ -4,7 +4,7 @@
 
 		<div class="flex flex-col gap-2.5">
 			<h2 class="m-0 text-lg font-semibold text-contrast">
-				{{ formatMessage(messages.deleteTitle) }}
+				{{ formatMessage(messages.deleteButton) }}
 			</h2>
 			<Button
 				type="colored"
@@ -59,7 +59,6 @@ const { closeModal } = injectServerSettings()
 const { remove } = useSshServerMutations()
 
 const messages = defineMessages({
-	deleteTitle: { id: 'app.ssh-servers.settings.delete-title', defaultMessage: 'Delete server' },
 	deleteButton: {
 		id: 'app.ssh-servers.settings.delete-button',
 		defaultMessage: 'Delete server',

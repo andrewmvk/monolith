@@ -144,7 +144,7 @@ const messages = defineMessages({
 	setupDescription: {
 		id: 'app.ssh-servers.content.setup-description',
 		defaultMessage:
-			'Monolith needs to know which loader and Minecraft version this server runs to find compatible content, install it and check it for updates. Choose them in the installation settings, or let Monolith detect them from the files on the server.',
+			'Monolith needs to know which loader and Minecraft version this server runs to find compatible content, install it and check it for updates. Choose them in the installation settings.',
 	},
 	openSettings: {
 		id: 'app.ssh-servers.content.open-settings',

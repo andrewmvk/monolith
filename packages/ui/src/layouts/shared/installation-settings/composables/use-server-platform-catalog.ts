@@ -1,21 +1,30 @@
-import type { Labrinth } from '@modrinth/api-client'
-import {
-	type GameVersionOption,
-	injectModrinthClient,
-	injectTags,
-	type LoaderVersionEntry,
-} from '@modrinth/ui'
+import type { Labrinth, LauncherMeta } from '@modrinth/api-client'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, type Ref } from 'vue'
 
-import { get_loader_versions } from '@/helpers/metadata'
-import type { Manifest } from '@/helpers/types'
+import { injectModrinthClient } from '#ui/providers/api-client'
+import { injectTags } from '#ui/providers/tags'
 
-import { isModLoader, platformHasLoaderVersion } from './platforms'
+import type { GameVersionOption, LoaderVersionEntry } from '../types'
 
+const MOD_LOADERS = ['fabric', 'forge', 'quilt', 'neoforge']
 const LOADER_GAME_VERSION_PLACEHOLDER = '${modrinth.gameVersion}'
 const MINECRAFT_SERVER_DOWNLOADS_START = Date.parse('2012-04-04T00:00:00Z')
 const STALE_MS = 5 * 60 * 1000
+
+type Manifest = LauncherMeta.Manifest.v0.Manifest
+
+export interface ServerPlatformCatalogOptions {
+	platform: Ref<string>
+	gameVersion: Ref<string>
+	/** Reads the loader manifest. `key` separates the cache of different sources. */
+	manifestSource: {
+		key: string
+		fetch: (apiLoader: string, formatVersion: number) => Promise<Manifest>
+	}
+	/** Lists the newest stable loader versions first, so the first entry is the one to default to. */
+	stableFirst?: boolean
+}
 
 function toApiLoaderName(loader: string) {
 	return loader === 'neoforge' ? 'neo' : loader
@@ -25,18 +34,12 @@ function supportsMinecraftServer(version: Labrinth.Tags.v2.GameVersion) {
 	return Date.parse(version.date) >= MINECRAFT_SERVER_DOWNLOADS_START
 }
 
-/** Newest stable versions first, so the first entry is the one to default to. */
-function stableFirst(entries: LoaderVersionEntry[]) {
-	return [...entries.filter((entry) => entry.stable), ...entries.filter((entry) => !entry.stable)]
-}
-
 function manifestLoaderVersions(
 	manifest: Manifest | undefined,
 	gameVersion: string,
 ): LoaderVersionEntry[] {
-	if (!manifest) return []
-	const entry = manifest.gameVersions.find((item) => item.id === gameVersion)
-	if (!entry) return []
+	const entry = manifest?.gameVersions.find((item) => item.id === gameVersion)
+	if (!manifest || !entry) return []
 	if (entry.versionGroup) {
 		return manifest.versionGroups?.find((group) => group.id === entry.versionGroup)?.loaders ?? []
 	}
@@ -59,32 +62,42 @@ function manifestGameVersions(manifest: Manifest | undefined): Set<string> | nul
 	)
 }
 
+function stableFirst(entries: LoaderVersionEntry[]) {
+	return [...entries.filter((entry) => entry.stable), ...entries.filter((entry) => !entry.stable)]
+}
+
 /**
- * The versions a server can be set up with, per platform, the way the instance installation tab
- * lists them: only the Minecraft versions a loader supports, and the loader versions of the chosen
- * Minecraft version. Vanilla, Spigot and Bukkit take every Minecraft version that has a server
- * download. Loader manifests come from the app's launcher metadata; Paper and Purpur ask their own
- * download APIs for what they have.
+ * The Minecraft and loader versions a server can be set up with, for the installation settings
+ * resolvers. Mod loaders read their manifest, Paper and Purpur ask their own download APIs, and
+ * every other platform takes each Minecraft version that has a server download.
  */
-export function useInstallationCatalog(platform: Ref<string>, gameVersion: Ref<string>) {
+export function useServerPlatformCatalog(options: ServerPlatformCatalogOptions) {
+	const { platform, gameVersion, manifestSource } = options
 	const client = injectModrinthClient()
 	const tags = injectTags()
 	const queryClient = useQueryClient()
 
 	const apiLoader = computed(() =>
-		isModLoader(platform.value) ? toApiLoaderName(platform.value) : null,
+		MOD_LOADERS.includes(platform.value) ? toApiLoaderName(platform.value) : null,
 	)
+	const manifestFormatVersion = computed(() => (apiLoader.value === 'quilt' ? 1 : 0))
 
 	const manifestQuery = useQuery({
-		networkMode: 'always' as const,
-		queryKey: computed(() => ['ssh-installation', 'loader-versions', apiLoader.value] as const),
-		queryFn: () => get_loader_versions(apiLoader.value!) as Promise<Manifest>,
+		queryKey: computed(
+			() =>
+				[
+					'loader-manifest',
+					manifestSource.key,
+					apiLoader.value,
+					manifestFormatVersion.value,
+				] as const,
+		),
+		queryFn: () => manifestSource.fetch(apiLoader.value!, manifestFormatVersion.value),
 		enabled: computed(() => !!apiLoader.value),
 		staleTime: STALE_MS,
 	})
 
 	const paperBuildsQuery = useQuery({
-		networkMode: 'always' as const,
 		queryKey: computed(() => ['paper-builds', gameVersion.value] as const),
 		queryFn: () => client.paper.versions_v3.getBuilds(gameVersion.value),
 		enabled: computed(() => platform.value === 'paper' && !!gameVersion.value),
@@ -92,15 +105,13 @@ export function useInstallationCatalog(platform: Ref<string>, gameVersion: Ref<s
 	})
 
 	const purpurBuildsQuery = useQuery({
-		networkMode: 'always' as const,
 		queryKey: computed(() => ['purpur-builds', gameVersion.value] as const),
 		queryFn: () => client.purpur.versions_v2.getBuilds(gameVersion.value),
 		enabled: computed(() => platform.value === 'purpur' && !!gameVersion.value),
 		staleTime: STALE_MS,
 	})
 
-	const paperVersionsQuery = useQuery({
-		networkMode: 'always' as const,
+	const paperSupportedVersionsQuery = useQuery({
 		queryKey: ['paper-supported-versions'] as const,
 		queryFn: async () =>
 			new Set(Object.values((await client.paper.versions_v3.getProject()).versions).flat()),
@@ -108,23 +119,22 @@ export function useInstallationCatalog(platform: Ref<string>, gameVersion: Ref<s
 		staleTime: STALE_MS,
 	})
 
-	const purpurVersionsQuery = useQuery({
-		networkMode: 'always' as const,
+	const purpurSupportedVersionsQuery = useQuery({
 		queryKey: ['purpur-supported-versions'] as const,
 		queryFn: async () => new Set((await client.purpur.versions_v2.getProject()).versions),
 		enabled: computed(() => platform.value === 'purpur'),
 		staleTime: STALE_MS,
 	})
 
-	/** The Minecraft versions the platform is available for, or `null` while they are unknown. */
-	function supportedVersions(loader: string): Set<string> | null | 'all' {
-		if (loader === 'paper') return paperVersionsQuery.data.value ?? null
-		if (loader === 'purpur') return purpurVersionsQuery.data.value ?? null
-		if (isModLoader(loader)) return manifestGameVersions(manifestQuery.data.value)
+	const serverVersions = computed(() => tags.gameVersions.value.filter(supportsMinecraftServer))
+
+	/** The Minecraft versions a platform is available for, `null` while they are unknown. */
+	function supportedVersions(loader: string): ReadonlySet<string> | null | 'all' {
+		if (loader === 'paper') return paperSupportedVersionsQuery.data.value ?? null
+		if (loader === 'purpur') return purpurSupportedVersionsQuery.data.value ?? null
+		if (MOD_LOADERS.includes(loader)) return manifestGameVersions(manifestQuery.data.value)
 		return 'all'
 	}
-
-	const serverVersions = computed(() => tags.gameVersions.value.filter(supportsMinecraftServer))
 
 	function resolveGameVersions(loader: string, showSnapshots: boolean): GameVersionOption[] {
 		const supported = supportedVersions(loader)
@@ -146,7 +156,7 @@ export function useInstallationCatalog(platform: Ref<string>, gameVersion: Ref<s
 	}
 
 	function resolveLoaderVersions(loader: string, version: string): LoaderVersionEntry[] {
-		if (!platformHasLoaderVersion(loader) || !version) return []
+		if (loader === 'vanilla' || !version) return []
 		if (loader === 'paper') {
 			return (paperBuildsQuery.data.value?.builds ?? [])
 				.toSorted((a, b) => b.id - a.id)
@@ -165,7 +175,8 @@ export function useInstallationCatalog(platform: Ref<string>, gameVersion: Ref<s
 				.toSorted((a, b) => parseInt(b) - parseInt(a))
 				.map((build) => ({ id: build, stable: true }))
 		}
-		return stableFirst(manifestLoaderVersions(manifestQuery.data.value, version))
+		const entries = manifestLoaderVersions(manifestQuery.data.value, version)
+		return options.stableFirst ? stableFirst(entries) : entries
 	}
 
 	function onGameVersionHover(option: GameVersionOption) {
@@ -184,16 +195,5 @@ export function useInstallationCatalog(platform: Ref<string>, gameVersion: Ref<s
 		}
 	}
 
-	return {
-		loading: computed(
-			() =>
-				manifestQuery.isLoading.value ||
-				paperVersionsQuery.isLoading.value ||
-				purpurVersionsQuery.isLoading.value,
-		),
-		resolveGameVersions,
-		resolveHasSnapshots,
-		resolveLoaderVersions,
-		onGameVersionHover,
-	}
+	return { resolveGameVersions, resolveHasSnapshots, resolveLoaderVersions, onGameVersionHover }
 }

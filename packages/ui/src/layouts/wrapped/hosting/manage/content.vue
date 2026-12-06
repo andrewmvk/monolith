@@ -58,6 +58,7 @@ import {
 	isPlayerOnlyContent,
 	isRequiredEnvironment,
 } from '../../../shared/content-tab/utils/addon-environment'
+import { enabledForMessages } from '../../../shared/content-tab/utils/enabled-for-messages'
 import { summarizeManagedContent } from '../../../shared/content-tab/utils/managed-content'
 import { useAddonToggles } from './composables/use-addon-toggles'
 import { useCurseForgeModpackFiles } from './composables/use-curseforge-modpack-files'
@@ -68,14 +69,6 @@ type AddonWithUiState = Archon.Content.v1.Addon & { installing?: boolean }
 const { formatMessage } = useVIntl()
 
 const messages = defineMessages({
-	resourcePackLock: {
-		id: 'hosting.content.enabled-for.resource-pack-lock',
-		defaultMessage: 'Resource packs can only be enabled for players.',
-	},
-	shaderLock: {
-		id: 'hosting.content.enabled-for.shader-lock',
-		defaultMessage: 'Shaders can only be enabled for players.',
-	},
 	modpackContent: {
 		id: 'hosting.content.managed-content.modpack-header',
 		defaultMessage: 'Modpack content',
@@ -123,26 +116,6 @@ const messages = defineMessages({
 	failedToInstallContent: {
 		id: 'hosting.content.failed-to-install',
 		defaultMessage: 'Failed to install content',
-	},
-	unknownEnvironment: {
-		id: 'hosting.content.enabled-for.compatibility-unknown-warning',
-		defaultMessage:
-			"We couldn't determine whether this content works on the server, for players, or both.",
-	},
-	clientOnlyEnabledForServer: {
-		id: 'hosting.content.enabled-for.client-only-on-server-warning',
-		defaultMessage:
-			'This client-only content is enabled on the server and may prevent the server from starting.',
-	},
-	singleplayerOnlyEnabledForServer: {
-		id: 'hosting.content.enabled-for.singleplayer-only-on-server-warning',
-		defaultMessage:
-			'This singleplayer-only content is enabled on the server and may prevent the server from starting.',
-	},
-	serverOnlyEnabledForPlayers: {
-		id: 'hosting.content.enabled-for.server-only-for-players-warning',
-		defaultMessage:
-			'This server-only content is included for players and may cause issues when they launch the game.',
 	},
 })
 
@@ -406,20 +379,26 @@ function getEnabledForWarning(
 				kind: 'environment',
 				tooltip: formatMessage(
 					getAddonEnvironment(addon) === 'singleplayer_only'
-						? messages.singleplayerOnlyEnabledForServer
-						: messages.clientOnlyEnabledForServer,
+						? enabledForMessages.singleplayerOnlyEnabledForServer
+						: enabledForMessages.clientOnlyEnabledForServer,
 				),
 			}
 		}
 	}
 	if (!addon.disabled_player && isIncompatibleEnvironment(addon, 'player')) {
-		return { kind: 'server-only', tooltip: formatMessage(messages.serverOnlyEnabledForPlayers) }
+		return {
+			kind: 'server-only',
+			tooltip: formatMessage(enabledForMessages.serverOnlyEnabledForPlayers),
+		}
 	}
 	const sidesUnknown = addon.from_modpack
 		? addon.needs_side_type_review
 		: !hasDetectedEnvironment(addon)
 	if (sidesUnknown)
-		return { kind: 'unknown-environment', tooltip: formatMessage(messages.unknownEnvironment) }
+		return {
+			kind: 'unknown-environment',
+			tooltip: formatMessage(enabledForMessages.unknownEnvironment),
+		}
 	return null
 }
 
@@ -1054,7 +1033,9 @@ function addonToContentItem(addon: AddonWithUiState): ContentItem {
 				? formatMessage(serverPlayMigrationMessages.contentLocked)
 				: isPlayerOnlyContent(addon)
 					? formatMessage(
-							addon.kind === 'resourcepack' ? messages.resourcePackLock : messages.shaderLock,
+							addon.kind === 'resourcepack'
+								? enabledForMessages.resourcePackLock
+								: enabledForMessages.shaderLock,
 						)
 					: undefined,
 			disabledSides: lockedSides,

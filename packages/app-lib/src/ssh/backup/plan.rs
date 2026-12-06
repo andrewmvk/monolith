@@ -1,14 +1,11 @@
 //! Finding what a backup holds: the tree of the server walked over SFTP and
-//! filtered by the [`Rules`], and what the file tree of the create dialog
-//! shows.
-use super::rules::{DEFAULT_EXCLUDED, Rules};
-use crate::api::instance::{PackExportCandidate, PackExportCandidateType};
+//! filtered by [`includes`].
+use super::rules::includes;
 use crate::error::input_error;
-use crate::ssh::content::pack_io::candidate;
 use crate::ssh::remote_path::join;
 use crate::ssh::sftp::{
     ArchiveFile, EntryKind, RemoteEntry, SftpClient, SkippedFile,
-    is_local_failure, is_protected_path,
+    is_local_failure,
 };
 use futures::stream::{self, StreamExt};
 
@@ -38,7 +35,7 @@ fn storable(name: &str) -> bool {
 /// time. Symlinks are never followed, nor stored: a backup holds only what is
 /// inside the server's folder. A folder that cannot be listed is skipped and
 /// reported, and does not stop the walk.
-pub async fn walk(client: &SftpClient, rules: &Rules) -> crate::Result<Plan> {
+pub async fn walk(client: &SftpClient) -> crate::Result<Plan> {
     let mut plan = Plan::default();
     let mut level = vec![String::new()];
     let mut visited = 0;
@@ -74,7 +71,7 @@ pub async fn walk(client: &SftpClient, rules: &Rules) -> crate::Result<Plan> {
                 Err(error) => return Err(error),
             };
             for entry in entries {
-                visit(&mut plan, &mut next, rules, &folder, entry);
+                visit(&mut plan, &mut next, &folder, entry);
             }
         }
         level = next;
@@ -91,7 +88,6 @@ fn is_link(entry: &RemoteEntry) -> bool {
 fn visit(
     plan: &mut Plan,
     pending: &mut Vec<String>,
-    rules: &Rules,
     folder: &str,
     entry: RemoteEntry,
 ) {
@@ -101,15 +97,13 @@ fn visit(
         return;
     }
     if entry.kind == EntryKind::Directory {
-        if rules.visits(&path) {
-            if rules.includes(&path) {
-                plan.directories.push(path.clone());
-            }
+        if includes(&path) {
+            plan.directories.push(path.clone());
             pending.push(path);
         }
         return;
     }
-    if !rules.includes(&path) {
+    if !includes(&path) {
         return;
     }
     if !storable(&entry.name) {
@@ -125,38 +119,4 @@ fn visit(
         modified: entry.modified,
         mode: entry.permissions.map(|mode| mode & 0o777),
     });
-}
-
-/// What the file tree of the create dialog shows inside `parent`, a path
-/// relative to the server's folder, or at its top for `None`. Everything at
-/// the top is chosen except what a backup leaves out by default.
-pub async fn list_candidates(
-    client: &SftpClient,
-    parent: Option<&str>,
-) -> crate::Result<Vec<PackExportCandidate>> {
-    let parent = parent.unwrap_or_default().trim_matches('/');
-    if is_protected_path(parent) {
-        return Ok(Vec::new());
-    }
-    let entries = match client.list(parent).await {
-        Ok(entries) => entries,
-        Err(error) if is_local_failure(&error) => return Ok(Vec::new()),
-        Err(error) => return Err(error),
-    };
-    let mut found = Vec::new();
-    for entry in entries {
-        let path = join(parent, &entry.name);
-        if is_link(&entry) || is_protected_path(&path) {
-            continue;
-        }
-        let kind = if entry.kind == EntryKind::Directory {
-            PackExportCandidateType::Directory
-        } else {
-            PackExportCandidateType::File
-        };
-        let default_selected = parent.is_empty()
-            && !DEFAULT_EXCLUDED.contains(&entry.name.as_str());
-        found.extend(candidate(&path, kind, Some(&entry), default_selected));
-    }
-    Ok(found)
 }

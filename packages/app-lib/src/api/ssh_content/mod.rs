@@ -15,9 +15,6 @@ mod platform;
 mod refresh;
 mod share;
 
-#[cfg(test)]
-mod payload_tests;
-
 use crate::state::{
     ContentItemOwner, ContentItemProject, ContentItemVersion,
     VersionEnvironment,
@@ -35,13 +32,10 @@ pub use self::modpack::{
     ModpackInstallReport, ModpackInstallRequest, ModpackSourceRequest,
     ReplaceContent, install_modpack, unlink_modpack,
 };
-pub(crate) use self::platform::{
-    note_platform_change, reassert_manifest, sync_platform,
-};
-pub(crate) use self::refresh::level_name;
+pub(crate) use self::platform::sync_platform;
 pub use self::share::{
-    ExportRequest, ImportReport, ImportRequest, PackExportCandidate,
-    export_candidates, export_pack, import_pack, preview_pack,
+    ExportRequest, PackExportCandidate, export_candidates, export_pack,
+    preview_pack,
 };
 pub use crate::ssh::content::model::{ContentKind, Side};
 pub use crate::ssh::content::pack::PackPreview;
@@ -92,8 +86,4 @@ pub struct SshContentItem {
 #[derive(Debug, Clone, Serialize)]
 pub struct SshContent {
     pub items: Vec<SshContentItem>,
-    /// The folder of the world, where data packs live.
-    pub level_name: String,
-    /// The revision of the manifest on this computer.
-    pub revision: u64,
 }

@@ -3,31 +3,25 @@ use super::inspect::fingerprint;
 use super::manifest::{self, MANIFEST_PATH, Manifest, RemoteManifest};
 use super::model::{ContentKind, Side};
 use super::ops;
-use super::reconcile::{
-    ManifestServer, build_manifest, merge_scan, sync_with_remote,
-};
+use super::publish::{ManifestServer, publish};
+use super::reconcile::{Entry, merge_scan};
 use super::scan::{ScannedFile, scan};
-use super::sync::LocalRevisions;
 use crate::ErrorKind;
 use crate::ssh::sftp::{ProgressCallback, SftpClient, TransferProgress};
 pub(super) use crate::ssh::tests::Fixture;
 use crate::ssh::tests::{kind, silent, zip_bytes as jar};
-use crate::state::ssh_content::ContentRow;
-use chrono::Utc;
 use parking_lot::Mutex;
 use sha2::Digest;
-use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use tokio_util::sync::CancellationToken;
 
-fn plain_server(paths: &HashSet<String>) -> ManifestServer<'_> {
+fn server() -> ManifestServer<'static> {
     ManifestServer {
         loader: None,
         loader_version: None,
         game_version: None,
         modpack: None,
-        modpack_paths: paths,
     }
 }
 
@@ -271,254 +265,162 @@ async fn uploading_can_force_the_disabled_state() {
     assert_eq!(f.read("mods/a.jar.disabled"), b"fresh");
 }
 
+async fn open_computer(client: &SftpClient) -> Vec<Entry> {
+    let files = scan(client, "world").await.unwrap();
+    let remote = manifest::read(client).await.unwrap();
+    let manifest = match &remote {
+        RemoteManifest::Present(manifest) => Some(manifest),
+        _ => None,
+    };
+    merge_scan(files, Vec::new(), manifest).entries
+}
+
+async fn read_manifest(client: &SftpClient) -> Manifest {
+    let RemoteManifest::Present(manifest) =
+        manifest::read(client).await.unwrap()
+    else {
+        panic!("expected a manifest");
+    };
+    manifest
+}
+
+fn entry_mut<'a>(entries: &'a mut [Entry], path: &str) -> &'a mut Entry {
+    entries
+        .iter_mut()
+        .find(|entry| entry.file.path == path)
+        .unwrap()
+}
+
+fn choose(entries: &mut [Entry], path: &str, side: Side) -> String {
+    let row = &mut entry_mut(entries, path).row;
+    row.side = side;
+    row.side_locked = true;
+    path.to_owned()
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn the_manifest_round_trips_and_missing_or_damaged_ones_are_reported() {
+async fn a_missing_manifest_is_written_from_the_file_names_only_with_content() {
     let f = Fixture::new().await;
-    assert_eq!(
-        manifest::read(&f.client).await.unwrap(),
-        RemoteManifest::Missing
+    let mut entries = open_computer(&f.client).await;
+    assert!(
+        publish(&f.client, server(), &entries, &[])
+            .await
+            .unwrap()
+            .is_none()
     );
+    assert!(!f.exists(MANIFEST_PATH));
+    assert!(!f.exists(".monolith"));
 
-    let rows = [row("mods/a.jar", Side::Server)];
-    let written = build_manifest(
-        rows.iter(),
-        1,
-        ManifestServer {
-            loader: Some("fabric"),
-            loader_version: Some("0.16.0"),
-            game_version: Some("1.21.1"),
-            ..plain_server(&HashSet::new())
-        },
-        Utc::now(),
-    );
-    manifest::write(&f.client, &written).await.unwrap();
-    assert!(f.exists(MANIFEST_PATH));
-    let text = String::from_utf8(f.read(MANIFEST_PATH)).unwrap();
-    assert!(text.contains("\"revision\": 1"));
-    assert_eq!(
-        manifest::read(&f.client).await.unwrap(),
-        RemoteManifest::Present(written.clone())
-    );
+    f.write("mods/a.jar", b"1");
+    f.write("mods/b.jar.disabled", b"2");
+    entries = open_computer(&f.client).await;
+    publish(&f.client, server(), &entries, &[]).await.unwrap();
 
+    let written = read_manifest(&f.client).await;
+    assert_eq!(written.revision, 1);
+    let flags: Vec<(&str, bool)> = written
+        .entries
+        .iter()
+        .map(|entry| (entry.path.as_str(), entry.enabled))
+        .collect();
+    assert_eq!(flags, [("mods/a.jar", true), ("mods/b.jar", false)]);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_damaged_manifest_is_written_again_from_the_file_names() {
+    let f = Fixture::new().await;
+    f.write("mods/a.jar", b"1");
     f.write(MANIFEST_PATH, b"{\"format\": 1, \"rev");
     assert_eq!(
         manifest::read(&f.client).await.unwrap(),
         RemoteManifest::Corrupt
     );
 
-    f.write(MANIFEST_PATH, br#"{"format": 9}"#);
-    assert_eq!(
-        manifest::read(&f.client).await.unwrap(),
-        RemoteManifest::Unsupported
-    );
+    let entries = open_computer(&f.client).await;
+    publish(&f.client, server(), &entries, &[]).await.unwrap();
 
-    manifest::write(&f.client, &written).await.unwrap();
-    assert!(matches!(
-        manifest::read(&f.client).await.unwrap(),
-        RemoteManifest::Present(_)
-    ));
-}
-
-fn row(path: &str, side: Side) -> ContentRow {
-    let mut row = super::reconcile::new_row(&ScannedFile {
-        kind: ContentKind::Mod,
-        path: path.to_owned(),
-        disabled: false,
-        size: 3,
-        modified: 1,
-    });
-    row.side = side;
-    row.side_locked = true;
-    row
-}
-
-/// One computer's view of a server: its rows and revisions.
-struct Machine {
-    rows: Vec<ContentRow>,
-    revisions: LocalRevisions,
-}
-
-impl Machine {
-    fn new() -> Self {
-        Self {
-            rows: Vec::new(),
-            revisions: LocalRevisions {
-                revision: 0,
-                synced: 0,
-            },
-        }
-    }
-
-    /// What opening the content tab does on this computer.
-    async fn open(&mut self, client: &SftpClient) {
-        let files = scan(client, "world").await.unwrap();
-        let remote = manifest::read(client).await.unwrap();
-        let mut merged = merge_scan(files, std::mem::take(&mut self.rows));
-        let outcome = sync_with_remote(
-            &mut merged.entries,
-            Vec::new(),
-            self.revisions,
-            &remote,
-            &merged.created,
-        );
-        self.revisions = outcome.revisions;
-        self.rows = merged.entries.into_iter().map(|entry| entry.row).collect();
-        if let Some(revision) = outcome.rewrite {
-            self.push(client, revision).await;
-        }
-    }
-
-    async fn push(&mut self, client: &SftpClient, revision: u64) {
-        let manifest: Manifest = build_manifest(
-            self.rows.iter(),
-            revision,
-            plain_server(&HashSet::new()),
-            Utc::now(),
-        );
-        manifest::write(client, &manifest).await.unwrap();
-        self.revisions = LocalRevisions {
-            revision,
-            synced: revision,
-        };
-    }
-
-    /// A change made here, followed by writing the manifest.
-    async fn change_side(
-        &mut self,
-        client: &SftpClient,
-        path: &str,
-        side: Side,
-    ) {
-        let row = self.rows.iter_mut().find(|row| row.path == path).unwrap();
-        row.side = side;
-        row.side_locked = true;
-        let revision = self.revisions.revision.max(self.revisions.synced) + 1;
-        self.push(client, revision).await;
-    }
-
-    fn side(&self, path: &str) -> Side {
-        self.rows.iter().find(|row| row.path == path).unwrap().side
-    }
+    let written = read_manifest(&f.client).await;
+    assert_eq!(written.revision, 1);
+    assert_eq!(written.entries[0].path, "mods/a.jar");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn flags_follow_the_server_between_computers() {
+async fn a_manifest_of_a_newer_format_is_never_written() {
+    let f = Fixture::new().await;
+    f.write("mods/a.jar", b"1");
+    let newer = br#"{"format": 9, "anything": true}"#;
+    f.write(MANIFEST_PATH, newer);
+
+    let entries = open_computer(&f.client).await;
+    let written =
+        publish(&f.client, server(), &entries, &["mods/a.jar".to_owned()])
+            .await
+            .unwrap();
+
+    assert!(written.is_none());
+    assert_eq!(f.read(MANIFEST_PATH), newer);
+    assert_eq!(entries[0].row.side, Side::Both);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn two_computers_see_the_flags_the_server_holds() {
     let f = Fixture::new().await;
     f.write("mods/a.jar", b"1");
     f.write("mods/b.jar", b"2");
-    let mut first = Machine::new();
-    let mut second = Machine::new();
+    let mut first = open_computer(&f.client).await;
+    publish(&f.client, server(), &first, &[]).await.unwrap();
 
-    first.open(&f.client).await;
-    assert_eq!(first.revisions.revision, 1);
-    assert!(f.exists(MANIFEST_PATH));
+    let touched = [
+        choose(&mut first, "mods/a.jar", Side::Server),
+        choose(&mut first, "mods/b.jar", Side::Client),
+    ];
+    ops::set_disabled(&f.client, "mods/b.jar", true)
+        .await
+        .unwrap();
+    entry_mut(&mut first, "mods/b.jar").file.disabled = true;
+    publish(&f.client, server(), &first, &touched)
+        .await
+        .unwrap();
 
-    first
-        .change_side(&f.client, "mods/a.jar", Side::Server)
-        .await;
-    assert_eq!(first.revisions.revision, 2);
-
-    second.open(&f.client).await;
-    assert_eq!(second.side("mods/a.jar"), Side::Server);
-    assert_eq!(second.revisions.synced, 2);
-
-    second
-        .change_side(&f.client, "mods/b.jar", Side::Server)
-        .await;
-    first.open(&f.client).await;
-    assert_eq!(first.side("mods/b.jar"), Side::Server);
-    assert_eq!(first.side("mods/a.jar"), Side::Server);
-    assert_eq!(first.revisions.synced, 3);
+    let second = open_computer(&f.client).await;
+    for path in ["mods/a.jar", "mods/b.jar"] {
+        let (seen, made) = (
+            &second.iter().find(|e| e.file.path == path).unwrap().row,
+            &first.iter().find(|e| e.file.path == path).unwrap().row,
+        );
+        assert_eq!(seen.state(), made.state());
+        assert!(seen.side_locked);
+    }
+    assert!(second.iter().all(|entry| entry.row.side != Side::Both));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn local_changes_win_when_both_computers_changed_the_same_revision() {
+async fn a_change_keeps_what_another_computer_changed_in_the_meantime() {
     let f = Fixture::new().await;
     f.write("mods/a.jar", b"1");
-    let mut first = Machine::new();
-    let mut second = Machine::new();
-    first.open(&f.client).await;
-    second.open(&f.client).await;
+    f.write("mods/b.jar", b"2");
+    let mut first = open_computer(&f.client).await;
+    publish(&f.client, server(), &first, &[]).await.unwrap();
+    let mut second = open_computer(&f.client).await;
 
-    second
-        .change_side(&f.client, "mods/a.jar", Side::Client)
-        .await;
-    first.rows[0].side = Side::Server;
-    first.revisions.revision += 1;
+    let touched = [choose(&mut first, "mods/a.jar", Side::Server)];
+    publish(&f.client, server(), &first, &touched)
+        .await
+        .unwrap();
+    let touched = [choose(&mut second, "mods/b.jar", Side::Client)];
+    publish(&f.client, server(), &second, &touched)
+        .await
+        .unwrap();
 
-    first.open(&f.client).await;
-
-    assert_eq!(first.side("mods/a.jar"), Side::Server);
-    assert_eq!(first.revisions.synced, first.revisions.revision);
-    assert_eq!(first.revisions.revision, 3);
-    let RemoteManifest::Present(remote) =
-        manifest::read(&f.client).await.unwrap()
-    else {
-        panic!("expected a manifest");
-    };
-    assert_eq!(remote.revision, 3);
-    assert_eq!(remote.entries[0].side, Side::Server);
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_damaged_manifest_is_regenerated_from_the_local_rows() {
-    let f = Fixture::new().await;
-    f.write("mods/a.jar", b"1");
-    let mut machine = Machine::new();
-    machine.open(&f.client).await;
-    machine
-        .change_side(&f.client, "mods/a.jar", Side::Server)
-        .await;
-
-    f.write(MANIFEST_PATH, b"not json at all");
-    machine.open(&f.client).await;
-
-    let RemoteManifest::Present(remote) =
-        manifest::read(&f.client).await.unwrap()
-    else {
-        panic!("expected a manifest");
-    };
-    assert_eq!(remote.revision, 1);
-    assert_eq!(remote.entries[0].side, Side::Server);
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn an_older_manifest_is_replaced_by_the_local_state() {
-    let f = Fixture::new().await;
-    f.write("mods/a.jar", b"1");
-    let mut machine = Machine::new();
-    machine.open(&f.client).await;
-    machine
-        .change_side(&f.client, "mods/a.jar", Side::Server)
-        .await;
-    let newer = f.read(MANIFEST_PATH);
-
-    let mut older = machine.rows.clone();
-    older[0].side = Side::Both;
-    let stale = build_manifest(
-        older.iter(),
-        1,
-        plain_server(&HashSet::new()),
-        Utc::now(),
+    let written = read_manifest(&f.client).await;
+    assert_eq!(written.revision, 3);
+    let sides: Vec<(&str, Side)> = written
+        .entries
+        .iter()
+        .map(|entry| (entry.path.as_str(), entry.side))
+        .collect();
+    assert_eq!(
+        sides,
+        [("mods/a.jar", Side::Server), ("mods/b.jar", Side::Client)]
     );
-    manifest::write(&f.client, &stale).await.unwrap();
-    machine.open(&f.client).await;
-
-    let RemoteManifest::Present(remote) =
-        manifest::read(&f.client).await.unwrap()
-    else {
-        panic!("expected a manifest");
-    };
-    assert_eq!(remote.revision, 3);
-    assert_eq!(remote.entries[0].side, Side::Server);
-    assert_ne!(f.read(MANIFEST_PATH), newer);
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_server_without_content_gets_no_manifest() {
-    let f = Fixture::new().await;
-    let mut machine = Machine::new();
-    machine.open(&f.client).await;
-    assert!(!f.exists(MANIFEST_PATH));
-    assert!(!f.exists(".monolith"));
 }

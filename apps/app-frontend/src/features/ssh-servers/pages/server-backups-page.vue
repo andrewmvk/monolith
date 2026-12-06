@@ -13,15 +13,6 @@
 
 	<ReadyTransition v-else :pending="isPending">
 		<div class="flex flex-col gap-6">
-			<BackupAdmonition
-				v-for="entry in entries"
-				:key="entry.key"
-				:item="entry"
-				:dismissible="false"
-				:cancelling="cancelling"
-				@cancel="cancel(entry.key)"
-			/>
-
 			<div class="grid gap-3 md:grid-cols-2">
 				<ServerStatCard
 					:title="formatMessage(messages.backupsTitle)"
@@ -115,9 +106,12 @@
 			</Button>
 		</FloatingActionBar>
 
-		<CreateBackupModal ref="createModal" :server-id="serverId" :backups="queueBackups" />
+		<BackupCreateModal ref="createModal" :backups="queueBackups" :create="startBackup" />
 		<BackupRenameModal ref="renameModal" :backups="queueBackups" :rename="renameBackup" />
-		<RestoreBackupModal ref="restoreModal" @restore="restore" />
+		<RestoreBackupModal
+			ref="restoreModal"
+			@restore="(backup, options) => void restoreBackup(backup, options)"
+		/>
 		<ConfirmModal
 			ref="deleteModal"
 			:title="formatMessage(messages.deleteTitle, { count: pendingDeletion.length })"
@@ -139,7 +133,7 @@ import {
 	TrashIcon,
 } from '@modrinth/assets'
 import {
-	BackupAdmonition,
+	BackupCreateModal,
 	BackupHistoryTable,
 	BackupRenameModal,
 	Button,
@@ -160,7 +154,6 @@ import { computed, ref, watch } from 'vue'
 
 import type { SshBackup } from '@/platform/app-lib/ssh-backups/types'
 
-import CreateBackupModal from '../backups/create-backup-modal.vue'
 import { sshBackupsQueryOptions } from '../backups/queries'
 import { toQueueBackup } from '../backups/queue-backup'
 import RestoreBackupModal from '../backups/restore-backup-modal.vue'
@@ -180,7 +173,7 @@ const messages = defineMessages({
 		id: 'app.ssh-servers.backups.load-error-description',
 		defaultMessage: "We couldn't load this server's backups.",
 	},
-	backupsTitle: { id: 'app.ssh-servers.backups.backups-title', defaultMessage: 'Backups' },
+	backupsTitle: { id: 'app.ssh-servers.page.tabs.backups', defaultMessage: 'Backups' },
 	backupsDescription: {
 		id: 'app.ssh-servers.backups.backups-description',
 		defaultMessage: 'Kept until you delete them',
@@ -246,16 +239,8 @@ const backups = computed(() => query.data.value ?? [])
 const error = computed(() => query.error.value)
 const isPending = computed(() => query.data.value === undefined && !query.error.value)
 
-const {
-	isBusy,
-	cancelling,
-	entries,
-	cancel,
-	restoreBackup,
-	renameBackup,
-	deleteBackups,
-	saveBackup,
-} = useSshBackups(serverId)
+const { isBusy, createBackup, restoreBackup, renameBackup, deleteBackups, saveBackup } =
+	useSshBackups(serverId)
 const { isRunning, status } = useSshServerState()
 
 const queueBackups = computed(() => backups.value.map(toQueueBackup))
@@ -291,13 +276,14 @@ const restoreDisabledReason = computed(() => {
 	return undefined
 })
 
-const createModal = ref<InstanceType<typeof CreateBackupModal>>()
+const createModal = ref<InstanceType<typeof BackupCreateModal>>()
 const renameModal = ref<InstanceType<typeof BackupRenameModal>>()
 const restoreModal = ref<InstanceType<typeof RestoreBackupModal>>()
 const deleteModal = ref<InstanceType<typeof ConfirmModal>>()
 
-function restore(backup: SshBackup, options: { deleteExtra: boolean }) {
-	void restoreBackup(backup, { deleteExtra: options.deleteExtra, safetyBackup: true })
+/** Starts the backup and returns at once: the download manager shows how far it is. */
+async function startBackup(name: string) {
+	void createBackup(name)
 }
 
 const pendingDeletion = ref<SshBackup[]>([])

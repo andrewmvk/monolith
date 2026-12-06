@@ -1,9 +1,9 @@
 //! Streaming the files of the server into a zip on this computer. The host
 //! never zips anything: each file is read over SFTP and compressed here.
 use super::{
-    ProgressCallback, RemoteFile, SMALL_ENTRY_BYTES, SMALL_WRITE_CONCURRENCY,
-    SftpClient, TRANSFER_BUFFER_BYTES, Tracker, cancelled, check_cancelled,
-    io_err, is_local_failure, local_error, normalize_relative, sftp_err,
+    ProgressCallback, SMALL_ENTRY_BYTES, SMALL_WRITE_CONCURRENCY, SftpClient,
+    TRANSFER_BUFFER_BYTES, Tracker, cancelled, check_cancelled, io_err,
+    is_local_failure, local_error, normalize_relative,
 };
 use crate::ErrorKind;
 use chrono::{Datelike, Timelike};
@@ -135,18 +135,9 @@ impl SftpClient {
         .await?
     }
 
-    async fn open_for_archive(
-        &self,
-        relative: &str,
-    ) -> crate::Result<RemoteFile> {
-        let display = normalize_relative(relative)?;
-        let path = self.confine(relative, true).await?;
-        self.sftp.open(path).await.map_err(sftp_err(&display))
-    }
-
     async fn read_whole(&self, relative: &str) -> crate::Result<Vec<u8>> {
         let display = normalize_relative(relative)?;
-        let mut file = self.open_for_archive(relative).await?;
+        let mut file = self.open_for_read(relative).await?;
         let mut contents = Vec::new();
         file.read_to_end(&mut contents)
             .await
@@ -306,7 +297,7 @@ impl Archiver {
         let display = format!("/{}", file.path);
         let mut remote = self
             .handle
-            .block_on(self.client.open_for_archive(&file.path))?;
+            .block_on(self.client.open_for_read(&file.path))?;
         let mut buffer = vec![0u8; TRANSFER_BUFFER_BYTES];
         let mut written = 0u64;
         let mut started = false;

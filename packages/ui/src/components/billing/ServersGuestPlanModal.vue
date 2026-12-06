@@ -17,6 +17,7 @@ import Tabs, { type TabsTab, type TabsValue } from '#ui/components/base/Tabs.vue
 
 import { defineMessages, useVIntl } from '../../composables/i18n'
 import NewModal from '../modal/NewModal.vue'
+import { serverListEmptyMessages } from '../servers/server-list-empty/messages'
 import type { ServerBillingInterval } from './ModrinthServersPurchaseModal.vue'
 import PlanSelector from './ServersPurchase0Plan.vue'
 
@@ -43,18 +44,6 @@ const messages = defineMessages({
 	title: { id: 'servers.new-server-modal.title', defaultMessage: 'New server' },
 	customTab: { id: 'servers.new-server-modal.custom-tab', defaultMessage: 'Custom server' },
 	modrinthTab: { id: 'servers.new-server-modal.modrinth-tab', defaultMessage: 'Modrinth' },
-	learnMoreLink: {
-		id: 'servers.list-empty.learn-more-link',
-		defaultMessage: 'Learn more',
-	},
-	alreadyHaveServerLabel: {
-		id: 'servers.list-empty.already-have-server-label',
-		defaultMessage: 'Already have a server?',
-	},
-	signInButton: {
-		id: 'servers.list-empty.sign-in-button',
-		defaultMessage: 'Sign in to Modrinth',
-	},
 })
 
 type NewServerTab = 'custom' | 'modrinth'
@@ -195,7 +184,7 @@ defineExpose({
 					target="_blank"
 					class="flex items-center gap-1 font-semibold hover:brightness-125"
 				>
-					{{ formatMessage(messages.learnMoreLink) }}
+					{{ formatMessage(serverListEmptyMessages.learnMoreLink) }}
 					<RightArrowIcon class="size-5 shrink-0" aria-hidden="true" />
 				</AutoLink>
 			</div>
@@ -225,11 +214,11 @@ defineExpose({
 					class="flex flex-col items-center gap-4 px-6 pb-6 text-center"
 				>
 					<p class="m-0 text-sm text-secondary">
-						{{ formatMessage(messages.alreadyHaveServerLabel) }}
+						{{ formatMessage(serverListEmptyMessages.alreadyHaveServerLabel) }}
 					</p>
 					<Button @click="signIn">
 						<LogInIcon aria-hidden="true" />
-						{{ formatMessage(messages.signInButton) }}
+						{{ formatMessage(serverListEmptyMessages.signInButton) }}
 					</Button>
 				</div>
 			</div>

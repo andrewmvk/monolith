@@ -36,8 +36,6 @@ pub fn init<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
         .build()
 }
 
-/// What the console of a server can do: whether its log exists and whether
-/// RCON is configured.
 #[tauri::command]
 pub async fn ssh_console_capabilities(
     server_id: &str,
@@ -45,8 +43,6 @@ pub async fn ssh_console_capabilities(
     Ok(theseus::ssh_console::capabilities(server_id).await?)
 }
 
-/// Pings the server. `server_port` is the game port from its properties,
-/// used when the server has no join address.
 #[tauri::command]
 pub async fn ssh_console_status(
     server_id: &str,
@@ -55,8 +51,6 @@ pub async fn ssh_console_status(
     Ok(theseus::ssh_console::status(server_id, server_port).await?)
 }
 
-/// The CPU, memory and storage the server uses, read from the host's
-/// `/proc`. `available` is false when the host does not offer it.
 #[tauri::command]
 pub async fn ssh_console_metrics(server_id: &str) -> Result<SshServerMetrics> {
     Ok(theseus::ssh_metrics::get(server_id).await?)
@@ -86,7 +80,6 @@ pub async fn ssh_console_tail_stop(server_id: &str) -> Result<()> {
     Ok(())
 }
 
-/// Runs a command through RCON and returns its output.
 #[tauri::command]
 pub async fn ssh_console_send_command(
     server_id: &str,

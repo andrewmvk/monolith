@@ -221,7 +221,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_missing_log_is_reported_once() {
+    async fn a_missing_log_is_reported_once_and_a_rotation_through_it_restarts()
+    {
         let fixture = Fixture::new().await;
         let mut tailer = LogTailer::new();
 
@@ -277,58 +278,50 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_truncated_file_starts_over() {
-        let fixture = Fixture::new().await;
-        fixture.write(b"old line one\nold line two\n");
-        let mut tailer = LogTailer::new();
-        fixture.poll(&mut tailer).await;
+    async fn a_replaced_file_starts_over_even_when_it_outgrew_the_old_one() {
+        let cases: [(&[u8], &[u8], &[&str]); 2] = [
+            (
+                b"old line one
+old line two
+",
+                b"new
+",
+                &["new"],
+            ),
+            (
+                b"aaaaaaaa
+bbbbbbbb
+",
+                b"cccccccccccc
+dddddddddddd
+eeeeeeeeeeee
+",
+                &["cccccccccccc", "dddddddddddd", "eeeeeeeeeeee"],
+            ),
+        ];
+        for (old, new, expected) in cases {
+            let fixture = Fixture::new().await;
+            fixture.write(old);
+            let mut tailer = LogTailer::new();
+            fixture.poll(&mut tailer).await;
 
-        fixture.write(b"new\n");
-        assert_eq!(
-            lines(fixture.poll(&mut tailer).await),
-            (vec!["new".to_owned()], true)
-        );
-        fixture.append(b"more\n");
-        assert_eq!(
-            lines(fixture.poll(&mut tailer).await),
-            (vec!["more".to_owned()], false)
-        );
-    }
-
-    #[tokio::test]
-    async fn a_replacement_that_outgrew_the_old_file_starts_over() {
-        let fixture = Fixture::new().await;
-        fixture.write(b"aaaaaaaa\nbbbbbbbb\n");
-        let mut tailer = LogTailer::new();
-        fixture.poll(&mut tailer).await;
-
-        fixture.write(b"cccccccccccc\ndddddddddddd\neeeeeeeeeeee\n");
-        let (shown, reset) = lines(fixture.poll(&mut tailer).await);
-        assert!(reset);
-        assert_eq!(
-            shown,
-            vec![
-                "cccccccccccc".to_owned(),
-                "dddddddddddd".to_owned(),
-                "eeeeeeeeeeee".to_owned()
-            ]
-        );
-    }
-
-    #[tokio::test]
-    async fn a_rotation_through_a_missing_file_starts_over() {
-        let fixture = Fixture::new().await;
-        fixture.write(b"before\n");
-        let mut tailer = LogTailer::new();
-        fixture.poll(&mut tailer).await;
-
-        std::fs::remove_file(fixture.log()).unwrap();
-        assert_eq!(fixture.poll(&mut tailer).await, Some(TailUpdate::Missing));
-
-        fixture.write(b"before\nafter\n");
-        let (shown, reset) = lines(fixture.poll(&mut tailer).await);
-        assert!(reset);
-        assert_eq!(shown, vec!["before".to_owned(), "after".to_owned()]);
+            fixture.write(new);
+            assert_eq!(
+                lines(fixture.poll(&mut tailer).await),
+                (
+                    expected.iter().map(|line| (*line).to_owned()).collect(),
+                    true
+                )
+            );
+            fixture.append(
+                b"more
+",
+            );
+            assert_eq!(
+                lines(fixture.poll(&mut tailer).await),
+                (vec!["more".to_owned()], false)
+            );
+        }
     }
 
     #[tokio::test]

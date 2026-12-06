@@ -5,6 +5,10 @@ import { useSshBackups } from './use-ssh-backups'
 
 const messages = defineMessages({
 	name: { id: 'app.ssh-servers.backups.inline-name', defaultMessage: 'Backup {date}' },
+	notCreated: {
+		id: 'app.ssh-servers.backups.inline-not-created',
+		defaultMessage: 'The backup was not created',
+	},
 })
 
 /**
@@ -21,10 +25,9 @@ export function provideSshInlineBackup(serverId: MaybeRefOrGetter<string>) {
 		async createBackup() {
 			const report = await createBackup(
 				formatMessage(messages.name, { date: new Date().toLocaleString() }),
-				{ scope: 'server' },
 				{ quiet: true },
 			)
-			if (!report) throw new Error('The backup was not created')
+			if (!report) throw new Error(formatMessage(messages.notCreated))
 		},
 	})
 }

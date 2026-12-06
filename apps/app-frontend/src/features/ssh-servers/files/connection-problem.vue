@@ -47,7 +47,7 @@ import { computed, ref } from 'vue'
 import { testSshConnection } from '@/platform/app-lib/ssh-servers/commands'
 import type { SshServer } from '@/platform/app-lib/ssh-servers/types'
 
-import { describeSshError, sshErrorCode } from '../error-messages'
+import { describeSshError, sshErrorCode, sshErrorGroup } from '../error-messages'
 import HostKeyPrompt from '../host-key-prompt.vue'
 import { hostKeyPromptRequest, serverDraft } from '../host-key-review'
 import { injectSshServerPage } from '../pages/context'
@@ -105,28 +105,17 @@ const reviewing = ref(false)
 const reviewError = ref<string>()
 
 const code = computed(() => sshErrorCode(props.error))
-const reviewsHostKey = computed(
-	() => code.value === 'ssh_host_key_unknown' || code.value === 'ssh_host_key_changed',
-)
-const unreachable = computed(
-	() => code.value === 'ssh_connection_failed' || code.value === 'ssh_disconnected',
-)
+const group = computed(() => sshErrorGroup(props.error))
+const reviewsHostKey = computed(() => group.value === 'hostKey')
+const unreachable = computed(() => group.value === 'connection')
 const editsConnection = computed(() => code.value !== 'ssh_sftp_unavailable')
 
 const heading = computed(() => {
-	switch (code.value) {
-		case 'ssh_host_key_unknown':
-			return formatMessage(messages.unknownHostKeyHeading)
-		case 'ssh_host_key_changed':
-			return formatMessage(messages.changedHostKeyHeading)
-		case 'ssh_sftp_unavailable':
-			return formatMessage(messages.sftpHeading)
-		case 'ssh_connection_failed':
-		case 'ssh_disconnected':
-			return formatMessage(messages.unreachableHeading)
-		default:
-			return formatMessage(messages.signInHeading)
-	}
+	if (code.value === 'ssh_host_key_unknown') return formatMessage(messages.unknownHostKeyHeading)
+	if (code.value === 'ssh_host_key_changed') return formatMessage(messages.changedHostKeyHeading)
+	if (code.value === 'ssh_sftp_unavailable') return formatMessage(messages.sftpHeading)
+	if (unreachable.value) return formatMessage(messages.unreachableHeading)
+	return formatMessage(messages.signInHeading)
 })
 const description = computed(() => describeSshError(props.error, formatMessage))
 

@@ -59,16 +59,6 @@ export function writeSshText(serverId: string, path: string, content: string): P
 	return invoke('plugin:ssh-files|ssh_file_write_text', { serverId, path, content })
 }
 
-/** Replaces a file with raw bytes, which travel as the request body instead of JSON. */
-export function writeSshBytes(serverId: string, path: string, bytes: Uint8Array): Promise<void> {
-	return invoke('plugin:ssh-files|ssh_file_write_bytes', bytes, {
-		headers: {
-			'x-server-id': encodeURIComponent(serverId),
-			'x-path': encodeURIComponent(path),
-		},
-	})
-}
-
 /** Uploads local files and folders by path into a remote folder. */
 export function uploadSshPaths(
 	serverId: string,

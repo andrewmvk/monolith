@@ -1,17 +1,5 @@
 <template>
 	<InstallationSettingsLayout ref="layout">
-		<template #unlinked-extra-buttons>
-			<Button
-				v-tooltip="busy ? busyMessage : undefined"
-				:disabled="busy || detectingInstallation"
-				@click="detectInstallation()"
-			>
-				<SpinnerIcon v-if="detectingInstallation" class="animate-spin" />
-				<SearchIcon v-else class="size-5" />
-				{{ formatMessage(messages.detectButton) }}
-			</Button>
-		</template>
-
 		<template #edit-actions="{ platform, gameVersion, loaderVersionId, valid }">
 			<Button
 				v-tooltip="installTooltip(platform) ?? (busy ? busyMessage : undefined)"
@@ -67,13 +55,7 @@
 
 <script setup lang="ts">
 import type { Labrinth } from '@modrinth/api-client'
-import {
-	CompassIcon,
-	DownloadIcon,
-	FolderOpenIcon,
-	SearchIcon,
-	SpinnerIcon,
-} from '@modrinth/assets'
+import { CompassIcon, DownloadIcon, FolderOpenIcon } from '@modrinth/assets'
 import {
 	Button,
 	commonMessages,
@@ -83,6 +65,7 @@ import {
 	injectServerSettings,
 	InstallationSettingsLayout,
 	provideInstallationSettings,
+	useServerPlatformCatalog,
 	useVIntl,
 } from '@modrinth/ui'
 import { computed, ref, useTemplateRef } from 'vue'
@@ -94,6 +77,8 @@ import {
 	projectPagePath,
 } from '@/features/curseforge/adapters'
 import { get_project_versions, get_version } from '@/helpers/cache'
+import { get_loader_versions } from '@/helpers/metadata'
+import type { Manifest } from '@/helpers/types'
 import type { SshModpackSource } from '@/platform/app-lib/ssh-content/types'
 import type { SshInstallationChange } from '@/platform/app-lib/ssh-install/types'
 import type { SshServer } from '@/platform/app-lib/ssh-servers/types'
@@ -103,8 +88,6 @@ import { SSH_BROWSE_WORLD_ID, toSshBrowseServerId } from '../browse-context'
 import SshInstallModpackModal from '../modpack/install-modpack-modal.vue'
 import { useSshModpackProject } from '../modpack/use-modpack-project'
 import { useSshModpackInstall } from '../modpack/use-ssh-modpack-install'
-import { injectSshServerPage } from '../pages/context'
-import { useInstallationCatalog } from './catalog'
 import SshInstallServerModal from './install-server-modal.vue'
 import { platformHasLoaderVersion, SSH_PLATFORMS } from './platforms'
 import { useSshInstall, useSshInstallPlatforms } from './use-ssh-install'
@@ -118,7 +101,6 @@ const { addNotification } = injectNotificationManager()
 const router = useRouter()
 const serverSettings = injectServerSettings()
 const closeModal = () => serverSettings.closeModal?.()
-const { detectInstallation, detectingInstallation } = injectSshServerPage()
 const { installServer, saveInstallation } = useSshInstall()
 const { installModpack, unlinkModpack } = useSshModpackInstall()
 const { platforms, supportFor } = useSshInstallPlatforms()
@@ -128,10 +110,6 @@ const installModal = ref<InstanceType<typeof SshInstallServerModal>>()
 const modpackModal = ref<InstanceType<typeof SshInstallModpackModal>>()
 
 const messages = defineMessages({
-	detectButton: {
-		id: 'app.ssh-servers.installation.detect-button',
-		defaultMessage: 'Detect from server',
-	},
 	installButton: {
 		id: 'app.ssh-servers.installation.install-button',
 		defaultMessage: 'Install on server',
@@ -145,6 +123,11 @@ const messages = defineMessages({
 		id: 'app.ssh-servers.installation.needs-build',
 		defaultMessage:
 			'{platform} has no server jar to download, since it is built on your host. Build it there, then save its version here so content matches it.',
+	},
+	notOffered: {
+		id: 'app.ssh-servers.installation.not-offered',
+		defaultMessage:
+			'Monolith does not install {platform}. Install it on your host, then save its version here so content matches it.',
 	},
 	unknownPlatform: {
 		id: 'app.ssh-servers.installation.unknown-platform',
@@ -192,17 +175,24 @@ const currentPlatform = computed(() => props.server.loader ?? 'vanilla')
 const editingPlatform = ref(currentPlatform.value)
 const editingGameVersion = ref(props.server.game_version ?? '')
 
-const catalog = useInstallationCatalog(editingPlatform, editingGameVersion)
+const catalog = useServerPlatformCatalog({
+	platform: editingPlatform,
+	gameVersion: editingGameVersion,
+	manifestSource: {
+		key: 'app-metadata',
+		fetch: (apiLoader) => get_loader_versions(apiLoader) as Promise<Manifest>,
+	},
+	stableFirst: true,
+})
 
-const working = ref(false)
-const busy = computed(() => working.value)
+const busy = ref(false)
 
 async function whileWorking<T>(task: () => Promise<T>) {
-	working.value = true
+	busy.value = true
 	try {
 		await task()
 	} finally {
-		working.value = false
+		busy.value = false
 	}
 }
 
@@ -229,6 +219,8 @@ function installTooltip(platform: string) {
 			return formatMessage(messages.needsJava, values)
 		case 'needs_build':
 			return formatMessage(messages.needsBuild, values)
+		case 'not_offered':
+			return formatMessage(messages.notOffered, values)
 		case 'unknown':
 			return formatMessage(messages.unknownPlatform, values)
 		default:

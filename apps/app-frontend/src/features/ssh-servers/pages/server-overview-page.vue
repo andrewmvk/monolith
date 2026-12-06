@@ -82,11 +82,14 @@ const { status, rconConfigured, canSendCommands, capabilitiesQuery, refreshCapab
 	useSshServerState()
 
 const messages = defineMessages({
-	statusTitle: { id: 'app.ssh-servers.overview.status', defaultMessage: 'Status' },
+	statusTitle: {
+		id: 'app.settings.synced-options.multiplayer-servers.status',
+		defaultMessage: 'Status',
+	},
 	playersTitle: { id: 'app.ssh-servers.overview.players', defaultMessage: 'Players' },
-	versionTitle: { id: 'app.ssh-servers.overview.version', defaultMessage: 'Version' },
-	online: { id: 'app.ssh-servers.overview.online', defaultMessage: 'Online' },
-	offline: { id: 'app.ssh-servers.overview.offline', defaultMessage: 'Offline' },
+	versionTitle: { id: 'app.java-detection.columns.version', defaultMessage: 'Version' },
+	online: { id: 'project.server.status.online', defaultMessage: 'Online' },
+	offline: { id: 'project.server.status.offline', defaultMessage: 'Offline' },
 	latency: { id: 'app.ssh-servers.overview.latency', defaultMessage: '{ms} ms' },
 	playersMax: { id: 'app.ssh-servers.overview.players-max', defaultMessage: '/ {max}' },
 	consoleTitle: { id: 'app.ssh-servers.overview.console', defaultMessage: 'Console' },

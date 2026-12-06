@@ -70,17 +70,6 @@ export const SelfHosted: Story = {
 	},
 }
 
-export const SelfHostedWithoutCapabilities: Story = {
-	args: {
-		server_id: 'a1b2c3d4-0000-4000-8000-000000000002',
-		name: 'Untested server',
-		status: 'available',
-		selfHosted: {
-			to: '/hosting/manage/ssh/a1b2c3d4-0000-4000-8000-000000000002',
-		},
-	},
-}
-
 export const SharedWithOwner: Story = {
 	args: {
 		...baseServer,

@@ -9,7 +9,6 @@ import { commonMessages, defineMessages, injectNotificationManager, useVIntl } f
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, type MaybeRefOrGetter, ref, toValue, watch } from 'vue'
 
-import { trackServerOperation } from '@/components/ui/download-manager/server-operations'
 import {
 	cancelSshOperation,
 	createSshDirectory,
@@ -21,7 +20,6 @@ import {
 	readSshBytes,
 	renameSshFile,
 	uploadSshPaths,
-	writeSshBytes,
 	writeSshText,
 } from '@/platform/app-lib/ssh-files/commands'
 import type { SshFileEntry, SshTransferProgress } from '@/platform/app-lib/ssh-files/types'
@@ -29,7 +27,6 @@ import { joinLocalPath, pickLocalPaths, pickSavePath } from '@/platform/native-p
 
 import { sshContentKeys } from '../content/queries'
 import { describeSshError, useSshFailureNotifier } from '../error-messages'
-import { sshServerKeys } from '../queries'
 import { useSshOperationTracker } from '../use-operation-progress'
 import { sshDirectoryQueryOptions, sshFileContentQueryOptions, sshFileKeys } from './queries'
 
@@ -174,7 +171,6 @@ export function useSshFileManager(
 	const uploadState = ref<UploadState>({ ...IDLE_UPLOAD })
 	const lossyPaths = new Set<string>()
 	let uploadOperationId: string | null = null
-	let browserUploadCancelled = false
 
 	const directoryQuery = useQuery(
 		computed(() => sshDirectoryQueryOptions(toValue(serverId), currentPath.value)),
@@ -430,60 +426,7 @@ export function useSshFileManager(
 		}
 	}
 
-	async function uploadFiles(files: File[]) {
-		if (uploadState.value.isUploading || files.length === 0) return
-		const directory = currentPath.value
-		browserUploadCancelled = false
-		const totalBytes = files.reduce((sum, file) => sum + file.size, 0)
-		uploadState.value = {
-			...IDLE_UPLOAD,
-			isUploading: true,
-			totalBytes,
-			totalFiles: files.length,
-		}
-		const server = trackedServer()
-		const task = trackServerOperation({
-			id: crypto.randomUUID(),
-			serverName: server.name,
-			iconUrl: queryClient.getQueryData<string | null>(sshServerKeys.icon(server.id)),
-			label: formatMessage(messages.uploading, { count: files.length, name: files[0].name }),
-			onCancel: async () => {
-				browserUploadCancelled = true
-			},
-		})
-		let uploadedBytes = 0
-		try {
-			for (const file of files) {
-				if (browserUploadCancelled) break
-				task.update({
-					bytes_done: uploadedBytes,
-					bytes_total: totalBytes,
-					files_done: uploadState.value.completedFiles,
-					files_total: files.length,
-					current_file: file.name,
-				})
-				const bytes = new Uint8Array(await file.arrayBuffer())
-				await writeSshBytes(toValue(serverId), joinPath(directory, file.name), bytes)
-				uploadedBytes += file.size
-				uploadState.value.completedFiles++
-			}
-			if (browserUploadCancelled) {
-				task.canceled()
-			} else {
-				task.succeed()
-				notifyUploaded(files.length, files[0].name)
-			}
-		} catch (error) {
-			task.fail(failureText(error))
-			notifyFailure(formatMessage(commonMessages.uploadFailedLabel), error)
-		} finally {
-			uploadState.value = { ...IDLE_UPLOAD }
-			void refresh()
-		}
-	}
-
 	function cancelUpload() {
-		browserUploadCancelled = true
 		if (uploadOperationId) void cancelSshOperation(uploadOperationId).catch(() => undefined)
 	}
 
@@ -548,7 +491,6 @@ export function useSshFileManager(
 		editingFile,
 		startEditing,
 		stopEditing,
-		inlineNameEditing: true,
 		plainConfirmations: true,
 		hideFolderItemCount: true,
 		createItem,
@@ -560,7 +502,6 @@ export function useSshFileManager(
 		writeFile,
 		downloadFile,
 		downloadFolder,
-		uploadFiles,
 		uploadPaths,
 		pickUploadPaths: pickLocalPaths,
 		cancelUpload,

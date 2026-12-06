@@ -800,18 +800,6 @@
   "files.conflict-modal.warning-header": {
     "defaultMessage": "Fail akan ditulis ganti"
   },
-  "files.create-modal.create-button": {
-    "defaultMessage": "Cipta {type}"
-  },
-  "files.create-modal.header": {
-    "defaultMessage": "Cipta sebuah {type}"
-  },
-  "files.create-modal.placeholder-directory": {
-    "defaultMessage": "cth. folder-saya"
-  },
-  "files.create-modal.placeholder-file": {
-    "defaultMessage": "cth. config.yml"
-  },
   "files.delete-modal.deleting-name": {
     "defaultMessage": "Memadam \"{name}\""
   },
@@ -1019,12 +1007,6 @@
   "files.operations.modpack-from-url": {
     "defaultMessage": "pek mod daripada URL"
   },
-  "files.rename-modal.header": {
-    "defaultMessage": "Namakan semula {name}"
-  },
-  "files.rename-modal.new-name-label": {
-    "defaultMessage": "Nama baharu"
-  },
   "files.row.item-count": {
     "defaultMessage": "{count, plural, other {# item}}"
   },
@@ -1078,12 +1060,6 @@
   },
   "files.upload-dropdown.uploads-left": {
     "defaultMessage": " - {count} yang tinggal"
-  },
-  "files.validation.name-invalid-directory": {
-    "defaultMessage": "Nama mesti mengandungi hanya aksara alfanumerik, tanda sengkang (-), garis bawah (_), atau ruang."
-  },
-  "files.validation.name-invalid-file": {
-    "defaultMessage": "Nama mesti mengandungi hanya aksara alfanumerik, tanda sengkang (-), garis bawah (_), titik (.), atau ruang."
   },
   "files.validation.name-label": {
     "defaultMessage": "Nama"
@@ -4791,4 +4767,3 @@
     "defaultMessage": "Jenis"
   }
 }
-

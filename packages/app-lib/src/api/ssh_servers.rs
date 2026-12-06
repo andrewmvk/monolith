@@ -147,26 +147,6 @@ fn validate_connection(
     })
 }
 
-struct ValidatedMetadata {
-    join_address: Option<String>,
-    game_version: Option<String>,
-    loader: Option<String>,
-    loader_version: Option<String>,
-}
-
-fn validate_metadata(
-    draft: &SshServerDraft,
-) -> crate::Result<ValidatedMetadata> {
-    Ok(ValidatedMetadata {
-        join_address: validate_join_address(draft.join_address.as_deref())?,
-        game_version: validate_game_version(draft.game_version.as_deref())?,
-        loader: validate_loader(draft.loader.as_deref())?,
-        loader_version: validate_loader_version(
-            draft.loader_version.as_deref(),
-        )?,
-    })
-}
-
 fn require_password_if_needed(
     auth_method: SshAuthMethod,
     has_secret: bool,
@@ -184,6 +164,16 @@ fn non_empty_secret(secret: SecretString) -> Option<SecretString> {
 pub(crate) async fn secret_key() -> crate::Result<SecretKey> {
     let state = State::get().await?;
     SecretKey::load_or_create(&state.directories.settings_dir).await
+}
+
+async fn encrypt_secret(
+    id: &str,
+    secret: Option<&SecretString>,
+) -> crate::Result<Option<Vec<u8>>> {
+    let Some(secret) = secret else {
+        return Ok(None);
+    };
+    Ok(Some(secret_key().await?.encrypt(id, secret)?))
 }
 
 async fn decrypt_stored_secret(
@@ -277,7 +267,11 @@ pub async fn create(draft: SshServerDraft) -> crate::Result<SshServer> {
     let name = validate_name(&draft.name)?;
     let remote_root = normalize_remote_path(&draft.remote_root)?;
     let connection = validate_connection(&draft)?;
-    let metadata = validate_metadata(&draft)?;
+    let join_address = validate_join_address(draft.join_address.as_deref())?;
+    let game_version = validate_game_version(draft.game_version.as_deref())?;
+    let loader = validate_loader(draft.loader.as_deref())?;
+    let loader_version =
+        validate_loader_version(draft.loader_version.as_deref())?;
 
     let secret = match draft.secret {
         SshSecretChange::Set(secret) => non_empty_secret(secret),
@@ -286,10 +280,7 @@ pub async fn create(draft: SshServerDraft) -> crate::Result<SshServer> {
     require_password_if_needed(draft.auth_method, secret.is_some())?;
 
     let id = Uuid::new_v4().to_string();
-    let encrypted_secret = match &secret {
-        Some(secret) => Some(secret_key().await?.encrypt(&id, secret)?),
-        None => None,
-    };
+    let encrypted_secret = encrypt_secret(&id, secret.as_ref()).await?;
 
     let now = Utc::now();
     let record = SshServerRecord {
@@ -305,10 +296,10 @@ pub async fn create(draft: SshServerDraft) -> crate::Result<SshServer> {
             host_key_fingerprint: connection.host_key_fingerprint,
             remote_root,
             capabilities: draft.capabilities,
-            join_address: metadata.join_address,
-            game_version: metadata.game_version,
-            loader: metadata.loader,
-            loader_version: metadata.loader_version,
+            join_address,
+            game_version,
+            loader,
+            loader_version,
             modpack: None,
             created: now,
             modified: now,
@@ -329,16 +320,19 @@ pub async fn update(
     let name = validate_name(&draft.name)?;
     let remote_root = normalize_remote_path(&draft.remote_root)?;
     let connection = validate_connection(&draft)?;
-    let metadata = validate_metadata(&draft)?;
+    let join_address = validate_join_address(draft.join_address.as_deref())?;
+    let game_version = validate_game_version(draft.game_version.as_deref())?;
+    let loader = validate_loader(draft.loader.as_deref())?;
+    let loader_version =
+        validate_loader_version(draft.loader_version.as_deref())?;
 
     let same_method = existing.server.auth_method == draft.auth_method;
     let encrypted_secret = match draft.secret {
         SshSecretChange::Keep if same_method => existing.encrypted_secret,
         SshSecretChange::Keep | SshSecretChange::Clear => None,
-        SshSecretChange::Set(secret) => match non_empty_secret(secret) {
-            Some(secret) => Some(secret_key().await?.encrypt(id, &secret)?),
-            None => None,
-        },
+        SshSecretChange::Set(secret) => {
+            encrypt_secret(id, non_empty_secret(secret).as_ref()).await?
+        }
     };
     require_password_if_needed(draft.auth_method, encrypted_secret.is_some())?;
 
@@ -371,10 +365,10 @@ pub async fn update(
             } else {
                 existing.server.capabilities
             }),
-            join_address: metadata.join_address,
-            game_version: metadata.game_version,
-            loader: metadata.loader,
-            loader_version: metadata.loader_version,
+            join_address,
+            game_version,
+            loader,
+            loader_version,
             modified: Utc::now(),
             ..existing.server
         },
@@ -382,9 +376,6 @@ pub async fn update(
     };
     if !ssh_servers::update(&record, &state.pool).await? {
         return Err(not_found(id));
-    }
-    if record.server.join_address != existing.server.join_address {
-        crate::api::ssh_content::note_platform_change(&state, id).await?;
     }
     SshSessions::global().forget(id).await;
     Ok(record.server)

@@ -1,13 +1,15 @@
 //! Sharing the content of a server as a Modrinth modpack (`.mrpack`) and
-//! importing one. A pack carries the side of every item as the `env` of its
-//! file, so the server, player and both flags survive the trip.
+//! putting the content of one on a server. A pack carries the side of every
+//! item as the `env` of its file, so the server, player and both flags
+//! survive the trip.
 use super::ProgressCallback;
 use super::identify::{
     CurseForgeMeta, derive_sides, hash_missing, identify, metadata,
 };
 use super::install::{download_meta, download_progress};
 use super::refresh::{
-    commit, level_name, load_server, lock, put_entry, refresh, store_rows,
+    commit, commit_or_warn, level_name, load_server, lock, paths_at, put_entry,
+    refresh, store_rows,
 };
 use crate::api::instance::ExportSelection;
 use crate::api::pack::install_from::{
@@ -38,7 +40,7 @@ use crate::state::ssh_content::{self, ContentRow};
 use crate::state::ssh_servers::SshServer;
 use crate::util::fetch::{self, DownloadMeta, FetchProgressFn};
 use async_trait::async_trait;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use tokio_util::sync::CancellationToken;
@@ -70,28 +72,13 @@ pub struct ExportRequest {
     pub summary: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
-pub struct ImportRequest {
-    /// The `.mrpack` on this computer.
-    pub path: PathBuf,
-    /// Also copy the files of the pack that are not content, such as
-    /// configuration. Files that exist on the server are replaced.
-    #[serde(default)]
-    pub include_files: bool,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct ImportReport {
+pub(super) struct ImportReport {
     /// How many pieces of content were put on the server.
     pub content: usize,
     /// How many other files were copied.
     pub files: usize,
-    /// Entries of the pack that were left out because their path is not
-    /// allowed.
-    pub skipped: usize,
     /// The paths of the content that was put on the server, as they are when
     /// active.
-    #[serde(skip)]
     pub content_paths: Vec<String>,
 }
 
@@ -198,8 +185,16 @@ pub async fn export_pack(
             .map(|index| refreshed.entries[*index].row.clone())
             .collect();
         store_rows(&state, id, &rows).await?;
-        if hashed || !rows.is_empty() || refreshed.rewrite.is_some() {
-            commit(&state, id, &refreshed).await;
+        let mut learned = hashed;
+        learned.extend(identified.iter().copied());
+        if !learned.is_empty() {
+            commit_or_warn(
+                &state,
+                id,
+                &refreshed,
+                &paths_at(&refreshed.entries, &learned),
+            )
+            .await;
         }
         let items = select_items(&refreshed.entries, &selection, |row| {
             hosted_file(row, &meta)
@@ -315,38 +310,25 @@ fn present_hashes(entries: &[Entry]) -> HashMap<String, String> {
         .collect()
 }
 
-/// Puts the content of a pack on the server with the side the pack gives
-/// each item: content for the server only is active, content for players
-/// only is stored switched off, and it is recorded as such, as the user's
-/// own choice. Content the server already has, byte for byte, is not
-/// transferred again. The files the pack lists are downloaded through the
-/// content cache.
+/// Puts the content and the other files of the pack at `path` on the server
+/// with the side the pack gives each item: content for the server only is
+/// active, content for players only is stored switched off, and it is
+/// recorded as such, as the user's own choice. Content the server already
+/// has, byte for byte, is not transferred again. The files the pack lists are
+/// downloaded through the content cache, and also from the hosts CurseForge
+/// serves files from when `curseforge` is set.
 #[tracing::instrument(skip(progress, cancel))]
-pub async fn import_pack(
-    id: &str,
-    request: ImportRequest,
-    progress: ProgressCallback,
-    cancel: &CancellationToken,
-) -> crate::Result<ImportReport> {
-    import_pack_from(id, request, false, progress, cancel).await
-}
-
-/// [`import_pack`], for a pack whose files may also be downloaded from the
-/// hosts CurseForge serves files from when `curseforge` is set.
 pub(super) async fn import_pack_from(
     id: &str,
-    request: ImportRequest,
+    path: PathBuf,
     curseforge: bool,
     progress: ProgressCallback,
     cancel: &CancellationToken,
 ) -> crate::Result<ImportReport> {
     let state = State::get().await?;
-    let mut reader =
-        MrpackZipReader::new(&CreatePackFile::Path(request.path.clone()))
-            .await?;
+    let mut reader = MrpackZipReader::new(&CreatePackFile::Path(path)).await?;
     let index = read_index(&mut reader).await?;
-    let plan =
-        pack::plan_import(&index, reader.entries(), request.include_files);
+    let plan = pack::plan_import(&index, reader.entries(), true);
     if plan.content.is_empty() && plan.files.is_empty() {
         return Err(input_error("this pack has nothing to put on a server"));
     }
@@ -437,14 +419,16 @@ pub(super) async fn import_pack_from(
         ssh_content::upsert(id, &row, &state.pool).await?;
         put_entry(&mut refreshed.entries, Entry { file: scanned, row });
     }
-    if imported > 0 || outcome.files > 0 {
-        commit(&state, id, &refreshed).await;
-    }
+    let committed = if content_paths.is_empty() {
+        Ok(())
+    } else {
+        commit(&state, id, &refreshed, &content_paths).await
+    };
     result?;
+    committed?;
     Ok(ImportReport {
         content: imported,
         files: outcome.files,
-        skipped: plan.skipped,
         content_paths,
     })
 }

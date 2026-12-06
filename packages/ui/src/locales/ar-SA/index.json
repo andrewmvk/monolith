@@ -1355,12 +1355,6 @@
   "files.operations.modpack-from-url": {
     "defaultMessage": "المودباك من الرابط"
   },
-  "files.rename-modal.header": {
-    "defaultMessage": "إعادة تسمية {name}"
-  },
-  "files.rename-modal.new-name-label": {
-    "defaultMessage": "الاسم الجديد"
-  },
   "files.row.item-count": {
     "defaultMessage": "{count, plural, one {عنصر واحد} two {عنصران} few {# عناصر} many {# عنصرًا} other {# عنصر}}"
   },
@@ -1863,4 +1857,3 @@
     "defaultMessage": "ماينكرافت: إصدار جافا"
   }
 }
-

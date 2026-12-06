@@ -338,7 +338,7 @@ function tooltipDelay(value: TooltipProps): number | undefined {
 
 function ensureAriaLabel(el: HTMLElement, text: string, added: WeakSet<HTMLElement>) {
 	if (added.has(el)) {
-		if (el.getAttribute('aria-label') !== text) el.setAttribute('aria-label', text)
+		el.setAttribute('aria-label', text)
 		return
 	}
 	if (

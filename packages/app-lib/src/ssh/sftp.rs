@@ -27,14 +27,15 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
+use tokio::io::{
+    AsyncRead, AsyncReadExt, AsyncSeekExt, AsyncWrite, AsyncWriteExt,
+};
 use tokio::runtime::Handle;
 use tokio::sync::{OnceCell, Semaphore};
 use tokio_util::sync::CancellationToken;
 use zip::ZipArchive;
 
 mod archive;
-mod jar;
 mod restore;
 mod system;
 
@@ -909,13 +910,12 @@ impl SftpClient {
         })
     }
 
-    /// Reads a file for the editor. Files over `max_len` bytes are refused
-    /// with [`ErrorKind::SshFileTooLarge`].
-    pub async fn read_limited(
+    /// Resolves a file to read, following a final symlink, and refuses a
+    /// folder. Returns the UI path, the remote path and the attributes.
+    async fn stat_regular(
         &self,
         relative: &str,
-        max_len: u64,
-    ) -> crate::Result<Vec<u8>> {
+    ) -> crate::Result<(String, String, FileAttributes)> {
         let display = normalize_relative(relative)?;
         let path = self.confine(relative, true).await?;
         let attributes = self
@@ -926,6 +926,23 @@ impl SftpClient {
         if is_directory(&attributes) {
             return Err(invalid("a folder cannot be opened as a file"));
         }
+        Ok((display, path, attributes))
+    }
+
+    async fn open_for_read(&self, relative: &str) -> crate::Result<RemoteFile> {
+        let display = normalize_relative(relative)?;
+        let path = self.confine(relative, true).await?;
+        self.sftp.open(path).await.map_err(sftp_err(&display))
+    }
+
+    /// Reads a file for the editor. Files over `max_len` bytes are refused
+    /// with [`ErrorKind::SshFileTooLarge`].
+    pub async fn read_limited(
+        &self,
+        relative: &str,
+        max_len: u64,
+    ) -> crate::Result<Vec<u8>> {
+        let (display, path, attributes) = self.stat_regular(relative).await?;
         let size = attributes.len();
         if size > max_len {
             return Err(
@@ -987,9 +1004,7 @@ impl SftpClient {
         len: u64,
     ) -> crate::Result<Vec<u8>> {
         let display = normalize_relative(relative)?;
-        let path = self.confine(relative, true).await?;
-        let mut file =
-            self.sftp.open(path).await.map_err(sftp_err(&display))?;
+        let mut file = self.open_for_read(relative).await?;
         file.seek(SeekFrom::Start(offset))
             .await
             .map_err(io_err(&display))?;
@@ -1015,16 +1030,7 @@ impl SftpClient {
         cancel: &CancellationToken,
         on_bytes: &(dyn Fn(u64) + Send + Sync),
     ) -> crate::Result<FileDigest> {
-        let display = normalize_relative(relative)?;
-        let path = self.confine(relative, true).await?;
-        let attributes = self
-            .sftp
-            .metadata(path.clone())
-            .await
-            .map_err(sftp_err(&display))?;
-        if is_directory(&attributes) {
-            return Err(invalid("a folder cannot be opened as a file"));
-        }
+        let (display, path, attributes) = self.stat_regular(relative).await?;
         let keep = attributes.len() <= keep_up_to;
         let mut file =
             self.sftp.open(path).await.map_err(sftp_err(&display))?;
@@ -1075,19 +1081,11 @@ impl SftpClient {
             .await
     }
 
-    async fn begin_replace(
-        &self,
-        target: &str,
-        display: &str,
-    ) -> crate::Result<PendingReplace> {
-        self.begin_replace_as(target, display, None).await
-    }
-
-    /// Like [`Self::begin_replace`], giving the new file `mode` when it is
-    /// set. Without it the file keeps the permissions of the one it replaces.
-    /// A symlink in the way is replaced itself, never followed, and its
+    /// Starts replacing `target`, giving the new file `mode` when it is set.
+    /// Without it the file keeps the permissions of the one it replaces. A
+    /// symlink in the way is replaced itself, never followed, and its
     /// permissions are not taken over.
-    async fn begin_replace_as(
+    async fn begin_replace(
         &self,
         target: &str,
         display: &str,
@@ -1128,6 +1126,30 @@ impl SftpClient {
             mode,
             file,
         })
+    }
+
+    /// Writes a file through a temporary name, so that the file on the server
+    /// is never left half written. See [`Self::begin_replace`] for `mode`.
+    async fn write_replacing(
+        &self,
+        path: &str,
+        display: &str,
+        mode: Option<u32>,
+        contents: &[u8],
+    ) -> crate::Result<()> {
+        let mut pending = self.begin_replace(path, display, mode).await?;
+        let written = pending
+            .file
+            .write_all(contents)
+            .await
+            .map_err(io_err(display));
+        match written {
+            Ok(()) => self.finish_replace(pending, display).await,
+            Err(error) => {
+                self.abort_replace(pending).await;
+                Err(error)
+            }
+        }
     }
 
     async fn abort_replace(&self, pending: PendingReplace) {
@@ -1277,12 +1299,13 @@ impl SftpClient {
         let mut local = tokio::fs::File::open(&job.local)
             .await
             .map_err(local_error)?;
-        let mut pending = self.begin_replace(&target, display).await?;
+        let mut pending = self.begin_replace(&target, display, None).await?;
 
-        let copied = copy_to_remote(
+        let copied = copy_cancellable(
             &mut local,
             &mut pending.file,
-            display,
+            local_error,
+            io_err(display),
             tracker,
             cancel,
         )
@@ -1436,9 +1459,15 @@ impl SftpClient {
         let mut local =
             tokio::fs::File::create(&part).await.map_err(local_error)?;
 
-        let copied =
-            copy_from_remote(&mut remote, &mut local, display, tracker, cancel)
-                .await;
+        let copied = copy_cancellable(
+            &mut remote,
+            &mut local,
+            io_err(display),
+            local_error,
+            tracker,
+            cancel,
+        )
+        .await;
         let finished = match copied {
             Ok(()) => {
                 async {
@@ -1534,8 +1563,7 @@ impl SftpClient {
         zip: &str,
     ) -> crate::Result<(u64, ArchivePlan)> {
         let display = normalize_relative(zip)?;
-        let path = self.confine(zip, true).await?;
-        let file = self.sftp.open(path).await.map_err(sftp_err(&display))?;
+        let file = self.open_for_read(zip).await?;
         let size = file.metadata().await.map_err(sftp_err(&display))?.len();
         let reader = BlockingRemoteFile {
             handle: Handle::current(),
@@ -1561,15 +1589,20 @@ impl SftpClient {
         tracker: &Tracker,
         cancel: &CancellationToken,
     ) -> crate::Result<std::fs::File> {
-        let path = self.confine(zip, true).await?;
-        let mut remote =
-            self.sftp.open(path).await.map_err(sftp_err(display))?;
+        let mut remote = self.open_for_read(zip).await?;
         tracker.file_started(display);
         let mut local = tokio::fs::File::from_std(
             tempfile::tempfile().map_err(local_error)?,
         );
-        copy_from_remote(&mut remote, &mut local, display, tracker, cancel)
-            .await?;
+        copy_cancellable(
+            &mut remote,
+            &mut local,
+            io_err(display),
+            local_error,
+            tracker,
+            cancel,
+        )
+        .await?;
         let _ = remote.close().await;
         local.flush().await.map_err(local_error)?;
         local.rewind().await.map_err(local_error)?;
@@ -1698,19 +1731,24 @@ fn join_local(base: &Path, components: &[String]) -> PathBuf {
         .fold(base.to_path_buf(), |path, part| path.join(part))
 }
 
-async fn copy_to_remote(
-    local: &mut tokio::fs::File,
-    remote: &mut RemoteFile,
-    display: &str,
+async fn copy_cancellable<R, W>(
+    from: &mut R,
+    to: &mut W,
+    from_error: impl Fn(std::io::Error) -> crate::Error,
+    to_error: impl Fn(std::io::Error) -> crate::Error,
     tracker: &Tracker,
     cancel: &CancellationToken,
-) -> crate::Result<()> {
+) -> crate::Result<()>
+where
+    R: AsyncRead + Unpin,
+    W: AsyncWrite + Unpin,
+{
     let mut buffer = vec![0u8; TRANSFER_BUFFER_BYTES];
     loop {
         let read = tokio::select! {
             biased;
             () = cancel.cancelled() => return Err(cancelled()),
-            read = local.read(&mut buffer) => read.map_err(local_error)?,
+            read = from.read(&mut buffer) => read.map_err(&from_error)?,
         };
         if read == 0 {
             return Ok(());
@@ -1718,35 +1756,10 @@ async fn copy_to_remote(
         tokio::select! {
             biased;
             () = cancel.cancelled() => return Err(cancelled()),
-            written = remote.write_all(&buffer[..read]) => {
-                written.map_err(io_err(display))?;
+            written = to.write_all(&buffer[..read]) => {
+                written.map_err(&to_error)?;
             }
         }
-        tracker.add_bytes(read as u64);
-    }
-}
-
-async fn copy_from_remote(
-    remote: &mut RemoteFile,
-    local: &mut tokio::fs::File,
-    display: &str,
-    tracker: &Tracker,
-    cancel: &CancellationToken,
-) -> crate::Result<()> {
-    let mut buffer = vec![0u8; TRANSFER_BUFFER_BYTES];
-    loop {
-        let read = tokio::select! {
-            biased;
-            () = cancel.cancelled() => return Err(cancelled()),
-            read = remote.read(&mut buffer) => read.map_err(io_err(display))?,
-        };
-        if read == 0 {
-            return Ok(());
-        }
-        local
-            .write_all(&buffer[..read])
-            .await
-            .map_err(local_error)?;
         tracker.add_bytes(read as u64);
     }
 }
@@ -2051,29 +2064,15 @@ impl Extraction {
         if outcome.is_err() {
             inner.cancel();
         }
-        let mut result = outcome;
+        let mut results = vec![outcome];
         for task in tasks {
-            match self.handle.block_on(task) {
-                Ok(Ok(())) => {}
-                Ok(Err(error)) => {
-                    if result.is_ok()
-                        || matches!(
-                            result.as_ref().err().and_then(|error| {
-                                error.downcast_ref::<ErrorKind>()
-                            }),
-                            Some(ErrorKind::SshCancelled)
-                        )
-                    {
-                        result = Err(error);
-                    }
-                }
-                Err(error) => {
-                    if result.is_ok() {
-                        result = Err(error.into());
-                    }
-                }
-            }
+            results.push(
+                self.handle
+                    .block_on(task)
+                    .unwrap_or_else(|error| Err(error.into())),
+            );
         }
+        let result = first_error(results);
         if result.is_ok() && self.cancel.is_cancelled() {
             return Err(cancelled());
         }
@@ -2131,7 +2130,7 @@ impl Extraction {
         let client = &self.client;
         let mut pending = self
             .handle
-            .block_on(client.begin_replace_as(path, display, mode))?;
+            .block_on(client.begin_replace(path, display, mode))?;
 
         let copied =
             self.copy_entry(reader, &mut pending.file, display, cancel);
@@ -2197,31 +2196,5 @@ impl Extraction {
         })?;
         cache.insert(components.to_vec(), resolved.clone());
         Ok(resolved)
-    }
-}
-
-impl SftpClient {
-    /// Writes a file through a temporary name, so that the file on the server
-    /// is never left half written. See [`Self::begin_replace_as`] for `mode`.
-    async fn write_replacing(
-        &self,
-        path: &str,
-        display: &str,
-        mode: Option<u32>,
-        contents: &[u8],
-    ) -> crate::Result<()> {
-        let mut pending = self.begin_replace_as(path, display, mode).await?;
-        let written = pending
-            .file
-            .write_all(contents)
-            .await
-            .map_err(io_err(display));
-        match written {
-            Ok(()) => self.finish_replace(pending, display).await,
-            Err(error) => {
-                self.abort_replace(pending).await;
-                Err(error)
-            }
-        }
     }
 }

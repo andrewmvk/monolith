@@ -1352,18 +1352,6 @@
   "files.conflict-modal.warning-header": {
     "defaultMessage": "Файли будуть перезаписані"
   },
-  "files.create-modal.create-button": {
-    "defaultMessage": "Створити {type}"
-  },
-  "files.create-modal.header": {
-    "defaultMessage": "Створити {type}"
-  },
-  "files.create-modal.placeholder-directory": {
-    "defaultMessage": "як-от my-folder"
-  },
-  "files.create-modal.placeholder-file": {
-    "defaultMessage": "як-от config.yml"
-  },
   "files.create-zip-modal.already-exists": {
     "defaultMessage": "Файл з таким іменем уже існує."
   },
@@ -1607,12 +1595,6 @@
   "files.operations.modpack-from-url": {
     "defaultMessage": "збірки із посилання"
   },
-  "files.rename-modal.header": {
-    "defaultMessage": "Перейменувати «{name}»"
-  },
-  "files.rename-modal.new-name-label": {
-    "defaultMessage": "Нова назва"
-  },
   "files.row.create-zip": {
     "defaultMessage": "Створити ZIP"
   },
@@ -1675,12 +1657,6 @@
   },
   "files.upload.drag-and-drop.drop-to-upload": {
     "defaultMessage": "Перемістіть {type} сюди, щоб завантажити"
-  },
-  "files.validation.name-invalid-directory": {
-    "defaultMessage": "Назва може містити лише літери, цифри, тире, нижні підкреслення або пробіли."
-  },
-  "files.validation.name-invalid-file": {
-    "defaultMessage": "Назва може містити лише літери, цифри, тире, нижні підкреслення, крапки або пробіли."
   },
   "files.validation.name-label": {
     "defaultMessage": "Назва"

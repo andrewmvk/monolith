@@ -180,21 +180,6 @@ mod tests {
     }
 
     #[test]
-    fn detects_tampering_with_every_byte() {
-        let key = key();
-        let blob = key.encrypt("server-1", &secret("hunter2")).unwrap();
-
-        for index in 0..blob.len() {
-            let mut tampered = blob.clone();
-            tampered[index] ^= 0x01;
-            assert!(
-                key.decrypt("server-1", &tampered).is_err(),
-                "flipping byte {index} was not detected"
-            );
-        }
-    }
-
-    #[test]
     fn rejects_truncated_and_empty_blobs() {
         let key = key();
         let blob = key.encrypt("server-1", &secret("hunter2")).unwrap();

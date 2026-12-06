@@ -1,12 +1,6 @@
 <template>
 	<slot name="modals" />
 	<FileUnsavedChangesModal ref="unsavedChangesModal" />
-	<FileCreateItemModal
-		v-if="!ctx.inlineNameEditing"
-		ref="createItemModal"
-		:type="newItemType"
-		@create="handleCreateNewItem"
-	/>
 	<FileCreateZipModal
 		ref="createZipModal"
 		:parent="ctx.currentPath.value"
@@ -19,12 +13,6 @@
 		ref="uploadZipUrlModal"
 		:disabled="isBusy"
 		:disabled-tooltip="busyTooltip"
-	/>
-	<FileRenameItemModal
-		v-if="!ctx.inlineNameEditing"
-		ref="renameItemModal"
-		:item="selectedItem"
-		@rename="handleRenameItem"
 	/>
 	<FileMoveItemModal
 		ref="moveItemModal"
@@ -60,7 +48,7 @@
 					@navigate-home="() => navigateToSegment(-1)"
 					@prefetch-home="handlePrefetchHome"
 					@update:search-query="searchQuery = $event"
-					@create="showCreateModal"
+					@create="handleCreate"
 					@upload="initiateFileUpload"
 					@upload-folder="initiateFolderUpload"
 					@upload-zip="() => {}"
@@ -140,7 +128,7 @@
 									@edit-input="clearInlineError"
 									@extract="() => handleExtractItem(item)"
 									@delete="() => showDeleteModal(item)"
-									@rename="() => showRenameModal(item)"
+									@rename="() => handleRename(item)"
 									@download="() => handleDownload(item)"
 									@zip="() => handleZip(item)"
 									@move="() => showMoveModal(item)"
@@ -272,11 +260,9 @@ import FileManagerError from './components/FileManagerError.vue'
 import FileNavbar from './components/FileNavbar.vue'
 import FileTableHeader from './components/FileTableHeader.vue'
 import FileTableRow from './components/FileTableRow.vue'
-import FileCreateItemModal from './components/modals/FileCreateItemModal.vue'
 import FileCreateZipModal from './components/modals/FileCreateZipModal.vue'
 import FileDeleteItemModal from './components/modals/FileDeleteItemModal.vue'
 import FileMoveItemModal from './components/modals/FileMoveItemModal.vue'
-import FileRenameItemModal from './components/modals/FileRenameItemModal.vue'
 import FileUnsavedChangesModal from './components/modals/FileUnsavedChangesModal.vue'
 import FileUploadConflictModal from './components/modals/FileUploadConflictModal.vue'
 import FileUploadZipUrlModal from './components/modals/FileUploadZipUrlModal.vue'
@@ -439,16 +425,13 @@ const { isStuck: isLabelBarStuck } = useStickyObserver(fileUploadEl)
 
 // Refs
 const fileEditorRef = ref<InstanceType<typeof FileEditor>>()
-const createItemModal = ref<InstanceType<typeof FileCreateItemModal>>()
 const createZipModal = ref<InstanceType<typeof FileCreateZipModal>>()
-const renameItemModal = ref<InstanceType<typeof FileRenameItemModal>>()
 const moveItemModal = ref<InstanceType<typeof FileMoveItemModal>>()
 const deleteItemModal = ref<InstanceType<typeof FileDeleteItemModal>>()
 const uploadConflictModal = ref<InstanceType<typeof FileUploadConflictModal>>()
 const uploadZipUrlModal = ref<InstanceType<typeof FileUploadZipUrlModal>>()
 const contextMenuRef = ref<InstanceType<typeof ContextMenu>>()
 
-const newItemType = ref<'file' | 'directory'>('file')
 const selectedItem = ref<FileItem | null>(null)
 
 const unsavedChangesModal = ref<InstanceType<typeof FileUnsavedChangesModal>>()
@@ -501,11 +484,6 @@ async function handleEditorClose() {
 }
 
 // CRUD handlers
-async function handleCreateNewItem(name: string) {
-	if (isBusy.value) return
-	await ctx.createItem(name, newItemType.value)
-}
-
 async function renameItemTo(item: FileItem, newName: string) {
 	const path = `${ctx.currentPath.value}/${item.name}`.replace('//', '/')
 	await ctx.renameItem(path, newName)
@@ -517,13 +495,6 @@ async function renameItemTo(item: FileItem, newName: string) {
 		oldName: item.name,
 		newName,
 	})
-}
-
-async function handleRenameItem(newName: string) {
-	if (isBusy.value) return
-	const item = selectedItem.value
-	if (!item) return
-	await renameItemTo(item, newName)
 }
 
 async function handleMoveItem(destination: string) {
@@ -640,30 +611,20 @@ async function handleExtractConfirm(path: string) {
 	}
 }
 
-// Modal show helpers
-function showCreateModal(type: 'file' | 'directory') {
+function handleCreate(type: 'file' | 'directory') {
 	if (isBusy.value) return
-	if (ctx.inlineNameEditing) {
-		startInlineCreate(type)
-		return
-	}
-	newItemType.value = type
-	createItemModal.value?.show()
+	startInlineCreate(type)
 }
 
+function handleRename(item: FileItem) {
+	if (isBusy.value || ctx.isReadOnly?.(item.path)) return
+	startInlineRename(item)
+}
+
+// Modal show helpers
 function showUnzipFromUrlModal() {
 	if (isBusy.value) return
 	uploadZipUrlModal.value?.show()
-}
-
-function showRenameModal(item: FileItem) {
-	if (isBusy.value || ctx.isReadOnly?.(item.path)) return
-	if (ctx.inlineNameEditing) {
-		startInlineRename(item)
-		return
-	}
-	selectedItem.value = item
-	renameItemModal.value?.show(item)
 }
 
 function showMoveModal(item: FileItem) {
@@ -695,7 +656,7 @@ function showBulkDeleteModal() {
 // Upload
 function handleDroppedFiles(files: File[]) {
 	if (isEditing.value || isBusy.value) return
-	ctx.uploadFiles(files)
+	ctx.uploadFiles?.(files)
 }
 
 function handleDroppedPaths(paths: string[]) {
@@ -740,7 +701,7 @@ async function initiateFileUpload() {
 		try {
 			const picked = await filePicker.pickFiles({ multiple: true })
 			if (picked.length > 0) {
-				ctx.uploadFiles(picked.map((item) => item.file))
+				ctx.uploadFiles?.(picked.map((item) => item.file))
 			}
 		} catch (error) {
 			addNotification({
@@ -757,7 +718,7 @@ async function initiateFileUpload() {
 	input.multiple = true
 	input.onchange = () => {
 		if (input.files) {
-			ctx.uploadFiles(Array.from(input.files))
+			ctx.uploadFiles?.(Array.from(input.files))
 		}
 	}
 	input.click()

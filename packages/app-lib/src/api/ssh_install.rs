@@ -1,15 +1,13 @@
 //! Making the loader and Minecraft version of a saved server real: putting
-//! the server jar on it, suggesting what it already runs, and recording what
-//! the user confirmed.
+//! the server jar on it and recording what the user picked.
 //!
 //! The host has no shell, so installing is limited to what a single jar
 //! download can do; see [`platforms`]. The server is never started or
 //! stopped from here: the user restarts it on their host.
 use crate::ErrorKind;
-use crate::api::ssh_content::{note_platform_change, sync_platform};
+use crate::api::ssh_content::sync_platform;
 use crate::api::ssh_files::with_client;
 use crate::api::ssh_servers::{load_record, not_found, require};
-use crate::ssh::install::detect;
 use crate::ssh::install::resolve::resolve_source;
 use crate::ssh::install::run::{HttpDownloader, install_jar};
 use crate::ssh::install::source::{InstallPlatform, platform_for};
@@ -23,9 +21,6 @@ use crate::state::ssh_servers;
 use serde::{Deserialize, Serialize};
 use tokio_util::sync::CancellationToken;
 
-pub use crate::ssh::install::detect::{
-    DetectedInstallation, Evidence, EvidenceField, EvidenceSource,
-};
 pub use crate::ssh::install::source::{PlatformSupport, UnsupportedReason};
 pub use crate::ssh::sftp::{ProgressCallback, TransferProgress};
 pub use crate::state::ssh_servers::SshServer;
@@ -62,8 +57,8 @@ fn installable(loader: &str) -> crate::Result<InstallPlatform> {
     })
 }
 
-/// Records the loader and versions of a server, such as ones the user
-/// picked or confirmed after a detection, without touching the server.
+/// Records the loader and versions of a server, such as ones the user or a
+/// modpack install picked, without touching the server.
 #[tracing::instrument]
 pub async fn set_installation(
     id: &str,
@@ -85,7 +80,6 @@ pub async fn set_installation(
     {
         return Err(not_found(id));
     }
-    note_platform_change(&state, id).await?;
     require(id).await
 }
 
@@ -136,11 +130,8 @@ pub async fn install(
     })
     .await?;
 
-    let loader_version = if platform.has_loader_version() {
-        validate_loader_version(source.loader_version.as_deref())?
-    } else {
-        None
-    };
+    let loader_version =
+        validate_loader_version(source.loader_version.as_deref())?;
     ssh_servers::set_installation(
         id,
         Some(platform.loader()),
@@ -151,7 +142,6 @@ pub async fn install(
     .await?;
     if let Err(error) = sync_platform(&state, id).await {
         tracing::warn!("could not refresh the content of {id}: {error}");
-        note_platform_change(&state, id).await?;
     }
 
     Ok(InstallReport {
@@ -161,14 +151,4 @@ pub async fn install(
         file_name: platform.jar_name().to_owned(),
         bytes,
     })
-}
-
-/// Looks at the manifest and the files of a server and suggests its loader
-/// and Minecraft version. Nothing is recorded: the caller decides.
-#[tracing::instrument]
-pub async fn detect(id: &str) -> crate::Result<DetectedInstallation> {
-    with_client(id, Retry::Safe, |client| async move {
-        detect::discover(&client).await
-    })
-    .await
 }

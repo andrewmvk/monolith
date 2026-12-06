@@ -500,9 +500,6 @@
   "files.conflict-modal.overwrite-button": {
     "defaultMessage": "Overskriv"
   },
-  "files.create-modal.create-button": {
-    "defaultMessage": "Opprett {type}"
-  },
   "files.item-type.file": {
     "defaultMessage": "fil"
   },
@@ -2739,4 +2736,3 @@
     "defaultMessage": "Du har ulagrede endringer."
   }
 }
-

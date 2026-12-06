@@ -11,8 +11,6 @@ import type {
 	SshModpackInstallRequest,
 	SshPackExportCandidate,
 	SshPackExportRequest,
-	SshPackImportReport,
-	SshPackImportRequest,
 	SshPackPreview,
 	SshResolvePlan,
 	SshResolveRequest,
@@ -161,19 +159,4 @@ export function installSshModpack(
 /** Disconnects a server from its modpack. Its content stays as it is. */
 export function unlinkSshModpack(serverId: string): Promise<void> {
 	return invoke('plugin:ssh-content|ssh_content_unlink_modpack', { serverId })
-}
-
-/** Puts the content of a `.mrpack` on a server, keeping the side of each item. */
-export function importSshPack(
-	serverId: string,
-	request: SshPackImportRequest,
-	operationId: string,
-	onProgress: (progress: SshTransferProgress) => void,
-): Promise<SshPackImportReport> {
-	return invoke('plugin:ssh-content|ssh_content_import_pack', {
-		serverId,
-		request,
-		operationId,
-		onProgress: progressChannel(onProgress),
-	})
 }

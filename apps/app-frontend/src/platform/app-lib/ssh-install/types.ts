@@ -24,30 +24,3 @@ export interface SshInstallReport {
 	file_name: string
 	bytes: number
 }
-
-export type SshEvidenceField = 'loader' | 'game_version' | 'loader_version'
-
-export type SshEvidenceSource =
-	| 'manifest'
-	| 'jar_version_json'
-	| 'library_folder'
-	| 'loader_folder'
-	| 'config_file'
-	| 'latest_log'
-	| 'jar_name'
-
-/** Where one of the detected values came from. */
-export interface SshDetectionEvidence {
-	field: SshEvidenceField
-	source: SshEvidenceSource
-	/** The file or folder, or the line of the log. */
-	detail: string
-}
-
-/** What was found on a server. Every value is a suggestion until the user accepts it. */
-export interface SshDetectedInstallation {
-	loader: string | null
-	game_version: string | null
-	loader_version: string | null
-	evidence: SshDetectionEvidence[]
-}

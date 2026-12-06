@@ -1,19 +1,17 @@
 //! After a backup is restored: removing what the backup does not have.
 use super::plan;
-use super::rules::Rules;
 use crate::ErrorKind;
 use crate::ssh::sftp::{ProgressCallback, RestoreOutcome, SftpClient};
 use std::collections::HashSet;
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 
-/// Removes the files and folders in the part of the server the rules cover
-/// that the restored archive does not have. Symlinks, and what the rules
-/// leave out, such as logs and the credentials of the host account, are
+/// Removes the files and folders in the part of a server that a backup covers
+/// that the restored archive does not have. Symlinks, and what a backup
+/// leaves out, such as logs and the credentials of the host account, are
 /// never touched. Returns how many items were removed.
 pub async fn remove_extra(
     client: &SftpClient,
-    rules: &Rules,
     outcome: &RestoreOutcome,
     cancel: &CancellationToken,
 ) -> crate::Result<u64> {
@@ -30,7 +28,7 @@ pub async fn remove_extra(
         }
     }
 
-    let found = plan::walk(client, rules).await?;
+    let found = plan::walk(client).await?;
     let silent: ProgressCallback = Arc::new(|_| {});
     let mut deleted = 0;
     for file in &found.files {

@@ -3,7 +3,7 @@
 		ref="restoreModal"
 		:title="formatMessage(messages.title)"
 		:description="formatMessage(messages.description)"
-		:proceed-label="formatMessage(messages.restore)"
+		:proceed-label="formatMessage(messages.title)"
 		:proceed-icon="RotateCounterClockwiseIcon"
 		:markdown="false"
 		@proceed="proceed"
@@ -53,7 +53,6 @@ const messages = defineMessages({
 			'The files in this backup replace the ones on the server, and changes made since are lost. A backup of the files being replaced is made first, so this can be undone.',
 	},
 	backupLabel: { id: 'app.ssh-servers.backups.restore.backup-label', defaultMessage: 'Backup' },
-	restore: { id: 'app.ssh-servers.backups.restore.restore', defaultMessage: 'Restore backup' },
 	deleteExtra: {
 		id: 'app.ssh-servers.backups.restore.delete-extra',
 		defaultMessage: 'Delete files that are not in this backup',

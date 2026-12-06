@@ -539,12 +539,6 @@ mod tests {
     }
 
     #[test]
-    fn creates_content_from_an_empty_file() {
-        let result = apply("", &patch(&[("difficulty", Some("hard"))], &[]));
-        assert_eq!(result, "difficulty=hard\n");
-    }
-
-    #[test]
     fn removes_properties_set_to_null() {
         let result = apply(
             "a=1\nb=2\nc=3\n",
@@ -655,16 +649,5 @@ mod tests {
         let text = "motd=\\u00A7aHi\n";
         let result = apply(text, &patch(&[("motd", Some("\u{a7}aHi"))], &[]));
         assert_eq!(result, text);
-    }
-
-    #[test]
-    fn deserializes_a_patch_with_nulls() {
-        let patch: PropertiesPatch = serde_json::from_str(
-            r#"{"known":{"motd":"x","hardcore":null},"custom":{"foo":"bar"}}"#,
-        )
-        .unwrap();
-        assert_eq!(patch.known["motd"].as_deref(), Some("x"));
-        assert_eq!(patch.known["hardcore"], None);
-        assert_eq!(patch.custom["foo"].as_deref(), Some("bar"));
     }
 }

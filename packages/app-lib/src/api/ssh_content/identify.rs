@@ -17,7 +17,7 @@ use crate::ssh::manager::Retry;
 use crate::ssh::sftp::ProgressCallback;
 use crate::state::instances::commands::{
     ResolvedMetadata, content_item_project, resolve_environment,
-    resolve_metadata, resolve_owner,
+    resolve_metadata, resolve_owner, resolve_update_versions,
 };
 use crate::state::ssh_content;
 use crate::state::ssh_servers::SshServer;
@@ -72,15 +72,16 @@ pub(super) fn update_loaders(
 }
 
 /// Reads every file that has no valid hashes yet, a few at a time, and
-/// stores what it learns. Returns whether anything was hashed. A file that
-/// cannot be read is skipped; a lost connection or a cancel stops it all.
+/// stores what it learns. Returns the indexes of the entries that were
+/// hashed. A file that cannot be read is skipped; a lost connection or a
+/// cancel stops it all.
 pub(super) async fn hash_missing(
     state: &State,
     id: &str,
     entries: &mut [Entry],
     progress: ProgressCallback,
     cancel: &CancellationToken,
-) -> crate::Result<bool> {
+) -> crate::Result<Vec<usize>> {
     let pending: Vec<usize> = entries
         .iter()
         .enumerate()
@@ -92,7 +93,7 @@ pub(super) async fn hash_missing(
         .map(|(index, _)| index)
         .collect();
     if pending.is_empty() {
-        return Ok(false);
+        return Ok(Vec::new());
     }
 
     let bytes_total =
@@ -125,6 +126,7 @@ pub(super) async fn hash_missing(
         })
         .buffer_unordered(HASH_CONCURRENCY);
 
+    let mut hashed = Vec::new();
     while let Some((index, fingerprint)) = results.next().await {
         let fingerprint = match fingerprint {
             Ok(fingerprint) => fingerprint,
@@ -156,8 +158,9 @@ pub(super) async fn hash_missing(
             entry.row.mod_id = Some(embedded.mod_id.unwrap_or_default());
         }
         ssh_content::upsert(id, &entry.row, &state.pool).await?;
+        hashed.push(index);
     }
-    Ok(true)
+    Ok(hashed)
 }
 
 /// Whether a file that Modrinth does not know was hashed before
@@ -688,32 +691,14 @@ pub(super) async fn find_updates(
             return Vec::new();
         }
     };
-    let version_ids: Vec<&str> = updates
-        .iter()
-        .map(|update| update.update_version_id.as_str())
-        .collect();
-    let versions = match CachedEntry::get_version_many(
-        &version_ids,
-        None,
-        &state.pool,
-        &state.api_semaphore,
-    )
-    .await
-    {
-        Ok(versions) => versions,
-        Err(error) => {
-            tracing::warn!("could not check for content updates: {error}");
-            return Vec::new();
-        }
-    };
-    let project_of: HashMap<&str, &str> = versions
-        .iter()
-        .map(|version| (version.id.as_str(), version.project_id.as_str()))
-        .collect();
-    let update_of: HashMap<&str, &str> = updates
-        .iter()
-        .map(|update| (update.hash.as_str(), update.update_version_id.as_str()))
-        .collect();
+    let updated_versions =
+        match resolve_update_versions(updates, None, state).await {
+            Ok(versions) => versions,
+            Err(error) => {
+                tracing::warn!("could not check for content updates: {error}");
+                return Vec::new();
+            }
+        };
 
     let mut changed = Vec::new();
     for index in candidates {
@@ -721,14 +706,16 @@ pub(super) async fn find_updates(
         let newer = entry
             .row
             .sha1
-            .as_deref()
-            .and_then(|sha1| update_of.get(sha1))
-            .filter(|update_id| {
-                Some(**update_id) != entry.row.version_id.as_deref()
-                    && project_of.get(**update_id).copied()
-                        == entry.row.project_id.as_deref()
+            .as_ref()
+            .and_then(|sha1| updated_versions.get(sha1))
+            .and_then(|versions| {
+                versions.iter().find(|version| {
+                    Some(version.id.as_str()) != entry.row.version_id.as_deref()
+                        && Some(version.project_id.as_str())
+                            == entry.row.project_id.as_deref()
+                })
             })
-            .map(|update_id| (*update_id).to_owned());
+            .map(|version| version.id.clone());
         if entry.row.update_version_id != newer {
             entry.row.update_version_id = newer;
             changed.push(index);
@@ -876,7 +863,7 @@ pub(super) fn build_item(
         } else {
             row.embedded_icon.as_deref().and_then(icon_data_url)
         },
-        from_modpack: false,
+        from_modpack: row.from_modpack,
     }
 }
 
@@ -1028,12 +1015,6 @@ mod tests {
         assert!(item.project.is_none());
         assert!(item.embedded_icon.is_some());
         assert_eq!(item.source, SOURCE_CURSEFORGE);
-    }
-
-    #[test]
-    fn curseforge_rows_are_not_looked_up_on_modrinth() {
-        assert!(is_curseforge_row(&curseforge_entry()));
-        assert!(!is_curseforge_row(&entry("mods/a.jar", false)));
     }
 
     #[test]

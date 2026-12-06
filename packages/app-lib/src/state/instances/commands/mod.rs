@@ -58,7 +58,9 @@ pub(crate) use self::content_mutation::{
 };
 
 mod check_content_updates;
-pub(crate) use self::check_content_updates::refresh_content_updates;
+pub(crate) use self::check_content_updates::{
+    refresh_content_updates, resolve_update_versions,
+};
 
 mod apply_content_update;
 pub(crate) use self::apply_content_update::*;

@@ -7,7 +7,7 @@
 use super::change::remove_entry;
 use super::install::{download_progress, primary_file};
 use super::refresh::{commit, load_server, lock, refresh};
-use super::share::{ImportRequest, import_pack_from};
+use super::share::import_pack_from;
 use super::{ProgressCallback, TransferProgress};
 use crate::api::pack::install_from::{
     CreatePackFile, PackDependency, PackFormat,
@@ -20,11 +20,12 @@ use crate::error::input_error;
 use crate::ssh::content::pack::loader_of;
 use crate::ssh::content::pack_io::read_index;
 use crate::ssh::content::progress::TransferReporter;
+use crate::ssh::content::reconcile::Entry;
 use crate::ssh::install::source::platform_for;
 use crate::ssh::sftp::check_cancelled;
+use crate::state::ssh_servers;
 use crate::state::ssh_servers::{SshModpackSource, SshServerModpack};
 use crate::state::{CachedEntry, State};
-use crate::state::{ssh_content, ssh_servers};
 use crate::util::fetch;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -83,7 +84,6 @@ fn default_true() -> bool {
 #[derive(Debug, Clone, Serialize)]
 pub struct ModpackInstallReport {
     pub name: String,
-    pub version_number: Option<String>,
     pub game_version: String,
     /// `vanilla` when the pack names no loader.
     pub loader: String,
@@ -92,9 +92,6 @@ pub struct ModpackInstallReport {
     pub content: usize,
     /// Other files put on the server, such as configuration.
     pub files: usize,
-    pub skipped: usize,
-    /// Pieces of content removed first.
-    pub removed: usize,
     /// The server jar that was written, when one was.
     pub server_jar: Option<String>,
     /// Set when the pack's loader cannot be installed from here, so the user
@@ -316,46 +313,58 @@ async fn read_pack(path: &std::path::Path) -> crate::Result<PackFormat> {
     read_index(&mut reader).await
 }
 
-/// Removes content before a pack is put on the server, and says how many
-/// pieces went.
+/// Removes content before a pack is put on the server.
 async fn remove_existing(
     state: &State,
     id: &str,
     replace: ReplaceContent,
-) -> crate::Result<usize> {
-    let wanted: Option<HashSet<String>> = match replace {
-        ReplaceContent::Keep => return Ok(0),
-        ReplaceContent::Modpack => Some(
-            ssh_content::modpack_paths(id, &state.pool)
-                .await?
-                .into_iter()
-                .collect(),
-        ),
-        ReplaceContent::All => None,
-    };
+) -> crate::Result<()> {
+    if replace == ReplaceContent::Keep {
+        return Ok(());
+    }
     let _guard = lock(id).await;
     let mut refreshed = refresh(state, id).await?;
     let targets: Vec<String> = refreshed
         .entries
         .iter()
-        .map(|entry| entry.file.path.clone())
-        .filter(|path| {
-            wanted.as_ref().is_none_or(|wanted| wanted.contains(path))
+        .filter(|entry| {
+            replace == ReplaceContent::All || entry.row.from_modpack
         })
+        .map(|entry| entry.file.path.clone())
         .collect();
-    let mut removed = 0;
+    let mut touched = Vec::new();
     let result: crate::Result<()> = async {
         for path in &targets {
-            remove_entry(state, id, &mut refreshed, path).await?;
-            removed += 1;
+            touched
+                .extend(remove_entry(state, id, &mut refreshed, path).await?);
         }
         Ok(())
     }
     .await;
-    if removed > 0 {
-        commit(state, id, &refreshed).await;
+    let committed = if touched.is_empty() {
+        Ok(())
+    } else {
+        commit(state, id, &refreshed, &touched).await
+    };
+    result.and(committed)
+}
+
+/// Marks the content at `paths`, and only that, as having come with the
+/// linked modpack. Returns the paths whose mark changed.
+fn mark_modpack_content(
+    entries: &mut [Entry],
+    paths: &[String],
+) -> Vec<String> {
+    let wanted: HashSet<&str> = paths.iter().map(String::as_str).collect();
+    let mut touched = Vec::new();
+    for entry in entries {
+        let from_modpack = wanted.contains(entry.file.path.as_str());
+        if entry.row.from_modpack != from_modpack {
+            entry.row.from_modpack = from_modpack;
+            touched.push(entry.file.path.clone());
+        }
     }
-    result.map(|()| removed)
+    touched
 }
 
 /// The icon of the modpack a server is linked to, when the pack host has one:
@@ -450,13 +459,10 @@ pub async fn install_modpack(
     }
     check_cancelled(cancel)?;
 
-    let removed = remove_existing(&state, id, request.replace).await?;
+    remove_existing(&state, id, request.replace).await?;
     let imported = import_pack_from(
         id,
-        ImportRequest {
-            path: prepared.path.clone(),
-            include_files: true,
-        },
+        prepared.path.clone(),
         prepared.curseforge,
         progress,
         cancel,
@@ -477,22 +483,23 @@ pub async fn install_modpack(
         },
     });
     ssh_servers::set_modpack(id, Some(&link), &state.pool).await?;
-    ssh_content::set_modpack_paths(id, &imported.content_paths, &state.pool)
-        .await?;
-    if let Err(error) = super::platform::sync_platform(&state, id).await {
-        tracing::warn!("could not refresh the content of {id}: {error}");
+    {
+        let _guard = lock(id).await;
+        let mut refreshed = refresh(&state, id).await?;
+        let touched = mark_modpack_content(
+            &mut refreshed.entries,
+            &imported.content_paths,
+        );
+        commit(&state, id, &refreshed, &touched).await?;
     }
 
     Ok(ModpackInstallReport {
         name: link.name,
-        version_number: link.version_number,
         game_version,
         loader,
         loader_version,
         content: imported.content,
         files: imported.files,
-        skipped: imported.skipped,
-        removed,
         server_jar,
         loader_unsupported,
         manual_downloads: prepared.manual,
@@ -504,60 +511,11 @@ pub async fn install_modpack(
 #[tracing::instrument]
 pub async fn unlink_modpack(id: &str) -> crate::Result<()> {
     let state = State::get().await?;
+    let _guard = lock(id).await;
+    let mut refreshed = refresh(&state, id).await?;
     if !ssh_servers::set_modpack(id, None, &state.pool).await? {
         return Err(crate::api::ssh_servers::not_found(id));
     }
-    ssh_content::set_modpack_paths(id, &[], &state.pool).await
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_request_the_frontend_sends_is_understood() {
-        let request: ModpackInstallRequest = serde_json::from_str(
-            r#"{"source":{"type":"modrinth","project_id":"AANobbMI","version_id":"abc"},"replace":"all","install_server":false}"#,
-        )
-        .unwrap();
-        assert!(matches!(
-            request.source,
-            ModpackSourceRequest::Modrinth { ref project_id, .. } if project_id == "AANobbMI"
-        ));
-        assert_eq!(request.replace, ReplaceContent::All);
-        assert!(!request.install_server);
-
-        let request: ModpackInstallRequest = serde_json::from_str(
-            r#"{"source":{"type":"file","path":"C:/packs/a.mrpack"}}"#,
-        )
-        .unwrap();
-        assert!(matches!(request.source, ModpackSourceRequest::File { .. }));
-        assert_eq!(request.replace, ReplaceContent::Keep);
-        assert!(request.install_server);
-    }
-
-    #[test]
-    fn a_curseforge_modpack_is_understood() {
-        let request: ModpackInstallRequest = serde_json::from_str(
-            r#"{"source":{"type":"curseforge","project_id":"cf:1","version_id":"cf:2"}}"#,
-        )
-        .unwrap();
-        assert!(matches!(
-            request.source,
-            ModpackSourceRequest::Curseforge { ref version_id, .. } if version_id == "cf:2"
-        ));
-    }
-
-    #[test]
-    fn only_the_listed_replace_modes_exist() {
-        for mode in ["keep", "modpack", "all"] {
-            assert!(
-                serde_json::from_str::<ReplaceContent>(&format!("\"{mode}\""))
-                    .is_ok()
-            );
-        }
-        assert!(
-            serde_json::from_str::<ReplaceContent>("\"everything\"").is_err()
-        );
-    }
+    let touched = mark_modpack_content(&mut refreshed.entries, &[]);
+    commit(&state, id, &refreshed, &touched).await
 }

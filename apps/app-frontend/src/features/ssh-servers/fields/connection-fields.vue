@@ -11,62 +11,45 @@
 				"
 			>
 				<div class="grid grid-cols-[minmax(0,1fr)_7rem] gap-3">
-					<div class="flex flex-col gap-2.5">
-						<label for="ssh-server-host" class="m-0 text-lg font-semibold text-contrast">
-							{{ formatMessage(messages.hostLabel) }}
-						</label>
+					<FormField
+						id="ssh-server-host"
+						v-slot="{ input }"
+						:label="formatMessage(messages.hostLabel)"
+						:error="form.errors.host"
+					>
 						<Input
-							id="ssh-server-host"
 							v-model="form.host.value"
+							v-bind="input"
 							name="host"
 							autocomplete="off"
 							:placeholder="formatMessage(messages.hostPlaceholder)"
-							:disabled="form.submitting.value"
-							:error="Boolean(form.errors.host)"
-							:aria-describedby="form.errors.host ? 'ssh-server-host-error' : undefined"
 						/>
-						<p v-if="form.errors.host" id="ssh-server-host-error" class="m-0 text-red">
-							{{ form.errors.host }}
-						</p>
-					</div>
-					<div class="flex flex-col gap-2.5">
-						<label for="ssh-server-port" class="m-0 text-lg font-semibold text-contrast">
-							{{ formatMessage(messages.portLabel) }}
-						</label>
+					</FormField>
+					<FormField
+						id="ssh-server-port"
+						v-slot="{ input }"
+						:label="formatMessage(messages.portLabel)"
+						:error="form.errors.port"
+					>
 						<Input
-							id="ssh-server-port"
 							v-model="form.port.value"
+							v-bind="input"
 							type="number"
 							name="port"
 							:min="1"
 							:max="65535"
-							:disabled="form.submitting.value"
-							:error="Boolean(form.errors.port)"
-							:aria-describedby="form.errors.port ? 'ssh-server-port-error' : undefined"
 						/>
-						<p v-if="form.errors.port" id="ssh-server-port-error" class="m-0 text-red">
-							{{ form.errors.port }}
-						</p>
-					</div>
+					</FormField>
 				</div>
 
-				<div class="flex flex-col gap-2.5">
-					<label for="ssh-server-username" class="m-0 text-lg font-semibold text-contrast">
-						{{ formatMessage(commonMessages.usernameLabel) }}
-					</label>
-					<Input
-						id="ssh-server-username"
-						v-model="form.username.value"
-						name="username"
-						autocomplete="off"
-						:disabled="form.submitting.value"
-						:error="Boolean(form.errors.username)"
-						:aria-describedby="form.errors.username ? 'ssh-server-username-error' : undefined"
-					/>
-					<p v-if="form.errors.username" id="ssh-server-username-error" class="m-0 text-red">
-						{{ form.errors.username }}
-					</p>
-				</div>
+				<FormField
+					id="ssh-server-username"
+					v-slot="{ input }"
+					:label="formatMessage(commonMessages.usernameLabel)"
+					:error="form.errors.username"
+				>
+					<Input v-model="form.username.value" v-bind="input" name="username" autocomplete="off" />
+				</FormField>
 
 				<div class="flex flex-col gap-2.5">
 					<span class="text-lg font-semibold text-contrast">{{
@@ -83,13 +66,17 @@
 					/>
 				</div>
 
-				<div v-if="form.authMethod.value === 'password'" class="flex flex-col gap-2.5">
-					<label for="ssh-server-password" class="m-0 text-lg font-semibold text-contrast">
-						{{ formatMessage(commonMessages.passwordLabel) }}
-					</label>
+				<FormField
+					v-if="form.authMethod.value === 'password'"
+					id="ssh-server-password"
+					v-slot="{ input }"
+					:label="formatMessage(commonMessages.passwordLabel)"
+					:error="form.errors.password"
+					:help="formatMessage(messages.secretStorageNote)"
+				>
 					<Input
-						id="ssh-server-password"
 						v-model="form.password.value"
+						v-bind="input"
 						type="password"
 						name="password"
 						autocomplete="new-password"
@@ -98,49 +85,40 @@
 								? formatMessage(messages.savedSecretPlaceholder)
 								: undefined
 						"
-						:disabled="form.submitting.value"
-						:error="Boolean(form.errors.password)"
-						:aria-describedby="form.errors.password ? 'ssh-server-password-error' : undefined"
 					/>
-					<p v-if="form.errors.password" id="ssh-server-password-error" class="m-0 text-red">
-						{{ form.errors.password }}
-					</p>
-					<p class="m-0">{{ formatMessage(messages.secretStorageNote) }}</p>
-				</div>
+				</FormField>
 
 				<template v-else>
-					<div class="flex flex-col gap-2.5">
-						<label for="ssh-server-key-path" class="m-0 text-lg font-semibold text-contrast">
-							{{ formatMessage(messages.authKeyFile) }}
-						</label>
+					<FormField
+						id="ssh-server-key-path"
+						v-slot="{ input }"
+						:label="formatMessage(messages.authKeyFile)"
+						:error="form.errors.keyPath"
+					>
 						<div class="flex items-center gap-2">
 							<Input
-								id="ssh-server-key-path"
 								v-model="form.keyPath.value"
+								v-bind="input"
 								name="private-key-path"
 								autocomplete="off"
 								wrapper-class="min-w-0 flex-1"
 								:placeholder="formatMessage(messages.keyFilePlaceholder)"
-								:disabled="form.submitting.value"
-								:error="Boolean(form.errors.keyPath)"
-								:aria-describedby="form.errors.keyPath ? 'ssh-server-key-path-error' : undefined"
 							/>
 							<Button :disabled="form.submitting.value" @click="form.chooseKeyFile">
 								<FolderOpenIcon aria-hidden="true" />
 								{{ formatMessage(messages.chooseFile) }}
 							</Button>
 						</div>
-						<p v-if="form.errors.keyPath" id="ssh-server-key-path-error" class="m-0 text-red">
-							{{ form.errors.keyPath }}
-						</p>
-					</div>
-					<div class="flex flex-col gap-2.5">
-						<label for="ssh-server-passphrase" class="m-0 text-lg font-semibold text-contrast">
-							{{ formatMessage(messages.passphraseLabel) }}
-						</label>
+					</FormField>
+					<FormField
+						id="ssh-server-passphrase"
+						v-slot="{ input }"
+						:label="formatMessage(messages.passphraseLabel)"
+						:help="formatMessage(messages.secretStorageNote)"
+					>
 						<Input
-							id="ssh-server-passphrase"
 							v-model="form.passphrase.value"
+							v-bind="input"
 							type="password"
 							name="passphrase"
 							autocomplete="new-password"
@@ -149,7 +127,6 @@
 									? formatMessage(messages.savedSecretPlaceholder)
 									: formatMessage(messages.passphrasePlaceholder)
 							"
-							:disabled="form.submitting.value"
 						/>
 						<Checkbox
 							v-if="form.hasSavedPassphrase.value"
@@ -157,8 +134,7 @@
 							:label="formatMessage(messages.removeSavedPassphrase)"
 							:disabled="form.submitting.value || form.passphrase.value.length > 0"
 						/>
-						<p class="m-0">{{ formatMessage(messages.secretStorageNote) }}</p>
-					</div>
+					</FormField>
 				</template>
 			</div>
 		</div>
@@ -207,6 +183,7 @@ import type { SshAuthMethod } from '@/platform/app-lib/ssh-servers/types'
 
 import HostKeyPrompt from '../host-key-prompt.vue'
 import { injectSshServerForm } from '../server-form'
+import FormField from './form-field.vue'
 
 defineProps<{
 	/** Groups the connection fields under a heading in a card, as the settings pages do. */
@@ -235,7 +212,7 @@ const messages = defineMessages({
 		id: 'app.ssh-servers.connection.key-file-placeholder',
 		defaultMessage: 'Choose your private key',
 	},
-	chooseFile: { id: 'app.ssh-servers.connection.choose-file', defaultMessage: 'Browse' },
+	chooseFile: { id: 'app.java-selector.browse', defaultMessage: 'Browse' },
 	passphraseLabel: {
 		id: 'app.ssh-servers.connection.passphrase-label',
 		defaultMessage: 'Key passphrase (optional)',

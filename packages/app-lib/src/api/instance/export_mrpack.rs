@@ -101,35 +101,6 @@ impl ExportSelection {
         included_paths: Vec<String>,
         excluded_paths: Vec<String>,
     ) -> Self {
-        Self::with_rules(
-            false,
-            included_paths,
-            excluded_paths,
-            is_path_exportable,
-        )
-    }
-
-    /// A selection that is not limited to what an instance may share, and
-    /// that chooses everything not ruled out when `selected_by_default`.
-    pub(crate) fn unrestricted(
-        selected_by_default: bool,
-        included_paths: Vec<String>,
-        excluded_paths: Vec<String>,
-    ) -> Self {
-        Self::with_rules(
-            selected_by_default,
-            included_paths,
-            excluded_paths,
-            |_| true,
-        )
-    }
-
-    fn with_rules(
-        selected_by_default: bool,
-        included_paths: Vec<String>,
-        excluded_paths: Vec<String>,
-        allowed: impl Fn(&SafeRelativeUtf8UnixPathBuf) -> bool,
-    ) -> Self {
         let mut rules = HashMap::new();
 
         for (paths, selected) in
@@ -140,7 +111,7 @@ impl ExportSelection {
                 else {
                     continue;
                 };
-                if path.as_str().is_empty() || !allowed(&path) {
+                if path.as_str().is_empty() || !is_path_exportable(&path) {
                     continue;
                 }
                 rules.insert(path.as_str().to_string(), selected);
@@ -148,7 +119,6 @@ impl ExportSelection {
         }
 
         let mut selection = Self::default();
-        selection.root.selected = Some(selected_by_default);
         for (path, selected) in rules {
             selection.root.insert(&path, selected);
         }

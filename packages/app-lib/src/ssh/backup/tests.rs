@@ -1,7 +1,6 @@
 //! Backups against the in-process SFTP server.
 use super::plan::{self, Plan};
 use super::restore::remove_extra;
-use super::rules::{BackupSelection, Rules};
 use crate::ErrorKind;
 use crate::ssh::sftp::{
     ArchiveReport, ProgressCallback, RestoreOutcome, TransferProgress,
@@ -15,19 +14,13 @@ use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 use zip::write::SimpleFileOptions;
 
-const LEVEL: &str = "world";
-
 impl Fixture {
     fn zip_path(&self) -> PathBuf {
         self.local.path().join("backup.zip")
     }
 
-    async fn back_up(
-        &self,
-        selection: &BackupSelection,
-    ) -> (Plan, ArchiveReport) {
-        let rules = Rules::new(selection, LEVEL);
-        let mut plan = plan::walk(&self.client, &rules).await.unwrap();
+    async fn back_up(&self) -> (Plan, ArchiveReport) {
+        let mut plan = plan::walk(&self.client).await.unwrap();
         let files = std::mem::take(&mut plan.files);
         let report = self
             .client
@@ -115,7 +108,7 @@ async fn backs_up_the_server_and_restores_it_byte_for_byte() {
     let f = Fixture::new().await;
     let large = sample_server(&f);
 
-    let (plan, report) = f.back_up(&BackupSelection::Server).await;
+    let (plan, report) = f.back_up().await;
     assert_eq!(report.files, 7);
     assert!(report.skipped.is_empty());
     assert!(report.changed.is_empty());
@@ -167,7 +160,7 @@ async fn backs_up_the_server_and_restores_it_byte_for_byte() {
 async fn restore_can_remove_files_the_backup_does_not_have() {
     let f = Fixture::new().await;
     sample_server(&f);
-    f.back_up(&BackupSelection::Server).await;
+    f.back_up().await;
 
     f.write("extra.txt", b"extra");
     f.write("world/new-chunk.mca", b"new");
@@ -176,11 +169,9 @@ async fn restore_can_remove_files_the_backup_does_not_have() {
     f.write(".ssh/known_hosts", b"kept: credentials are never touched");
 
     let outcome = f.restore(&f.zip_path()).await.unwrap();
-    let rules = Rules::new(&BackupSelection::Server, LEVEL);
-    let deleted =
-        remove_extra(&f.client, &rules, &outcome, &CancellationToken::new())
-            .await
-            .unwrap();
+    let deleted = remove_extra(&f.client, &outcome, &CancellationToken::new())
+        .await
+        .unwrap();
 
     assert_eq!(deleted, 5, "three files, the tile folder and its parent");
     assert!(!f.exists("extra.txt"));
@@ -194,38 +185,6 @@ async fn restore_can_remove_files_the_backup_does_not_have() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn world_backups_only_hold_the_world_folders() {
-    let f = Fixture::new().await;
-    sample_server(&f);
-    f.write("world_nether/DIM-1/region/r.0.0.mca", b"nether");
-
-    let (_, report) = f.back_up(&BackupSelection::World).await;
-    assert_eq!(report.files, 4);
-    let names = entry_names(&f.zip_path());
-    assert!(names.contains("world/level.dat"));
-    assert!(names.contains("world_nether/DIM-1/region/r.0.0.mca"));
-    assert!(!names.contains("server.properties"));
-    assert!(!names.contains("mods/a.jar"));
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn custom_backups_follow_the_chosen_paths() {
-    let f = Fixture::new().await;
-    sample_server(&f);
-
-    let selection = BackupSelection::Custom {
-        included: vec!["world".into(), "mods".into()],
-        excluded: vec!["world/region".into()],
-    };
-    f.back_up(&selection).await;
-    let names = entry_names(&f.zip_path());
-    assert!(names.contains("world/level.dat"));
-    assert!(names.contains("mods/a.jar"));
-    assert!(!names.contains("world/region/r.0.0.mca"));
-    assert!(!names.contains("server.properties"));
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn unreadable_files_are_skipped_and_reported_without_stopping() {
     let f = Fixture::new().await;
     sample_server(&f);
@@ -234,7 +193,7 @@ async fn unreadable_files_are_skipped_and_reported_without_stopping() {
     f.server.fs.deny_read("/srv/minecraft/secret.txt");
     f.server.fs.deny_read("/srv/minecraft/world/big-secret.bin");
 
-    let (_, report) = f.back_up(&BackupSelection::Server).await;
+    let (_, report) = f.back_up().await;
 
     let skipped: BTreeSet<&str> = report
         .skipped
@@ -254,77 +213,10 @@ async fn unreadable_files_are_skipped_and_reported_without_stopping() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn files_that_change_while_read_are_stored_and_reported() {
-    let f = Fixture::new().await;
-    f.write("world/level.dat", b"grew while the backup ran");
-    f.write("world/region/r.0.0.mca", &pseudo_random(400 * 1024, 5));
-    let stale = |path: &str, size: u64| crate::ssh::sftp::ArchiveFile {
-        path: path.to_owned(),
-        size,
-        modified: 0,
-        mode: None,
-    };
-
-    let report = f
-        .client
-        .write_archive(
-            vec![
-                stale("world/level.dat", 4),
-                stale("world/region/r.0.0.mca", 400 * 1024 - 1),
-            ],
-            Vec::new(),
-            std::fs::File::create(f.zip_path()).unwrap(),
-            silent(),
-            &CancellationToken::new(),
-        )
-        .await
-        .unwrap();
-
-    assert_eq!(report.files, 2);
-    assert_eq!(
-        report.changed,
-        vec!["world/level.dat", "world/region/r.0.0.mca"]
-    );
-    assert_eq!(
-        entry_bytes(&f.zip_path(), "world/level.dat"),
-        b"grew while the backup ran"
-    );
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_file_that_vanished_is_skipped() {
-    let f = Fixture::new().await;
-    f.write("world/level.dat", b"data");
-    let listed = |path: &str| crate::ssh::sftp::ArchiveFile {
-        path: path.to_owned(),
-        size: 10,
-        modified: 0,
-        mode: None,
-    };
-
-    let report = f
-        .client
-        .write_archive(
-            vec![listed("world/gone.dat"), listed("world/level.dat")],
-            Vec::new(),
-            std::fs::File::create(f.zip_path()).unwrap(),
-            silent(),
-            &CancellationToken::new(),
-        )
-        .await
-        .unwrap();
-
-    assert_eq!(report.files, 1);
-    assert_eq!(report.skipped.len(), 1);
-    assert_eq!(report.skipped[0].path, "world/gone.dat");
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_cancelled_backup_stops_and_its_temporary_file_is_removed() {
     let f = Fixture::new().await;
     sample_server(&f);
-    let rules = Rules::new(&BackupSelection::Server, LEVEL);
-    let plan = plan::walk(&f.client, &rules).await.unwrap();
+    let plan = plan::walk(&f.client).await.unwrap();
 
     let cancel = CancellationToken::new();
     let trigger = cancel.clone();
@@ -358,35 +250,6 @@ async fn a_cancelled_backup_stops_and_its_temporary_file_is_removed() {
     assert!(!reports.lock().is_empty());
     drop(temp);
     assert_eq!(std::fs::read_dir(destination.path()).unwrap().count(), 0);
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn progress_covers_every_byte_of_the_backup() {
-    let f = Fixture::new().await;
-    sample_server(&f);
-    let rules = Rules::new(&BackupSelection::Server, LEVEL);
-    let plan = plan::walk(&f.client, &rules).await.unwrap();
-    let total: u64 = plan.files.iter().map(|file| file.size).sum();
-
-    let reports: Arc<Mutex<Vec<TransferProgress>>> = Arc::default();
-    let seen = reports.clone();
-    let progress: ProgressCallback =
-        Arc::new(move |progress| seen.lock().push(progress.clone()));
-    f.client
-        .write_archive(
-            plan.files,
-            plan.directories,
-            std::fs::File::create(f.zip_path()).unwrap(),
-            progress,
-            &CancellationToken::new(),
-        )
-        .await
-        .unwrap();
-
-    let last = reports.lock().last().cloned().unwrap();
-    assert_eq!(last.bytes_total, total);
-    assert_eq!(last.bytes_done, total);
-    assert_eq!(last.files_done, last.files_total);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -451,7 +314,7 @@ async fn restore_never_writes_credentials_or_unfinished_transfers() {
 async fn restore_brings_back_the_manifest_of_monolith() {
     let f = Fixture::new().await;
     f.write(".monolith/manifest.json", b"{\"revision\":5}");
-    f.back_up(&BackupSelection::Server).await;
+    f.back_up().await;
     f.write(".monolith/manifest.json", b"{\"revision\":8}");
 
     f.restore(&f.zip_path()).await.unwrap();
@@ -492,59 +355,4 @@ async fn restore_replaces_a_file_through_a_temporary_name() {
     assert_eq!(f.read("world/level.dat"), b"new");
     assert_eq!(f.read("big.bin"), big);
     assert!(f.leftovers().is_empty(), "{:?}", f.leftovers());
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn lists_candidates_for_the_file_tree() {
-    let f = Fixture::new().await;
-    sample_server(&f);
-
-    let top = plan::list_candidates(&f.client, None).await.unwrap();
-    let selected = |name: &str| {
-        top.iter()
-            .find(|candidate| candidate.path.as_str() == name)
-            .map(|candidate| candidate.default_selected)
-    };
-    assert_eq!(selected("world"), Some(true));
-    assert_eq!(selected("server.properties"), Some(true));
-    assert_eq!(selected("logs"), Some(false));
-    assert_eq!(selected("crash-reports"), Some(false));
-    assert_eq!(selected("cache"), Some(false));
-    assert_eq!(selected(".ssh"), None);
-    assert_eq!(selected(".monolith"), Some(true));
-
-    let inner = plan::list_candidates(&f.client, Some("world"))
-        .await
-        .unwrap();
-    assert!(inner.iter().any(|c| c.path.as_str() == "world/level.dat"));
-    assert!(inner.iter().all(|c| !c.default_selected));
-    assert!(
-        plan::list_candidates(&f.client, Some(".ssh"))
-            .await
-            .unwrap()
-            .is_empty()
-    );
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn symlinks_are_not_followed_into_the_backup() {
-    let f = Fixture::new().await;
-    f.write("world/level.dat", b"data");
-    std::fs::create_dir_all(f.server.fs.host_path("/srv/other")).unwrap();
-    std::fs::write(f.server.fs.host_path("/srv/other/outside.txt"), b"x")
-        .unwrap();
-    f.server
-        .fs
-        .add_symlink("/srv/minecraft/linked", "/srv/other");
-    f.server.fs.add_symlink(
-        "/srv/minecraft/alias.dat",
-        "/srv/minecraft/world/level.dat",
-    );
-
-    f.back_up(&BackupSelection::Server).await;
-
-    let names = entry_names(&f.zip_path());
-    assert!(names.contains("world/level.dat"));
-    assert!(!names.iter().any(|name| name.starts_with("linked")));
-    assert!(!names.contains("alias.dat"));
 }

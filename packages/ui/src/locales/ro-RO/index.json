@@ -710,18 +710,6 @@
   "creation-flow.modal.import-instance.custom-launcher.name": {
     "defaultMessage": "Ușor"
   },
-  "files.create-modal.create-button": {
-    "defaultMessage": "Creează {type}"
-  },
-  "files.create-modal.header": {
-    "defaultMessage": "Creează un {type}"
-  },
-  "files.create-modal.placeholder-directory": {
-    "defaultMessage": "ex: folderul-meu"
-  },
-  "files.create-modal.placeholder-file": {
-    "defaultMessage": "ex: config.yml"
-  },
   "files.delete-modal.deleting-name": {
     "defaultMessage": "Se șterge \"{name}\""
   },
@@ -832,12 +820,6 @@
   },
   "files.navbar.find-in-file": {
     "defaultMessage": "Caută in fișier"
-  },
-  "files.validation.name-invalid-directory": {
-    "defaultMessage": "Numele trebuie sa conțină numai caractere alfanumerice, linii, sublinii sau spații."
-  },
-  "files.validation.name-invalid-file": {
-    "defaultMessage": "Numele trebuie sa conțină numai caractere alfanumerice, linii, sublinii, puncte sau spații."
   },
   "files.validation.name-label": {
     "defaultMessage": "Nume"

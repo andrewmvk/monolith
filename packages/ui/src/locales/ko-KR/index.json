@@ -1421,18 +1421,6 @@
   "files.conflict-modal.warning-header": {
     "defaultMessage": "파일이 덮어써짐"
   },
-  "files.create-modal.create-button": {
-    "defaultMessage": "{type} 생성"
-  },
-  "files.create-modal.header": {
-    "defaultMessage": "{type} 생성"
-  },
-  "files.create-modal.placeholder-directory": {
-    "defaultMessage": "예: my-folder"
-  },
-  "files.create-modal.placeholder-file": {
-    "defaultMessage": "예: config.yml"
-  },
   "files.create-zip-modal.already-exists": {
     "defaultMessage": "같은 이름의 파일이 이미 존재합니다."
   },
@@ -1676,12 +1664,6 @@
   "files.operations.modpack-from-url": {
     "defaultMessage": "모드팩 URL"
   },
-  "files.rename-modal.header": {
-    "defaultMessage": "{name} 이름 변경"
-  },
-  "files.rename-modal.new-name-label": {
-    "defaultMessage": "새 이름"
-  },
   "files.row.create-zip": {
     "defaultMessage": "ZIP 생성"
   },
@@ -1744,12 +1726,6 @@
   },
   "files.upload.drag-and-drop.drop-to-upload": {
     "defaultMessage": "{type}을(를) 드롭하여 업로드"
-  },
-  "files.validation.name-invalid-directory": {
-    "defaultMessage": "이름에는 영문, 숫자, 하이픈, 밑줄, 공백만 포함되어야 합니다."
-  },
-  "files.validation.name-invalid-file": {
-    "defaultMessage": "이름에는 영문, 숫자, 하이픈, 밑줄, 점, 공백만 포함되어야 합니다."
   },
   "files.validation.name-label": {
     "defaultMessage": "이름"

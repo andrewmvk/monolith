@@ -5,8 +5,8 @@
 //! so that a share bundle can be built from it. It also carries what was
 //! learned about each file (the project and version it is, what it needs)
 //! and the modpack the server is linked to, so that a computer without that
-//! knowledge can restore it. The local database stays the source of truth;
-//! see [`super::sync`] for how the two are reconciled.
+//! knowledge can restore it. The manifest is the only place the flags are
+//! kept: the local database only caches what was learned about the files.
 //!
 //! Everything the file says is untrusted input. Reading drops the values
 //! that do not validate instead of failing, so that one bad value never
@@ -168,12 +168,8 @@ impl From<ManifestModpack> for SshServerModpack {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Manifest {
     pub format: u32,
-    /// Grows by one with every change, and tells which copy is newer.
+    /// Grows by one with every write.
     pub revision: u64,
-    /// Tells the content of one start of the numbering from another: a new
-    /// one is made when the revision starts again at 1.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub generation: Option<String>,
     pub updated_at: DateTime<Utc>,
     #[serde(default)]
     pub loader: Option<String>,
@@ -329,34 +325,64 @@ pub async fn write(
 }
 
 #[cfg(test)]
+impl Manifest {
+    pub(super) fn at(revision: u64, entries: Vec<ManifestEntry>) -> Self {
+        Self {
+            format: MANIFEST_FORMAT,
+            revision,
+            updated_at: DateTime::from_timestamp(0, 0).unwrap(),
+            loader: None,
+            loader_version: None,
+            game_version: None,
+            modpack: None,
+            entries,
+        }
+    }
+}
+
+#[cfg(test)]
+impl ManifestEntry {
+    pub(super) fn flagged(path: &str, side: Side, enabled: bool) -> Self {
+        Self {
+            path: path.to_owned(),
+            kind: ContentKind::Mod,
+            sha1: None,
+            sha512: None,
+            project_id: None,
+            version_id: None,
+            source: ManifestSource::Modrinth,
+            requires: None,
+            dependency_of: Vec::new(),
+            from_modpack: false,
+            side,
+            enabled,
+            locked: true,
+        }
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
     fn sample() -> Manifest {
         Manifest {
-            format: MANIFEST_FORMAT,
-            revision: 3,
-            generation: None,
             updated_at: DateTime::from_timestamp(1_700_000_000, 0).unwrap(),
             loader: Some("fabric".to_owned()),
-            loader_version: None,
             game_version: Some("1.21.1".to_owned()),
-            modpack: None,
-            entries: vec![ManifestEntry {
-                path: "mods/sodium.jar".to_owned(),
-                kind: ContentKind::Mod,
-                sha1: Some("a".repeat(40)),
-                sha512: None,
-                project_id: Some("AANobbMI".to_owned()),
-                version_id: None,
-                source: ManifestSource::Modrinth,
-                requires: None,
-                dependency_of: Vec::new(),
-                from_modpack: false,
-                side: Side::Both,
-                enabled: true,
-                locked: false,
-            }],
+            ..Manifest::at(
+                3,
+                vec![ManifestEntry {
+                    sha1: Some("a".repeat(40)),
+                    project_id: Some("AANobbMI".to_owned()),
+                    locked: false,
+                    ..ManifestEntry::flagged(
+                        "mods/sodium.jar",
+                        Side::Both,
+                        true,
+                    )
+                }],
+            )
         }
     }
 

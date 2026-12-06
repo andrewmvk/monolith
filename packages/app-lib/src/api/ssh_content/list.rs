@@ -4,17 +4,15 @@ use super::identify::{
     derive_sides, find_curseforge_updates, find_updates, hash_missing,
     identify, identify_curseforge, metadata,
 };
-use super::refresh::{Refreshed, commit, lock, refresh, store_rows};
-use super::{ProgressCallback, SshContent, SshContentItem};
-use crate::ssh::content::manifest::Manifest;
-use crate::ssh::content::reconcile::{
-    inherit_from_manifest, modpack_paths_from_manifest,
+use super::refresh::{
+    Refreshed, commit_or_warn, lock, paths_at, refresh, store_rows,
 };
+use super::{ProgressCallback, SshContent, SshContentItem};
+use crate::ssh::content::reconcile::inherit_from_manifest;
 use crate::state::State;
 use crate::state::instances::commands::ResolvedMetadata;
-use crate::state::ssh_content::{self, ContentRow};
+use crate::state::ssh_content::ContentRow;
 use serde::Deserialize;
-use std::collections::HashSet;
 use tokio_util::sync::CancellationToken;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -58,7 +56,7 @@ pub async fn list(
             )
         }
     };
-    Ok(build(&state, id, &refreshed, &meta, &curseforge_meta).await)
+    Ok(build(&refreshed, &meta, &curseforge_meta))
 }
 
 /// Hashes what is new, identifies it, looks for updates and records what was
@@ -71,16 +69,16 @@ async fn learn(
     cancel: &CancellationToken,
     force: bool,
 ) -> crate::Result<(ResolvedMetadata, CurseForgeMeta)> {
-    let mut learned =
+    let hashed =
         hash_missing(state, id, &mut refreshed.entries, progress, cancel)
             .await?;
     let mut inherited = Vec::new();
     if let Some(manifest) = &refreshed.manifest {
         inherited = inherit_from_manifest(&mut refreshed.entries, manifest);
-        restore_modpack_paths(state, id, refreshed, manifest).await;
     }
     let mut identified = identify(state, &mut refreshed.entries).await;
     identified.extend(inherited);
+    identified.extend(refreshed.unrecorded.iter().copied());
     identified.extend(identify_curseforge(&mut refreshed.entries).await);
     let (meta, curseforge_meta) = tokio::join!(
         metadata(state, &refreshed.entries),
@@ -88,6 +86,7 @@ async fn learn(
     );
     derive_sides(&mut refreshed.entries, &identified, &meta, &curseforge_meta);
     let mut changed = identified;
+    changed.extend(hashed);
     changed.extend(
         backfill_requires(state, &mut refreshed.entries, &curseforge_meta)
             .await,
@@ -107,78 +106,34 @@ async fn learn(
     );
     changed.sort_unstable();
     changed.dedup();
-    learned |= !changed.is_empty();
     let changed_rows: Vec<ContentRow> = changed
         .iter()
         .map(|index| refreshed.entries[*index].row.clone())
         .collect();
     store_rows(state, id, &changed_rows).await?;
 
-    if learned || refreshed.rewrite.is_some() {
+    if !changed.is_empty() {
         let _guard = lock(id).await;
-        commit(state, id, refreshed).await;
+        commit_or_warn(
+            state,
+            id,
+            refreshed,
+            &paths_at(&refreshed.entries, &changed),
+        )
+        .await;
     }
     Ok((meta, curseforge_meta))
 }
 
-/// Records which files came with the linked modpack, from the manifest,
-/// for a server whose database does not know yet. Only files that are the
-/// ones the manifest recorded count, and only for the same link.
-async fn restore_modpack_paths(
-    state: &State,
-    id: &str,
-    refreshed: &Refreshed,
-    manifest: &Manifest,
-) {
-    let (Some(local), Some(remote)) =
-        (&refreshed.server.modpack, &manifest.modpack)
-    else {
-        return;
-    };
-    if local.source != remote.source
-        || local.project_id != remote.project_id
-        || local.version_id != remote.version_id
-    {
-        return;
-    }
-    let known = ssh_content::modpack_paths(id, &state.pool).await;
-    if !known.is_ok_and(|paths| paths.is_empty()) {
-        return;
-    }
-    let paths = modpack_paths_from_manifest(&refreshed.entries, manifest);
-    if paths.is_empty() {
-        return;
-    }
-    if let Err(error) =
-        ssh_content::set_modpack_paths(id, &paths, &state.pool).await
-    {
-        tracing::warn!(
-            "could not restore the modpack content of {id}: {error}"
-        );
-    }
-}
-
-async fn build(
-    state: &State,
-    id: &str,
+fn build(
     refreshed: &Refreshed,
     meta: &ResolvedMetadata,
     curseforge_meta: &CurseForgeMeta,
 ) -> SshContent {
-    let from_modpack: HashSet<String> =
-        ssh_content::modpack_paths(id, &state.pool)
-            .await
-            .unwrap_or_default()
-            .into_iter()
-            .collect();
     let mut items: Vec<_> = refreshed
         .entries
         .iter()
-        .map(|entry| {
-            let mut item = build_item(entry, meta, curseforge_meta);
-            item.from_modpack = from_modpack.contains(&item.path);
-            item
-        })
+        .map(|entry| build_item(entry, meta, curseforge_meta))
         .collect();
     items.sort_by(|a, b| {
         let name = |item: &SshContentItem| {
@@ -192,12 +147,5 @@ async fn build(
         };
         name(a).cmp(&name(b)).then_with(|| a.path.cmp(&b.path))
     });
-    let revision = ssh_content::revisions(id, &state.pool)
-        .await
-        .map_or(refreshed.revisions.revision, |(revision, _)| revision);
-    SshContent {
-        items,
-        level_name: refreshed.level_name.clone(),
-        revision,
-    }
+    SshContent { items }
 }

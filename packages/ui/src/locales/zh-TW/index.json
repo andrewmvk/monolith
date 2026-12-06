@@ -1418,18 +1418,6 @@
   "files.conflict-modal.warning-header": {
     "defaultMessage": "檔案將被覆寫"
   },
-  "files.create-modal.create-button": {
-    "defaultMessage": "建立{type}"
-  },
-  "files.create-modal.header": {
-    "defaultMessage": "建立{type}"
-  },
-  "files.create-modal.placeholder-directory": {
-    "defaultMessage": "例如：my-folder"
-  },
-  "files.create-modal.placeholder-file": {
-    "defaultMessage": "例如：config.yml"
-  },
   "files.create-zip-modal.already-exists": {
     "defaultMessage": "已存在同名檔案。"
   },
@@ -1673,12 +1661,6 @@
   "files.operations.modpack-from-url": {
     "defaultMessage": "來自網址的模組包"
   },
-  "files.rename-modal.header": {
-    "defaultMessage": "重新命名 {name}"
-  },
-  "files.rename-modal.new-name-label": {
-    "defaultMessage": "新名稱"
-  },
   "files.row.create-zip": {
     "defaultMessage": "建立 ZIP"
   },
@@ -1741,12 +1723,6 @@
   },
   "files.upload.drag-and-drop.drop-to-upload": {
     "defaultMessage": "將{type}拖曳至此處上傳"
-  },
-  "files.validation.name-invalid-directory": {
-    "defaultMessage": "名稱只能包含英數字、連字號、底線或空格。"
-  },
-  "files.validation.name-invalid-file": {
-    "defaultMessage": "名稱只能包含英數字、連字號、底線、句號或空格。"
   },
   "files.validation.name-label": {
     "defaultMessage": "名稱"

@@ -158,37 +158,30 @@ export function useVirtualScroll<T>(items: Ref<T[]>, options: VirtualScrollOptio
 
 	const totalHeight = computed(() => items.value.length * resolvedItemHeight.value)
 
-	const rangeStart = computed(() => {
-		if (enabled && !enabled.value) return 0
-		if (!listContainer.value || !scrollContainer.value) return 0
-		return clampedRange().start
-	})
-
-	const rangeEnd = computed(() => {
-		if (enabled && !enabled.value) return items.value.length
-		if (!listContainer.value || !scrollContainer.value) {
-			return Math.min(items.value.length, initialItemCount)
+	const visibleRange = computed(() => {
+		if (enabled && !enabled.value) {
+			return { start: 0, end: items.value.length }
 		}
-		return clampedRange().end
-	})
 
-	/**
-	 * Built from two numbers so the object only changes when the first or last row changes, not on
-	 * every scroll event. Consumers that render the rows then update once per row crossed.
-	 */
-	const visibleRange = computed(() => ({ start: rangeStart.value, end: rangeEnd.value }))
+		if (!listContainer.value || !scrollContainer.value) {
+			return { start: 0, end: Math.min(items.value.length, initialItemCount) }
+		}
 
-	function clampedRange() {
 		const start = Math.floor(relativeScrollTop.value / resolvedItemHeight.value)
 		const visibleCount = Math.ceil(viewportHeight.value / resolvedItemHeight.value)
 		const rangeSize = visibleCount + bufferSize * 2
 
-		const clampedStart = Math.min(
+		const rangeStart = Math.min(
 			Math.max(0, start - bufferSize),
 			Math.max(0, items.value.length - rangeSize),
 		)
-		return { start: clampedStart, end: Math.min(items.value.length, clampedStart + rangeSize) }
-	}
+		const rangeEnd = Math.min(items.value.length, rangeStart + rangeSize)
+
+		return {
+			start: rangeStart,
+			end: rangeEnd,
+		}
+	})
 
 	const visibleTop = computed(() =>
 		enabled && !enabled.value ? 0 : visibleRange.value.start * resolvedItemHeight.value,

@@ -1,9 +1,12 @@
 <template>
-	<NewModal
+	<ConfirmModal
 		ref="modal"
-		:header="formatMessage(changed ? messages.changedHeader : messages.unknownHeader)"
-		:fade="changed ? 'danger' : 'standard'"
-		max-width="560px"
+		:title="formatMessage(changed ? messages.changedHeader : messages.unknownHeader)"
+		:proceed-label="formatMessage(changed ? messages.trustNewKey : messages.trustKey)"
+		:proceed-icon="ShieldCheckIcon"
+		:danger="changed"
+		:markdown="false"
+		@proceed="trust"
 	>
 		<div v-if="request" class="flex flex-col gap-4">
 			<div v-if="changed" class="flex flex-col gap-1">
@@ -40,24 +43,12 @@
 				{{ formatMessage(changed ? messages.changedAdvice : messages.unknownAdvice) }}
 			</p>
 		</div>
-		<template #actions>
-			<div class="flex justify-end gap-2">
-				<Button type="outlined" @click="modal?.hide()">
-					<XIcon aria-hidden="true" />
-					{{ formatMessage(commonMessages.cancelButton) }}
-				</Button>
-				<Button type="colored" :color="changed ? 'red' : 'brand'" @click="trust">
-					<ShieldCheckIcon aria-hidden="true" />
-					{{ formatMessage(changed ? messages.trustNewKey : messages.trustKey) }}
-				</Button>
-			</div>
-		</template>
-	</NewModal>
+	</ConfirmModal>
 </template>
 
 <script setup lang="ts">
-import { ShieldCheckIcon, XIcon } from '@modrinth/assets'
-import { Button, commonMessages, CopyCode, defineMessages, NewModal, useVIntl } from '@modrinth/ui'
+import { ShieldCheckIcon } from '@modrinth/assets'
+import { ConfirmModal, CopyCode, defineMessages, useVIntl } from '@modrinth/ui'
 import { computed, ref } from 'vue'
 
 export interface HostKeyPromptRequest {
@@ -129,7 +120,7 @@ const messages = defineMessages({
 	},
 })
 
-const modal = ref<InstanceType<typeof NewModal>>()
+const modal = ref<InstanceType<typeof ConfirmModal>>()
 const request = ref<HostKeyPromptRequest>()
 const changed = computed(() => request.value?.expectedFingerprint !== undefined)
 
@@ -141,7 +132,6 @@ function show(next: HostKeyPromptRequest) {
 function trust() {
 	if (!request.value) return
 	emit('trust', request.value.fingerprint)
-	modal.value?.hide()
 }
 
 defineExpose({ show })

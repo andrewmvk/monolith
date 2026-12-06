@@ -257,7 +257,7 @@ fn update_cache_key(
     )
 }
 
-pub(super) async fn resolve_update_versions(
+pub(crate) async fn resolve_update_versions(
     updates: Vec<CachedFileUpdate>,
     cache_behaviour: Option<CacheBehaviour>,
     state: &State,

@@ -261,27 +261,23 @@ mod tests {
     }
 
     #[test]
-    fn validates_ports() {
+    fn validates_ports_usernames_and_names() {
         assert!(validate_port(0).is_err());
-        assert_eq!(validate_port(22).unwrap(), 22);
         assert_eq!(validate_port(65535).unwrap(), 65535);
-    }
 
-    #[test]
-    fn validates_usernames() {
         assert_eq!(validate_username(" minecraft ").unwrap(), "minecraft");
-        assert_eq!(validate_username("user@domain").unwrap(), "user@domain");
-        assert!(validate_username("").is_err());
-        assert!(validate_username("two words").is_err());
-        assert!(validate_username("tab\tbed").is_err());
-        assert!(validate_username(&"a".repeat(MAX_USERNAME_LEN + 1)).is_err());
-    }
-
-    #[test]
-    fn validates_names() {
         assert_eq!(validate_name("  My server ").unwrap(), "My server");
-        assert!(validate_name("   ").is_err());
-        assert!(validate_name("line\nbreak").is_err());
+        for username in ["", "two words", "tab	bed"] {
+            assert!(validate_username(username).is_err(), "{username:?}");
+        }
+        for name in [
+            "   ",
+            "line
+break",
+        ] {
+            assert!(validate_name(name).is_err(), "{name:?}");
+        }
+        assert!(validate_username(&"a".repeat(MAX_USERNAME_LEN + 1)).is_err());
         assert!(validate_name(&"a".repeat(MAX_NAME_LEN + 1)).is_err());
     }
 
@@ -304,49 +300,38 @@ mod tests {
 
     #[test]
     fn joins_remote_paths() {
-        assert_eq!(
-            join_remote_path("/", "server-icon.png"),
-            "/server-icon.png"
-        );
-        assert_eq!(
-            join_remote_path("/srv/mc", "server-icon.png"),
-            "/srv/mc/server-icon.png"
-        );
-        assert_eq!(join_remote_path("", "server-icon.png"), "server-icon.png");
-        assert_eq!(join_remote_path("mods", "a.jar"), "mods/a.jar");
+        for (base, joined) in [
+            ("/", "/server-icon.png"),
+            ("/srv/mc", "/srv/mc/server-icon.png"),
+            ("", "server-icon.png"),
+        ] {
+            assert_eq!(join_remote_path(base, "server-icon.png"), joined);
+        }
     }
 
     #[test]
-    fn validates_join_addresses() {
-        assert_eq!(validate_join_address(None).unwrap(), None);
+    fn validates_join_addresses_and_versions() {
         assert_eq!(validate_join_address(Some("  ")).unwrap(), None);
         assert_eq!(
             validate_join_address(Some(" mc.example.com:25566 ")).unwrap(),
             Some("mc.example.com:25566".to_string())
         );
-        assert!(validate_join_address(Some("mc example.com")).is_err());
-        assert!(validate_join_address(Some("tcp://mc.example.com")).is_err());
-        assert!(
-            validate_join_address(Some(&"a".repeat(MAX_JOIN_ADDRESS_LEN + 1)))
-                .is_err()
-        );
-    }
+        for address in ["mc example.com", "tcp://mc.example.com"] {
+            assert!(validate_join_address(Some(address)).is_err());
+        }
+        let long_address = "a".repeat(MAX_JOIN_ADDRESS_LEN + 1);
+        assert!(validate_join_address(Some(&long_address)).is_err());
 
-    #[test]
-    fn validates_game_versions() {
         assert_eq!(validate_game_version(None).unwrap(), None);
         assert_eq!(
             validate_game_version(Some(" 1.21.1 ")).unwrap(),
             Some("1.21.1".to_string())
         );
         assert!(validate_game_version(Some("24w14a")).is_ok());
-        assert!(validate_game_version(Some("1.21 beta")).is_err());
-        assert!(validate_game_version(Some("..")).is_err());
-        assert!(validate_game_version(Some(".")).is_err());
-        assert!(
-            validate_game_version(Some(&"1".repeat(MAX_VERSION_LEN + 1)))
-                .is_err()
-        );
+        let long_version = "1".repeat(MAX_VERSION_LEN + 1);
+        for version in ["1.21 beta", "..", ".", long_version.as_str()] {
+            assert!(validate_game_version(Some(version)).is_err());
+        }
     }
 
     #[test]

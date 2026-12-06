@@ -4,6 +4,7 @@ use super::source::JarSource;
 use crate::ErrorKind;
 use crate::ssh::content::progress::TransferReporter;
 use crate::ssh::sftp::{ProgressCallback, SftpClient, local_error};
+use crate::util::fetch;
 use async_trait::async_trait;
 use futures::StreamExt;
 use std::path::Path;
@@ -104,8 +105,13 @@ pub async fn install_jar(
     if cancel.is_cancelled() {
         return Err(ErrorKind::SshCancelled.into());
     }
-    if let Some(checksum) = &source.checksum {
-        checksum.verify(&local).await?;
+    if let Some(expected) = &source.sha1 {
+        let (_, actual) = fetch::sha1_file_async(&local).await?;
+        if !actual.eq_ignore_ascii_case(expected) {
+            return Err(
+                ErrorKind::SshInstallChecksum { algorithm: "SHA-1" }.into()
+            );
+        }
     }
 
     let bytes = client

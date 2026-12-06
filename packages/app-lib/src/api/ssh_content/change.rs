@@ -22,9 +22,9 @@ fn find<'a>(
 }
 
 /// Gives the entry of `path` a new state, renaming its file when the server
-/// has to start or stop using it, and stores the row.
+/// has to start or stop using it. The manifest records it when the change is
+/// committed.
 async fn apply_state(
-    state: &State,
     id: &str,
     refreshed: &mut Refreshed,
     path: &str,
@@ -46,16 +46,18 @@ async fn apply_state(
     if lock_side {
         entry.row.side_locked = true;
     }
-    ssh_content::upsert(id, &entry.row, &state.pool).await
+    Ok(())
 }
 
-/// Deletes the file of the entry at `path` and forgets its row.
+/// Deletes the file of the entry at `path` and forgets its row. Returns the
+/// paths whose manifest entries change: the one removed and those that lose
+/// a link to it.
 pub(super) async fn remove_entry(
     state: &State,
     id: &str,
     refreshed: &mut Refreshed,
     path: &str,
-) -> crate::Result<()> {
+) -> crate::Result<Vec<String>> {
     let gone: HashSet<String> = find(refreshed, path)?
         .row
         .project_id
@@ -68,10 +70,12 @@ pub(super) async fn remove_entry(
     .await?;
     ssh_content::delete(id, path, &state.pool).await?;
     refreshed.entries.retain(|entry| entry.file.path != path);
+    let mut touched = vec![path.to_owned()];
     for row in clear_parent_links(&mut refreshed.entries, &gone) {
         ssh_content::upsert(id, &row, &state.pool).await?;
+        touched.push(row.path);
     }
-    Ok(())
+    Ok(touched)
 }
 
 #[derive(Clone, Copy)]
@@ -81,8 +85,8 @@ enum Change {
     Delete,
 }
 
-/// Applies `change` to each path in turn and records the revision once for
-/// what was applied, even when a later path fails.
+/// Applies `change` to each path in turn and records what was applied in the
+/// manifest once, even when a later path fails.
 async fn apply(
     id: &str,
     paths: Vec<String>,
@@ -91,50 +95,41 @@ async fn apply(
     let state = State::get().await?;
     let _guard = lock(id).await;
     let mut refreshed = refresh(&state, id).await?;
-    let mut applied = false;
+    let mut touched = Vec::new();
     let result: crate::Result<()> = async {
         for path in &paths {
             match change {
                 Change::Delete => {
-                    remove_entry(&state, id, &mut refreshed, path).await?;
+                    touched.extend(
+                        remove_entry(&state, id, &mut refreshed, path).await?,
+                    );
+                    continue;
                 }
                 Change::Enabled(enabled) => {
                     let side = find(&mut refreshed, path)?.row.side;
                     let new_state = EntryState { side, enabled };
-                    apply_state(
-                        &state,
-                        id,
-                        &mut refreshed,
-                        path,
-                        new_state,
-                        false,
-                    )
-                    .await?;
+                    apply_state(id, &mut refreshed, path, new_state, false)
+                        .await?;
                 }
                 Change::Sides { server, player } => {
                     let previous = find(&mut refreshed, path)?.row.side;
                     let new_state =
                         EntryState::from_sides(server, player, previous);
-                    apply_state(
-                        &state,
-                        id,
-                        &mut refreshed,
-                        path,
-                        new_state,
-                        true,
-                    )
-                    .await?;
+                    apply_state(id, &mut refreshed, path, new_state, true)
+                        .await?;
                 }
             }
-            applied = true;
+            touched.push(path.clone());
         }
         Ok(())
     }
     .await;
-    if applied {
-        commit(&state, id, &refreshed).await;
-    }
-    result
+    let committed = if touched.is_empty() {
+        Ok(())
+    } else {
+        commit(&state, id, &refreshed, &touched).await
+    };
+    result.and(committed)
 }
 
 /// Switches content on or off as a whole. The side it was meant for is

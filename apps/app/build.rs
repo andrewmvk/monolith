@@ -371,7 +371,6 @@ fn main() {
                 InlinedPlugin::new()
                     .commands(&[
                         "ssh_backup_list",
-                        "ssh_backup_candidates",
                         "ssh_backup_create",
                         "ssh_backup_rename",
                         "ssh_backup_delete",
@@ -412,7 +411,6 @@ fn main() {
                         "ssh_content_export_candidates",
                         "ssh_content_export_pack",
                         "ssh_content_preview_pack",
-                        "ssh_content_import_pack",
                         "ssh_content_install_modpack",
                         "ssh_content_unlink_modpack",
                     ])
@@ -432,7 +430,6 @@ fn main() {
                         "ssh_file_read_text",
                         "ssh_file_read_bytes",
                         "ssh_file_write_text",
-                        "ssh_file_write_bytes",
                         "ssh_file_upload",
                         "ssh_file_download",
                         "ssh_file_extract_dry_run",
@@ -448,7 +445,6 @@ fn main() {
                 InlinedPlugin::new()
                     .commands(&[
                         "ssh_install_platforms",
-                        "ssh_install_detect",
                         "ssh_install_set_installation",
                         "ssh_install_server",
                     ])

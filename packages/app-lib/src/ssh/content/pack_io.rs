@@ -45,7 +45,7 @@ const DEFAULT_SELECTED: [&str; 6] = [
     "config",
 ];
 
-pub(crate) fn candidate(
+fn candidate(
     path: &str,
     kind: PackExportCandidateType,
     entry: Option<&RemoteEntry>,

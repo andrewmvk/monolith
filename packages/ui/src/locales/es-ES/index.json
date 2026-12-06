@@ -1352,18 +1352,6 @@
   "files.conflict-modal.warning-header": {
     "defaultMessage": "Los archivos serán sobreescritos"
   },
-  "files.create-modal.create-button": {
-    "defaultMessage": "Crear {type}"
-  },
-  "files.create-modal.header": {
-    "defaultMessage": "Crear un/a {type}"
-  },
-  "files.create-modal.placeholder-directory": {
-    "defaultMessage": "ej. mi-capeta"
-  },
-  "files.create-modal.placeholder-file": {
-    "defaultMessage": "ej. config.yml"
-  },
   "files.create-zip-modal.already-exists": {
     "defaultMessage": "Ya existe un archivo con este nombre."
   },
@@ -1607,12 +1595,6 @@
   "files.operations.modpack-from-url": {
     "defaultMessage": "pack de mods desde una URL"
   },
-  "files.rename-modal.header": {
-    "defaultMessage": "Renombrar {name}"
-  },
-  "files.rename-modal.new-name-label": {
-    "defaultMessage": "Nuevo nombre"
-  },
   "files.row.create-zip": {
     "defaultMessage": "Crear ZIP"
   },
@@ -1675,12 +1657,6 @@
   },
   "files.upload.drag-and-drop.drop-to-upload": {
     "defaultMessage": "Arrastra {type} aquí para subir"
-  },
-  "files.validation.name-invalid-directory": {
-    "defaultMessage": "El nombre solo debe contener caracteres alfanuméricos, guiones (-), guiones bajos (_) o espacios."
-  },
-  "files.validation.name-invalid-file": {
-    "defaultMessage": "El nombre solo debe contener caracteres alfanuméricos, guiones (-), guiones bajos (_), puntos (.) o espacios."
   },
   "files.validation.name-label": {
     "defaultMessage": "Nombre"

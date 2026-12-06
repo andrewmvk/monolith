@@ -99,8 +99,6 @@
 			:load-candidates="loadExportCandidates"
 			:run-export="runExport"
 		/>
-		<SshImportPackModal v-if="server" ref="importModal" :server="server" />
-		<SshDetectedInstallationModal ref="detectedModal" @accept="acceptDetected" />
 	</div>
 </template>
 
@@ -110,7 +108,6 @@ import {
 	DatabaseBackupIcon,
 	FolderOpenIcon,
 	GameIcon,
-	ImportIcon,
 	LayoutTemplateIcon,
 	LinkIcon,
 	MinecraftServerIcon,
@@ -144,23 +141,14 @@ import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 
 import ExportModal from '@/components/ui/ExportModal.vue'
-import type { SshDetectedInstallation } from '@/platform/app-lib/ssh-install/types'
 import { provideBreadcrumbParent, useBreadcrumb, useRootBreadcrumb } from '@/shared/breadcrumbs'
 
 import { provideSshInlineBackup } from '../backups/provide-ssh-inline-backup'
 import { toSshBrowseServerId } from '../browse-context'
 import SshServerStopButton from '../console/server-stop-button.vue'
-import SshImportPackModal from '../content/import-pack-modal.vue'
 import { useSshPackTransfer } from '../content/use-ssh-pack-transfer'
-import SshDetectedInstallationModal from '../installation/detected-installation-modal.vue'
-import {
-	detectedInstallationChange,
-	useInstallationDiscovery,
-} from '../installation/use-installation-discovery'
-import { useSshInstall } from '../installation/use-ssh-install'
 import { sshServerQueryOptions } from '../queries'
 import SshServerSettingsModal from '../settings-modal/index.vue'
-import { useSshRouteServerId } from '../use-ssh-route-server-id'
 import { sshServerPath, useSshServerDetails } from '../use-ssh-server-details'
 import { useSshServerIcon } from '../use-ssh-server-icon'
 import { provideSshServerPage } from './context'
@@ -205,13 +193,9 @@ const messages = defineMessages({
 		defaultMessage: "The server's address has been copied to your clipboard.",
 	},
 	settings: { id: 'app.ssh-servers.page.settings', defaultMessage: 'Server settings' },
-	moreActions: { id: 'app.ssh-servers.page.more-actions', defaultMessage: 'More actions' },
-	importModpack: {
-		id: 'app.ssh-servers.page.import-modpack',
-		defaultMessage: 'Import modpack',
-	},
+	moreActions: { id: 'instance.action.more-actions', defaultMessage: 'More actions' },
 	exportModpack: {
-		id: 'app.ssh-servers.page.export-modpack',
+		id: 'instance.action.export-modpack',
 		defaultMessage: 'Export modpack',
 	},
 	exportNeedsVersion: {
@@ -219,8 +203,8 @@ const messages = defineMessages({
 		defaultMessage: 'Set the Minecraft version of this server in its settings to export it',
 	},
 	overviewTab: { id: 'app.ssh-servers.page.tabs.overview', defaultMessage: 'Overview' },
-	contentTab: { id: 'app.ssh-servers.page.tabs.content', defaultMessage: 'Content' },
-	filesTab: { id: 'app.ssh-servers.page.tabs.files', defaultMessage: 'Files' },
+	contentTab: { id: 'app.instance.tab.content', defaultMessage: 'Content' },
+	filesTab: { id: 'app.instance.tab.files', defaultMessage: 'Files' },
 	backupsTab: { id: 'app.ssh-servers.page.tabs.backups', defaultMessage: 'Backups' },
 	notFoundHeading: {
 		id: 'app.ssh-servers.page.not-found-heading',
@@ -233,7 +217,10 @@ const messages = defineMessages({
 	backToServers: { id: 'app.ssh-servers.page.back-to-servers', defaultMessage: 'Back to servers' },
 })
 
-const serverId = useSshRouteServerId()
+const serverId = computed(() => {
+	const raw = displayedRoute.value.params.serverId
+	return Array.isArray(raw) ? (raw[0] ?? '') : (raw ?? '')
+})
 
 const serverQuery = useQuery(computed(() => sshServerQueryOptions(serverId.value)))
 const server = computed(() => serverQuery.data.value ?? undefined)
@@ -242,29 +229,10 @@ const capabilities = computed(() => (server.value ? describeCapabilities(server.
 const iconSrc = useSshServerIcon(serverId)
 
 const settingsModal = ref<InstanceType<typeof SshServerSettingsModal>>()
-const detectedModal = ref<InstanceType<typeof SshDetectedInstallationModal>>()
-const { saveInstallation } = useSshInstall()
-
-const { detect: detectInstallation, detecting: detectingInstallation } = useInstallationDiscovery(
-	server,
-	(found) => detectedModal.value?.show(found),
-)
-
-async function acceptDetected(found: SshDetectedInstallation) {
-	const current = server.value
-	if (current) await saveInstallation(current, detectedInstallationChange(current, found))
-}
 const exportModal = ref<InstanceType<typeof ExportModal>>()
-const importModal = ref<InstanceType<typeof SshImportPackModal>>()
 const packTransfer = useSshPackTransfer()
 
 const moreActions = computed<ButtonMenuOption[]>(() => [
-	{
-		id: 'import-modpack',
-		label: formatMessage(messages.importModpack),
-		icon: ImportIcon,
-		action: () => void importModal.value?.show(),
-	},
 	{
 		id: 'export-modpack',
 		label: formatMessage(messages.exportModpack),
@@ -299,40 +267,41 @@ function runExport(request: {
 	})
 }
 
-const navLinks = computed(() => [
-	{
-		label: formatMessage(messages.overviewTab),
-		href: sshServerPath(serverId.value),
-		icon: LayoutTemplateIcon,
-		subpages: [],
-	},
-	{
-		label: formatMessage(messages.contentTab),
-		href: `${sshServerPath(serverId.value)}/content`,
-		icon: BoxesIcon,
-		subpages: [],
-	},
-	{
-		label: formatMessage(messages.filesTab),
-		href: `${sshServerPath(serverId.value)}/files`,
-		icon: FolderOpenIcon,
-		subpages: [],
-	},
-	{
-		label: formatMessage(messages.backupsTab),
-		href: `${sshServerPath(serverId.value)}/backups`,
-		icon: DatabaseBackupIcon,
-		subpages: [],
-	},
-])
+const navLinks = computed(() => {
+	const base = sshServerPath(serverId.value)
+	return [
+		{
+			label: formatMessage(messages.overviewTab),
+			href: base,
+			icon: LayoutTemplateIcon,
+			subpages: [],
+		},
+		{
+			label: formatMessage(messages.contentTab),
+			href: `${base}/content`,
+			icon: BoxesIcon,
+			subpages: [],
+		},
+		{
+			label: formatMessage(messages.filesTab),
+			href: `${base}/files`,
+			icon: FolderOpenIcon,
+			subpages: [],
+		},
+		{
+			label: formatMessage(messages.backupsTab),
+			href: `${base}/backups`,
+			icon: DatabaseBackupIcon,
+			subpages: [],
+		},
+	]
+})
 
 provideSshInlineBackup(serverId)
 
 provideSshServerPage({
 	server,
 	openSettings: (tab) => settingsModal.value?.show(tab),
-	detectInstallation,
-	detectingInstallation,
 })
 
 watch(

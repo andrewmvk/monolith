@@ -1421,18 +1421,6 @@
   "files.conflict-modal.warning-header": {
     "defaultMessage": "Os arquivos serão sobrescritos"
   },
-  "files.create-modal.create-button": {
-    "defaultMessage": "Criar {type}"
-  },
-  "files.create-modal.header": {
-    "defaultMessage": "Criar um {type}"
-  },
-  "files.create-modal.placeholder-directory": {
-    "defaultMessage": "ex.: minha-pasta"
-  },
-  "files.create-modal.placeholder-file": {
-    "defaultMessage": "ex.: config.yml"
-  },
   "files.create-zip-modal.already-exists": {
     "defaultMessage": "Já existe um arquivo com esse nome."
   },
@@ -1676,12 +1664,6 @@
   "files.operations.modpack-from-url": {
     "defaultMessage": "pacote de mods a partir de URL"
   },
-  "files.rename-modal.header": {
-    "defaultMessage": "Renomear {name}"
-  },
-  "files.rename-modal.new-name-label": {
-    "defaultMessage": "Novo nome"
-  },
   "files.row.create-zip": {
     "defaultMessage": "Criar ZIP"
   },
@@ -1744,12 +1726,6 @@
   },
   "files.upload.drag-and-drop.drop-to-upload": {
     "defaultMessage": "Arraste {type} aqui para adicionar"
-  },
-  "files.validation.name-invalid-directory": {
-    "defaultMessage": "O nome deve conter apenas caracteres alfanuméricos, hífens, sublinhados ou espaços."
-  },
-  "files.validation.name-invalid-file": {
-    "defaultMessage": "O nome deve conter apenas caracteres alfanuméricos, hífens, sublinhados, pontos ou espaços."
   },
   "files.validation.name-label": {
     "defaultMessage": "Nome"

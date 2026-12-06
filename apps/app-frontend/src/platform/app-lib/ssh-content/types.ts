@@ -83,9 +83,6 @@ export interface SshContentItem {
 
 export interface SshContent {
 	items: SshContentItem[]
-	/** The folder of the world, where data packs live. */
-	level_name: string
-	revision: number
 }
 
 interface SshResolutionPreferences {
@@ -147,31 +144,17 @@ export interface SshPackExportRequest {
 	summary: string | null
 }
 
-/** What a `.mrpack` holds, shown before it is imported. */
+/** What a `.mrpack` holds, shown before it is installed. */
 export interface SshPackPreview {
 	name: string
 	version_id: string
-	summary: string | null
 	game_version: string | null
 	loader: string | null
-	loader_version: string | null
 	mods: number
 	plugins: number
 	datapacks: number
 	resourcepacks: number
 	shaders: number
-	server_only: number
-	client_only: number
-	both: number
-	/** Files that are not content, such as configuration. */
-	files: number
-}
-
-export interface SshPackImportRequest {
-	/** The `.mrpack` on this computer. */
-	path: string
-	/** Also copy files that are not content. Files that exist on the server are replaced. */
-	include_files: boolean
 }
 
 /** What happens to the content a server has before a modpack is put on it. */
@@ -190,7 +173,7 @@ export interface SshModpackInstallRequest {
 }
 
 /** Why a loader cannot be installed on a server from here. */
-export type SshUnsupportedReason = 'needs_installer' | 'needs_build' | 'unknown'
+export type SshUnsupportedReason = 'needs_installer' | 'needs_build' | 'not_offered' | 'unknown'
 
 export interface SshModpackInstallReport {
 	name: string
@@ -209,11 +192,4 @@ export interface SshModpackInstallReport {
 	loader_unsupported: SshUnsupportedReason | null
 	/** Files of a CurseForge pack that can only be downloaded from CurseForge, to add by hand. */
 	manual_downloads: { name: string; url: string }[]
-}
-
-export interface SshPackImportReport {
-	content: number
-	files: number
-	/** Entries of the pack that were left out because their path is not allowed. */
-	skipped: number
 }

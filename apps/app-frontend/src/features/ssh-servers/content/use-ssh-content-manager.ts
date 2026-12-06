@@ -9,6 +9,7 @@ import {
 	type ContentSide,
 	type ContentWarningType,
 	defineMessages,
+	enabledForMessages,
 	formatContentTypeSentence,
 	hasDetectedEnvironment,
 	isIncompatibleEnvironment,
@@ -35,11 +36,7 @@ import {
 	setSshContentEnabled,
 	setSshContentSides,
 } from '@/platform/app-lib/ssh-content/commands'
-import type {
-	SshContent,
-	SshContentItem,
-	SshContentKind,
-} from '@/platform/app-lib/ssh-content/types'
+import type { SshContentItem, SshContentKind } from '@/platform/app-lib/ssh-content/types'
 import type { SshServer } from '@/platform/app-lib/ssh-servers/types'
 
 import { SSH_BROWSE_WORLD_ID, toSshBrowseServerId } from '../browse-context'
@@ -57,10 +54,8 @@ import {
 	NO_RELATION_ENTRIES,
 	toRelationEntries,
 } from './content-relations'
-import { memoizePerItem } from './item-memo'
 import { requestContentRefresh, sshContentKeys, sshContentQueryOptions } from './queries'
 import { useConfirmationModal } from './use-confirmation-modal'
-import { useEmbeddedIconUrls } from './use-embedded-icon-urls'
 import { useSshContentUpdater } from './use-ssh-content-updater'
 import { useSshContentUpload } from './use-ssh-content-upload'
 
@@ -72,34 +67,6 @@ const messages = defineMessages({
 	pluginLock: {
 		id: 'app.ssh-servers.content.enabled-for.plugin-lock',
 		defaultMessage: 'Plugins can only be enabled for the server.',
-	},
-	resourcePackLock: {
-		id: 'app.ssh-servers.content.enabled-for.resource-pack-lock',
-		defaultMessage: 'Resource packs can only be enabled for players.',
-	},
-	shaderLock: {
-		id: 'app.ssh-servers.content.enabled-for.shader-lock',
-		defaultMessage: 'Shaders can only be enabled for players.',
-	},
-	unknownEnvironment: {
-		id: 'app.ssh-servers.content.enabled-for.compatibility-unknown-warning',
-		defaultMessage:
-			"We couldn't determine whether this content works on the server, for players, or both.",
-	},
-	clientOnlyEnabledForServer: {
-		id: 'app.ssh-servers.content.enabled-for.client-only-on-server-warning',
-		defaultMessage:
-			'This client-only content is enabled on the server and may prevent the server from starting.',
-	},
-	singleplayerOnlyEnabledForServer: {
-		id: 'app.ssh-servers.content.enabled-for.singleplayer-only-on-server-warning',
-		defaultMessage:
-			'This singleplayer-only content is enabled on the server and may prevent the server from starting.',
-	},
-	serverOnlyEnabledForPlayers: {
-		id: 'app.ssh-servers.content.enabled-for.server-only-for-players-warning',
-		defaultMessage:
-			'This server-only content is included for players and may cause issues when they launch the game.',
 	},
 	failedToToggle: {
 		id: 'app.ssh-servers.content.failed-to-toggle',
@@ -141,15 +108,14 @@ const messages = defineMessages({
  * The content tab of a self-hosted server. It implements the content layout's context over the
  * server's SFTP session, the way the Hosting content tab and the local instance's content page
  * do over theirs. Content is a TanStack query that shows what the server has right away and then
- * enriches it; changes are applied to the query data first and sent after, and the query is
- * loaded again once they settle.
+ * enriches it; a change is sent first and the query is loaded again once it settles.
  */
 export function useSshContentManager(
 	serverId: MaybeRefOrGetter<string>,
 	server: MaybeRefOrGetter<SshServer | undefined>,
 	options?: { openInstallationSettings?: () => void },
 ) {
-	const { formatMessage, locale } = useVIntl()
+	const { formatMessage } = useVIntl()
 	const queryClient = useQueryClient()
 	const router = useRouter()
 	const appSettings = useAppSettings()
@@ -193,16 +159,22 @@ export function useSshContentManager(
 				kind: 'environment',
 				tooltip: formatMessage(
 					item.environment === 'singleplayer_only'
-						? messages.singleplayerOnlyEnabledForServer
-						: messages.clientOnlyEnabledForServer,
+						? enabledForMessages.singleplayerOnlyEnabledForServer
+						: enabledForMessages.clientOnlyEnabledForServer,
 				),
 			}
 		}
 		if (item.player_enabled && isIncompatibleEnvironment(source, 'player')) {
-			return { kind: 'server-only', tooltip: formatMessage(messages.serverOnlyEnabledForPlayers) }
+			return {
+				kind: 'server-only',
+				tooltip: formatMessage(enabledForMessages.serverOnlyEnabledForPlayers),
+			}
 		}
 		if (!hasDetectedEnvironment(source)) {
-			return { kind: 'unknown-environment', tooltip: formatMessage(messages.unknownEnvironment) }
+			return {
+				kind: 'unknown-environment',
+				tooltip: formatMessage(enabledForMessages.unknownEnvironment),
+			}
 		}
 		return null
 	}
@@ -215,15 +187,29 @@ export function useSshContentManager(
 
 	function lockMessageOf(kind: SshContentKind) {
 		return kind === 'resourcepack'
-			? messages.resourcePackLock
+			? enabledForMessages.resourcePackLock
 			: kind === 'shader'
-				? messages.shaderLock
+				? enabledForMessages.shaderLock
 				: messages.pluginLock
 	}
 
-	const embeddedIcons = useEmbeddedIconUrls()
+	function embeddedIconOf(item: SshContentItem) {
+		const source = item.embedded_icon
+		if (!source) return undefined
+		return {
+			queryKey: [
+				'ssh-server-content',
+				'embedded-icon',
+				toValue(serverId),
+				item.path,
+				item.modified,
+				item.size,
+			] as const,
+			queryFn: () => fetch(source).then((response) => response.blob()),
+		}
+	}
 
-	function buildContentItem(item: SshContentItem): ContentItem {
+	function toContentItem(item: SshContentItem): ContentItem {
 		const project = item.project
 		const progress = progressByPath.value[item.path]
 		const warning = enabledForWarning(item)
@@ -234,7 +220,7 @@ export function useSshContentManager(
 				id: project?.id ?? item.path,
 				slug: project?.slug ?? project?.id ?? item.path,
 				title: project?.title ?? item.embedded_name ?? nameFromFile(item.file_name),
-				icon_url: project?.icon_url ?? embeddedIcons.urlOf(item),
+				icon_url: project?.icon_url ?? undefined,
 				license: project?.license,
 				categories: project?.categories,
 				additional_categories: project?.additional_categories,
@@ -278,14 +264,9 @@ export function useSshContentManager(
 			environment: item.environment ?? undefined,
 			installing: progress !== undefined,
 			installProgress: progress,
+			embeddedIcon: embeddedIconOf(item),
 		}
 	}
-
-	const contentItemMemo = memoizePerItem(
-		buildContentItem,
-		(item) => `${locale.value}:${progressByPath.value[item.path] ?? ''}`,
-	)
-	const toContentItem = contentItemMemo.get
 
 	const allItems = computed(() => contentQuery.data.value?.items ?? [])
 	const linkedModpack = computed(() => toValue(server)?.modpack ?? null)
@@ -295,10 +276,7 @@ export function useSshContentManager(
 	const rawItems = computed(() =>
 		linkedModpack.value ? allItems.value.filter((item) => !item.from_modpack) : allItems.value,
 	)
-	const contentItems = computed<ContentItem[]>(() => {
-		embeddedIcons.keepOnly(new Set(allItems.value.map((item) => item.path)))
-		return rawItems.value.map(toContentItem)
-	})
+	const contentItems = computed<ContentItem[]>(() => rawItems.value.map(toContentItem))
 	const itemsByPath = computed(() => new Map(allItems.value.map((item) => [item.path, item])))
 	const relations = computed(() => buildContentRelations(allItems.value))
 
@@ -368,66 +346,23 @@ export function useSshContentManager(
 		return new Error(describeSshError(failure, formatMessage))
 	})
 
-	function patchPaths(paths: string[], patch: (item: SshContentItem) => SshContentItem) {
-		const targets = new Set(paths)
-		return (items: SshContentItem[]) =>
-			items.map((item) => (targets.has(item.path) ? patch(item) : item))
-	}
-
 	function reload() {
 		return queryClient.invalidateQueries({ queryKey: queryKey.value, exact: true })
 	}
 
 	/**
-	 * Applies a change to the cached content first, so the table answers at once, then sends it.
-	 * Whatever the server ends up with is read back afterwards, which also puts things right when
-	 * the change failed.
+	 * Sends a change and reads back what the server ends up with, which also puts things right when
+	 * the change failed. The table shows the result once it is loaded.
 	 */
-	async function change(
-		update: (items: SshContentItem[]) => SshContentItem[],
-		send: () => Promise<void>,
-		failureTitle: string,
-	) {
-		await queryClient.cancelQueries({ queryKey: queryKey.value, exact: true })
-		queryClient.setQueryData<SshContent>(queryKey.value, (data) =>
-			data ? { ...data, items: update(data.items) } : data,
-		)
-		try {
-			await send()
-		} catch (failure) {
-			notifyFailure(failureTitle, failure)
-		} finally {
-			void reload()
-		}
-	}
-
-	function withSides(item: SshContentItem, server: boolean, player: boolean): SshContentItem {
-		if (!server && !player) {
-			return {
-				...item,
-				enabled: false,
-				server_enabled: false,
-				player_enabled: false,
-				side_locked: true,
+	async function change(send: () => Promise<void>, failureTitle: string) {
+		await runOperation(async () => {
+			try {
+				await send()
+			} catch (failure) {
+				notifyFailure(failureTitle, failure)
 			}
-		}
-		return {
-			...item,
-			side: server && player ? 'both' : server ? 'server' : 'client',
-			enabled: true,
-			server_enabled: server,
-			player_enabled: player,
-			side_locked: true,
-		}
-	}
-
-	function withEnabled(item: SshContentItem, enabled: boolean): SshContentItem {
-		return {
-			...item,
-			enabled,
-			server_enabled: enabled && item.side !== 'client',
-			player_enabled: enabled && item.side !== 'server',
-		}
+			await reload()
+		})
 	}
 
 	async function setEnabled(items: ContentItem[], enabled: boolean) {
@@ -435,7 +370,6 @@ export function useSshContentManager(
 		if (paths.length === 0) return
 		const name = items[0].project.title
 		await change(
-			patchPaths(paths, (item) => withEnabled(item, enabled)),
 			() => setSshContentEnabled(toValue(serverId), paths, enabled),
 			formatMessage(messages.failedToToggle, { name }),
 		)
@@ -483,7 +417,6 @@ export function useSshContentManager(
 			}
 		}
 		await change(
-			patchPaths([item.id], (current) => withSides(current, server, player)),
 			() => setSshContentSides(toValue(serverId), [item.id], server, player),
 			formatMessage(messages.failedToSetEnabledFor, { name: item.project.title }),
 		)
@@ -492,9 +425,7 @@ export function useSshContentManager(
 	async function deleteItems(items: ContentItem[]) {
 		const paths = items.map((item) => item.id)
 		if (paths.length === 0) return
-		const removed = new Set(paths)
 		await change(
-			(current) => current.filter((item) => !removed.has(item.path)),
 			() => deleteSshContent(toValue(serverId), paths),
 			formatMessage(messages.failedToRemoveContent),
 		)
@@ -569,30 +500,17 @@ export function useSshContentManager(
 		format: 'names' | 'file-names' | 'urls' | 'markdown',
 	) {
 		const source = items.length > 0 ? items : contentItems.value
-		let text: string
-		switch (format) {
-			case 'names':
-				text = source.map((item) => item.project.title ?? item.file_name).join('\n')
-				break
-			case 'file-names':
-				text = source.map((item) => item.file_name).join('\n')
-				break
-			case 'urls':
-				text = source
-					.filter((item) => !item.external)
-					.map(projectWebUrl)
-					.join('\n')
-				break
-			case 'markdown':
-				text = source
-					.map((item) => {
-						const name = item.project.title ?? item.file_name
-						return item.external ? name : `[${name}](${projectWebUrl(item)})`
-					})
-					.join('\n')
-				break
+		const nameOf = (item: ContentItem) => item.project.title ?? item.file_name
+		const linked = source.filter((item) => !item.external)
+		const lines: Record<typeof format, string[]> = {
+			names: source.map(nameOf),
+			'file-names': source.map((item) => item.file_name),
+			urls: linked.map(projectWebUrl),
+			markdown: source.map((item) =>
+				item.external ? nameOf(item) : `[${nameOf(item)}](${projectWebUrl(item)})`,
+			),
 		}
-		await shareModal.value?.show(text)
+		await shareModal.value?.show(lines[format].join('\n'))
 	}
 
 	function projectWebUrl(item: ContentItem) {
@@ -601,7 +519,7 @@ export function useSshContentManager(
 			: `https://modrinth.com/${item.project_type}/${item.project.slug}`
 	}
 
-	function buildOverflowOptions(item: ContentItem): ButtonMenuOption[] {
+	function getOverflowOptions(item: ContentItem): ButtonMenuOption[] {
 		const options: ButtonMenuOption[] = [
 			{
 				id: 'show-file',
@@ -629,9 +547,7 @@ export function useSshContentManager(
 		return options
 	}
 
-	const overflowOptionsMemo = memoizePerItem(buildOverflowOptions, () => locale.value)
-
-	function buildTableItem(item: ContentItem) {
+	function mapToTableItem(item: ContentItem) {
 		const hasProject = !item.external
 		const slugOrId = item.project.slug ?? item.project.id
 		const fromCurseForge = isCurseForgeId(item.project.id)
@@ -653,10 +569,9 @@ export function useSshContentManager(
 			installing: item.installing,
 			installProgress: item.installProgress,
 			hasUpdate: item.has_update,
+			embeddedIcon: item.embeddedIcon,
 		}
 	}
-
-	const tableItemMemo = memoizePerItem(buildTableItem, () => '')
 
 	const context: ContentManagerContext = {
 		items: contentItems,
@@ -693,12 +608,12 @@ export function useSshContentManager(
 		bulkUpdateSelections: updater.bulkUpdate,
 		bulkUpdatesInBackground: true,
 		switchVersion: updater.switchVersion,
-		getOverflowOptions: overflowOptionsMemo.get,
+		getOverflowOptions,
 		shareItems: (items, format) => void shareItems(items, format),
 		deletionContext: 'server',
 		showEnvironmentWarnings: true,
 		getItemId: (item) => item.id,
-		mapToTableItem: tableItemMemo.get,
+		mapToTableItem,
 		filterPersistKey: `ssh-server:${toValue(serverId)}`,
 	}
 

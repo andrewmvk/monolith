@@ -11,7 +11,8 @@ import {
 	TriangleAlertIcon,
 	UploadIcon,
 } from '@modrinth/assets'
-import { computed, getCurrentInstance, onBeforeUnmount, ref } from 'vue'
+import { useMagicKeys } from '@vueuse/core'
+import { computed, getCurrentInstance, ref } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
 
 import AutoLink from '#ui/components/base/AutoLink.vue'
@@ -207,38 +208,8 @@ const clientWarningMessage = computed(() => {
 	}
 })
 
-const shiftHeld = ref(false)
+const { shift: shiftHeld } = useMagicKeys()
 const deleteHovered = ref(false)
-
-function trackShift(event: KeyboardEvent) {
-	shiftHeld.value = event.shiftKey
-}
-
-function stopTrackingShift() {
-	window.removeEventListener('keydown', trackShift)
-	window.removeEventListener('keyup', trackShift)
-}
-
-/**
- * The Shift state only matters while the delete button is hovered, so the key listeners exist
- * only then instead of one set per row for as long as the row is mounted.
- */
-function handleDeleteEnter(event: MouseEvent) {
-	deleteHovered.value = true
-	shiftHeld.value = event.shiftKey
-	stopTrackingShift()
-	window.addEventListener('keydown', trackShift)
-	window.addEventListener('keyup', trackShift)
-}
-
-function handleDeleteLeave() {
-	deleteHovered.value = false
-	shiftHeld.value = false
-	stopTrackingShift()
-}
-
-onBeforeUnmount(stopTrackingShift)
-
 const installTooltip = computed(() => {
 	if (!props.installing) return undefined
 	if (props.installProgress == null) return formatMessage(commonMessages.installingLabel)
@@ -594,8 +565,8 @@ const installTooltip = computed(() => {
 				"
 				:disabled="isDisabled"
 				@click="emit('delete', $event)"
-				@mouseenter="handleDeleteEnter"
-				@mouseleave="handleDeleteLeave"
+				@mouseenter="deleteHovered = true"
+				@mouseleave="deleteHovered = false"
 			>
 				<span class="relative size-5">
 					<TrashIcon

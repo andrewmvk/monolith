@@ -17,9 +17,12 @@ pub const SOURCE_MODRINTH: &str = "modrinth";
 /// CurseForge. Its project and version ids are the prefixed ones.
 pub const SOURCE_CURSEFORGE: &str = "curseforge";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize,
+)]
 #[serde(rename_all = "lowercase")]
 pub enum ContentKind {
+    #[default]
     Mod,
     Plugin,
     Datapack,
@@ -111,13 +114,16 @@ impl ContentKind {
 }
 
 /// Where a piece of content is meant to be used.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize,
+)]
 #[serde(rename_all = "lowercase")]
 pub enum Side {
     /// Active on the server, left out of the pack players download.
     Server,
     /// In the pack players download, but not active on the server.
     Client,
+    #[default]
     Both,
 }
 
@@ -351,21 +357,27 @@ mod tests {
 
     const SIDES: [Side; 3] = Side::ALL;
 
-    #[test]
-    fn side_maps_to_the_server_and_player_toggles() {
-        let state = |side, enabled| EntryState { side, enabled };
-        assert!(state(Side::Both, true).server_enabled());
-        assert!(state(Side::Both, true).player_enabled());
-        assert!(state(Side::Server, true).server_enabled());
-        assert!(!state(Side::Server, true).player_enabled());
-        assert!(!state(Side::Client, true).server_enabled());
-        assert!(state(Side::Client, true).player_enabled());
-        assert!(!state(Side::Both, false).server_enabled());
-        assert!(!state(Side::Both, false).player_enabled());
+    fn state(side: Side, enabled: bool) -> EntryState {
+        EntryState { side, enabled }
     }
 
     #[test]
-    fn from_sides_round_trips_and_keeps_the_side_when_everything_is_off() {
+    fn side_maps_to_the_server_and_player_toggles() {
+        let toggles = |side, enabled| {
+            let state = state(side, enabled);
+            (state.server_enabled(), state.player_enabled())
+        };
+        assert_eq!(toggles(Side::Both, true), (true, true));
+        assert_eq!(toggles(Side::Server, true), (true, false));
+        assert_eq!(toggles(Side::Client, true), (false, true));
+        for side in SIDES {
+            assert_eq!(toggles(side, false), (false, false));
+        }
+    }
+
+    #[test]
+    fn the_sides_chosen_are_never_switched_off_and_everything_off_keeps_the_side()
+     {
         for server in [false, true] {
             for player in [false, true] {
                 for previous in SIDES {
@@ -373,8 +385,9 @@ mod tests {
                         EntryState::from_sides(server, player, previous);
                     assert_eq!(state.server_enabled(), server);
                     assert_eq!(state.player_enabled(), player);
+                    assert_eq!(state.enabled, server || player);
                     if !server && !player {
-                        assert_eq!(state.side, previous);
+                        assert_eq!(state, self::state(previous, false));
                     }
                 }
             }
@@ -385,7 +398,7 @@ mod tests {
     fn the_file_decides_whether_the_server_uses_the_content() {
         for side in SIDES {
             for enabled in [false, true] {
-                let state = EntryState { side, enabled };
+                let state = state(side, enabled);
                 for file_active in [false, true] {
                     let adjusted = state.with_file(file_active);
                     assert_eq!(adjusted.server_enabled(), file_active);
@@ -393,37 +406,23 @@ mod tests {
                         adjusted.player_enabled(),
                         state.player_enabled()
                     );
+                    if state.server_enabled() == file_active {
+                        assert_eq!(adjusted, state);
+                    }
                 }
             }
         }
     }
 
     #[test]
-    fn a_matching_file_changes_nothing() {
-        let state = EntryState {
-            side: Side::Client,
-            enabled: true,
-        };
-        assert_eq!(state.with_file(false), state);
-        let off = EntryState {
-            side: Side::Both,
-            enabled: false,
-        };
-        assert_eq!(off.with_file(false), off);
-    }
-
-    #[test]
-    fn plugins_and_data_packs_belong_to_the_server() {
+    fn derived_sides_follow_the_kind_and_for_mods_the_environment() {
         for kind in [ContentKind::Plugin, ContentKind::Datapack] {
+            assert!(!kind.player_only());
             assert_eq!(
                 derive_side(kind, Some(VersionEnvironment::ClientOnly)),
                 Side::Server
             );
         }
-    }
-
-    #[test]
-    fn resource_packs_and_shaders_belong_to_the_players() {
         for kind in [ContentKind::ResourcePack, ContentKind::Shader] {
             assert!(kind.player_only());
             assert_eq!(derive_side(kind, None), Side::Client);
@@ -432,45 +431,7 @@ mod tests {
                 Side::Client
             );
         }
-        for kind in
-            [ContentKind::Mod, ContentKind::Plugin, ContentKind::Datapack]
-        {
-            assert!(!kind.player_only());
-        }
-    }
-
-    #[test]
-    fn content_for_players_follows_its_file_and_is_never_for_the_server() {
-        let kind = ContentKind::ResourcePack;
-        for side in SIDES {
-            for enabled in [false, true] {
-                let state = EntryState { side, enabled };
-                for file_active in [false, true] {
-                    let adjusted = state.with_file_of(kind, file_active);
-                    assert_eq!(adjusted.side, Side::Client);
-                    assert!(!adjusted.server_enabled());
-                    assert_eq!(adjusted.player_enabled(), file_active);
-                    assert_eq!(adjusted.file_active(kind), file_active);
-                }
-                assert_eq!(state.for_kind(kind).side, Side::Client);
-                assert_eq!(state.for_kind(kind).enabled, enabled);
-            }
-        }
-    }
-
-    #[test]
-    fn other_content_is_active_when_the_server_uses_it() {
-        let state = EntryState {
-            side: Side::Client,
-            enabled: true,
-        };
-        assert!(!state.file_active(ContentKind::Mod));
-        assert_eq!(state.with_file_of(ContentKind::Mod, true).side, Side::Both);
-        assert_eq!(state.for_kind(ContentKind::Mod), state);
-    }
-
-    #[test]
-    fn mods_follow_their_environment() {
+        assert!(!ContentKind::Mod.player_only());
         let mod_side = |environment| derive_side(ContentKind::Mod, environment);
         assert_eq!(mod_side(None), Side::Both);
         assert_eq!(
@@ -497,89 +458,51 @@ mod tests {
     }
 
     #[test]
-    fn choosing_a_side_never_switches_the_content_off() {
-        let chosen = [(true, false), (false, true), (true, true)];
-        for start in SIDES {
-            let mut previous = start;
-            for (server, player) in chosen.into_iter().cycle().take(9) {
-                let state = EntryState::from_sides(server, player, previous);
-                assert!(state.enabled);
-                assert_eq!(state.server_enabled(), server);
-                assert_eq!(state.player_enabled(), player);
-                assert_eq!(state.file_active(ContentKind::Mod), server);
-                previous = state.side;
+    fn content_for_players_follows_its_file_and_is_never_for_the_server() {
+        let kind = ContentKind::ResourcePack;
+        for side in SIDES {
+            for enabled in [false, true] {
+                let state = state(side, enabled);
+                for file_active in [false, true] {
+                    let adjusted = state.with_file_of(kind, file_active);
+                    assert_eq!(adjusted, EntryState::for_players(file_active));
+                    assert!(!adjusted.server_enabled());
+                    assert_eq!(adjusted.file_active(kind), file_active);
+                }
+                assert_eq!(state.for_kind(kind).side, Side::Client);
+                assert_eq!(state.for_kind(kind).enabled, enabled);
             }
         }
     }
 
     #[test]
-    fn player_content_is_enabled_although_its_file_is_stopped() {
-        let player = EntryState {
-            side: Side::Client,
-            enabled: true,
-        };
+    fn other_content_is_active_when_the_server_uses_it() {
+        let player = state(Side::Client, true);
         assert!(!player.file_active(ContentKind::Mod));
-        assert!(player.enabled && player.player_enabled());
-        assert_eq!(player.with_file_of(ContentKind::Mod, false), player);
-    }
-
-    #[test]
-    fn the_enabled_switch_alone_turns_both_sides_off_and_back_on() {
+        assert_eq!(player.for_kind(ContentKind::Mod), player);
+        assert_eq!(
+            player.with_file_of(ContentKind::Mod, false),
+            player,
+            "player content is enabled although its file is stopped"
+        );
+        assert_eq!(
+            player.with_file_of(ContentKind::Mod, true).side,
+            Side::Both
+        );
         for side in SIDES {
-            let on = EntryState {
-                side,
-                enabled: true,
-            };
-            let off = EntryState {
-                side,
-                enabled: false,
-            };
-            assert!(!off.server_enabled() && !off.player_enabled());
-            assert!(!off.file_active(ContentKind::Mod));
-            assert_eq!(on.side, off.side);
-            assert_eq!(
-                EntryState {
-                    enabled: true,
-                    ..off
-                },
-                on
-            );
-        }
-    }
-
-    #[test]
-    fn turning_both_sides_off_switches_the_content_off_and_keeps_the_side() {
-        for side in SIDES {
-            let off = EntryState::from_sides(false, false, side);
-            assert_eq!(
-                off,
-                EntryState {
-                    side,
-                    enabled: false
-                }
-            );
+            assert!(!state(side, false).file_active(ContentKind::Mod));
         }
     }
 
     #[test]
     fn a_stopped_file_nothing_is_known_about_is_taken_as_switched_off() {
         for side in SIDES {
-            let bare = EntryState::unrecorded(ContentKind::Mod, side, false);
-            assert_eq!(
-                bare,
-                EntryState {
-                    side,
-                    enabled: false
-                }
-            );
-            let active = EntryState::unrecorded(ContentKind::Mod, side, true);
-            assert_eq!(
-                active,
-                EntryState {
-                    side,
-                    enabled: true
-                }
-            );
+            for file_active in [false, true] {
+                assert_eq!(
+                    EntryState::unrecorded(ContentKind::Mod, side, file_active),
+                    state(side, file_active)
+                );
+            }
         }
         let pack = EntryState::unrecorded(
             ContentKind::ResourcePack,

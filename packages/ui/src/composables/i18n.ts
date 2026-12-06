@@ -264,8 +264,6 @@ export function buildLocaleMessages(
  * This enables pluralization, select, and other ICU message features.
  */
 export function createMessageCompiler(): MessageCompiler {
-	const compiled = new Map<string, (ctx: MessageContext) => string>()
-
 	return (msg, { locale, key, onError }) => {
 		let messageString: string
 
@@ -278,39 +276,21 @@ export function createMessageCompiler(): MessageCompiler {
 			return () => key
 		}
 
-		const cacheKey = `${locale}|${key}|${messageString}`
-		const cached = compiled.get(cacheKey)
-		if (cached) return cached
-
 		try {
 			const formatter = new IntlMessageFormat(messageString, locale)
-			const format = (ctx: MessageContext) => {
+			return (ctx: MessageContext) => {
 				try {
 					return formatter.format(ctx.values as Record<string, unknown>) as string
 				} catch {
 					return messageString
 				}
 			}
-			compiled.set(cacheKey, format)
-			return format
 		} catch (e) {
 			onError?.(e as CompileError)
 			return () => key
 		}
 	}
 }
-const fallbackFormatters = new Map<string, IntlMessageFormat>()
-
-function fallbackFormatter(message: string, locale: string): IntlMessageFormat {
-	const cacheKey = `${locale}|${message}`
-	let formatter = fallbackFormatters.get(cacheKey)
-	if (!formatter) {
-		formatter = new IntlMessageFormat(message, locale)
-		fallbackFormatters.set(cacheKey, formatter)
-	}
-	return formatter
-}
-
 export interface VIntlFormatters {
 	formatMessage(descriptor: MessageDescriptor, values?: Record<string, unknown>): string
 }
@@ -338,7 +318,8 @@ export function useVIntl(): VIntlFormatters & { locale: Ref<string> } {
 			// Fallback to defaultMessage if key not found
 			const defaultMsg = descriptor.defaultMessage ?? key
 			try {
-				result = fallbackFormatter(defaultMsg, locale.value).format(values ?? {}) as string
+				const formatter = new IntlMessageFormat(defaultMsg, locale.value)
+				result = formatter.format(values ?? {}) as string
 			} catch {
 				result = defaultMsg
 			}

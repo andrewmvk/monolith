@@ -1,16 +1,3 @@
-import type { SshPackExportCandidate } from '../ssh-content/types'
-
-/** The tree entry a backup's file picker shows, the same shape as the modpack export tree. */
-export type SshBackupCandidate = SshPackExportCandidate
-
-/** The part of a server a backup covers. */
-export type SshBackupSelection =
-	| { scope: 'server' }
-	| { scope: 'world' }
-	| { scope: 'custom'; included: string[]; excluded: string[] }
-
-export type SshBackupScope = SshBackupSelection['scope']
-
 export interface SshBackup {
 	id: string
 	name: string
@@ -18,12 +5,6 @@ export interface SshBackup {
 	created: string
 	/** The size of the zip on this computer. */
 	size: number
-	selection: SshBackupSelection
-}
-
-export interface SshBackupCreateRequest {
-	name: string
-	selection: SshBackupSelection
 }
 
 export interface SshSkippedFile {

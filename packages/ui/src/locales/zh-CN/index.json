@@ -1418,18 +1418,6 @@
   "files.conflict-modal.warning-header": {
     "defaultMessage": "文件将被覆盖"
   },
-  "files.create-modal.create-button": {
-    "defaultMessage": "创建 {type}"
-  },
-  "files.create-modal.header": {
-    "defaultMessage": "创建一个 {type}"
-  },
-  "files.create-modal.placeholder-directory": {
-    "defaultMessage": "如：my-folder"
-  },
-  "files.create-modal.placeholder-file": {
-    "defaultMessage": "如：config.yml"
-  },
   "files.create-zip-modal.already-exists": {
     "defaultMessage": "同名文件已存在。"
   },
@@ -1673,12 +1661,6 @@
   "files.operations.modpack-from-url": {
     "defaultMessage": "来自链接的整合包"
   },
-  "files.rename-modal.header": {
-    "defaultMessage": "重命名 {name}"
-  },
-  "files.rename-modal.new-name-label": {
-    "defaultMessage": "新名称"
-  },
   "files.row.create-zip": {
     "defaultMessage": "创建ZIP"
   },
@@ -1741,12 +1723,6 @@
   },
   "files.upload.drag-and-drop.drop-to-upload": {
     "defaultMessage": "把{type}拖到此处上传"
-  },
-  "files.validation.name-invalid-directory": {
-    "defaultMessage": "名称只能包含字母、数字、连字符、下划线或空格。"
-  },
-  "files.validation.name-invalid-file": {
-    "defaultMessage": "名称只能包含字母、数字、连字符、下划线、句点或空格。"
   },
   "files.validation.name-label": {
     "defaultMessage": "名称"

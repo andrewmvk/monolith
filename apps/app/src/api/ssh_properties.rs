@@ -15,8 +15,6 @@ pub async fn ssh_properties_get(server_id: &str) -> Result<ServerProperties> {
     Ok(theseus::ssh_properties::get(server_id).await?)
 }
 
-/// Changes only the given properties and returns the file's properties
-/// afterwards.
 #[tauri::command]
 pub async fn ssh_properties_patch(
     server_id: &str,

@@ -29,8 +29,6 @@ pub(super) struct Behavior {
     pub allow_exec: bool,
     pub allow_sftp: bool,
     pub advertise_posix_rename: bool,
-    pub advertise_fsync: bool,
-    pub advertise_limits: bool,
     pub allow_tcpip: bool,
 }
 
@@ -42,8 +40,6 @@ impl Default for Behavior {
             allow_exec: true,
             allow_sftp: true,
             advertise_posix_rename: true,
-            advertise_fsync: true,
-            advertise_limits: false,
             allow_tcpip: true,
         }
     }
@@ -227,8 +223,6 @@ pub(super) async fn start_server(behavior: Behavior) -> TestServer {
         .unwrap();
     let mut fs = SftpFsState::new(directory.path().to_path_buf());
     fs.advertise_posix_rename = behavior.advertise_posix_rename;
-    fs.advertise_fsync = behavior.advertise_fsync;
-    fs.advertise_limits = behavior.advertise_limits;
     let fs = Arc::new(fs);
     let tunnels = Arc::new(parking_lot::Mutex::new(Vec::new()));
     let kill = Arc::new(parking_lot::Mutex::new(CancellationToken::new()));

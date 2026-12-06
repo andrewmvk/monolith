@@ -4,10 +4,10 @@ use std::path::PathBuf;
 use tauri::Runtime;
 use tauri::ipc::Channel;
 use theseus::ssh_content::{
-    ContentKind, ExportRequest, ImportReport, ImportRequest, InstallItem,
-    ListMode, ModpackInstallReport, ModpackInstallRequest, PackExportCandidate,
-    PackPreview, ResolveContentPlan, ResolveRequest, SshContent,
-    TransferProgress, UpdateItem,
+    ContentKind, ExportRequest, InstallItem, ListMode, ModpackInstallReport,
+    ModpackInstallRequest, PackExportCandidate, PackPreview,
+    ResolveContentPlan, ResolveRequest, SshContent, TransferProgress,
+    UpdateItem,
 };
 
 pub fn init<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
@@ -24,7 +24,6 @@ pub fn init<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
             ssh_content_export_candidates,
             ssh_content_export_pack,
             ssh_content_preview_pack,
-            ssh_content_import_pack,
             ssh_content_install_modpack,
             ssh_content_unlink_modpack,
         ])
@@ -187,27 +186,6 @@ pub async fn ssh_content_export_pack<R: Runtime>(
 #[tauri::command]
 pub async fn ssh_content_preview_pack(path: PathBuf) -> Result<PackPreview> {
     Ok(theseus::ssh_content::preview_pack(path).await?)
-}
-
-/// Puts the content of a `.mrpack` on a server, keeping the side of each
-/// item.
-#[tauri::command]
-pub async fn ssh_content_import_pack<R: Runtime>(
-    window: tauri::Window<R>,
-    operations: tauri::State<'_, Operations>,
-    server_id: &str,
-    request: ImportRequest,
-    operation_id: String,
-    on_progress: Channel<TransferProgress>,
-) -> Result<ImportReport> {
-    let guard = OperationGuard::new(&window, &operations, operation_id);
-    Ok(theseus::ssh_content::import_pack(
-        server_id,
-        request,
-        progress_callback(on_progress),
-        &guard.cancel,
-    )
-    .await?)
 }
 
 /// Sets a server up from a Modrinth modpack or a `.mrpack` file: its

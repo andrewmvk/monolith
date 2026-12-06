@@ -1298,18 +1298,6 @@
   "files.conflict-modal.warning-header": {
     "defaultMessage": "Filer kommer att skrivas över"
   },
-  "files.create-modal.create-button": {
-    "defaultMessage": "Skapa {type}"
-  },
-  "files.create-modal.header": {
-    "defaultMessage": "Skapa en {type}"
-  },
-  "files.create-modal.placeholder-directory": {
-    "defaultMessage": "t.ex. min-mapp"
-  },
-  "files.create-modal.placeholder-file": {
-    "defaultMessage": "t.ex. config.yml"
-  },
   "files.create-zip-modal.already-exists": {
     "defaultMessage": "En fil med samma namn finns redan."
   },
@@ -1544,12 +1532,6 @@
   "files.operations.modpack-from-url": {
     "defaultMessage": "modpaket från en webbadress"
   },
-  "files.rename-modal.header": {
-    "defaultMessage": "Byt namn på {name}"
-  },
-  "files.rename-modal.new-name-label": {
-    "defaultMessage": "Nytt namn"
-  },
   "files.row.create-zip": {
     "defaultMessage": "Skapa ZIP"
   },
@@ -1609,12 +1591,6 @@
   },
   "files.upload.drag-and-drop.drop-to-upload": {
     "defaultMessage": "Släpp {type} här för att ladda upp"
-  },
-  "files.validation.name-invalid-directory": {
-    "defaultMessage": "Namn får endast innehålla alfanumeriska tecken, tankstreck, understreck eller mellanslag."
-  },
-  "files.validation.name-invalid-file": {
-    "defaultMessage": "Namn får endast innehålla alfanumeriska tecken, tankstreck, understreck, punkter eller mellanslag."
   },
   "files.validation.name-label": {
     "defaultMessage": "Namn"

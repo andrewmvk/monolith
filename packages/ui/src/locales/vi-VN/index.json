@@ -1358,18 +1358,6 @@
   "files.conflict-modal.warning-header": {
     "defaultMessage": "Những tệp sẽ bị ghi đè"
   },
-  "files.create-modal.create-button": {
-    "defaultMessage": "Tạo {type}"
-  },
-  "files.create-modal.header": {
-    "defaultMessage": "Tạo một {type}"
-  },
-  "files.create-modal.placeholder-directory": {
-    "defaultMessage": "v.d. thu-muc-cua-toi"
-  },
-  "files.create-modal.placeholder-file": {
-    "defaultMessage": "v.d. config.yml"
-  },
   "files.create-zip-modal.already-exists": {
     "defaultMessage": "Đã tồn tại tệp có tên này."
   },
@@ -1613,12 +1601,6 @@
   "files.operations.modpack-from-url": {
     "defaultMessage": "modpack từ URL"
   },
-  "files.rename-modal.header": {
-    "defaultMessage": "Đổi tên {name}"
-  },
-  "files.rename-modal.new-name-label": {
-    "defaultMessage": "Tên mới"
-  },
   "files.row.create-zip": {
     "defaultMessage": "Tạo ZIP"
   },
@@ -1681,12 +1663,6 @@
   },
   "files.upload.drag-and-drop.drop-to-upload": {
     "defaultMessage": "Thả {type} vào đây để tải lên"
-  },
-  "files.validation.name-invalid-directory": {
-    "defaultMessage": "Tên chỉ được bao gồm chữ số, gạch ngang, gạch dưới và dấu cách."
-  },
-  "files.validation.name-invalid-file": {
-    "defaultMessage": "Tên chỉ được bao gồm chữ số, gạch ngang, gạch dưới và dấu cách."
   },
   "files.validation.name-label": {
     "defaultMessage": "Tên"
@@ -7056,4 +7032,3 @@
     "defaultMessage": "Loại"
   }
 }
-

@@ -1388,18 +1388,6 @@
   "files.conflict-modal.warning-header": {
     "defaultMessage": "Dosyaların üzerine yazılacak"
   },
-  "files.create-modal.create-button": {
-    "defaultMessage": "{type} oluştur"
-  },
-  "files.create-modal.header": {
-    "defaultMessage": "Bir {type} oluştur"
-  },
-  "files.create-modal.placeholder-directory": {
-    "defaultMessage": "örneğin: klasörüm"
-  },
-  "files.create-modal.placeholder-file": {
-    "defaultMessage": "örneğin: config.yml"
-  },
   "files.create-zip-modal.already-exists": {
     "defaultMessage": "Bu isimde bir dosya zaten mevcut."
   },
@@ -1643,12 +1631,6 @@
   "files.operations.modpack-from-url": {
     "defaultMessage": "URL'den mod paketi"
   },
-  "files.rename-modal.header": {
-    "defaultMessage": "{name} adını değiştir"
-  },
-  "files.rename-modal.new-name-label": {
-    "defaultMessage": "Yeni ad"
-  },
   "files.row.create-zip": {
     "defaultMessage": "ZIP Oluştur"
   },
@@ -1711,12 +1693,6 @@
   },
   "files.upload.drag-and-drop.drop-to-upload": {
     "defaultMessage": "{type} dosyasını buraya yüklemek için ekleyin"
-  },
-  "files.validation.name-invalid-directory": {
-    "defaultMessage": "Ad yalnızca alfanümerik karakterler, tireler, alt çizgiler veya boşluklar içerebilir."
-  },
-  "files.validation.name-invalid-file": {
-    "defaultMessage": "Ad yalnızca alfanümerik karakterler, tireler, alt çizgiler, noktalar veya boşluklar içerebilir."
   },
   "files.validation.name-label": {
     "defaultMessage": "Ad"

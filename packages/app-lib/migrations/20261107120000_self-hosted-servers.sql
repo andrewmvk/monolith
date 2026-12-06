@@ -36,9 +36,6 @@ CREATE TABLE ssh_server_content (
 	version_id TEXT NULL,
 	update_version_id TEXT NULL,
 	source TEXT NOT NULL DEFAULT 'modrinth',
-	side TEXT NOT NULL DEFAULT 'both' CHECK (side IN ('server', 'client', 'both')),
-	enabled INTEGER NOT NULL DEFAULT 1,
-	side_locked INTEGER NOT NULL DEFAULT 0,
 	embedded_name TEXT NULL,
 	embedded_version TEXT NULL,
 	embedded_icon BLOB NULL,
@@ -49,24 +46,11 @@ CREATE TABLE ssh_server_content (
 	PRIMARY KEY (server_id, path)
 );
 
-CREATE TABLE ssh_server_content_state (
-	server_id TEXT NOT NULL PRIMARY KEY REFERENCES ssh_servers(id) ON DELETE CASCADE,
-	revision INTEGER NOT NULL DEFAULT 0,
-	synced_revision INTEGER NOT NULL DEFAULT 0
-);
-
-CREATE TABLE ssh_server_modpack_content (
-	server_id TEXT NOT NULL REFERENCES ssh_servers(id) ON DELETE CASCADE,
-	path TEXT NOT NULL,
-	PRIMARY KEY (server_id, path)
-);
-
 CREATE TABLE ssh_server_backups (
 	id TEXT NOT NULL PRIMARY KEY,
 	server_id TEXT NOT NULL REFERENCES ssh_servers(id) ON DELETE CASCADE,
 	name TEXT NOT NULL,
-	created INTEGER NOT NULL,
-	selection TEXT NOT NULL
+	created INTEGER NOT NULL
 );
 
 CREATE INDEX ssh_server_backups_server ON ssh_server_backups (server_id, created);

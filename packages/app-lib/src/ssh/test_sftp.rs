@@ -25,10 +25,7 @@ const TYPE_LINK: u32 = 0o120000;
 pub struct SftpFsState {
     pub root: PathBuf,
     pub advertise_posix_rename: bool,
-    pub advertise_fsync: bool,
-    pub advertise_limits: bool,
     pub fail_writes: AtomicBool,
-    pub fsync_calls: AtomicUsize,
     pub posix_renames: AtomicUsize,
     modes: parking_lot::Mutex<HashMap<String, u32>>,
     symlinks: parking_lot::Mutex<HashMap<String, String>>,
@@ -41,10 +38,7 @@ impl SftpFsState {
         Self {
             root,
             advertise_posix_rename: true,
-            advertise_fsync: true,
-            advertise_limits: false,
             fail_writes: AtomicBool::new(false),
-            fsync_calls: AtomicUsize::new(0),
             posix_renames: AtomicUsize::new(0),
             modes: parking_lot::Mutex::default(),
             symlinks: parking_lot::Mutex::default(),
@@ -297,16 +291,6 @@ impl Handler for SftpFsHandler {
                 .extensions
                 .insert("posix-rename@openssh.com".to_owned(), "1".to_owned());
         }
-        if self.state.advertise_fsync {
-            version
-                .extensions
-                .insert("fsync@openssh.com".to_owned(), "1".to_owned());
-        }
-        if self.state.advertise_limits {
-            version
-                .extensions
-                .insert("limits@openssh.com".to_owned(), "1".to_owned());
-        }
         Ok(version)
     }
 
@@ -380,9 +364,6 @@ impl Handler for SftpFsHandler {
         offset: u64,
         data: Vec<u8>,
     ) -> Result<Status, Self::Error> {
-        if self.state.advertise_limits && data.len() > 16 * 1024 {
-            return Err(StatusCode::Failure.with_message("write too large"));
-        }
         if self.state.fail_writes.load(Ordering::SeqCst) {
             return Err(
                 StatusCode::Failure.with_message("No space left on device")
@@ -636,20 +617,6 @@ impl Handler for SftpFsHandler {
                 self.move_path(&old, &new)?;
                 self.state.posix_renames.fetch_add(1, Ordering::SeqCst);
                 Ok(Packet::Status(ok(id)))
-            }
-            "fsync@openssh.com" if self.state.advertise_fsync => {
-                self.state.fsync_calls.fetch_add(1, Ordering::SeqCst);
-                Ok(Packet::Status(ok(id)))
-            }
-            "limits@openssh.com" if self.state.advertise_limits => {
-                let mut reply = Vec::new();
-                for value in [64 * 1024u64, 16 * 1024, 16 * 1024, 64] {
-                    reply.extend_from_slice(&value.to_be_bytes());
-                }
-                Ok(Packet::ExtendedReply(russh_sftp::protocol::ExtendedReply {
-                    id,
-                    data: reply,
-                }))
             }
             _ => Err(status(StatusCode::OpUnsupported)),
         }

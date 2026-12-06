@@ -3,21 +3,11 @@ import { invoke } from '@tauri-apps/api/core'
 import { progressChannel } from '../progress-channel'
 import type { SshTransferProgress } from '../ssh-files/types'
 import type { SshServer } from '../ssh-servers/types'
-import type {
-	SshDetectedInstallation,
-	SshInstallationChange,
-	SshInstallReport,
-	SshPlatformSupport,
-} from './types'
+import type { SshInstallationChange, SshInstallReport, SshPlatformSupport } from './types'
 
 /** Which loaders can be installed on a server, and why the others cannot. */
 export function listSshInstallPlatforms(): Promise<SshPlatformSupport[]> {
 	return invoke('plugin:ssh-install|ssh_install_platforms')
-}
-
-/** Suggests the loader and Minecraft version a server runs. Nothing is saved. */
-export function detectSshInstallation(serverId: string): Promise<SshDetectedInstallation> {
-	return invoke('plugin:ssh-install|ssh_install_detect', { serverId })
 }
 
 /** Records the loader and versions of a server without changing anything on it. */

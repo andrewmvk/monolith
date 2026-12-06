@@ -7,6 +7,13 @@ export const sshContentKeys = {
 	list: (serverId: string) => [...sshContentKeys.all(serverId), 'list'] as const,
 }
 
+const refreshRequests = new Set<string>()
+
+/** Makes the next load of a server's content ask CurseForge about every file again. */
+export function requestContentRefresh(serverId: string) {
+	refreshRequests.add(serverId)
+}
+
 /**
  * The content of a server. When nothing is cached yet, what the server has and what is already
  * known about it comes first, so the tab has something to show while new and changed files are
@@ -17,13 +24,6 @@ export const sshContentKeys = {
  * system reports being offline. A failure is not retried: the connection problem state offers an
  * explicit retry instead.
  */
-const refreshRequests = new Set<string>()
-
-/** Makes the next load of a server's content ask CurseForge about every file again. */
-export function requestContentRefresh(serverId: string) {
-	refreshRequests.add(serverId)
-}
-
 export const sshContentQueryOptions = (queryClient: QueryClient, serverId: string) => ({
 	networkMode: 'always' as const,
 	queryKey: sshContentKeys.list(serverId),

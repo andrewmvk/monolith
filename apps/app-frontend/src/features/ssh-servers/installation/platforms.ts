@@ -36,10 +36,6 @@ function infoOf(platform: string | null | undefined): SshPlatformInfo | undefine
 	return PLATFORM_INFO[platform?.toLowerCase() as SshPlatformId]
 }
 
-export function isModLoader(platform: string): boolean {
-	return infoOf(platform)?.modLoader ?? false
-}
-
 /** Whether a platform has a loader version of its own, such as a Fabric version or a Paper build. */
 export function platformHasLoaderVersion(platform: string): boolean {
 	return infoOf(platform)?.hasLoaderVersion ?? true

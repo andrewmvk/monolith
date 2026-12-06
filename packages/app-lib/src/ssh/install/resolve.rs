@@ -1,13 +1,11 @@
 //! Asking the official sources which jar a loader and version stand for.
 //!
 //! The only requests made are to Modrinth's launcher metadata (the Minecraft
-//! versions and the loader versions of Fabric), Fabric's meta server, the
-//! PaperMC downloads API and the Purpur API, for the version the user
-//! picked.
+//! versions and the loader versions of Fabric) and Fabric's meta server, for
+//! the version the user picked.
 use super::source::{
     FABRIC_META_URL, InstallPlatform, JarSource, fabric_source,
-    paper_build_url, paper_source, pick_fabric_installer, purpur_build_url,
-    purpur_source, vanilla_source,
+    pick_fabric_installer, vanilla_source,
 };
 use crate::ErrorKind;
 use crate::ssh::content::pack::pick_loader_version;
@@ -61,38 +59,19 @@ pub async fn default_loader_version(
 }
 
 /// Works out the jar for `platform` at `game_version`. `loader_version` is
-/// the Fabric loader version or the Paper or Purpur build; when it is
-/// missing, the newest stable Fabric loader or the latest build is used. The
-/// versions must be validated by the caller, since they go into URLs.
+/// the Fabric loader version; when it is missing, the newest stable Fabric
+/// loader is used. The versions must be validated by the caller, since they
+/// go into URLs.
 pub async fn resolve_source(
     state: &State,
     platform: InstallPlatform,
     game_version: &str,
     loader_version: Option<&str>,
 ) -> crate::Result<JarSource> {
-    let game_version = game_version.to_owned();
-    let loader_version = loader_version.map(str::to_owned);
     match platform {
-        InstallPlatform::Vanilla => resolve_vanilla(state, &game_version).await,
+        InstallPlatform::Vanilla => resolve_vanilla(state, game_version).await,
         InstallPlatform::Fabric => {
-            resolve_fabric(state, &game_version, loader_version).await
-        }
-        InstallPlatform::Paper => {
-            let url = paper_build_url(&game_version, loader_version.as_deref());
-            let body = get_bytes(state, &url, || {
-                format!("Paper for Minecraft {game_version}")
-            })
-            .await?;
-            paper_source(&body)
-        }
-        InstallPlatform::Purpur => {
-            let url =
-                purpur_build_url(&game_version, loader_version.as_deref());
-            let body = get_bytes(state, &url, || {
-                format!("Purpur for Minecraft {game_version}")
-            })
-            .await?;
-            purpur_source(&game_version, &body)
+            resolve_fabric(state, game_version, loader_version).await
         }
     }
 }
@@ -131,10 +110,10 @@ async fn resolve_vanilla(
 async fn resolve_fabric(
     state: &State,
     game_version: &str,
-    loader_version: Option<String>,
+    loader_version: Option<&str>,
 ) -> crate::Result<JarSource> {
     let loader_version = match loader_version {
-        Some(version) => version,
+        Some(version) => version.to_owned(),
         None => default_loader_version("fabric", game_version)
             .await?
             .ok_or_else(|| {

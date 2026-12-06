@@ -5,30 +5,26 @@
 //! into the zip, and restoring streams its entries back. The zip is written
 //! to a temporary file and moved into place once complete, so a failed or
 //! cancelled backup leaves nothing behind.
-use crate::api::instance::PackExportCandidate;
 use crate::api::ssh_console;
-use crate::api::ssh_content::{level_name, reassert_manifest};
 use crate::api::ssh_files::with_client;
 use crate::api::ssh_servers::load_record;
 use crate::error::input_error;
 use crate::ssh::backup::plan::{self, Plan};
 use crate::ssh::backup::restore;
-use crate::ssh::backup::rules::Rules;
 use crate::ssh::manager::Retry;
-use crate::ssh::sftp::{PART_SUFFIX, SftpClient, local_error};
+use crate::ssh::sftp::{ArchiveReport, PART_SUFFIX, SftpClient, local_error};
 use crate::state::State;
 use crate::state::ssh_backups::{self, BackupRow};
+use crate::util::keyed_locks::KeyedLocks;
 use chrono::{DateTime, Utc};
-use dashmap::DashMap;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
-use tokio::sync::{Mutex, OwnedMutexGuard};
+use tokio::sync::OwnedMutexGuard;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-pub use crate::ssh::backup::rules::BackupSelection;
 pub use crate::ssh::sftp::{ProgressCallback, SkippedFile, TransferProgress};
 
 const MAX_NAME_CHARS: usize = 120;
@@ -37,8 +33,7 @@ const PARTIAL_PREFIX: &str = ".creating-";
 const PARTIAL_SUFFIX: &str = ".part";
 const STALE_PARTIAL_AGE: Duration = Duration::from_secs(24 * 60 * 60);
 
-static OPERATIONS: LazyLock<DashMap<String, Arc<Mutex<()>>>> =
-    LazyLock::new(DashMap::new);
+static OPERATIONS: LazyLock<KeyedLocks> = LazyLock::new(KeyedLocks::default);
 
 /// A backup of a server, as the backups tab lists it.
 #[derive(Debug, Clone, Serialize)]
@@ -48,13 +43,6 @@ pub struct SshBackup {
     pub created: DateTime<Utc>,
     /// The size of the zip on this computer.
     pub size: u64,
-    pub selection: BackupSelection,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct CreateRequest {
-    pub name: String,
-    pub selection: BackupSelection,
 }
 
 #[derive(Debug, Serialize)]
@@ -85,8 +73,7 @@ pub struct RestoreReport {
 /// Lets one backup operation at a time run for a server, so that a restore
 /// never races a backup or a deletion.
 fn begin_operation(id: &str) -> crate::Result<OwnedMutexGuard<()>> {
-    let mutex = OPERATIONS.entry(id.to_owned()).or_default().clone();
-    mutex.try_lock_owned().map_err(|_| {
+    OPERATIONS.try_lock(id).ok_or_else(|| {
         input_error("another backup of this server is still running")
     })
 }
@@ -118,7 +105,6 @@ fn describe(row: BackupRow, size: u64) -> SshBackup {
         name: row.name,
         created: row.created,
         size,
-        selection: row.selection,
     }
 }
 
@@ -130,13 +116,13 @@ async fn archive_size(path: &Path) -> Option<u64> {
         .map(|metadata| metadata.len())
 }
 
-/// The backup and its zip, which must both exist. A row whose zip is gone is
-/// removed.
+/// The zip of a backup, which must exist together with its row. A row whose
+/// zip is gone is removed.
 async fn find_backup(
     state: &State,
     id: &str,
     backup_id: &str,
-) -> crate::Result<(BackupRow, PathBuf)> {
+) -> crate::Result<PathBuf> {
     let row = ssh_backups::get(id, backup_id, &state.pool)
         .await?
         .ok_or_else(|| input_error("this backup no longer exists"))?;
@@ -145,7 +131,7 @@ async fn find_backup(
         ssh_backups::delete(id, &row.id, &state.pool).await?;
         return Err(input_error("the file of this backup is missing"));
     }
-    Ok((row, path))
+    Ok(path)
 }
 
 /// Removes what a backup that was interrupted by the app closing left
@@ -197,20 +183,6 @@ pub async fn list(id: &str) -> crate::Result<Vec<SshBackup>> {
     Ok(backups)
 }
 
-/// What the file tree of the create dialog shows inside `parent`, a path
-/// relative to the server's folder, or at its top for `None`.
-#[tracing::instrument]
-pub async fn candidates(
-    id: &str,
-    parent: Option<String>,
-) -> crate::Result<Vec<PackExportCandidate>> {
-    with_client(id, Retry::Safe, |client| {
-        let parent = parent.as_deref();
-        async move { plan::list_candidates(&client, parent).await }
-    })
-    .await
-}
-
 /// Stops a running server from writing its world while it is read, so the
 /// zip holds no file that is half old and half new. This needs RCON; without
 /// it, nothing is paused. Returns whether saving has to be turned back on.
@@ -230,24 +202,22 @@ async fn resume_world_saving(id: &str) {
     }
 }
 
-/// Streams the files of the server's selection over SFTP into a new zip.
+/// Streams the files of the server over SFTP into a new zip.
 /// A file that cannot be read is left out and reported, and the rest is
 /// still backed up. A running server whose RCON works stops saving while its
 /// files are read.
 #[tracing::instrument(skip(progress, cancel))]
 pub async fn create(
     id: &str,
-    request: CreateRequest,
+    name: &str,
     progress: ProgressCallback,
     cancel: &CancellationToken,
 ) -> crate::Result<CreateReport> {
     let state = State::get().await?;
     load_record(&state, id).await?;
-    let name = validate_name(&request.name)?;
+    let name = validate_name(name)?;
     let _operation = begin_operation(id)?;
 
-    let level = level_name(id).await?;
-    let rules = Rules::new(&request.selection, &level);
     let folder = server_folder(&state, id);
     tokio::fs::create_dir_all(&folder)
         .await
@@ -260,12 +230,11 @@ pub async fn create(
 
     let paused = pause_world_saving(id).await;
     let archived = with_client(id, Retry::Never, |client| {
-        let rules = &rules;
         let progress = progress.clone();
         let output = temp.as_file().try_clone();
         async move {
             let output = output.map_err(local_error)?;
-            archive_selection(&client, rules, output, progress, cancel).await
+            archive_server(&client, output, progress, cancel).await
         }
     })
     .await;
@@ -284,7 +253,6 @@ pub async fn create(
         id: backup_id,
         name,
         created: Utc::now(),
-        selection: request.selection,
     };
     if let Err(error) = ssh_backups::insert(id, &row, &state.pool).await {
         let _ = tokio::fs::remove_file(&path).await;
@@ -293,35 +261,30 @@ pub async fn create(
     Ok(CreateReport {
         backup: describe(row, size),
         skipped: archived.skipped,
-        changed: archived.report.changed,
+        changed: archived.changed,
     })
 }
 
-struct Archived {
-    report: crate::ssh::sftp::ArchiveReport,
-    skipped: Vec<SkippedFile>,
-}
-
-async fn archive_selection(
+async fn archive_server(
     client: &Arc<SftpClient>,
-    rules: &Rules,
     output: std::fs::File,
     progress: ProgressCallback,
     cancel: &CancellationToken,
-) -> crate::Result<Archived> {
+) -> crate::Result<ArchiveReport> {
     let Plan {
         files,
         directories,
         mut skipped,
-    } = plan::walk(client, rules).await?;
+    } = plan::walk(client).await?;
     if files.is_empty() && directories.is_empty() {
         return Err(input_error("there is nothing to back up"));
     }
-    let report = client
+    let mut report = client
         .write_archive(files, directories, output, progress, cancel)
         .await?;
-    skipped.extend(report.skipped.iter().cloned());
-    Ok(Archived { report, skipped })
+    skipped.append(&mut report.skipped);
+    report.skipped = skipped;
+    Ok(report)
 }
 
 /// Renames a backup. Its zip keeps its name on disk.
@@ -371,7 +334,7 @@ pub async fn export(
     destination: PathBuf,
 ) -> crate::Result<()> {
     let state = State::get().await?;
-    let (_, source) = find_backup(&state, id, backup_id).await?;
+    let source = find_backup(&state, id, backup_id).await?;
     let name = destination
         .file_name()
         .ok_or_else(|| input_error("the destination is not valid"))?
@@ -395,8 +358,8 @@ pub async fn export(
 
 /// Streams the entries of a backup back over SFTP, each through a temporary
 /// name. Archives with unsafe paths are refused before anything is written.
-/// With `delete_extra`, what the backup's part of the server holds beyond
-/// the backup is removed afterwards.
+/// With `delete_extra`, what the server holds beyond the backup, apart from
+/// what a backup leaves out, is removed afterwards.
 #[tracing::instrument(skip(progress, cancel))]
 pub async fn restore(
     id: &str,
@@ -407,19 +370,17 @@ pub async fn restore(
 ) -> crate::Result<RestoreReport> {
     let state = State::get().await?;
     load_record(&state, id).await?;
-    let (row, path) = find_backup(&state, id, backup_id).await?;
+    let path = find_backup(&state, id, backup_id).await?;
     let _operation = begin_operation(id)?;
-    let level = level_name(id).await?;
-    let rules = Rules::new(&row.selection, &level);
 
-    let restored = with_client(id, Retry::Never, |client| {
-        let (path, rules) = (&path, &rules);
+    with_client(id, Retry::Never, |client| {
+        let path = &path;
         let progress = progress.clone();
         async move {
             let outcome =
                 client.restore_archive(path, progress, cancel).await?;
             let deleted = if request.delete_extra {
-                restore::remove_extra(&client, rules, &outcome, cancel).await?
+                restore::remove_extra(&client, &outcome, cancel).await?
             } else {
                 0
             };
@@ -430,13 +391,7 @@ pub async fn restore(
             })
         }
     })
-    .await;
-    if let Err(error) = reassert_manifest(&state, id).await {
-        tracing::warn!(
-            "could not reconcile the content manifest of {id} after a restore: {error}"
-        );
-    }
-    restored
+    .await
 }
 
 /// Removes the zips of every backup of a server, when the server itself is

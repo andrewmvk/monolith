@@ -1619,18 +1619,6 @@
   "files.conflict-modal.warning-header": {
     "defaultMessage": "Files will be overwritten"
   },
-  "files.create-modal.create-button": {
-    "defaultMessage": "Create {type}"
-  },
-  "files.create-modal.header": {
-    "defaultMessage": "Create a {type}"
-  },
-  "files.create-modal.placeholder-directory": {
-    "defaultMessage": "e.g. my-folder"
-  },
-  "files.create-modal.placeholder-file": {
-    "defaultMessage": "e.g. config.yml"
-  },
   "files.create-zip-modal.already-exists": {
     "defaultMessage": "A file with this name already exists."
   },
@@ -1892,12 +1880,6 @@
   "files.operations.modpack-from-url": {
     "defaultMessage": "modpack from URL"
   },
-  "files.rename-modal.header": {
-    "defaultMessage": "Rename {name}"
-  },
-  "files.rename-modal.new-name-label": {
-    "defaultMessage": "New name"
-  },
   "files.row.create-zip": {
     "defaultMessage": "Create ZIP"
   },
@@ -1969,12 +1951,6 @@
   },
   "files.validation.name-invalid": {
     "defaultMessage": "This name is not valid."
-  },
-  "files.validation.name-invalid-directory": {
-    "defaultMessage": "Name must contain only alphanumeric characters, dashes, underscores, or spaces."
-  },
-  "files.validation.name-invalid-file": {
-    "defaultMessage": "Name must contain only alphanumeric characters, dashes, underscores, dots, or spaces."
   },
   "files.validation.name-label": {
     "defaultMessage": "Name"

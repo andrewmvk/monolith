@@ -20,23 +20,22 @@ use crate::ssh::manager::Retry;
 use crate::ssh::remote_path::validate_entry_name;
 use crate::ssh::sftp::{check_cancelled, local_error};
 use crate::state::instances::commands::{
-    CachedEntryContentProvider, release_channel_to_resolver, resolver_error,
+    CachedEntryContentProvider, resolver_error,
 };
 use crate::state::ssh_content;
 use crate::state::ssh_servers::SshServer;
 use crate::state::{
-    CacheBehaviour, CachedEntry, DependencyType, ReleaseChannel, State,
-    Version, VersionFile,
+    CacheBehaviour, CachedEntry, DependencyType, State, Version, VersionFile,
 };
 use crate::util::fetch::{self, DownloadMeta, DownloadReason};
 use modrinth_content_management::{
-    ContentType, Error as ResolveError, ResolutionPreferences,
-    ResolveContentRequest,
+    ContentMetadataProvider, ContentType, Error as ResolveError,
+    ResolutionPreferences, ResolveContentRequest, VersionType,
 };
 use serde::Deserialize;
 use std::collections::HashSet;
 use std::future::Future;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
@@ -100,6 +99,42 @@ pub(super) fn target_preferences(
     })
 }
 
+/// Runs the resolver for `request` against `target` with the versions that
+/// `provider` knows. `missing` words the error for a project that has no
+/// version that fits.
+pub(super) async fn run_resolver<P, F, Fut>(
+    provider: P,
+    request: ResolveRequest,
+    target: ResolutionPreferences,
+    missing: F,
+) -> crate::Result<ResolveContentPlan>
+where
+    P: ContentMetadataProvider,
+    F: FnOnce(String) -> Fut,
+    Fut: Future<Output = crate::Error>,
+{
+    let resolved = modrinth_content_management::resolve_content(
+        provider,
+        ResolveContentRequest {
+            project_id: request.project_id,
+            version_id: request.version_id,
+            content_type: request.content_type,
+            selected: request.selected,
+            target,
+            existing_project_ids: request.existing_project_ids,
+            update_channel: Some(VersionType::Release),
+        },
+    )
+    .await;
+    match resolved {
+        Ok(plan) => Ok(plan),
+        Err(ResolveError::NoCompatibleVersion(project_id)) => {
+            Err(missing(project_id).await)
+        }
+        Err(error) => Err(resolver_error(error)),
+    }
+}
+
 async fn resolve_plan(
     state: &State,
     server: &SshServer,
@@ -114,29 +149,10 @@ async fn resolve_plan(
         state,
         cache_behaviour: Some(CacheBehaviour::MustRevalidate),
     };
-    let resolved = modrinth_content_management::resolve_content(
-        provider,
-        ResolveContentRequest {
-            project_id: request.project_id,
-            version_id: request.version_id,
-            content_type,
-            selected: request.selected,
-            target,
-            existing_project_ids: request.existing_project_ids,
-            update_channel: Some(release_channel_to_resolver(
-                ReleaseChannel::Release,
-            )),
-        },
-    )
-    .await;
-    match resolved {
-        Ok(plan) => Ok(plan),
-        Err(ResolveError::NoCompatibleVersion(project_id)) => Err(
-            no_compatible_version(state, server, content_type, &project_id)
-                .await,
-        ),
-        Err(error) => Err(resolver_error(error)),
-    }
+    run_resolver(provider, request, target, |project_id| async move {
+        no_compatible_version(state, server, content_type, &project_id).await
+    })
+    .await
 }
 
 /// Says which project has no version that works on the server, by name, for
@@ -427,10 +443,17 @@ async fn run_jobs(
         Ok::<(), crate::Error>(())
     }
     .await;
-    if !installed.is_empty() {
-        commit(state, id, refreshed).await;
-    }
+    let committed = if installed.is_empty() {
+        Ok(())
+    } else {
+        let mut touched = installed.clone();
+        touched.extend(
+            prepared.iter().filter_map(|item| item.job.replace.clone()),
+        );
+        commit(state, id, refreshed, &touched).await
+    };
     result?;
+    committed?;
     if !duplicates.is_empty() {
         return Err(ErrorKind::SshContentDuplicate {
             items: duplicates.join(", "),
@@ -498,6 +521,46 @@ async fn download(
     }
 }
 
+/// Puts the file at `local` on the server at `expected.path` and says what is
+/// there afterwards. `expected` holds what the file is believed to be until
+/// the server says otherwise.
+async fn put_scanned(
+    id: &str,
+    local: &Path,
+    expected: ScannedFile,
+    force_disabled: Option<bool>,
+    on_upload: ProgressCallback,
+    cancel: &CancellationToken,
+) -> crate::Result<ScannedFile> {
+    let located = with_client(id, Retry::Never, |client| {
+        let on_upload = on_upload.clone();
+        let path = expected.path.as_str();
+        async move {
+            ops::put_file(
+                &client,
+                local,
+                path,
+                force_disabled,
+                on_upload,
+                cancel,
+            )
+            .await
+        }
+    })
+    .await?;
+    let status = with_client(id, Retry::Safe, |client| {
+        let path = located.path.clone();
+        async move { client.file_status(&path).await }
+    })
+    .await?;
+    Ok(ScannedFile {
+        disabled: located.disabled,
+        size: status.map_or(expected.size, |status| status.size),
+        modified: status.map_or(0, |status| status.modified),
+        ..expected
+    })
+}
+
 async fn install_one(
     state: &State,
     id: &str,
@@ -549,38 +612,21 @@ async fn install_one(
     });
     let force_disabled = replaced.as_ref().map(|entry| entry.file.disabled);
 
-    let on_upload = report.file_callback(size);
-    let local = downloaded.local.clone();
-    let located = with_client(id, Retry::Never, |client| {
-        let on_upload = on_upload.clone();
-        let local = local.clone();
-        let active_path = active_path.as_str();
-        async move {
-            ops::put_file(
-                &client,
-                &local,
-                active_path,
-                force_disabled,
-                on_upload,
-                cancel,
-            )
-            .await
-        }
-    })
+    let scanned = put_scanned(
+        id,
+        &downloaded.local,
+        ScannedFile {
+            kind: item.kind,
+            path: active_path.clone(),
+            disabled: false,
+            size,
+            modified: 0,
+        },
+        force_disabled,
+        report.file_callback(size),
+        cancel,
+    )
     .await?;
-    let status = with_client(id, Retry::Safe, |client| {
-        let path = located.path.clone();
-        async move { client.file_status(&path).await }
-    })
-    .await?;
-
-    let scanned = ScannedFile {
-        kind: item.kind,
-        path: active_path.clone(),
-        disabled: located.disabled,
-        size: status.map_or(size, |status| status.size),
-        modified: status.map_or(0, |status| status.modified),
-    };
     let existing = refreshed
         .entries
         .iter()
@@ -621,9 +667,9 @@ async fn install_one(
             row.set_state(
                 EntryState {
                     side: derive_side(item.kind, environment),
-                    enabled: !located.disabled,
+                    enabled: !scanned.disabled,
                 }
-                .with_file_of(item.kind, !located.disabled),
+                .with_file_of(item.kind, !scanned.disabled),
             );
             row
         }
@@ -818,32 +864,21 @@ pub async fn add_files(
             check_cancelled(cancel)?;
             report.file_started(&name);
             let path = format!("{}/{name}", kind.folder(&refreshed.level_name));
-            let on_upload = report.file_callback(0);
-            let located = with_client(id, Retry::Never, |client| {
-                let on_upload = on_upload.clone();
-                let source = source.clone();
-                let path = path.as_str();
-                async move {
-                    ops::put_file(
-                        &client, &source, path, None, on_upload, cancel,
-                    )
-                    .await
-                }
-            })
+            let scanned = put_scanned(
+                id,
+                &source,
+                ScannedFile {
+                    kind,
+                    path: path.clone(),
+                    disabled: false,
+                    size,
+                    modified: 0,
+                },
+                None,
+                report.file_callback(0),
+                cancel,
+            )
             .await?;
-            let status = with_client(id, Retry::Safe, |client| {
-                let path = located.path.clone();
-                async move { client.file_status(&path).await }
-            })
-            .await?;
-
-            let scanned = ScannedFile {
-                kind,
-                path: path.clone(),
-                disabled: located.disabled,
-                size: status.map_or(size, |status| status.size),
-                modified: status.map_or(0, |status| status.modified),
-            };
             let mut row = refreshed
                 .entries
                 .iter()
@@ -860,23 +895,19 @@ pub async fn add_files(
         Ok::<(), crate::Error>(())
     }
     .await;
-    if !added.is_empty() {
-        commit(&state, id, &refreshed).await;
-    }
-    result.map(|()| added)
+    let committed = if added.is_empty() {
+        Ok(())
+    } else {
+        commit(&state, id, &refreshed, &added).await
+    };
+    result.and(committed).map(|()| added)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::state::ssh_servers::SshAuthMethod;
-    use async_trait::async_trait;
     use chrono::{DateTime, Utc};
-    use modrinth_content_management::{
-        ContentMetadataProvider, Dependency, DependencyType, Error,
-        Version as ResolverVersion, VersionType, resolve_content,
-    };
-    use std::collections::HashMap;
 
     fn server(loader: Option<&str>, game_version: Option<&str>) -> SshServer {
         SshServer {
@@ -907,24 +938,27 @@ mod tests {
 
     #[test]
     fn the_target_follows_the_servers_loader_and_version() {
-        let fabric = server(Some("fabric"), Some("1.21.1"));
-        let target = target_preferences(&fabric, ContentType::Mod).unwrap();
+        let target = target_preferences(
+            &server(Some("fabric"), Some("1.21.1")),
+            ContentType::Mod,
+        )
+        .unwrap();
         assert_eq!(target.loaders, vec!["fabric".to_owned()]);
         assert_eq!(target.game_versions, vec!["1.21.1".to_owned()]);
 
-        let plugin = target_preferences(
-            &server(Some("paper"), Some("1.21.1")),
-            ContentType::Plugin,
-        )
-        .unwrap();
-        assert_eq!(plugin.loaders, vec!["paper".to_owned()]);
-
         let datapack = target_preferences(
-            &server(Some("vanilla"), Some("1.21.1")),
+            &server(None, Some("1.21.1")),
             ContentType::DataPack,
         )
         .unwrap();
         assert_eq!(datapack.loaders, vec!["datapack".to_owned()]);
+
+        let shader = target_preferences(
+            &server(None, Some("1.21.1")),
+            ContentType::Shader,
+        )
+        .unwrap();
+        assert!(shader.loaders.is_empty());
     }
 
     #[test]
@@ -945,28 +979,11 @@ mod tests {
         );
         assert!(
             target_preferences(
-                &server(None, Some("1.21.1")),
-                ContentType::DataPack
+                &server(Some("fabric"), Some("1.21.1")),
+                ContentType::ModPack
             )
-            .is_ok()
+            .is_err()
         );
-    }
-
-    #[test]
-    fn only_content_a_server_can_hold_is_resolved() {
-        let fabric = server(Some("fabric"), Some("1.21.1"));
-        assert!(target_preferences(&fabric, ContentType::ModPack).is_err());
-    }
-
-    #[test]
-    fn packs_for_players_match_the_game_version_but_no_loader() {
-        let unknown_loader = server(None, Some("1.21.1"));
-        for content_type in [ContentType::ResourcePack, ContentType::Shader] {
-            let target =
-                target_preferences(&unknown_loader, content_type).unwrap();
-            assert_eq!(target.game_versions, vec!["1.21.1"]);
-            assert!(target.loaders.is_empty());
-        }
     }
 
     #[test]
@@ -1012,117 +1029,5 @@ mod tests {
             duplicate_of(&entries, "litematica", "cf:5", &["mods/a.jar"])
                 .is_none()
         );
-    }
-
-    struct Catalog(HashMap<String, Vec<ResolverVersion>>);
-
-    #[async_trait]
-    impl ContentMetadataProvider for Catalog {
-        async fn get_version(
-            &mut self,
-            version_id: &str,
-        ) -> Result<Option<ResolverVersion>, Error> {
-            Ok(self
-                .0
-                .values()
-                .flatten()
-                .find(|version| version.id == version_id)
-                .cloned())
-        }
-
-        async fn get_project_versions(
-            &mut self,
-            project_id: &str,
-        ) -> Result<Vec<ResolverVersion>, Error> {
-            Ok(self.0.get(project_id).cloned().unwrap_or_default())
-        }
-    }
-
-    fn version(
-        id: &str,
-        project: &str,
-        published: i64,
-        loader: &str,
-        game_version: &str,
-        dependencies: Vec<Dependency>,
-    ) -> ResolverVersion {
-        ResolverVersion {
-            id: id.to_owned(),
-            project_id: project.to_owned(),
-            date_published: DateTime::from_timestamp(published, 0).unwrap(),
-            version_type: VersionType::Release,
-            dependencies,
-            game_versions: vec![game_version.to_owned()],
-            loaders: vec![loader.to_owned()],
-        }
-    }
-
-    #[tokio::test]
-    async fn resolving_picks_versions_that_fit_the_server_with_their_dependencies()
-     {
-        let requires_library = Dependency {
-            version_id: None,
-            project_id: Some("library".to_owned()),
-            file_name: None,
-            dependency_type: DependencyType::Required,
-        };
-        let catalog = Catalog(HashMap::from([
-            (
-                "mod".to_owned(),
-                vec![
-                    version("m-old", "mod", 1, "fabric", "1.20.1", vec![]),
-                    version(
-                        "m-fabric",
-                        "mod",
-                        2,
-                        "fabric",
-                        "1.21.1",
-                        vec![requires_library],
-                    ),
-                    version("m-forge", "mod", 3, "forge", "1.21.1", vec![]),
-                ],
-            ),
-            (
-                "library".to_owned(),
-                vec![
-                    version("l-forge", "library", 5, "forge", "1.21.1", vec![]),
-                    version(
-                        "l-fabric",
-                        "library",
-                        4,
-                        "fabric",
-                        "1.21.1",
-                        vec![],
-                    ),
-                ],
-            ),
-        ]));
-        let target = target_preferences(
-            &server(Some("fabric"), Some("1.21.1")),
-            ContentType::Mod,
-        )
-        .unwrap();
-
-        let plan = resolve_content(
-            catalog,
-            ResolveContentRequest {
-                project_id: "mod".to_owned(),
-                version_id: None,
-                content_type: ContentType::Mod,
-                selected: ResolutionPreferences::default(),
-                target,
-                existing_project_ids: Vec::new(),
-                update_channel: Some(release_channel_to_resolver(
-                    ReleaseChannel::Release,
-                )),
-            },
-        )
-        .await
-        .unwrap();
-
-        assert_eq!(plan.primary.version_id, "m-fabric");
-        assert_eq!(plan.dependencies.len(), 1);
-        assert_eq!(plan.dependencies[0].project_id, "library");
-        assert_eq!(plan.dependencies[0].version_id, "l-fabric");
     }
 }

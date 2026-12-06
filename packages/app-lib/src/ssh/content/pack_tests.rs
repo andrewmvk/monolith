@@ -1,5 +1,4 @@
 //! Sharing content as a modpack, against the in-process SFTP server.
-use super::manifest::RemoteManifest;
 use super::model::{EntryState, Side};
 use super::pack::{
     ExportMeta, ExportPlan, HostedFile, ImportPlan, pick_loader_version,
@@ -7,31 +6,26 @@ use super::pack::{
 };
 use super::pack_io::{
     FetchedFile, ImportContext, ImportOutcome, PackDownloads, apply_import,
-    collect_extras, import_bytes, list_candidates, read_index, write_pack,
+    collect_extras, import_bytes, read_index, write_pack,
 };
 use super::progress::TransferReporter;
-use super::reconcile::{
-    Entry, ManifestServer, build_manifest, merge_scan, sync_with_remote,
-};
+use super::reconcile::{Entry, merge_scan};
 use super::scan::scan;
-use super::sync::LocalRevisions;
 use super::tests::Fixture;
 use crate::ErrorKind;
 use crate::api::instance::ExportSelection;
 use crate::api::pack::install_from::{
-    CreatePackFile, EnvType, PackDependency, PackFile, PackFileHash, PackFormat,
+    CreatePackFile, PackDependency, PackFile, PackFileHash, PackFormat,
 };
 use crate::api::pack::install_mrpack::MrpackZipReader;
 use crate::ssh::sftp::{ProgressCallback, SftpClient, TransferProgress};
 use crate::ssh::tests::silent;
-use crate::state::SideType;
 use crate::util::content_hash::encode_hex;
 use crate::util::fetch::IoSemaphore;
 use async_trait::async_trait;
-use chrono::Utc;
 use parking_lot::Mutex;
 use sha2::Digest;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -130,7 +124,7 @@ async fn sample_server() -> Fixture {
 
 async fn sample_entries(f: &Fixture) -> Vec<Entry> {
     let files = scan(&f.client, LEVEL).await.unwrap();
-    let mut entries = merge_scan(files, Vec::new()).entries;
+    let mut entries = merge_scan(files, Vec::new(), None).entries;
     flag(&mut entries, "mods/hosted.jar", Side::Both, true);
     flag(&mut entries, "mods/serveronly.jar", Side::Server, true);
     flag(&mut entries, "mods/clientonly.jar", Side::Client, true);
@@ -254,71 +248,6 @@ fn zip_names(path: &Path) -> Vec<String> {
         .collect();
     names.sort();
     names
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn the_export_tree_follows_the_layout_of_the_pack() {
-    let f = sample_server().await;
-    let paths = |candidates: Vec<crate::api::instance::PackExportCandidate>| {
-        let mut paths: Vec<String> = candidates
-            .iter()
-            .map(|candidate| candidate.path.as_str().to_owned())
-            .collect();
-        paths.sort();
-        paths
-    };
-
-    let root = list_candidates(&f.client, LEVEL, None).await.unwrap();
-    let selected = root
-        .iter()
-        .filter(|candidate| candidate.default_selected)
-        .count();
-    assert_eq!(selected, 4);
-    assert_eq!(
-        paths(root),
-        vec![
-            "config",
-            "datapacks",
-            "mods",
-            "plugins",
-            "server.properties"
-        ]
-    );
-    assert_eq!(
-        paths(
-            list_candidates(&f.client, LEVEL, Some("mods"))
-                .await
-                .unwrap()
-        ),
-        vec![
-            "mods/clientonly.jar",
-            "mods/hosted.jar",
-            "mods/off.jar",
-            "mods/serveronly.jar"
-        ]
-    );
-    assert_eq!(
-        paths(
-            list_candidates(&f.client, LEVEL, Some("datapacks"))
-                .await
-                .unwrap()
-        ),
-        vec!["datapacks/vein.zip"]
-    );
-    assert_eq!(
-        paths(
-            list_candidates(&f.client, LEVEL, Some("config"))
-                .await
-                .unwrap()
-        ),
-        vec!["config/a.toml", "config/sub"]
-    );
-    assert!(
-        list_candidates(&f.client, LEVEL, Some(LEVEL))
-            .await
-            .unwrap()
-            .is_empty()
-    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -546,177 +475,4 @@ fn the_newest_stable_loader_version_is_picked_for_a_game_version() {
         Some("21.1.1")
     );
     assert_eq!(pick_loader_version(&placeholder, "1.19"), None);
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn resource_packs_and_shaders_travel_as_content_for_players_only() {
-    let a = Fixture::new().await;
-    a.write("mods/sodium.jar", b"mod bytes");
-    a.write("resourcepacks/faithful.zip", b"resource pack bytes");
-    a.write("shaderpacks/complementary.zip.disabled", b"shader bytes");
-    let files = scan(&a.client, LEVEL).await.unwrap();
-    let merged = merge_scan(files, Vec::new()).entries;
-    let flags = |path: &str| {
-        let entry =
-            merged.iter().find(|entry| entry.file.path == path).unwrap();
-        (entry.row.side, entry.row.enabled, entry.row.state())
-    };
-    assert_eq!(
-        flags("resourcepacks/faithful.zip").0,
-        Side::Client,
-        "a resource pack is for players from the start"
-    );
-    assert!(flags("resourcepacks/faithful.zip").1);
-    assert!(!flags("resourcepacks/faithful.zip").2.server_enabled());
-    assert_eq!(flags("shaderpacks/complementary.zip").0, Side::Client);
-    assert!(
-        !flags("shaderpacks/complementary.zip").1,
-        "the disabled name switches it off for players"
-    );
-
-    let selection = ExportSelection::new(
-        ["mods", "resourcepacks", "shaderpacks"]
-            .map(str::to_owned)
-            .to_vec(),
-        Vec::new(),
-    );
-    let resource_pack = hosted("faithful.zip", b"resource pack bytes");
-    let items = select_items(&merged, &selection, |row| {
-        (row.path == "resourcepacks/faithful.zip")
-            .then(|| resource_pack.clone())
-    });
-    assert_eq!(items.len(), 3);
-    let extras = collect_extras(&a.client, &selection, LEVEL).await.unwrap();
-    assert!(
-        extras.is_empty(),
-        "pack folders are content, not extra files"
-    );
-
-    let plan = plan_export(&meta(), &items, &extras).unwrap();
-    let hosted_pack = plan
-        .index
-        .files
-        .iter()
-        .find(|file| file.path.as_str() == "resourcepacks/faithful.zip")
-        .unwrap();
-    let env = hosted_pack.env.as_ref().unwrap();
-    assert_eq!(env.get(&EnvType::Client), Some(&SideType::Required));
-    assert_eq!(env.get(&EnvType::Server), Some(&SideType::Unsupported));
-
-    let (_dir, path) = export(&a.client, &plan).await;
-    assert_eq!(
-        zip_names(&path),
-        vec![
-            "client-overrides/shaderpacks/complementary.zip.disabled",
-            "modrinth.index.json",
-            "overrides/mods/sodium.jar",
-        ]
-    );
-
-    let b = Fixture::new().await;
-    let mut pack = open_pack(&path).await;
-    let import = plan_import(&pack.index, pack.reader.entries(), false);
-    assert_eq!(import.content.len(), 3);
-    for content in import
-        .content
-        .iter()
-        .filter(|content| content.kind.player_only())
-    {
-        assert_eq!(content.state.side, Side::Client, "{}", content.file_name);
-    }
-
-    Import::new(HashMap::from([(
-        resource_pack.url.clone(),
-        b"resource pack bytes".to_vec(),
-    )]))
-    .apply(&b.client, &mut pack, &import, &HashMap::new())
-    .await;
-
-    assert_eq!(b.read("resourcepacks/faithful.zip"), b"resource pack bytes");
-    assert_eq!(
-        b.read("shaderpacks/complementary.zip.disabled"),
-        b"shader bytes"
-    );
-    assert_eq!(b.read("mods/sodium.jar"), b"mod bytes");
-    assert!(!b.exists("resourcepacks/faithful.zip.disabled"));
-}
-
-/// The entries a computer that never saw the server builds when the manifest
-/// of `flagged` is on it and a change of its own is still pending.
-async fn restored_from_manifest(f: &Fixture, flagged: &[Entry]) -> Vec<Entry> {
-    let no_paths = HashSet::new();
-    let written = build_manifest(
-        flagged.iter().map(|entry| &entry.row),
-        5,
-        ManifestServer {
-            loader: None,
-            loader_version: None,
-            game_version: None,
-            modpack: None,
-            modpack_paths: &no_paths,
-        },
-        Utc::now(),
-    );
-    let files = scan(&f.client, LEVEL).await.unwrap();
-    let mut merged = merge_scan(files, Vec::new());
-    sync_with_remote(
-        &mut merged.entries,
-        Vec::new(),
-        LocalRevisions {
-            revision: 1,
-            synced: 0,
-        },
-        &RemoteManifest::Present(written),
-        &merged.created,
-    );
-    merged.entries
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn player_content_with_a_stopped_file_is_exported_after_a_restore() {
-    let a = sample_server().await;
-    let flagged = sample_entries(&a).await;
-    let restored = restored_from_manifest(&a, &flagged).await;
-    let state_of = |path: &str| {
-        restored
-            .iter()
-            .find(|entry| entry.file.path == path)
-            .unwrap()
-            .row
-            .state()
-    };
-    assert_eq!(
-        state_of("mods/clientonly.jar"),
-        EntryState {
-            side: Side::Client,
-            enabled: true
-        }
-    );
-    assert!(!state_of("mods/off.jar").enabled);
-
-    let linked =
-        |row: &crate::state::ssh_content::ContentRow| match row.path.as_str() {
-            "mods/clientonly.jar" => {
-                Some(hosted("clientonly.jar", b"client only bytes"))
-            }
-            _ => None,
-        };
-    let items = select_items(&restored, &selection(), linked);
-
-    let plan = plan_export(&meta(), &items, &[]).unwrap();
-    let listed = plan
-        .index
-        .files
-        .iter()
-        .find(|file| file.path.as_str() == "mods/clientonly.jar")
-        .expect("player content is listed active, not as switched off");
-    let env = listed.env.as_ref().unwrap();
-    assert_eq!(env.get(&EnvType::Client), Some(&SideType::Required));
-    assert_eq!(env.get(&EnvType::Server), Some(&SideType::Unsupported));
-    assert!(
-        plan.overrides
-            .iter()
-            .any(|file| file.entry_name == "overrides/mods/off.jar.disabled"),
-        "switched off content keeps the stopped name"
-    );
 }

@@ -4,9 +4,7 @@ import { progressChannel } from '../progress-channel'
 import type { SshTransferProgress } from '../ssh-files/types'
 import type {
 	SshBackup,
-	SshBackupCandidate,
 	SshBackupCreateReport,
-	SshBackupCreateRequest,
 	SshBackupRestoreReport,
 	SshBackupRestoreRequest,
 } from './types'
@@ -16,24 +14,16 @@ export function listSshBackups(serverId: string): Promise<SshBackup[]> {
 	return invoke('plugin:ssh-backups|ssh_backup_list', { serverId })
 }
 
-/** What the file picker of a backup shows inside a folder. `null` is the top. */
-export function listSshBackupCandidates(
-	serverId: string,
-	parent: string | null,
-): Promise<SshBackupCandidate[]> {
-	return invoke('plugin:ssh-backups|ssh_backup_candidates', { serverId, parent })
-}
-
 /** Streams the files of a server over SFTP into a new zip on this computer. */
 export function createSshBackup(
 	serverId: string,
-	request: SshBackupCreateRequest,
+	name: string,
 	operationId: string,
 	onProgress: (progress: SshTransferProgress) => void,
 ): Promise<SshBackupCreateReport> {
 	return invoke('plugin:ssh-backups|ssh_backup_create', {
 		serverId,
-		request,
+		name,
 		operationId,
 		onProgress: progressChannel(onProgress),
 	})

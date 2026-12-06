@@ -1,9 +1,4 @@
-import {
-	type BackupAdmonitionEntry,
-	defineMessages,
-	injectNotificationManager,
-	useVIntl,
-} from '@modrinth/ui'
+import { defineMessages, injectNotificationManager, useVIntl } from '@modrinth/ui'
 import { useQueryClient } from '@tanstack/vue-query'
 import { computed, type MaybeRefOrGetter, reactive, toValue } from 'vue'
 
@@ -14,12 +9,7 @@ import {
 	renameSshBackup,
 	restoreSshBackup,
 } from '@/platform/app-lib/ssh-backups/commands'
-import type {
-	SshBackup,
-	SshBackupCreateReport,
-	SshBackupSelection,
-} from '@/platform/app-lib/ssh-backups/types'
-import { cancelSshOperation } from '@/platform/app-lib/ssh-files/commands'
+import type { SshBackup, SshBackupCreateReport } from '@/platform/app-lib/ssh-backups/types'
 import type { SshTransferProgress } from '@/platform/app-lib/ssh-files/types'
 import { pickSavePath } from '@/platform/native-paths'
 
@@ -27,29 +17,23 @@ import { sshConsoleKeys } from '../console/queries'
 import { sshContentKeys } from '../content/queries'
 import { describeSshError, useSshFailureNotifier } from '../error-messages'
 import { sshFileKeys } from '../files/queries'
+import { sshServerQueryOptions } from '../queries'
 import { sshPropertiesKeys } from '../settings-modal/queries'
+import { useSshOperationTracker } from '../use-operation-progress'
 import { sshBackupKeys } from './queries'
 
-type OperationType = 'create' | 'restore'
-
-interface BackupOperation {
-	id: string
-	serverId: string
-	type: OperationType
-	/** The name of the backup being made, or restored. */
-	name: string
-	progress: number
-	startedAt: string
-	cancelling: boolean
-}
-
-/**
- * The backups that are being made or restored. They outlive the page, so leaving the Backups tab
- * and coming back shows the same progress.
- */
-const operations = reactive(new Map<string, BackupOperation>())
+/** How many backups are being made or restored, by server. They outlive the page. */
+const runningOperations = reactive(new Map<string, number>())
 
 const messages = defineMessages({
+	creating: {
+		id: 'app.ssh-servers.backups.creating',
+		defaultMessage: 'Creating backup {name}',
+	},
+	restoring: {
+		id: 'app.ssh-servers.backups.restoring',
+		defaultMessage: 'Restoring backup {name}',
+	},
 	createdTitle: { id: 'app.ssh-servers.backups.created-title', defaultMessage: 'Backup created' },
 	createdText: {
 		id: 'app.ssh-servers.backups.created-text',
@@ -95,91 +79,48 @@ const messages = defineMessages({
 	},
 })
 
-function progressOf(progress: SshTransferProgress) {
-	return progress.bytes_total > 0 ? Math.min(progress.bytes_done / progress.bytes_total, 1) : 0
-}
-
 /**
  * Making, restoring, renaming, deleting and saving the zip backups of a self-hosted server. Making
- * and restoring are operations that report how far they are and can be stopped, the way the Files
- * tab handles transfers. Failures and results are reported with notifications.
+ * and restoring are operations that the download manager shows and can stop. Failures and results
+ * are reported with notifications.
  */
 export function useSshBackups(serverId: MaybeRefOrGetter<string>) {
 	const { formatMessage } = useVIntl()
 	const { addNotification } = injectNotificationManager()
 	const queryClient = useQueryClient()
 	const notifyFailure = useSshFailureNotifier()
+	const { runTracked } = useSshOperationTracker()
 
-	const active = computed(() =>
-		[...operations.values()].filter((operation) => operation.serverId === toValue(serverId)),
-	)
-	const isBusy = computed(() => active.value.length > 0)
-
-	/** The running operations in the shape the backup progress banner takes. */
-	const entries = computed<BackupAdmonitionEntry[]>(() =>
-		active.value.map(
-			(operation): BackupAdmonitionEntry => ({
-				key: operation.id,
-				backupId: operation.id,
-				type: operation.type,
-				state: 'ongoing',
-				progress: operation.progress,
-				operationId: null,
-				syntheticLegacy: false,
-				name: operation.name,
-				timestamp: operation.startedAt,
-			}),
-		),
-	)
-
-	const cancelling = computed(() => active.value.some((operation) => operation.cancelling))
-
-	async function cancel(id: string) {
-		const running = operations.get(id)
-		if (!running || running.cancelling) return
-		running.cancelling = true
-		await cancelSshOperation(id).catch(() => undefined)
-	}
+	const isBusy = computed(() => (runningOperations.get(toValue(serverId)) ?? 0) > 0)
 
 	function refreshBackups(id: string) {
 		return queryClient.invalidateQueries({ queryKey: sshBackupKeys.all(id) })
 	}
 
 	async function run<T>(
-		type: OperationType,
-		name: string,
+		label: string,
 		start: (operationId: string, onProgress: (progress: SshTransferProgress) => void) => Promise<T>,
 	): Promise<T> {
-		const id = crypto.randomUUID()
-		operations.set(id, {
-			id,
-			serverId: toValue(serverId),
-			type,
-			name,
-			progress: 0,
-			startedAt: new Date().toISOString(),
-			cancelling: false,
-		})
+		const id = toValue(serverId)
+		const server = await queryClient.fetchQuery(sshServerQueryOptions(id))
+		runningOperations.set(id, (runningOperations.get(id) ?? 0) + 1)
 		try {
-			return await start(id, (progress) => {
-				const running = operations.get(id)
-				if (running) running.progress = progressOf(progress)
-			})
+			return await runTracked({ server: { id, name: server.name }, label }, start)
 		} finally {
-			operations.delete(id)
+			runningOperations.set(id, (runningOperations.get(id) ?? 1) - 1)
 		}
 	}
 
 	/** Resolves to the report, or `undefined` when the backup was not made. */
 	async function createBackup(
 		name: string,
-		selection: SshBackupSelection,
 		options: { quiet?: boolean } = {},
 	): Promise<SshBackupCreateReport | undefined> {
 		const id = toValue(serverId)
 		try {
-			const report = await run('create', name, (operationId, onProgress) =>
-				createSshBackup(id, { name, selection }, operationId, onProgress),
+			const report = await run(
+				formatMessage(messages.creating, { name }),
+				(operationId, onProgress) => createSshBackup(id, name, operationId, onProgress),
 			)
 			if (!options.quiet) {
 				addNotification({
@@ -202,32 +143,30 @@ export function useSshBackups(serverId: MaybeRefOrGetter<string>) {
 	}
 
 	/**
-	 * Puts a backup back on the server. With `safetyBackup`, the part of the server the restore
-	 * replaces is backed up first, and nothing is restored when that fails. Resolves to whether
-	 * the backup was restored.
+	 * Puts a backup back on the server. The server is backed up first, and nothing is restored when
+	 * that fails. Resolves to whether the backup was restored.
 	 */
 	async function restoreBackup(
 		backup: SshBackup,
-		options: { deleteExtra: boolean; safetyBackup: boolean },
+		options: { deleteExtra: boolean },
 	): Promise<boolean> {
 		const id = toValue(serverId)
-		if (options.safetyBackup) {
-			const safety = await createBackup(
-				formatMessage(messages.safetyBackupName, { name: backup.name }),
-				backup.selection,
-				{ quiet: true },
-			)
-			if (!safety) return false
-		}
+		const safety = await createBackup(
+			formatMessage(messages.safetyBackupName, { name: backup.name }),
+			{ quiet: true },
+		)
+		if (!safety) return false
 		try {
-			const report = await run('restore', backup.name, (operationId, onProgress) =>
-				restoreSshBackup(
-					id,
-					backup.id,
-					{ delete_extra: options.deleteExtra },
-					operationId,
-					onProgress,
-				),
+			const report = await run(
+				formatMessage(messages.restoring, { name: backup.name }),
+				(operationId, onProgress) =>
+					restoreSshBackup(
+						id,
+						backup.id,
+						{ delete_extra: options.deleteExtra },
+						operationId,
+						onProgress,
+					),
 			)
 			addNotification({
 				title: formatMessage(messages.restoredTitle),
@@ -294,9 +233,6 @@ export function useSshBackups(serverId: MaybeRefOrGetter<string>) {
 
 	return {
 		isBusy,
-		cancelling,
-		entries,
-		cancel,
 		createBackup,
 		restoreBackup,
 		renameBackup,

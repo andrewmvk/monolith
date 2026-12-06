@@ -179,6 +179,10 @@ const messages = defineMessages({
 		defaultMessage:
 			'This server software has no download that can be put on the server. Install it on your host.',
 	},
+	installServerNotOffered: {
+		id: 'app.ssh-servers.install-modpack.install-server-not-offered',
+		defaultMessage: 'Monolith does not install this server software. Install it on your host.',
+	},
 	installServerUnknown: {
 		id: 'app.ssh-servers.install-modpack.install-server-unknown',
 		defaultMessage: 'This modpack does not name a loader that can be installed from here.',
@@ -218,6 +222,8 @@ const installServerTooltip = computed(() => {
 			return formatMessage(messages.installServerNeedsJava)
 		case 'needs_build':
 			return formatMessage(messages.installServerNeedsBuild)
+		case 'not_offered':
+			return formatMessage(messages.installServerNotOffered)
 		case 'unknown':
 			return formatMessage(messages.installServerUnknown)
 		default:

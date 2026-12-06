@@ -1355,18 +1355,6 @@
   "files.conflict-modal.warning-header": {
     "defaultMessage": "Bestanden worden overschreven"
   },
-  "files.create-modal.create-button": {
-    "defaultMessage": "{type} aanmaken"
-  },
-  "files.create-modal.header": {
-    "defaultMessage": "Een {type} aanmaken"
-  },
-  "files.create-modal.placeholder-directory": {
-    "defaultMessage": "Bijv. mijn-map"
-  },
-  "files.create-modal.placeholder-file": {
-    "defaultMessage": "Bijv. config.yml"
-  },
   "files.create-zip-modal.already-exists": {
     "defaultMessage": "Een bestand met deze naam bestaat al."
   },
@@ -1610,9 +1598,6 @@
   "files.operations.modpack-from-url": {
     "defaultMessage": "Modpack via URL"
   },
-  "files.rename-modal.new-name-label": {
-    "defaultMessage": "Nieuwe naam"
-  },
   "files.row.create-zip": {
     "defaultMessage": "ZIP maken"
   },
@@ -1675,12 +1660,6 @@
   },
   "files.upload.drag-and-drop.drop-to-upload": {
     "defaultMessage": "{type} hierheen slepen om te uploaden"
-  },
-  "files.validation.name-invalid-directory": {
-    "defaultMessage": "De naam mag alleen bestaan uit letters, cijfers, streepjes, onderstrepingstekens of spaties."
-  },
-  "files.validation.name-invalid-file": {
-    "defaultMessage": "De naam mag alleen bestaan uit letters, cijfers, streepjes, onderstrepingstekens, punten of spaties."
   },
   "files.validation.name-label": {
     "defaultMessage": "Naam"

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ChevronDownIcon, ChevronUpIcon, InfoIcon } from '@modrinth/assets'
 import { useElementSize } from '@vueuse/core'
-import { computed, getCurrentInstance, provide, ref, toRef, useSlots, watch } from 'vue'
+import { computed, getCurrentInstance, ref, toRef, watch } from 'vue'
 
 import Checkbox from '#ui/components/base/Checkbox.vue'
 import { defineMessages, useVIntl } from '#ui/composables/i18n'
@@ -13,11 +13,8 @@ import type {
 	ContentCardTableItem,
 	ContentCardTableSortColumn,
 	ContentCardTableSortDirection,
-	ContentSide,
 } from '../types'
-import { contentCardTableSlotsKey } from './content-card-table-slots'
 import ContentCardItem from './ContentCardItem.vue'
-import ContentCardTableRow from './ContentCardTableRow.vue'
 import ContentEnabledFor from './ContentEnabledFor.vue'
 
 const { formatMessage } = useVIntl()
@@ -140,32 +137,6 @@ const actionsWidth = computed(() =>
 		return Math.max(maximum, width + Math.max(0, widths.length - 1) * 8)
 	}, actionsLabelWidth.value),
 )
-
-provide(contentCardTableSlotsKey, useSlots())
-
-function onRowSelect(id: string, index: number, value: boolean, event?: MouseEvent) {
-	toggleItemSelection(id, value, index, event)
-}
-
-function onRowEnabled(id: string, value: boolean) {
-	emit('update:enabled', id, value)
-}
-
-function onRowEnabledFor(id: string, side: ContentSide, value: boolean) {
-	emit('update:enabled-for', id, side, value)
-}
-
-function onRowDelete(id: string, event: MouseEvent) {
-	emit('delete', id, event)
-}
-
-function onRowUpdate(id: string) {
-	emit('update', id)
-}
-
-function onRowSwitchVersion(id: string) {
-	emit('switchVersion', id)
-}
 
 function getItemListeners(id: string) {
 	return {
@@ -445,31 +416,75 @@ function handleSort(column: ContentCardTableSortColumn) {
 			:style="{ minHeight: `${totalHeight}px`, overflowAnchor: 'none' }"
 		>
 			<div class="absolute w-full" :style="{ top: `${visibleTop}px` }">
-				<ContentCardTableRow
+				<ContentCardItem
 					v-for="(item, idx) in visibleItems"
 					:key="item.id"
-					:item="item"
-					:index="visibleRange.start + idx"
-					:last="visibleRange.start + idx === items.length - 1"
-					:selected="isItemSelected(item.id)"
-					:highlighted="item.id === highlightedItemId"
-					:layout="layout"
+					:data-content-card-item="item.id"
+					:project="item.project"
+					:project-type="item.projectType"
+					:project-link="item.projectLink"
+					:version="item.version"
 					:show-version="showVersion"
+					:table-layout="layout"
 					:enabled-for-column="hasEnabledForColumn"
-					:show-selection="showSelection"
-					:hide-delete="hideDelete"
+					:version-link="item.versionLink"
+					:owner="item.owner"
+					:source="item.source"
+					:external="item.external"
+					:external-file="item.externalFile"
+					:override-file="item.overrideFile"
+					:enabled="item.enabled"
+					:locked="item.locked"
+					:installing="item.installing"
+					:install-progress="item.installProgress"
+					:has-update="item.hasUpdate"
+					:is-client-only="item.isClientOnly"
+					:client-warning="item.clientWarning"
+					:synced="item.synced"
+					:sync-update-pending="item.syncUpdatePending"
+					:hide-switch-version="item.hideSwitchVersion"
+					:overflow-options="item.overflowOptions"
+					:disabled="item.disabled"
+					:disabled-tooltip="item.disabledTooltip"
+					:toggle-disabled="item.toggleDisabled"
+					:toggle-disabled-tooltip="item.toggleDisabledTooltip"
+					:hide-toggle="item.hideToggle"
+					:enabled-for="item.enabledFor"
+					:embedded-icon="item.embeddedIcon"
+					:show-checkbox="showSelection"
+					:hide-delete="hideDelete || item.hideDelete"
 					:hide-actions="!hasAnyActions"
-					:flat="flat"
-					:has-delete-listener="hasDeleteListener"
-					:has-update-listener="hasUpdateListener"
-					:has-switch-version-listener="hasSwitchVersionListener"
-					@select="onRowSelect"
-					@update:enabled="onRowEnabled"
-					@update:enabled-for="onRowEnabledFor"
-					@delete="onRowDelete"
-					@update="onRowUpdate"
-					@switch-version="onRowSwitchVersion"
-				/>
+					:selected="isItemSelected(item.id)"
+					:class="[
+						isItemSelected(item.id)
+							? 'bg-surface-2.5'
+							: (visibleRange.start + idx) % 2 === 1
+								? 'bg-surface-1.5'
+								: 'bg-surface-2',
+						'border-0 border-t border-solid border-surface-4',
+						item.id === highlightedItemId
+							? 'outline outline-2 -outline-offset-2 outline-brand'
+							: '',
+						visibleRange.start + idx === items.length - 1 && !flat ? 'rounded-b-[20px]' : '',
+					]"
+					@select="
+						(val, event) =>
+							toggleItemSelection(item.id, val ?? false, visibleRange.start + idx, event)
+					"
+					@update:enabled="(val) => emit('update:enabled', item.id, val)"
+					@update:enabled-for="(side, val) => emit('update:enabled-for', item.id, side, val)"
+					v-on="getItemListeners(item.id)"
+				>
+					<template #title-badges>
+						<slot name="itemTitleBadges" :item="item" :index="visibleRange.start + idx" />
+					</template>
+					<template #additionalButtonsLeft>
+						<slot name="itemButtonsLeft" :item="item" :index="visibleRange.start + idx" />
+					</template>
+					<template #additionalButtonsRight>
+						<slot name="itemButtonsRight" :item="item" :index="visibleRange.start + idx" />
+					</template>
+				</ContentCardItem>
 			</div>
 		</div>
 

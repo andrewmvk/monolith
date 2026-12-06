@@ -50,7 +50,7 @@
 						target="_blank"
 						class="flex items-center gap-1 hover:brightness-125 font-semibold"
 					>
-						{{ formatMessage(messages.learnMoreLink) }}
+						{{ formatMessage(serverListEmptyMessages.learnMoreLink) }}
 						<RightArrowIcon class="size-5 shrink-0" aria-hidden="true" />
 					</AutoLink>
 				</div>
@@ -61,11 +61,11 @@
 
 		<div v-if="!loggedIn" class="flex flex-col items-center gap-4 text-center">
 			<p class="m-0 text-sm text-secondary">
-				{{ formatMessage(messages.alreadyHaveServerLabel) }}
+				{{ formatMessage(serverListEmptyMessages.alreadyHaveServerLabel) }}
 			</p>
 			<Button @click="onClickSignIn?.()">
 				<LogInIcon aria-hidden="true" />
-				{{ formatMessage(messages.signInButton) }}
+				{{ formatMessage(serverListEmptyMessages.signInButton) }}
 			</Button>
 		</div>
 	</div>
@@ -87,6 +87,7 @@ import { Button } from '#ui/components/base/buttons'
 import EmptyState from '#ui/components/base/EmptyState.vue'
 
 import { defineMessages, useVIntl } from '../../../composables/i18n'
+import { serverListEmptyMessages } from './messages'
 import ServerListEmptyFeature from './ServerListEmptyFeature.vue'
 import ServerListEmptyPreview from './ServerListEmptyPreview.vue'
 
@@ -148,18 +149,6 @@ const messages = defineMessages({
 	newServerButton: {
 		id: 'servers.list-empty.new-server-button',
 		defaultMessage: 'New server',
-	},
-	learnMoreLink: {
-		id: 'servers.list-empty.learn-more-link',
-		defaultMessage: 'Learn more',
-	},
-	alreadyHaveServerLabel: {
-		id: 'servers.list-empty.already-have-server-label',
-		defaultMessage: 'Already have a server?',
-	},
-	signInButton: {
-		id: 'servers.list-empty.sign-in-button',
-		defaultMessage: 'Sign in to Modrinth',
 	},
 })
 

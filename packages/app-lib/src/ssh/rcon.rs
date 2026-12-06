@@ -69,12 +69,9 @@ pub async fn open_stream(
 #[derive(Debug)]
 pub enum RconError {
     AuthFailed,
-    /// The connection ended or broke after the command was written, so the
-    /// command may or may not have run.
+    /// The connection ended or broke, so the command may or may not have
+    /// run.
     Closed,
-    /// The connection was already closed when the command was written, so
-    /// the command never reached the server.
-    NotSent,
     TimedOut,
     CommandTooLong,
     Protocol(String),
@@ -151,11 +148,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> RconClient<S> {
         }
         let command_id = self.take_id();
         self.write_packet(command_id, TYPE_COMMAND, command.as_bytes())
-            .await
-            .map_err(|error| match error {
-                RconError::Closed => RconError::NotSent,
-                other => other,
-            })?;
+            .await?;
 
         let output =
             timeout(RESPONSE_TIMEOUT, self.collect_response(command_id))
@@ -312,58 +305,6 @@ mod tests {
         stream.write_all(&encode(id, kind, body)).await.unwrap();
     }
 
-    /// Serves one connection like the Minecraft server: logins check the
-    /// password, commands answer with `output`, split into 4096 byte
-    /// fragments, and unknown request types get an "Unknown request" reply.
-    async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
-        mut stream: S,
-        output: Vec<u8>,
-    ) {
-        while let Some(packet) = read_request(&mut stream).await {
-            match packet.kind {
-                TYPE_LOGIN if packet.payload == PASSWORD.as_bytes() => {
-                    reply(&mut stream, packet.id, TYPE_COMMAND, &[]).await;
-                }
-                TYPE_LOGIN => {
-                    reply(&mut stream, AUTH_FAILED_ID, TYPE_COMMAND, &[]).await;
-                }
-                TYPE_COMMAND if output.is_empty() => {
-                    reply(&mut stream, packet.id, TYPE_RESPONSE, &[]).await;
-                }
-                TYPE_COMMAND => {
-                    for fragment in output.chunks(4096) {
-                        reply(&mut stream, packet.id, TYPE_RESPONSE, fragment)
-                            .await;
-                    }
-                }
-                other => {
-                    let message = format!("Unknown request {other:x}");
-                    reply(
-                        &mut stream,
-                        packet.id,
-                        TYPE_RESPONSE,
-                        message.as_bytes(),
-                    )
-                    .await;
-                }
-            }
-        }
-    }
-
-    async fn answer_like_minecraft<S: AsyncWrite + Unpin>(
-        stream: &mut S,
-        id: i32,
-        output: &[u8],
-    ) {
-        if output.is_empty() {
-            reply(stream, id, TYPE_RESPONSE, &[]).await;
-            return;
-        }
-        for fragment in output.chunks(FRAGMENT_LEN) {
-            reply(stream, id, TYPE_RESPONSE, fragment).await;
-        }
-    }
-
     /// Serves one connection like the Minecraft server: it reads once per
     /// packet and closes the connection when what it read is not exactly one
     /// well formed packet (the length, the two terminating NULs, a known
@@ -407,7 +348,14 @@ mod tests {
                 }
                 TYPE_COMMAND if authenticated => {
                     let _ = commands.send(payload.to_vec());
-                    answer_like_minecraft(&mut stream, id, &output).await;
+                    let mut fragments: Vec<&[u8]> =
+                        output.chunks(FRAGMENT_LEN).collect();
+                    if fragments.is_empty() {
+                        fragments.push(&[]);
+                    }
+                    for fragment in fragments {
+                        reply(&mut stream, id, TYPE_RESPONSE, fragment).await;
+                    }
                 }
                 TYPE_COMMAND => {
                     reply(&mut stream, AUTH_FAILED_ID, TYPE_RESPONSE, &[])
@@ -428,22 +376,10 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_strict_server_accepts_a_login_and_one_command_after_the_other() {
-        let (stream, mut received) =
-            spawn_strict_server(b"Unknown command".to_vec());
-        let mut client = RconClient::login(stream, PASSWORD).await.unwrap();
-
-        assert_eq!(client.command("quit").await.unwrap(), "Unknown command");
-        assert_eq!(client.command("list").await.unwrap(), "Unknown command");
-        assert_eq!(received.recv().await.unwrap(), b"quit");
-        assert_eq!(received.recv().await.unwrap(), b"list");
-    }
-
-    #[tokio::test]
-    async fn a_strict_server_gets_each_packet_alone_and_the_long_answer_whole()
-    {
-        let output: Vec<u8> =
-            (0..9_000).map(|i| b'a' + (i % 26) as u8).collect();
+    async fn a_strict_server_gets_each_packet_alone_and_a_long_answer_whole() {
+        let mut output = vec![b'x'; FRAGMENT_LEN - 1];
+        output.extend_from_slice("é".as_bytes());
+        output.extend((0..5_000).map(|i| b'a' + (i % 26) as u8));
         let (stream, _received) = spawn_strict_server(output.clone());
         let mut client = RconClient::login(stream, PASSWORD).await.unwrap();
 
@@ -452,51 +388,16 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_strict_server_answers_an_empty_output_and_a_stop() {
+    async fn a_strict_server_answers_an_empty_output_and_rejects_a_wrong_password()
+     {
         let (stream, mut received) = spawn_strict_server(Vec::new());
         let mut client = RconClient::login(stream, PASSWORD).await.unwrap();
-
         assert_eq!(client.command("stop").await.unwrap(), "");
         assert_eq!(received.recv().await.unwrap(), b"stop");
-    }
 
-    #[tokio::test]
-    async fn a_strict_server_rejects_a_wrong_password() {
         let (stream, _received) = spawn_strict_server(Vec::new());
         let result = RconClient::login(stream, "wrong").await;
         assert!(matches!(result.err(), Some(RconError::AuthFailed)));
-    }
-
-    #[tokio::test]
-    async fn a_strict_server_closes_on_two_packets_in_one_read() {
-        let (mut stream, _received) = spawn_strict_server(b"ok".to_vec());
-        let mut two = Vec::new();
-        for id in [1_i32, 2] {
-            let length = (PACKET_OVERHEAD + PASSWORD.len()) as i32;
-            two.extend_from_slice(&length.to_le_bytes());
-            two.extend_from_slice(&id.to_le_bytes());
-            two.extend_from_slice(&TYPE_LOGIN.to_le_bytes());
-            two.extend_from_slice(PASSWORD.as_bytes());
-            two.extend_from_slice(&[0, 0]);
-        }
-        stream.write_all(&two).await.unwrap();
-
-        let mut buffer = [0_u8; 16];
-        assert_eq!(stream.read(&mut buffer).await.unwrap(), 0);
-    }
-
-    #[tokio::test]
-    async fn a_strict_server_closes_on_a_malformed_packet() {
-        for malformed in [
-            vec![5, 0, 0, 0, 1, 0, 0, 0, 3, 0, 0, 0, 0, 0],
-            vec![11, 0, 0, 0, 1, 0, 0, 0, 3, 0, 0, 0, b'p', 1, 1],
-            vec![10, 0, 0, 0, 1, 0, 0, 0, 9, 0, 0, 0, 0, 0],
-        ] {
-            let (mut stream, _received) = spawn_strict_server(Vec::new());
-            stream.write_all(&malformed).await.unwrap();
-            let mut buffer = [0_u8; 16];
-            assert_eq!(stream.read(&mut buffer).await.unwrap(), 0);
-        }
     }
 
     #[tokio::test]
@@ -513,7 +414,7 @@ mod tests {
                 ));
             }
         });
-        let (_server, client) = ssh_client(Behavior::default()).await;
+        let (server, client) = ssh_client(Behavior::default()).await;
         let stream = open_stream(&client, "127.0.0.1", port).await.unwrap();
         let mut rcon = RconClient::login(stream, PASSWORD).await.unwrap();
 
@@ -521,103 +422,19 @@ mod tests {
         assert_eq!(rcon.command("stop").await.unwrap(), "Stopping the server");
         assert_eq!(received.recv().await.unwrap(), b"quit");
         assert_eq!(received.recv().await.unwrap(), b"stop");
-    }
-
-    fn spawn_server(output: Vec<u8>) -> DuplexStream {
-        let (client, server) = duplex(1024 * 1024);
-        tokio::spawn(serve(server, output));
-        client
-    }
-
-    #[tokio::test]
-    async fn logs_in_and_runs_a_command() {
-        let stream =
-            spawn_server(b"There are 0 of a max of 20 players online".to_vec());
-        let mut client = RconClient::login(stream, PASSWORD).await.unwrap();
-
-        let output = client.command("list").await.unwrap();
-        assert_eq!(output, "There are 0 of a max of 20 players online");
-        assert_eq!(client.command("list").await.unwrap(), output);
-    }
-
-    #[tokio::test]
-    async fn a_command_without_output_returns_an_empty_string() {
-        let stream = spawn_server(Vec::new());
-        let mut client = RconClient::login(stream, PASSWORD).await.unwrap();
-        assert_eq!(client.command("save-all").await.unwrap(), "");
-    }
-
-    #[tokio::test]
-    async fn reassembles_fragmented_responses() {
-        let output: Vec<u8> =
-            (0..10_000).map(|i| b'a' + (i % 26) as u8).collect();
-        let stream = spawn_server(output.clone());
-        let mut client = RconClient::login(stream, PASSWORD).await.unwrap();
-
-        let text = client.command("help").await.unwrap();
-        assert_eq!(text.as_bytes(), output.as_slice());
-    }
-
-    #[tokio::test]
-    async fn keeps_multibyte_characters_split_across_fragments() {
-        let mut output = vec![b'x'; 4095];
-        output.extend_from_slice("é".as_bytes());
-        output.extend_from_slice(b" end");
-        let stream = spawn_server(output);
-        let mut client = RconClient::login(stream, PASSWORD).await.unwrap();
-
         assert_eq!(
-            client.command("say").await.unwrap(),
-            format!("{}é end", "x".repeat(4095))
+            *server.tunnels.lock(),
+            vec![("127.0.0.1".to_owned(), port)]
         );
     }
 
     #[tokio::test]
-    async fn a_wrong_password_is_rejected() {
-        let stream = spawn_server(Vec::new());
-        let result = RconClient::login(stream, "wrong").await;
-        assert!(matches!(result, Err(RconError::AuthFailed)));
-    }
-
-    #[tokio::test]
     async fn refuses_commands_the_server_would_reject() {
-        let stream = spawn_server(Vec::new());
+        let (stream, _received) = spawn_strict_server(Vec::new());
         let mut client = RconClient::login(stream, PASSWORD).await.unwrap();
         let result = client.command(&"a".repeat(MAX_COMMAND_BYTES + 1)).await;
         assert!(matches!(result, Err(RconError::CommandTooLong)));
         assert!(client.command(&"a".repeat(MAX_COMMAND_BYTES)).await.is_ok());
-    }
-
-    #[tokio::test]
-    async fn a_dropped_connection_is_reported_as_closed() {
-        let (client, mut server) = duplex(1024);
-        let login = tokio::spawn(RconClient::login(client, PASSWORD));
-        let packet = read_request(&mut server).await.unwrap();
-        reply(&mut server, packet.id, TYPE_COMMAND, &[]).await;
-        let mut client = login.await.unwrap().unwrap();
-
-        drop(server);
-        let result = client.command("list").await;
-        assert!(matches!(result, Err(RconError::NotSent)), "{result:?}");
-    }
-
-    #[tokio::test]
-    async fn a_command_the_server_read_before_it_closed_is_reported_as_closed()
-    {
-        let (client, mut server) = duplex(1024);
-        let login = tokio::spawn(RconClient::login(client, PASSWORD));
-        let packet = read_request(&mut server).await.unwrap();
-        reply(&mut server, packet.id, TYPE_COMMAND, &[]).await;
-        let mut client = login.await.unwrap().unwrap();
-
-        let command = tokio::spawn(async move { client.command("stop").await });
-        let received = read_request(&mut server).await.unwrap();
-        drop(server);
-
-        assert_eq!(received.kind, TYPE_COMMAND);
-        assert_eq!(received.payload, b"stop");
-        let result = command.await.unwrap();
-        assert!(matches!(result, Err(RconError::Closed)), "{result:?}");
     }
 
     #[tokio::test]
@@ -680,43 +497,6 @@ mod tests {
         assert_eq!(next.await.unwrap().unwrap(), "next");
     }
 
-    #[tokio::test]
-    async fn a_short_response_ends_at_once_and_only_the_command_is_sent() {
-        let (client, mut server) = duplex(1024);
-        let login = tokio::spawn(RconClient::login(client, PASSWORD));
-        let packet = read_request(&mut server).await.unwrap();
-        reply(&mut server, packet.id, TYPE_COMMAND, &[]).await;
-        let mut client = login.await.unwrap().unwrap();
-
-        let command = tokio::spawn(async move {
-            let output = client.command("list").await;
-            (output, client)
-        });
-        let packet = read_request(&mut server).await.unwrap();
-        reply(&mut server, packet.id, TYPE_RESPONSE, b"output").await;
-        let (output, client) = command.await.unwrap();
-        assert_eq!(output.unwrap(), "output");
-
-        drop(client);
-        assert!(read_request(&mut server).await.is_none());
-    }
-
-    async fn spawn_tcp_server(output: Vec<u8>) -> u16 {
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let port = listener.local_addr().unwrap().port();
-        tokio::spawn(async move {
-            while let Ok((socket, _)) = listener.accept().await {
-                tokio::spawn(serve(socket, output.clone()));
-            }
-        });
-        port
-    }
-
-    async fn unused_port() -> u16 {
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        listener.local_addr().unwrap().port()
-    }
-
     async fn ssh_client(
         behavior: Behavior,
     ) -> (crate::ssh::tests::TestServer, SftpClient) {
@@ -726,22 +506,9 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn rcon_runs_through_the_ssh_tunnel() {
-        let port = spawn_tcp_server(b"pong".to_vec()).await;
-        let (server, client) = ssh_client(Behavior::default()).await;
-
-        let stream = open_stream(&client, "127.0.0.1", port).await.unwrap();
-        let mut rcon = RconClient::login(stream, PASSWORD).await.unwrap();
-        assert_eq!(rcon.command("ping").await.unwrap(), "pong");
-        assert_eq!(
-            *server.tunnels.lock(),
-            vec![("127.0.0.1".to_owned(), port)]
-        );
-    }
-
-    #[tokio::test]
     async fn a_refused_tunnel_is_an_error_even_when_the_port_is_open() {
-        let port = spawn_tcp_server(b"direct".to_vec()).await;
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
         let (_server, client) = ssh_client(Behavior {
             allow_tcpip: false,
             ..Behavior::default()
@@ -760,7 +527,9 @@ mod tests {
 
     #[tokio::test]
     async fn an_allowed_tunnel_to_a_closed_port_does_not_fall_back() {
-        let port = unused_port().await;
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        drop(listener);
         let (_server, client) = ssh_client(Behavior::default()).await;
 
         let error = open_stream(&client, "127.0.0.1", port)

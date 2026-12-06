@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "\n\t\tSELECT\n\t\t\tpath AS \"path!: String\",\n\t\t\tkind AS \"kind!: String\",\n\t\t\tsize AS \"size!: i64\",\n\t\t\tmodified AS \"modified!: i64\",\n\t\t\tsha1,\n\t\t\tsha512,\n\t\t\tproject_id,\n\t\t\tversion_id,\n\t\t\tupdate_version_id,\n\t\t\tsource AS \"source!: String\",\n\t\t\tside AS \"side!: String\",\n\t\t\tenabled AS \"enabled!: i64\",\n\t\t\tside_locked AS \"side_locked!: i64\",\n\t\t\tembedded_name,\n\t\t\tembedded_version,\n\t\t\tembedded_icon,\n\t\t\tcurseforge_fingerprint,\n\t\t\tmod_id,\n\t\t\trequires,\n\t\t\tdependency_of\n\t\tFROM ssh_server_content\n\t\tWHERE server_id = ?\n\t\tORDER BY path\n\t\t",
+  "query": "\n\t\tSELECT\n\t\t\tpath AS \"path!: String\",\n\t\t\tkind AS \"kind!: String\",\n\t\t\tsize AS \"size!: i64\",\n\t\t\tmodified AS \"modified!: i64\",\n\t\t\tsha1,\n\t\t\tsha512,\n\t\t\tproject_id,\n\t\t\tversion_id,\n\t\t\tupdate_version_id,\n\t\t\tsource AS \"source!: String\",\n\t\t\tembedded_name,\n\t\t\tembedded_version,\n\t\t\tembedded_icon,\n\t\t\tcurseforge_fingerprint,\n\t\t\tmod_id,\n\t\t\trequires,\n\t\t\tdependency_of\n\t\tFROM ssh_server_content\n\t\tWHERE server_id = ?\n\t\tORDER BY path\n\t\t",
   "describe": {
     "columns": [
       {
@@ -114,41 +114,8 @@
         }
       },
       {
-        "name": "side!: String",
-        "ordinal": 10,
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "ssh_server_content",
-            "name": "side"
-          }
-        }
-      },
-      {
-        "name": "enabled!: i64",
-        "ordinal": 11,
-        "type_info": "Integer",
-        "origin": {
-          "Table": {
-            "table": "ssh_server_content",
-            "name": "enabled"
-          }
-        }
-      },
-      {
-        "name": "side_locked!: i64",
-        "ordinal": 12,
-        "type_info": "Integer",
-        "origin": {
-          "Table": {
-            "table": "ssh_server_content",
-            "name": "side_locked"
-          }
-        }
-      },
-      {
         "name": "embedded_name",
-        "ordinal": 13,
+        "ordinal": 10,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -159,7 +126,7 @@
       },
       {
         "name": "embedded_version",
-        "ordinal": 14,
+        "ordinal": 11,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -170,7 +137,7 @@
       },
       {
         "name": "embedded_icon",
-        "ordinal": 15,
+        "ordinal": 12,
         "type_info": "Blob",
         "origin": {
           "Table": {
@@ -181,7 +148,7 @@
       },
       {
         "name": "curseforge_fingerprint",
-        "ordinal": 16,
+        "ordinal": 13,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -192,7 +159,7 @@
       },
       {
         "name": "mod_id",
-        "ordinal": 17,
+        "ordinal": 14,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -203,7 +170,7 @@
       },
       {
         "name": "requires",
-        "ordinal": 18,
+        "ordinal": 15,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -214,7 +181,7 @@
       },
       {
         "name": "dependency_of",
-        "ordinal": 19,
+        "ordinal": 16,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -238,9 +205,6 @@
       true,
       true,
       false,
-      false,
-      false,
-      false,
       true,
       true,
       true,
@@ -250,5 +214,5 @@
       true
     ]
   },
-  "hash": "27e81fb3eb979c57590db342929c647238464e8a9bb0470c1918550dedacf84c"
+  "hash": "e87ef8702ee35e45fa7b99fc4c67041fc25b3760eb3f108fde55ad756f7754a3"
 }

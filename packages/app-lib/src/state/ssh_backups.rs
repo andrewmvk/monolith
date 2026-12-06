@@ -1,7 +1,6 @@
 //! What is remembered about the backups of saved SSH servers. The archive
-//! itself is a file on this computer; this says what it is called, what it
-//! covers and when it was made. Rows disappear with their server.
-use crate::ssh::backup::rules::BackupSelection;
+//! itself is a file on this computer; this says what it is called and when it
+//! was made. Rows disappear with their server.
 use chrono::{DateTime, Utc};
 use sqlx::SqlitePool;
 
@@ -10,14 +9,12 @@ pub(crate) struct BackupRow {
     pub id: String,
     pub name: String,
     pub created: DateTime<Utc>,
-    pub selection: BackupSelection,
 }
 
 struct BackupRowRaw {
     id: String,
     name: String,
     created: i64,
-    selection: String,
 }
 
 impl From<BackupRowRaw> for BackupRow {
@@ -27,8 +24,6 @@ impl From<BackupRowRaw> for BackupRow {
             name: row.name,
             created: DateTime::from_timestamp(row.created, 0)
                 .unwrap_or_default(),
-            selection: serde_json::from_str(&row.selection)
-                .unwrap_or(BackupSelection::Server),
         }
     }
 }
@@ -43,8 +38,7 @@ pub(crate) async fn list(
 		SELECT
 			id AS \"id!: String\",
 			name AS \"name!: String\",
-			created AS \"created!: i64\",
-			selection AS \"selection!: String\"
+			created AS \"created!: i64\"
 		FROM ssh_server_backups
 		WHERE server_id = ?
 		ORDER BY created DESC, id
@@ -67,8 +61,7 @@ pub(crate) async fn get(
 		SELECT
 			id AS \"id!: String\",
 			name AS \"name!: String\",
-			created AS \"created!: i64\",
-			selection AS \"selection!: String\"
+			created AS \"created!: i64\"
 		FROM ssh_server_backups
 		WHERE server_id = ? AND id = ?
 		",
@@ -86,17 +79,15 @@ pub(crate) async fn insert(
     pool: &SqlitePool,
 ) -> crate::Result<()> {
     let created = row.created.timestamp();
-    let selection = serde_json::to_string(&row.selection)?;
     sqlx::query!(
         "
-		INSERT INTO ssh_server_backups (id, server_id, name, created, selection)
-		VALUES (?, ?, ?, ?, ?)
+		INSERT INTO ssh_server_backups (id, server_id, name, created)
+		VALUES (?, ?, ?, ?)
 		",
         row.id,
         server_id,
         row.name,
         created,
-        selection,
     )
     .execute(pool)
     .await?;

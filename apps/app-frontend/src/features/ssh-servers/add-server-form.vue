@@ -41,7 +41,7 @@ const emit = defineEmits<{
 const { formatMessage } = useVIntl()
 
 const messages = defineMessages({
-	addServer: { id: 'app.ssh-servers.add-form.add-server', defaultMessage: 'Add server' },
+	addServer: { id: 'instance.add-server.add-server', defaultMessage: 'Add server' },
 })
 
 const form = useSshServerForm(undefined)
