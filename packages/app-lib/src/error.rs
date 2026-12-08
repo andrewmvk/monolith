@@ -384,11 +384,11 @@ pub enum ErrorKind {
     SshInstallChecksum { algorithm: &'static str },
 
     #[error(
-        "CurseForge is not set up in this build; add CURSEFORGE_API_KEY to packages/app-lib/.env and rebuild"
+        "CurseForge is not set up in this build; add MONOLITH_CURSEFORGE_URL to packages/app-lib/.env and rebuild"
     )]
     CurseForgeUnavailable,
 
-    #[error("CurseForge rejected the API key of this build")]
+    #[error("CurseForge refused access for this build")]
     CurseForgeKeyRejected,
 
     #[error("{0} was not found on CurseForge")]

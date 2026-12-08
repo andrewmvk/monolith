@@ -6,6 +6,7 @@ use std::{env, fs};
 fn main() {
     println!("cargo::rerun-if-changed=.env");
     println!("cargo::rerun-if-env-changed=CURSEFORGE_API_KEY");
+    println!("cargo::rerun-if-env-changed=MONOLITH_CURSEFORGE_URL");
     println!("cargo::rerun-if-env-changed=MONOLITH_UPDATE_URL");
     println!("cargo::rerun-if-changed=java/gradle");
     println!("cargo::rerun-if-changed=java/src");

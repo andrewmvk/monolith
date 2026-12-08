@@ -1,9 +1,11 @@
 //! CurseForge as a source of content next to Modrinth.
 //!
-//! The API key is compiled in from the `CURSEFORGE_API_KEY` build variable and
-//! never leaves this module: it is not sent to the frontend, not logged and
-//! not part of any error. Without it CurseForge is switched off and nothing
-//! calls the API.
+//! A release build reaches CurseForge through the proxy worker at
+//! `MONOLITH_CURSEFORGE_URL` (`cloudflare/curseforge-proxy`), which holds the
+//! API key. Only a debug build can take the key itself from
+//! `CURSEFORGE_API_KEY`. A key never leaves this module: it is not sent to the
+//! frontend, not logged and not part of any error. Without a proxy or a key
+//! CurseForge is switched off and nothing calls the API.
 //!
 //! CurseForge projects and files are told apart from Modrinth ones by an id
 //! prefix: project `123` is `cf:123` and file `456` is `cf:456`. That lets the

@@ -28,6 +28,7 @@ apps/app/src/api/            Tauri commands of the new modules
 apps/app-frontend/src/       features/<feature>/   platform/app-lib/<module>/ (invoke wrappers)
 packages/ui/                 props, slots and providers of the shared components
 cloudflare/update-worker/    update service (Cloudflare Worker, no dependencies)
+cloudflare/curseforge-proxy/ CurseForge proxy that holds the API key (Cloudflare Worker, no dependencies)
 ```
 
 ## Rules
@@ -36,7 +37,7 @@ cloudflare/update-worker/    update service (Cloudflare Worker, no dependencies)
 2. Reuse the built-in Modrinth components of `packages/ui`. Do not copy them. The fork will be rebranded and redesigned later, and targeting the shared components makes that change reach every screen.
 3. Change shared components and layouts in `packages/ui` when the app needs it. Nothing has to stay backward compatible for the website.
 4. Fork features work without a Modrinth or Microsoft account.
-5. Secrets stay out of the repo, logs and errors. SSH credentials and publishing keys are encrypted at rest. The CurseForge key is a build-time variable.
+5. Secrets stay out of the repo, logs and errors. SSH credentials and publishing keys are encrypted at rest. The CurseForge key is a secret of the proxy worker.
 6. Add no telemetry. Skip existing reporting for fork data (invite instances, offline accounts).
 7. Never edit a migration that is already applied on a user's database after release. Before release, each feature branch keeps exactly one migration.
 
@@ -62,6 +63,7 @@ cloudflare/update-worker/    update service (Cloudflare Worker, no dependencies)
 | Rust lint               | `cargo clippy -p theseus -p theseus_gui --all-targets` (after `pnpm --filter @modrinth/app-frontend build`) |
 | Rust tests              | `cargo test -p theseus --lib`                                                                               |
 | Update worker tests     | `node --test "cloudflare/update-worker/*.test.js"`                                                          |
+| CurseForge proxy tests  | `node --test "cloudflare/curseforge-proxy/*.test.js"`                                                       |
 
 Toolchain: Rust `1.95.0` (`rust-toolchain.toml`), `pnpm@12.11.2`.
 
@@ -81,12 +83,15 @@ The Tauri command lists in `apps/app/build.rs` and `apps/app/capabilities/plugin
 
 ## Build variables
 
-Both are optional, live in `packages/app-lib/.env` (gitignored) and are read by `packages/app-lib/build.rs`. Put a value that contains `$` in single quotes. Adding a variable is a user step. Touch `.env` if cargo does not notice an edit.
+All are optional, live in `packages/app-lib/.env` (gitignored) and are read by `packages/app-lib/build.rs`. Put a value that contains `$` in single quotes. Adding a variable is a user step. Touch `.env` if cargo does not notice an edit.
 
-| Variable              | Feature        | Without it                           |
-| --------------------- | -------------- | ------------------------------------ |
-| `CURSEFORGE_API_KEY`  | CurseForge     | CurseForge is off                    |
-| `MONOLITH_UPDATE_URL` | Update service | Publishing and update checks are off |
+| Variable                  | Feature            | Without it                                       |
+| ------------------------- | ------------------ | ------------------------------------------------ |
+| `MONOLITH_CURSEFORGE_URL` | CurseForge         | CurseForge is off                                |
+| `MONOLITH_UPDATE_URL`     | Update service     | Publishing and update checks are off             |
+| `CURSEFORGE_API_KEY`      | CurseForge (debug) | Debug builds use the proxy, or CurseForge is off |
+
+`CURSEFORGE_API_KEY` is read by debug builds only (`cfg(debug_assertions)` in `curseforge/key.rs`), so a release build never contains the key. When both variables are set, the proxy wins.
 
 ## Update service setup
 
@@ -99,6 +104,21 @@ Done once by the owner:
 5. Put the printed `https://...workers.dev` address in `.env` as `MONOLITH_UPDATE_URL`, then rebuild.
 
 The worker address is public. Anyone who finds it can register ids until the daily caps of the worker are used, which blocks new publishing until the next UTC day.
+
+## CurseForge proxy setup
+
+Done once by the owner. The worker passes only the requests the app makes (a fixed list of routes and query parameters, `gameId` 432, bodies rebuilt from checked ids) to `api.curseforge.com` with the key added, and limits callers by address and in total (`RATE_IP`, `RATE_ALL`). Anyone who finds its address can still use it, within those limits, but cannot read the key or reach any other route.
+
+1. `pnpm dlx wrangler login` (once per computer).
+2. Set `namespace_id` of the two `[[ratelimits]]` blocks of `cloudflare/curseforge-proxy/wrangler.toml` to two different positive integers, as strings, that no other rate limit of your account uses (the update worker uses 1001 and 1002; the file starts with 1003 and 1004).
+3. In `cloudflare/curseforge-proxy`: `pnpm dlx wrangler deploy`.
+4. In the same folder: `pnpm dlx wrangler secret put CURSEFORGE_API_KEY`, then paste the key when asked (input is hidden, it is not written to any file).
+5. Put the printed `https://...workers.dev` address in `.env` as `MONOLITH_CURSEFORGE_URL`, then rebuild.
+6. Check the worker: `curl "https://<address>/v1/categories?gameId=432&classId=6"` must answer with JSON. A `503` means the secret is missing, a `502` that CurseForge refused the key.
+
+Rotating the key means `wrangler secret put` again. No rebuild and no new release of the app are needed.
+
+Answers are kept in the Workers cache for 5 to 60 minutes, which only works on a custom domain. On a `workers.dev` address every request that the app does not answer from its own short cache reaches CurseForge, so watch the quota of the key, or put the worker on a domain of yours.
 
 ## Keeping up with upstream
 
