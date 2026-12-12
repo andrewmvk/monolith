@@ -28,6 +28,7 @@ use crate::api::ssh_capabilities::can_run_commands;
 use crate::api::ssh_files::with_client;
 use crate::api::ssh_install::{self, InstallationChange, UnsupportedReason};
 use crate::api::ssh_process::{begin_install, server_running};
+use crate::api::ssh_properties;
 use crate::curseforge::modpack::{self as curseforge_pack, ManualDownload};
 use crate::curseforge::{self, ProjectKind, client as curseforge_client};
 use crate::error::input_error;
@@ -956,6 +957,11 @@ async fn put_pack_on_server(
                 cancel,
             )
             .await?;
+            if let Err(error) = ssh_properties::ensure_rcon_password(id).await {
+                tracing::warn!(
+                    "could not set an RCON password on {id}: {error}"
+                );
+            }
             (imported, None)
         }
         InstallMode::UpdatePack => {

@@ -75,6 +75,7 @@ cloudflare/curseforge-proxy/ CurseForge proxy that holds the API key (Cloudflare
 - Shell mode is on for a server while the SSH account may run commands. Monolith asks the host, and asks again when a command is refused. Without it every other feature works as before.
 - It gives start, stop and restart, the host terminal, and a `start.sh` next to an installed jar. Monolith runs nothing else on the host.
 - "Install modpack" on a server starts from scratch. The server must be stopped, a backup is saved first, and everything is deleted except the settings, the operator, whitelist and ban lists, and `.monolith`. Updating a linked pack only replaces the content that came with it.
+- A fresh install turns RCON on with a random password in `server.properties`, so the console and the stop button work without a setup step. A password that is already set is left alone.
 
 ## Build and check
 
