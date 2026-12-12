@@ -118,6 +118,27 @@ pub enum Outcome {
     Superseded,
 }
 
+/// What a person changed on an item, so that a review can say what stays.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum YourChangeField {
+    Enabled,
+    Side,
+    Version,
+    Setting,
+}
+
+/// One value that a person changed and that the update leaves changed unless
+/// they choose the modpack's value. `theirs` is what the modpack would give.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct YourChange {
+    pub field: YourChangeField,
+    pub name: Option<String>,
+    pub base: DisplayValue,
+    pub theirs: DisplayValue,
+    pub mine: DisplayValue,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlanItem {
     pub id: String,
@@ -133,6 +154,24 @@ pub struct PlanItem {
     pub outcome: Outcome,
     pub record_id: Option<String>,
     pub dependency: bool,
+    /// The choice that switches this item between the user's change and the
+    /// modpack's value. Only items with a modpack value to take have one.
+    #[serde(default)]
+    pub choice_id: Option<ConflictId>,
+    #[serde(default)]
+    pub your_changes: Vec<YourChange>,
+}
+
+impl PlanItem {
+    pub fn with_choice(mut self, id: ConflictId) -> Self {
+        self.choice_id = Some(id);
+        self
+    }
+
+    pub fn with_your_changes(mut self, changes: Vec<YourChange>) -> Self {
+        self.your_changes = changes;
+        self
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

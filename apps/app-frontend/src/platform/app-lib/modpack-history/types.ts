@@ -130,6 +130,16 @@ export type PlanOutcome =
 	| 'your_removal_kept'
 	| 'superseded'
 
+export type PlanYourChangeField = 'enabled' | 'side' | 'version' | 'setting'
+
+export interface PlanYourChange {
+	field: PlanYourChangeField
+	name: string | null
+	base: PlanDisplayValue
+	theirs: PlanDisplayValue
+	mine: PlanDisplayValue
+}
+
 export interface PlanItem {
 	id: string
 	area: RecordArea
@@ -144,6 +154,9 @@ export interface PlanItem {
 	outcome: PlanOutcome
 	record_id: string | null
 	dependency: boolean
+	/** Set when the item can switch between the user's change and the modpack's value. */
+	choice_id: string | null
+	your_changes: PlanYourChange[]
 }
 
 export interface PlanConflict {

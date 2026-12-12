@@ -80,15 +80,46 @@ fn content_pack_updates_and_the_user_flags_stay() {
 }
 
 #[test]
-fn content_the_packs_version_replaces_a_version_the_user_changed() {
+fn content_a_version_both_changed_is_a_conflict_that_keeps_the_users() {
     let plan = run(
         &snapshot(&[mod_item("a", "1")], &[]),
         &snapshot(&[mod_item("a", "2")], &[]),
         &mine_of(&[mod_item("a", "3")], &[]),
     );
-    assert!(plan.conflicts.is_empty());
+    assert_eq!(plan.conflicts.len(), 1);
+    let conflict = &plan.conflicts[0];
+    assert_eq!(conflict.key_path.as_deref(), Some("version"));
+    assert_eq!(conflict.label, "a.jar");
+    assert_eq!(conflict.base.text.as_deref(), Some("1"));
+    assert_eq!(conflict.theirs.text.as_deref(), Some("2"));
+    assert_eq!(conflict.mine.text.as_deref(), Some("3"));
+    assert_eq!(result_version(&plan, "a").as_deref(), Some("3"));
+    assert!(plan.applied.is_empty());
+}
+
+#[test]
+fn content_a_version_conflict_follows_the_choice_for_the_packs() {
+    let base = snapshot(&[mod_item("a", "1")], &[]);
+    let theirs = snapshot(&[mod_item("a", "2")], &[]);
+    let mine = mine_of(&[mod_item("a", "3")], &[]);
+    let first = run(&base, &theirs, &mine);
+    let mut choices = Choices::new();
+    choices.insert(first.conflicts[0].id.clone(), Choice::Theirs);
+    let plan = plan_merge(&base, &theirs, &mine, &choices);
+    assert_eq!(plan.conflicts.len(), 1);
     assert_eq!(result_version(&plan, "a").as_deref(), Some("2"));
     assert_eq!(outcomes(&plan.applied), [Outcome::PackUpdated]);
+}
+
+#[test]
+fn content_a_version_only_the_user_changed_stays() {
+    let plan = run(
+        &snapshot(&[mod_item("a", "1")], &[]),
+        &snapshot(&[mod_item("a", "1")], &[]),
+        &mine_of(&[mod_item("a", "3")], &[]),
+    );
+    assert!(plan.conflicts.is_empty());
+    assert_eq!(result_version(&plan, "a").as_deref(), Some("3"));
 }
 
 #[test]
@@ -223,6 +254,7 @@ fn content_side_conflict_defaults_to_mine() {
         &mine_of(&[mine], &[]),
     );
     assert_eq!(plan.conflicts.len(), 1);
+    assert_eq!(plan.conflicts[0].key_path.as_deref(), Some("side"));
     assert_eq!(plan.conflicts[0].mine.text.as_deref(), Some("client"));
     assert_eq!(
         plan.content[&id_of("a")].clone().unwrap().side,
@@ -685,4 +717,188 @@ fn content_a_manual_download_the_user_supplied_is_pack_content_not_an_addition()
     assert!(plan.kept.is_empty());
     assert_eq!(outcomes(&plan.applied), [Outcome::PackRemoved]);
     assert_eq!(plan.content[&id_of("m")], None);
+}
+
+fn take_theirs(item: &PlanItem) -> Choices {
+    let mut choices = Choices::new();
+    choices.insert(
+        item.choice_id
+            .clone()
+            .expect("the item offers the modpack's value"),
+        Choice::Theirs,
+    );
+    choices
+}
+
+#[test]
+fn kept_a_user_removal_offers_the_pack_item_and_defaults_to_keeping_it_removed()
+{
+    let base = snapshot(&[mod_item("a", "1")], &[]);
+    let theirs = snapshot(&[mod_item("a", "2")], &[]);
+    let mine = mine_of(&[], &[]);
+    let plan = run(&base, &theirs, &mine);
+    assert_eq!(plan.content[&id_of("a")], None);
+    let item = &plan.kept[0];
+    assert_eq!(item.kind, PlanItemKind::Record(RecordKind::ContentRemoved));
+    assert_eq!(item.choice_id, Some(keep_choice_id(&item.target_key)));
+
+    let chosen = plan_merge(&base, &theirs, &mine, &take_theirs(item));
+    assert_eq!(result_version(&chosen, "a").as_deref(), Some("2"));
+    assert!(chosen.kept.is_empty());
+    assert_eq!(outcomes(&chosen.applied), [Outcome::PackAdded]);
+    assert_eq!(chosen.applied[0].choice_id, item.choice_id);
+}
+
+#[test]
+fn kept_flags_the_user_changed_are_listed_and_taking_the_packs_resets_them() {
+    let mut changed = mod_item("a", "1");
+    changed.enabled = false;
+    changed.side = Side::Client;
+    let base = snapshot(&[mod_item("a", "1")], &[]);
+    let theirs = snapshot(&[mod_item("a", "2")], &[]);
+    let mine = mine_of(&[changed], &[]);
+    let plan = run(&base, &theirs, &mine);
+    assert_eq!(outcomes(&plan.applied), [Outcome::YourChangeReapplied]);
+    let item = &plan.applied[0];
+    let fields: Vec<YourChangeField> = item
+        .your_changes
+        .iter()
+        .map(|change| change.field)
+        .collect();
+    assert_eq!(fields, [YourChangeField::Enabled, YourChangeField::Side]);
+    assert_eq!(item.your_changes[0].mine.text.as_deref(), Some("disabled"));
+    assert_eq!(item.your_changes[0].theirs.text.as_deref(), Some("enabled"));
+    assert_eq!(item.your_changes[1].mine.text.as_deref(), Some("client"));
+    assert_eq!(item.your_changes[1].theirs.text.as_deref(), Some("both"));
+    let kept = plan.content[&id_of("a")].clone().unwrap();
+    assert!(!kept.enabled);
+    assert_eq!(kept.side, Side::Client);
+
+    let chosen = plan_merge(&base, &theirs, &mine, &take_theirs(item));
+    let result = chosen.content[&id_of("a")].clone().unwrap();
+    assert_eq!(result.version_id.as_deref(), Some("2"));
+    assert!(result.enabled);
+    assert_eq!(result.side, Side::Both);
+    assert_eq!(outcomes(&chosen.applied), [Outcome::PackUpdated]);
+}
+
+#[test]
+fn kept_a_version_the_user_chose_is_listed_and_taking_the_packs_replaces_it() {
+    let mut toggled = mod_item("a", "3");
+    toggled.enabled = false;
+    let mut theirs_item = mod_item("a", "1");
+    theirs_item.enabled = true;
+    let mut base_item = mod_item("a", "1");
+    base_item.enabled = false;
+    let base = snapshot(&[base_item], &[]);
+    let theirs = snapshot(&[theirs_item], &[]);
+    let mine = mine_of(&[toggled], &[]);
+    let plan = run(&base, &theirs, &mine);
+    let item = &plan.applied[0];
+    assert_eq!(item.outcome, Outcome::YourChangeReapplied);
+    assert_eq!(item.your_changes.len(), 1);
+    assert_eq!(item.your_changes[0].field, YourChangeField::Version);
+    assert_eq!(item.your_changes[0].mine.text.as_deref(), Some("3"));
+    assert_eq!(result_version(&plan, "a").as_deref(), Some("3"));
+
+    let chosen = plan_merge(&base, &theirs, &mine, &take_theirs(item));
+    assert_eq!(result_version(&chosen, "a").as_deref(), Some("1"));
+    assert!(chosen.content[&id_of("a")].clone().unwrap().enabled);
+}
+
+#[test]
+fn kept_a_pack_only_update_offers_no_choice() {
+    let plan = run(
+        &snapshot(&[mod_item("a", "1")], &[]),
+        &snapshot(&[mod_item("a", "2")], &[]),
+        &mine_of(&[mod_item("a", "1")], &[]),
+    );
+    assert_eq!(plan.applied[0].choice_id, None);
+    assert!(plan.applied[0].your_changes.is_empty());
+}
+
+#[test]
+fn kept_a_choice_for_a_conflicting_field_is_not_a_kept_choice() {
+    let mut changed = mod_item("a", "1");
+    changed.side = Side::Client;
+    let mut pack_side = mod_item("a", "1");
+    pack_side.side = Side::Server;
+    let plan = run(
+        &snapshot(&[mod_item("a", "1")], &[]),
+        &snapshot(&[pack_side], &[]),
+        &mine_of(&[changed], &[]),
+    );
+    assert_eq!(plan.conflicts.len(), 1);
+    assert!(plan.applied.is_empty());
+    assert!(plan.kept.is_empty());
+}
+
+#[test]
+fn kept_user_added_items_have_nothing_to_take_from_the_pack() {
+    let plan = run(
+        &snapshot(&[], &[]),
+        &snapshot(&[], &[]),
+        &mine_of(&[mod_item("mine", "1")], &[("config/own.toml", "a = 1\n")]),
+    );
+    assert_eq!(plan.kept.len(), 2);
+    assert!(plan.kept.iter().all(|item| item.choice_id.is_none()));
+}
+
+#[test]
+fn kept_a_file_the_user_edited_lists_the_settings_and_takes_the_packs_file() {
+    let path = "config/a.toml";
+    let base = snapshot(&[], &[(path, "view = 8\nfov = 70\n")]);
+    let mine = mine_of(&[], &[(path, "view = 12\nfov = 70\n")]);
+    let plan = run(&base, &base, &mine);
+    assert_eq!(resolution(&plan, path), Some(FileResolution::Keep));
+    let item = &plan.kept[0];
+    assert_eq!(item.outcome, Outcome::YourChangeKept);
+    assert_eq!(item.your_changes.len(), 1);
+    let change = &item.your_changes[0];
+    assert_eq!(change.field, YourChangeField::Setting);
+    assert_eq!(change.name.as_deref(), Some("view"));
+    assert_eq!(change.base.text.as_deref(), Some("8"));
+    assert_eq!(change.mine.text.as_deref(), Some("12"));
+
+    let chosen = plan_merge(&base, &base, &mine, &take_theirs(item));
+    assert_eq!(resolution(&chosen, path), Some(FileResolution::Pack));
+    assert!(chosen.kept.is_empty());
+    assert_eq!(outcomes(&chosen.applied), [Outcome::PackUpdated]);
+}
+
+#[test]
+fn kept_a_secret_setting_the_user_changed_stays_masked() {
+    let path = "server.properties";
+    let base = snapshot(&[], &[(path, "rcon.password=a\nport=1\n")]);
+    let mine = mine_of(&[], &[(path, "rcon.password=secret\nport=1\n")]);
+    let plan = run(&base, &base, &mine);
+    let change = &plan.kept[0].your_changes[0];
+    assert!(change.base.masked && change.mine.masked);
+    assert!(!format!("{change:?}").contains("secret"));
+}
+
+#[test]
+fn kept_a_file_the_user_removed_comes_back_when_the_packs_is_taken() {
+    let path = "config/a.toml";
+    let base = snapshot(&[], &[(path, "a = 1\n")]);
+    let mine = mine_of(&[], &[]);
+    let plan = run(&base, &base, &mine);
+    let item = &plan.kept[0];
+    assert_eq!(item.outcome, Outcome::YourRemovalKept);
+
+    let chosen = plan_merge(&base, &base, &mine, &take_theirs(item));
+    assert_eq!(resolution(&chosen, path), Some(FileResolution::Pack));
+    assert_eq!(outcomes(&chosen.applied), [Outcome::PackAdded]);
+}
+
+#[test]
+fn kept_a_generated_file_has_no_pack_file_to_take() {
+    let mut generated = FileItem::from_text("a = 1\n");
+    generated.origin = crate::modpack_history::model::FileOrigin::Generated;
+    let mut base = snapshot(&[], &[]);
+    base.insert_file("config/gen.toml", generated);
+    let mine = mine_of(&[], &[("config/gen.toml", "a = 2\n")]);
+    let plan = run(&base, &snapshot(&[], &[]), &mine);
+    assert_eq!(outcomes(&plan.kept), [Outcome::YourChangeKept]);
+    assert_eq!(plan.kept[0].choice_id, None);
 }

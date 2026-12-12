@@ -5,7 +5,7 @@ use super::model::{
 use super::plan::{
     Choice, Choices, Conflict, ConflictId, DisplayValue, FileResolution,
     MergePlan, NotApplicable, Outcome, PackChange, PlanItem, PlanItemKind,
-    PlatformChange, PreviewWarning,
+    PlatformChange, PreviewWarning, YourChange, YourChangeField,
 };
 use super::text::ConfigFormat;
 use super::text::diff3::{Pick, merge3};
@@ -33,6 +33,15 @@ fn scalar<T: PartialEq + Copy>(base: T, theirs: T, mine: T) -> Scalar<T> {
 pub fn conflict_id(target_key: &str, index: usize) -> ConflictId {
     ConflictId(sha1_hex(&format!("{target_key}:{index}")))
 }
+
+/// The id of the choice between the user's change and the modpack's value for
+/// an item that the update would otherwise leave as the user changed it. It
+/// cannot collide with the id of a conflict, whose index is a small number.
+pub fn keep_choice_id(target_key: &str) -> ConflictId {
+    conflict_id(target_key, usize::MAX)
+}
+
+const MAX_SHOWN_SETTINGS: usize = 100;
 
 pub fn plan_merge(
     base: &Snapshot,
@@ -93,12 +102,51 @@ impl ItemSpec {
             outcome: self.outcome,
             record_id: None,
             dependency: self.dependency,
+            choice_id: None,
+            your_changes: Vec::new(),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum ConflictField {
+    Side,
+    Version,
+}
+
+impl ConflictField {
+    fn index(self) -> usize {
+        match self {
+            Self::Side => 0,
+            Self::Version => 1,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Side => "side",
+            Self::Version => "version",
         }
     }
 }
 
 fn version_display(item: Option<&ContentItem>) -> Option<DisplayValue> {
     item.map(|item| DisplayValue::optional(item.version_text().as_deref()))
+}
+
+fn enabled_name(enabled: bool) -> &'static str {
+    if enabled { "enabled" } else { "disabled" }
+}
+
+fn flag_change(field: YourChangeField, values: [&str; 3]) -> YourChange {
+    let [base, theirs, mine] = values.map(DisplayValue::text);
+    YourChange {
+        field,
+        name: None,
+        base,
+        theirs,
+        mine,
+    }
 }
 
 fn state_matches(a: &ContentItem, b: &ContentItem) -> bool {
@@ -239,19 +287,45 @@ impl Builder<'_> {
                 self.plan.applied.push(item);
             }
             (Some(b), None, Some(m)) => self.removed_by_pack(id, b, m),
-            (Some(b), Some(t), None) => {
-                self.plan.content.insert(id.clone(), None);
-                let item = self.content_spec(
-                    id,
-                    b,
-                    PlanItemKind::Record(RecordKind::ContentRemoved),
-                    Outcome::YourRemovalKept,
-                    [Some(b), Some(t), None],
-                );
-                self.plan.kept.push(item);
-            }
+            (Some(b), Some(t), None) => self.removed_by_user(id, b, t),
             (Some(b), Some(t), Some(m)) => self.existing_item(id, b, t, m),
         }
+    }
+
+    /// The user removed an item that the modpack still has. It stays removed
+    /// unless they choose the modpack's item, which brings it back.
+    fn removed_by_user(
+        &mut self,
+        id: &ContentId,
+        b: &ContentItem,
+        t: &ContentItem,
+    ) {
+        let choice_id = keep_choice_id(&id.target_key());
+        if self.choice(&choice_id) == Choice::Theirs {
+            self.plan.content.insert(id.clone(), Some(t.clone()));
+            let item = self
+                .content_spec(
+                    id,
+                    t,
+                    PlanItemKind::Pack(PackChange::Added),
+                    Outcome::PackAdded,
+                    [Some(b), Some(t), None],
+                )
+                .with_choice(choice_id);
+            self.plan.applied.push(item);
+            return;
+        }
+        self.plan.content.insert(id.clone(), None);
+        let item = self
+            .content_spec(
+                id,
+                b,
+                PlanItemKind::Record(RecordKind::ContentRemoved),
+                Outcome::YourRemovalKept,
+                [Some(b), Some(t), None],
+            )
+            .with_choice(choice_id);
+        self.plan.kept.push(item);
     }
 
     fn both_added(&mut self, id: &ContentId, t: &ContentItem, m: &ContentItem) {
@@ -268,30 +342,31 @@ impl Builder<'_> {
         self.plan.applied.push(item);
     }
 
-    fn side_conflict(
+    /// Records that the pack and the user both changed one field of an item
+    /// and returns the user's pick, which is their own value until they
+    /// choose the pack's. The index keeps the conflict id of each field
+    /// stable.
+    fn field_conflict(
         &mut self,
         id: &ContentId,
         reference: &ContentItem,
-        base: &ContentItem,
-        theirs: &ContentItem,
-        mine: &ContentItem,
+        field: ConflictField,
+        values: [DisplayValue; 3],
     ) -> Choice {
         let target_key = id.target_key();
-        let conflict_id = conflict_id(&target_key, 0);
-        let side = |item: &ContentItem| {
-            DisplayValue::optional(Some(item.side.as_str()))
-        };
+        let conflict_id = conflict_id(&target_key, field.index());
         let choice = self.choice(&conflict_id);
+        let [base, theirs, mine] = values;
         self.plan.conflicts.push(Conflict {
             id: conflict_id,
             area: Area::Content,
             target_key,
-            path: mine.path.clone(),
-            key_path: None,
-            label: format!("{} (side)", reference.label()),
-            base: side(base),
-            theirs: side(theirs),
-            mine: side(mine),
+            path: reference.path.clone(),
+            key_path: Some(field.name().to_owned()),
+            label: reference.label(),
+            base,
+            theirs,
+            mine,
         });
         choice
     }
@@ -338,18 +413,91 @@ impl Builder<'_> {
         m: &ContentItem,
     ) {
         let mut result = m.clone();
-        take_version(&mut result, t);
+        let mut has_conflict = false;
+        let mut yours = Vec::new();
+        let own_version = match scalar(
+            b.version_token(),
+            t.version_token(),
+            m.version_token(),
+        ) {
+            Scalar::Value(token) => {
+                let own = token != t.version_token();
+                if own {
+                    yours.push(YourChange {
+                        field: YourChangeField::Version,
+                        name: None,
+                        base: DisplayValue::optional(
+                            b.version_text().as_deref(),
+                        ),
+                        theirs: DisplayValue::optional(
+                            t.version_text().as_deref(),
+                        ),
+                        mine: DisplayValue::optional(
+                            m.version_text().as_deref(),
+                        ),
+                    });
+                }
+                own
+            }
+            Scalar::Conflict => {
+                has_conflict = true;
+                self.field_conflict(
+                    id,
+                    m,
+                    ConflictField::Version,
+                    [b, t, m].map(|item| {
+                        DisplayValue::optional(item.version_text().as_deref())
+                    }),
+                ) == Choice::Mine
+            }
+        };
+        if !own_version {
+            take_version(&mut result, t);
+        }
         if let Scalar::Value(enabled) = scalar(b.enabled, t.enabled, m.enabled)
         {
             result.enabled = enabled;
+            if enabled != t.enabled {
+                yours.push(flag_change(
+                    YourChangeField::Enabled,
+                    [b, t, m].map(|item| enabled_name(item.enabled)),
+                ));
+            }
         }
-        let mut has_conflict = false;
         match scalar(b.side, t.side, m.side) {
-            Scalar::Value(side) => result.side = side,
+            Scalar::Value(side) => {
+                result.side = side;
+                if side != t.side {
+                    yours.push(flag_change(
+                        YourChangeField::Side,
+                        [b, t, m].map(|item| item.side.as_str()),
+                    ));
+                }
+            }
             Scalar::Conflict => {
                 has_conflict = true;
-                if self.side_conflict(id, m, b, t, m) == Choice::Theirs {
+                if self.field_conflict(
+                    id,
+                    m,
+                    ConflictField::Side,
+                    [b, t, m].map(|item| {
+                        DisplayValue::optional(Some(item.side.as_str()))
+                    }),
+                ) == Choice::Theirs
+                {
                     result.side = t.side;
+                }
+            }
+        }
+
+        let choice_id = keep_choice_id(&id.target_key());
+        if !yours.is_empty() && self.choice(&choice_id) == Choice::Theirs {
+            for change in &yours {
+                match change.field {
+                    YourChangeField::Version => take_version(&mut result, t),
+                    YourChangeField::Enabled => result.enabled = t.enabled,
+                    YourChangeField::Side => result.side = t.side,
+                    YourChangeField::Setting => {}
                 }
             }
         }
@@ -363,13 +511,18 @@ impl Builder<'_> {
             } else {
                 Outcome::YourChangeReapplied
             };
-            let item = self.content_spec(
-                id,
-                t,
-                PlanItemKind::Pack(PackChange::Updated),
-                outcome,
-                [Some(b), Some(t), Some(m)],
-            );
+            let mut item = self
+                .content_spec(
+                    id,
+                    t,
+                    PlanItemKind::Pack(PackChange::Updated),
+                    outcome,
+                    [Some(b), Some(t), Some(m)],
+                )
+                .with_your_changes(yours.clone());
+            if !yours.is_empty() {
+                item = item.with_choice(choice_id);
+            }
             self.plan.applied.push(item);
             return;
         }
@@ -455,22 +608,7 @@ impl Builder<'_> {
             return;
         }
         if th == bh {
-            self.plan
-                .files
-                .insert(path.to_owned(), FileResolution::Keep);
-            let outcome = if mine.is_none() {
-                Outcome::YourRemovalKept
-            } else {
-                Outcome::YourChangeKept
-            };
-            let kind = Self::file_record_kind(base, mine);
-            let item = self.file_spec(
-                path,
-                Area::File,
-                PlanItemKind::Record(kind),
-                outcome,
-            );
-            self.plan.kept.push(item);
+            self.user_changed_file(path, base, theirs, mine);
             return;
         }
         if mh == bh {
@@ -540,6 +678,66 @@ impl Builder<'_> {
             }
             _ => {}
         }
+    }
+
+    /// The user changed a file that the modpack leaves as it was. The file
+    /// stays as they changed it unless they choose the modpack's file, which
+    /// the pack still has when it is one of its own files.
+    fn user_changed_file(
+        &mut self,
+        path: &str,
+        base: Option<&FileItem>,
+        theirs: Option<&FileItem>,
+        mine: Option<&FileItem>,
+    ) {
+        let kind = Self::file_record_kind(base, mine);
+        let from_pack = |file: Option<&FileItem>| {
+            file.is_some_and(|file| file.origin.is_pack())
+        };
+        let alternative = from_pack(base) && from_pack(theirs);
+        let choice_id =
+            alternative.then(|| keep_choice_id(&format!("file:{path}")));
+        let theirs_chosen = choice_id
+            .as_ref()
+            .is_some_and(|id| self.choice(id) == Choice::Theirs);
+        if theirs_chosen {
+            self.plan
+                .files
+                .insert(path.to_owned(), FileResolution::Pack);
+            let (change, outcome) = if mine.is_none() {
+                (PackChange::Added, Outcome::PackAdded)
+            } else {
+                (PackChange::Updated, Outcome::PackUpdated)
+            };
+            let mut item = self.file_spec(
+                path,
+                Area::File,
+                PlanItemKind::Pack(change),
+                outcome,
+            );
+            item.choice_id = choice_id;
+            self.plan.applied.push(item);
+            return;
+        }
+        self.plan
+            .files
+            .insert(path.to_owned(), FileResolution::Keep);
+        let outcome = if mine.is_none() {
+            Outcome::YourRemovalKept
+        } else {
+            Outcome::YourChangeKept
+        };
+        let mut item = self.file_spec(
+            path,
+            Area::File,
+            PlanItemKind::Record(kind),
+            outcome,
+        );
+        item.choice_id = choice_id;
+        if let (Some(base), Some(mine)) = (base, mine) {
+            item.your_changes = setting_changes(path, base, mine);
+        }
+        self.plan.kept.push(item);
     }
 
     fn both_changed_file(
@@ -770,6 +968,52 @@ impl KeyIndexes {
             mine: keys::index(format, mine)?,
         })
     }
+}
+
+/// The settings of a structured config file that the user changed, when they
+/// are few enough to list.
+fn setting_changes(
+    path: &str,
+    base: &FileItem,
+    mine: &FileItem,
+) -> Vec<YourChange> {
+    let (Some(base_text), Some(mine_text), Some(format)) = (
+        base.text.as_deref(),
+        mine.text.as_deref(),
+        ConfigFormat::detect(path),
+    ) else {
+        return Vec::new();
+    };
+    let Some(indexes) =
+        KeyIndexes::build(format, Some(base_text), base_text, mine_text)
+    else {
+        return Vec::new();
+    };
+    let before = indexes.base.values();
+    let after = indexes.mine.values();
+    let keys: BTreeSet<&String> = before.keys().chain(after.keys()).collect();
+    let changes: Vec<YourChange> = keys
+        .into_iter()
+        .filter(|key| before.get(*key) != after.get(*key))
+        .map(|key| {
+            let base =
+                DisplayValue::for_key(key, before.get(key).map(String::as_str));
+            YourChange {
+                field: YourChangeField::Setting,
+                name: Some(key.clone()),
+                theirs: base.clone(),
+                base,
+                mine: DisplayValue::for_key(
+                    key,
+                    after.get(key).map(String::as_str),
+                ),
+            }
+        })
+        .collect();
+    if changes.len() > MAX_SHOWN_SETTINGS {
+        return Vec::new();
+    }
+    changes
 }
 
 struct KeyState {

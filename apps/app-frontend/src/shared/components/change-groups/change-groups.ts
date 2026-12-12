@@ -8,6 +8,9 @@ export type ChangeChoice = 'mine' | 'theirs'
 export type ChangeKind =
 	| 'added'
 	| 'updated'
+	| 'upgraded'
+	| 'downgraded'
+	| 'conflict'
 	| 'removed'
 	| 'yours'
 	| 'kept'
@@ -30,10 +33,14 @@ export interface ChangeRow {
 	dependency: boolean
 	disabled: boolean
 	conflict: boolean
+	/** The row is not a conflict, but its change can be swapped for the other side's value. */
+	choosable?: boolean
 	reason: ConfigConflictReason | null
 	configPath: string | null
 	choiceName?: string
 	detail?: string | null
+	/** What a change to the same item is about, when an item has more than one change to choose. */
+	field?: string | null
 }
 
 export interface ChangeGroup {
@@ -43,14 +50,17 @@ export interface ChangeGroup {
 }
 
 const CHANGE_ORDER: Record<ChangeKind, number> = {
-	yours: 0,
-	added: 1,
-	updated: 2,
-	enabled: 3,
-	disabled: 4,
-	removed: 5,
-	kept: 6,
-	inapplicable: 7,
+	conflict: 0,
+	yours: 1,
+	added: 2,
+	upgraded: 3,
+	downgraded: 4,
+	updated: 5,
+	enabled: 6,
+	disabled: 7,
+	removed: 8,
+	kept: 9,
+	inapplicable: 10,
 }
 
 export const blankRow = {

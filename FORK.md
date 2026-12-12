@@ -65,6 +65,8 @@ cloudflare/curseforge-proxy/ CurseForge proxy that holds the API key (Cloudflare
 ## Modpack history
 
 - The history of an instance or a server is kept on this computer. A server also keeps a copy in `.monolith` on the server, so another computer sees it.
+- When a modpack update changes something both the pack and the user changed (the version of a mod, where it is enabled, a setting), the update modal shows what it was, the user's value and the pack's, and asks which to keep. The user's value is the default. A version only the user changed stays.
+- The change list marks a version change as an upgrade (up arrow, green) or a downgrade (down arrow, orange), judged from the version names and, when those do not say, from the direction of the pack update.
 - Before a modpack update changes a server, Monolith saves a backup of the server with the name "Before modpack update <version>". If the update fails, the backup is restored. A server with none of the files the update touches gets no backup.
 
 ## Build and check

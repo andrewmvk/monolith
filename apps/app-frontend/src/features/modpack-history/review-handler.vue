@@ -38,7 +38,7 @@
 						:key="group.id"
 						v-model="choices"
 						:group="group"
-						:theirs-label="formatMessage(messages.useDevs)"
+						:theirs-label="formatMessage(messages.useModpacks)"
 					/>
 				</div>
 				<p v-else class="m-0 px-6 text-secondary">{{ formatMessage(messages.nothingToShow) }}</p>
@@ -79,11 +79,13 @@ const noDiffs: ContentDiffItem[] = []
 
 const messages = defineMessages({
 	intro: {
-		id: 'modpack-history.review.intro',
-		defaultMessage:
-			"Your changes stay unless you choose the dev's version of something that you and the dev both changed.",
+		id: 'modpack-history.review.intro-choose',
+		defaultMessage: "Your changes stay unless you choose the modpack's version of them.",
 	},
-	useDevs: { id: 'modpack-history.review.use-devs', defaultMessage: "Use the dev's" },
+	useModpacks: {
+		id: 'modpack-history.review.use-modpacks',
+		defaultMessage: "Use the modpack's",
+	},
 	nothingToShow: {
 		id: 'modpack-history.review.nothing-to-show',
 		defaultMessage: 'This update does not touch anything you changed.',

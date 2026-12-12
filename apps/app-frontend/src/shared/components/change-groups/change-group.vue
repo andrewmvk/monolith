@@ -32,7 +32,7 @@
 					:items="choiceItems"
 					:neutral-items="neutralChoices"
 					:format-label="choiceLabel"
-					:aria-label="formatMessage(messages.editedFiles)"
+					:aria-label="formatMessage(hasOwnerChoices ? messages.editedFiles : messages.resolveAll)"
 					@update:model-value="setGroup"
 				/>
 			</div>
@@ -87,7 +87,12 @@
 							<span class="hidden truncate @[600px]:inline">{{ row.folder }}</span>
 						</template>
 					</span>
-					<span v-if="row.detail" class="truncate text-xs text-secondary">{{ row.detail }}</span>
+					<span
+						v-if="row.detail"
+						class="line-clamp-2 text-xs text-secondary [overflow-wrap:anywhere]"
+					>
+						{{ row.detail }}
+					</span>
 				</div>
 				<span
 					v-if="row.version"
@@ -100,7 +105,7 @@
 					<slot name="row-action" :row="row" />
 				</div>
 				<div
-					v-if="row.conflict && row.configPath"
+					v-if="(row.conflict || row.choosable) && row.configPath"
 					class="basis-full pl-8 @[560px]:basis-auto @[560px]:pl-0"
 				>
 					<SegmentedControl
@@ -150,6 +155,7 @@ const messages = defineMessages({
 			'{count, plural, one {# file needs your choice} other {# files need your choice}}',
 	},
 	editedFiles: { id: 'server-invites.config.edited-files', defaultMessage: 'Edited files:' },
+	resolveAll: { id: 'modpack-history.changes.resolve-all', defaultMessage: 'Changed by both:' },
 	keepMine: { id: 'server-invites.config.keep-mine', defaultMessage: 'Keep mine' },
 	useOwners: { id: 'server-invites.config.use-owners', defaultMessage: "Use owner's" },
 	choiceFor: { id: 'server-invites.config.choice-for', defaultMessage: 'Choice for {path}' },
@@ -234,6 +240,8 @@ const conflictPaths = computed(() =>
 	props.group.rows.flatMap((row) => (row.conflict && row.configPath ? [row.configPath] : [])),
 )
 
+const hasOwnerChoices = computed(() => props.group.rows.some((row) => row.conflict && row.reason))
+
 const groupChoice = computed<ChangeChoice | undefined>(() => {
 	const picked = conflictPaths.value.map((path) => choices.value[path] ?? 'mine')
 	if (picked.every((choice) => choice === 'mine')) return 'mine'
@@ -262,6 +270,9 @@ const conflictMarkers: Record<
 }
 
 function marker(row: ChangeRow) {
+	if (row.conflict && !row.reason) {
+		return row.field ? { text: row.field, detail: undefined, tone: 'text-orange' } : null
+	}
 	if (row.conflict) {
 		const found = conflictMarkers[row.reason ?? 'edited']
 		return {

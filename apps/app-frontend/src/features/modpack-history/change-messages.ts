@@ -38,6 +38,53 @@ export const yourChangeMessages: Record<RecordKind, MessageDescriptor> = defineM
 	},
 })
 
+export const keptMessages = defineMessages({
+	modAdded: { id: 'modpack-history.kept.mod-added', defaultMessage: 'You added this mod' },
+	modRemoved: { id: 'modpack-history.kept.mod-removed', defaultMessage: 'You removed this mod' },
+	fileAdded: { id: 'modpack-history.kept.file-added', defaultMessage: 'You added this file' },
+	fileRemoved: { id: 'modpack-history.kept.file-removed', defaultMessage: 'You removed this file' },
+	fileEdited: { id: 'modpack-history.kept.file-edited', defaultMessage: 'You edited this file' },
+	disabled: { id: 'modpack-history.kept.disabled', defaultMessage: 'You disabled it' },
+	enabled: { id: 'modpack-history.kept.enabled', defaultMessage: 'You enabled it' },
+	side: {
+		id: 'modpack-history.kept.side',
+		defaultMessage: 'You changed it to run on {side}',
+	},
+	versionBoth: {
+		id: 'modpack-history.kept.version-both',
+		defaultMessage: 'You kept version {mine} (the modpack has {theirs})',
+	},
+	versionMine: {
+		id: 'modpack-history.kept.version-mine',
+		defaultMessage: 'You kept version {mine}',
+	},
+	versionChanged: {
+		id: 'modpack-history.kept.version-changed',
+		defaultMessage: 'You changed its version',
+	},
+	settingOne: {
+		id: 'modpack-history.kept.setting-one',
+		defaultMessage: 'You changed {name}: {before} → {after}',
+	},
+	settingOneHidden: {
+		id: 'modpack-history.kept.setting-one-hidden',
+		defaultMessage: 'You changed {name}',
+	},
+	settingFew: { id: 'modpack-history.kept.setting-few', defaultMessage: 'You changed {names}' },
+	settingMany: {
+		id: 'modpack-history.kept.setting-many',
+		defaultMessage: 'You changed {count} settings',
+	},
+	packStillHasIt: {
+		id: 'modpack-history.kept.pack-still-has-it',
+		defaultMessage: 'The modpack still includes it',
+	},
+	packUpdatesIt: {
+		id: 'modpack-history.kept.pack-updates-it',
+		defaultMessage: 'The modpack also updates it to {version}',
+	},
+})
+
 export const valueMessages = defineMessages({
 	change: { id: 'modpack-history.value.change', defaultMessage: '{before} → {after}' },
 	notSet: { id: 'modpack-history.value.not-set', defaultMessage: 'not set' },
@@ -49,10 +96,12 @@ export const valueMessages = defineMessages({
 	server: { id: 'modpack-history.value.side-server', defaultMessage: 'server' },
 	client: { id: 'modpack-history.value.side-client', defaultMessage: 'players' },
 	both: { id: 'modpack-history.value.side-both', defaultMessage: 'both' },
-	conflict: {
-		id: 'modpack-history.value.conflict',
-		defaultMessage: "Yours: {mine} · The dev's: {theirs}",
+	compare: {
+		id: 'modpack-history.value.compare',
+		defaultMessage: "Was: {base} · Yours: {mine} · The modpack's: {theirs}",
 	},
+	fieldVersion: { id: 'modpack-history.value.field-version', defaultMessage: 'Version' },
+	fieldSide: { id: 'modpack-history.value.field-side', defaultMessage: 'Enabled for' },
 	conflictHidden: {
 		id: 'modpack-history.value.conflict-hidden',
 		defaultMessage: 'The values are hidden',

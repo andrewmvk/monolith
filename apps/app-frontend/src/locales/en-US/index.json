@@ -5492,8 +5492,14 @@
   "modpack-history.change.file-removed": {
     "message": "You removed it"
   },
+  "modpack-history.changes.change-conflict": {
+    "message": "Changed by both"
+  },
   "modpack-history.changes.change-disabled": {
     "message": "Disabled"
+  },
+  "modpack-history.changes.change-downgraded": {
+    "message": "Downgraded"
   },
   "modpack-history.changes.change-enabled": {
     "message": "Enabled"
@@ -5501,8 +5507,14 @@
   "modpack-history.changes.change-inapplicable": {
     "message": "Does not apply"
   },
+  "modpack-history.changes.change-upgraded": {
+    "message": "Upgraded"
+  },
   "modpack-history.changes.group.inapplicable": {
     "message": "Your changes that do not apply"
+  },
+  "modpack-history.changes.resolve-all": {
+    "message": "Changed by both:"
   },
   "modpack-history.content.all-content": {
     "message": "All content"
@@ -5543,11 +5555,62 @@
   "modpack-history.instance.updated-title": {
     "message": "Modpack updated"
   },
+  "modpack-history.kept.disabled": {
+    "message": "You disabled it"
+  },
+  "modpack-history.kept.enabled": {
+    "message": "You enabled it"
+  },
+  "modpack-history.kept.file-added": {
+    "message": "You added this file"
+  },
+  "modpack-history.kept.file-edited": {
+    "message": "You edited this file"
+  },
+  "modpack-history.kept.file-removed": {
+    "message": "You removed this file"
+  },
+  "modpack-history.kept.mod-added": {
+    "message": "You added this mod"
+  },
+  "modpack-history.kept.mod-removed": {
+    "message": "You removed this mod"
+  },
+  "modpack-history.kept.pack-still-has-it": {
+    "message": "The modpack still includes it"
+  },
+  "modpack-history.kept.pack-updates-it": {
+    "message": "The modpack also updates it to {version}"
+  },
+  "modpack-history.kept.setting-few": {
+    "message": "You changed {names}"
+  },
+  "modpack-history.kept.setting-many": {
+    "message": "You changed {count} settings"
+  },
+  "modpack-history.kept.setting-one": {
+    "message": "You changed {name}: {before} → {after}"
+  },
+  "modpack-history.kept.setting-one-hidden": {
+    "message": "You changed {name}"
+  },
+  "modpack-history.kept.side": {
+    "message": "You changed it to run on {side}"
+  },
+  "modpack-history.kept.version-both": {
+    "message": "You kept version {mine} (the modpack has {theirs})"
+  },
+  "modpack-history.kept.version-changed": {
+    "message": "You changed its version"
+  },
+  "modpack-history.kept.version-mine": {
+    "message": "You kept version {mine}"
+  },
   "modpack-history.pack-change.tooltip": {
     "message": "Changed from the modpack: {changes}"
   },
-  "modpack-history.review.intro": {
-    "message": "Your changes stay unless you choose the dev's version of something that you and the dev both changed."
+  "modpack-history.review.intro-choose": {
+    "message": "Your changes stay unless you choose the modpack's version of them."
   },
   "modpack-history.review.nothing-to-show": {
     "message": "This update does not touch anything you changed."
@@ -5555,8 +5618,8 @@
   "modpack-history.review.preview-failed": {
     "message": "Could not compare your changes with the update"
   },
-  "modpack-history.review.use-devs": {
-    "message": "Use the dev's"
+  "modpack-history.review.use-modpacks": {
+    "message": "Use the modpack's"
   },
   "modpack-history.review.warning.baseline-rebuilt": {
     "message": "Monolith rebuilt the original modpack from its download, so everything that differs from it counts as your change."
@@ -5696,11 +5759,17 @@
   "modpack-history.value.change": {
     "message": "{before} → {after}"
   },
-  "modpack-history.value.conflict": {
-    "message": "Yours: {mine} · The dev's: {theirs}"
+  "modpack-history.value.compare": {
+    "message": "Was: {base} · Yours: {mine} · The modpack's: {theirs}"
   },
   "modpack-history.value.conflict-hidden": {
     "message": "The values are hidden"
+  },
+  "modpack-history.value.field-side": {
+    "message": "Enabled for"
+  },
+  "modpack-history.value.field-version": {
+    "message": "Version"
   },
   "modpack-history.value.hidden": {
     "message": "changed"

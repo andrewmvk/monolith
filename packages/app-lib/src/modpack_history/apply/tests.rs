@@ -90,10 +90,7 @@ fn server_steps_follow_each_row_of_the_merge_table() {
 
     let imported: Vec<&str> =
         steps.import_content.iter().map(String::as_str).collect();
-    assert_eq!(
-        imported,
-        ["mods/A.jar", "mods/B.jar", "mods/C.jar", "mods/F.jar"]
-    );
+    assert_eq!(imported, ["mods/A.jar", "mods/B.jar", "mods/F.jar"]);
     assert_eq!(steps.remove_content, ["mods/E.jar"]);
     assert_eq!(
         steps.flags,
@@ -105,10 +102,7 @@ fn server_steps_follow_each_row_of_the_merge_table() {
     );
     let pack_content: Vec<&str> =
         steps.pack_content.iter().map(String::as_str).collect();
-    assert_eq!(
-        pack_content,
-        ["mods/A.jar", "mods/B.jar", "mods/C.jar", "mods/F.jar"]
-    );
+    assert_eq!(pack_content, ["mods/A.jar", "mods/B.jar", "mods/F.jar"]);
     assert!(
         !steps
             .remove_content
@@ -139,13 +133,33 @@ fn a_side_conflict_keeps_the_users_side_unless_the_devs_is_chosen() {
 }
 
 #[test]
-fn the_packs_version_replaces_a_version_the_user_changed() {
+fn a_version_only_the_user_changed_stays() {
     let base = snapshot(vec![content("C", "v1")], &[]);
     let theirs = snapshot(vec![content("C", "v1")], &[]);
     let mine = mine_of(vec![content("C", "v9")], &[]);
     let plan = plan_merge(&base, &theirs, &mine, &Choices::new());
     assert!(plan.conflicts.is_empty());
     let steps = server_steps(&plan, &theirs, &mine);
+    assert!(steps.import_content.is_empty());
+}
+
+#[test]
+fn a_version_both_changed_keeps_the_users_unless_the_packs_is_chosen() {
+    let base = snapshot(vec![content("C", "v1")], &[]);
+    let theirs = snapshot(vec![content("C", "v2")], &[]);
+    let mine = mine_of(vec![content("C", "v9")], &[]);
+    let plan = plan_merge(&base, &theirs, &mine, &Choices::new());
+    assert_eq!(plan.conflicts.len(), 1);
+    assert!(
+        server_steps(&plan, &theirs, &mine)
+            .import_content
+            .is_empty()
+    );
+
+    let mut choices = Choices::new();
+    choices.insert(plan.conflicts[0].id.clone(), Choice::Theirs);
+    let chosen = plan_merge(&base, &theirs, &mine, &choices);
+    let steps = server_steps(&chosen, &theirs, &mine);
     assert!(steps.import_content.contains("mods/C.jar"));
 }
 
@@ -382,4 +396,71 @@ async fn a_file_that_nothing_has_a_copy_of_is_reported() {
     .unwrap();
     assert_eq!(missing, ["config/lost.bin"]);
     assert_eq!(workspace.file_bytes("config/lost.bin").unwrap(), b"pack");
+}
+
+fn choosing_the_packs_for_every_kept_item(plan: &MergePlan) -> Choices {
+    plan.applied
+        .iter()
+        .chain(&plan.kept)
+        .filter_map(|item| item.choice_id.clone())
+        .map(|id| (id, Choice::Theirs))
+        .collect()
+}
+
+#[test]
+fn instance_steps_let_the_pack_win_for_the_items_the_user_gave_up() {
+    let (base, theirs, mine) = instance_fixture();
+    let plan = plan_merge(&base, &theirs, &mine, &Choices::new());
+    let choices = choosing_the_packs_for_every_kept_item(&plan);
+    assert_eq!(choices.len(), 4);
+    let chosen = plan_merge(&base, &theirs, &mine, &choices);
+    let steps = instance_steps(&chosen, &base, &theirs, &mine);
+
+    assert!(steps.restore_files.is_empty());
+    assert!(steps.delete_files.is_empty());
+    assert!(!steps.content.iter().any(
+        |op| matches!(op, ContentOp::Remove { path } if path == "mods/C.jar")
+    ));
+    assert!(!steps.content.iter().any(|op| matches!(
+        op,
+        ContentOp::SetEnabled { path, .. } if path == "mods/A.jar"
+    )));
+}
+
+#[test]
+fn server_steps_bring_back_what_the_user_removed_when_the_packs_is_chosen() {
+    let base =
+        snapshot(vec![content("A", "v1")], &[("config/a.toml", "a = 1\n")]);
+    let theirs = base.clone();
+    let mine = mine_of(vec![], &[]);
+    let plan = plan_merge(&base, &theirs, &mine, &Choices::new());
+    let kept = server_steps(&plan, &theirs, &mine);
+    assert!(kept.import_content.is_empty());
+    assert!(kept.import_files.is_empty());
+
+    let choices = choosing_the_packs_for_every_kept_item(&plan);
+    assert_eq!(choices.len(), 2);
+    let chosen = plan_merge(&base, &theirs, &mine, &choices);
+    let steps = server_steps(&chosen, &theirs, &mine);
+    let imported: Vec<&str> =
+        steps.import_content.iter().map(String::as_str).collect();
+    assert_eq!(imported, ["mods/A.jar"]);
+    let files: Vec<&str> =
+        steps.import_files.iter().map(String::as_str).collect();
+    assert_eq!(files, ["config/a.toml"]);
+}
+
+#[test]
+fn server_steps_reset_the_flags_the_user_changed_when_the_packs_is_chosen() {
+    let base = snapshot(vec![content("A", "v1")], &[]);
+    let theirs = snapshot(vec![content("A", "v2")], &[]);
+    let mine = mine_of(vec![disabled(content("A", "v1"))], &[]);
+    let plan = plan_merge(&base, &theirs, &mine, &Choices::new());
+    assert_eq!(server_steps(&plan, &theirs, &mine).flags.len(), 1);
+
+    let choices = choosing_the_packs_for_every_kept_item(&plan);
+    let chosen = plan_merge(&base, &theirs, &mine, &choices);
+    let steps = server_steps(&chosen, &theirs, &mine);
+    assert!(steps.flags.is_empty());
+    assert!(steps.import_content.contains("mods/A.jar"));
 }
