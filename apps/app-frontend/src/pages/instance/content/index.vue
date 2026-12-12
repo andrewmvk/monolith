@@ -601,7 +601,7 @@ function canToggleContent(item: ContentItem) {
 }
 
 function canChangeContentVersion(item: ContentItem) {
-	return canMutateContent(item) && !item.locked
+	return canMutateContent(item) && !item.locked && !inviteLocked.isLocked(item)
 }
 
 async function reconcileSharedInstancePublishState() {

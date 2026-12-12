@@ -495,7 +495,7 @@ const installTooltip = computed(() => {
 				class="flex w-9 shrink-0 items-center justify-center"
 			>
 				<IconButton
-					v-if="locked"
+					v-if="locked && !required"
 					v-tooltip="formatMessage(messages.frozen)"
 					type="quiet"
 					:label="formatMessage(messages.frozen)"
