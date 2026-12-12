@@ -7,9 +7,9 @@ import Admonition from '#ui/components/base/Admonition.vue'
 import { Button, IconButton } from '#ui/components/base/buttons'
 import Combobox, { type ComboboxOption } from '#ui/components/base/Combobox.vue'
 import Input from '#ui/components/base/inputs/Input.vue'
-import LoadingIndicator from '#ui/components/base/LoadingIndicator.vue'
 import NavTabs from '#ui/components/base/NavTabs.vue'
 import Pagination from '#ui/components/base/Pagination.vue'
+import ProjectCardSkeleton from '#ui/components/project/card/ProjectCard.Skeleton.vue'
 import ProjectCard from '#ui/components/project/card/ProjectCard.vue'
 import ProjectCardList from '#ui/components/project/ProjectCardList.vue'
 import SearchFilterControl from '#ui/components/search/SearchFilterControl.vue'
@@ -29,6 +29,9 @@ import type { CardAction } from './types'
 
 const ctx = injectBrowseManager()
 const { formatMessage } = useVIntl()
+/** Enough placeholders to fill the first screen without rendering a whole page of them. */
+const skeletonCount = computed(() => Math.max(3, Math.min(ctx.maxResults.value, 8)))
+
 const lockedMessages = computed(() => toValue(ctx.lockedFilterMessages))
 const stickyInstallHeaderRef = ref<HTMLElement | null>(null)
 const { isStuck: isInstallHeaderStuck } = useStickyObserver(
@@ -296,9 +299,20 @@ function getProjectCardTags(result: Labrinth.Search.v3.ResultSearchProject, disp
 	/>
 
 	<div class="search mt-1 [overflow-anchor:none]">
-		<section v-if="ctx.loading.value" class="offline">
-			<component :is="ctx.loadingComponent ?? LoadingIndicator" />
+		<section v-if="ctx.loadingComponent && ctx.loading.value" class="offline">
+			<component :is="ctx.loadingComponent" />
 		</section>
+		<ProjectCardList
+			v-else-if="ctx.resultsPending.value"
+			:layout="ctx.effectiveLayout.value"
+			aria-busy="true"
+		>
+			<ProjectCardSkeleton
+				v-for="n in skeletonCount"
+				:key="n"
+				:layout="ctx.effectiveLayout.value === 'list' ? 'list' : 'grid'"
+			/>
+		</ProjectCardList>
 		<section v-else-if="ctx.offline?.value && ctx.totalHits.value === 0" class="offline">
 			{{ formatMessage(messages.offline) }}
 		</section>

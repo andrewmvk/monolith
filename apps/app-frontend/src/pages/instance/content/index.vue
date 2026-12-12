@@ -1,5 +1,8 @@
 <template>
 	<ReadyTransition :pending="loading">
+		<template #skeleton>
+			<ContentPageSkeleton :managed-content="!!managedContent" />
+		</template>
 		<ContentPageLayout :highlighted-item-id="highlightedItemId">
 			<template #itemTitleBadges="{ item }">
 				<PackChangeBadge :kinds="packChangesOf(item.id)" />
@@ -104,6 +107,7 @@ import {
 	ContentCardLayout as ContentPageLayout,
 	type ContentItem,
 	type ContentOwner,
+	ContentPageSkeleton,
 	ContentUpdaterModal,
 	dedupeManagedContentItems,
 	defineMessages,

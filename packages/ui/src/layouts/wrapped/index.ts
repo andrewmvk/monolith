@@ -4,6 +4,7 @@ export { default as ServersManagePlayPage } from './hosting/manage/[id]/play/pla
 export { default as ServerPlayCard } from './hosting/manage/[id]/play/ServerPlayCard.vue'
 export { default as BackupHistoryTable } from './hosting/manage/backups/history-table.vue'
 export { default as ServersManageBackupsPage } from './hosting/manage/backups/index.vue'
+export { default as BackupsPageSkeleton } from './hosting/manage/backups/page.skeleton.vue'
 export { default as ServersManageContentPage } from './hosting/manage/content.vue'
 export { default as ServersManageFilesPage } from './hosting/manage/files.vue'
 export { default as ServersManagePageIndex } from './hosting/manage/index.vue'

@@ -59,6 +59,12 @@ export interface BrowseSearchState {
 
 	loading: Ref<boolean>
 	refreshing: Ref<boolean>
+	/**
+	 * True while the results on screen do not belong to the current project type and page: the
+	 * first load, or a switch to another type or page. A refresh of the same list (a filter, the
+	 * query) keeps the old results until the new ones arrive.
+	 */
+	resultsPending: ComputedRef<boolean>
 	projectHits: ShallowRef<BrowseSearchResponse['projectHits']>
 	serverHits: ShallowRef<BrowseSearchResponse['serverHits']>
 	totalHits: Ref<number>
@@ -188,6 +194,11 @@ export function useBrowseSearch(options: UseBrowseSearchOptions): BrowseSearchSt
 
 	const loading = ref(true)
 	const refreshing = ref(false)
+	const loadedResultsKey = ref<string | null>(null)
+	const resultsKey = computed(() => `${options.projectType.value}:${currentPage.value}`)
+	const resultsPending = computed(
+		() => loading.value || (refreshing.value && loadedResultsKey.value !== resultsKey.value),
+	)
 	const projectHits = shallowRef<BrowseSearchResponse['projectHits']>([])
 	const serverHits = shallowRef<BrowseSearchResponse['serverHits']>([])
 	const totalHits = ref(0)
@@ -326,6 +337,7 @@ export function useBrowseSearch(options: UseBrowseSearchOptions): BrowseSearchSt
 		}
 
 		const version = ++searchVersion
+		const requestKey = resultsKey.value
 		refreshing.value = true
 		debug('refreshSearch start', {
 			version,
@@ -358,6 +370,7 @@ export function useBrowseSearch(options: UseBrowseSearchOptions): BrowseSearchSt
 				projectHits.value = response.projectHits
 			}
 			totalHits.value = response.total_hits
+			loadedResultsKey.value = requestKey
 			debug('refreshSearch complete', {
 				version,
 				hits: response.total_hits,
@@ -448,6 +461,7 @@ export function useBrowseSearch(options: UseBrowseSearchOptions): BrowseSearchSt
 		effectiveCurrentSortType,
 		loading,
 		refreshing,
+		resultsPending,
 		projectHits,
 		serverHits,
 		totalHits,

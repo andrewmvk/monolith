@@ -62,6 +62,7 @@ import {
 	useContentSelection,
 	useContentSort,
 } from './composables'
+import ContentPageSkeleton from './ContentPage.Skeleton.vue'
 import { injectContentManager } from './providers/content-manager'
 import type { ContentActionWarning, ContentCardTableItem, ContentItem } from './types'
 
@@ -1382,6 +1383,11 @@ const confirmUnlinkModal = ref<InstanceType<typeof ConfirmUnlinkModal>>()
 				</EmptyState>
 			</template>
 		</template>
+		<ContentPageSkeleton
+			v-else
+			:managed-content="!!ctx.managedContent.value"
+			:bottom-padding="false"
+		/>
 
 		<ContentSelectionBar
 			v-if="!ctx.bulkUpdatesInBackground || bulkOperation !== 'update'"

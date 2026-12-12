@@ -14,6 +14,7 @@ export * from './play-migration'
 export { default as SaveBanner } from './SaveBanner.vue'
 export * from './server-header'
 export { default as ServerListEmpty } from './server-list-empty/ServerListEmpty.vue'
+export { default as ServerListingSkeleton } from './ServerListing.Skeleton.vue'
 export {
 	type PendingChange,
 	type SelfHostedCapabilities,

@@ -16,6 +16,7 @@ The fork is a stack of branches on top of `main`. Each branch holds one feature 
 | 4   | `feat/invites-and-updates` | Invite files, Play tab, update service, config bundle                                | `packages/app-lib/src/invite/`, `cloudflare/update-worker/`, `apps/app-frontend/src/features/server-invites/` |
 | 5   | `feat/modpack-history`     | Modpack changes, merge on update, undo                                               | `packages/app-lib/src/modpack_history/`, `apps/app-frontend/src/features/modpack-history/`                    |
 | 6   | `feat/shell-mode`          | Start, stop and restart a server, host terminal                                      | `packages/app-lib/src/ssh/` (`shell`, `process`, `terminal`), `apps/app-frontend/src/features/ssh-servers/`   |
+| 7   | `feat/skeletons`           | Loading skeletons that match the components they stand in for                        | `packages/ui/src/components/base/Skeleton.vue`, the `*.Skeleton.vue` files next to the components             |
 
 ## Layout
 
@@ -76,6 +77,14 @@ cloudflare/curseforge-proxy/ CurseForge proxy that holds the API key (Cloudflare
 - It gives start, stop and restart, the host terminal, and a `start.sh` next to an installed jar. Monolith runs nothing else on the host.
 - "Install modpack" on a server starts from scratch. The server must be stopped, a backup is saved first, and everything is deleted except the settings, the operator, whitelist and ban lists, and `.monolith`. Updating a linked pack only replaces the content that came with it.
 - A fresh install turns RCON on with a random password in `server.properties`, so the console and the stop button work without a setup step. A password that is already set is left alone.
+
+## Skeletons
+
+- Every component that fetches data has a skeleton next to it: `ProjectCard.vue` and `ProjectCard.Skeleton.vue` in `packages/ui` (PascalCase folders), `history-table.vue` and `history-table.skeleton.vue` in kebab-case folders.
+- The skeleton has the shape of the component: the same container, grid, paddings and block sizes. What both need (grid CSS, column definitions, surface classes) lives in one file that both import, so a change reaches both. Examples: `project-card-layout.css`, `history-columns.ts`.
+- Blocks are `Skeleton` (`shape` is `rounded`, `pill`, `circle` or `square`). Avatars use `<Avatar skeleton />` to keep their own shape. Tables use `TableSkeleton` with the columns of the real table.
+- Pages show a skeleton through the `skeleton` slot of `ReadyTransition`, which replaces the blank box while `pending` is true. A skeleton is `aria-hidden` and never takes focus.
+- The browse results show the skeleton while the first load runs and when the project type or the page changes (`resultsPending`). A new filter or query keeps the old results until the new ones arrive.
 
 ## Build and check
 

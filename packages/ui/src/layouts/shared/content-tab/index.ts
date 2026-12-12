@@ -23,6 +23,7 @@ export type {
 export { default as ContentInstallModal } from './components/modals/ContentInstallModal.vue'
 export { default as InlineBackupCreator } from './components/modals/InlineBackupCreator.vue'
 export { isClientOnlyEnvironment } from './composables/content-filtering'
+export { default as ContentPageSkeleton } from './ContentPage.Skeleton.vue'
 export { default as ContentCardLayout } from './layout.vue'
 export { default as ContentPageLayout } from './layout.vue'
 export * from './providers'

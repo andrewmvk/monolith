@@ -23,7 +23,7 @@
 		@error="onError"
 	/>
 	<span
-		v-else-if="cachedIconPending"
+		v-else-if="cachedIconPending || skeleton"
 		class="avatar shrink-0 animate-pulse"
 		:style="`--_size: ${cssSize}`"
 		:class="{ circle: circle, 'no-shadow': noShadow, raised: raised }"
@@ -96,6 +96,8 @@ const props = withDefaults(
 		raised?: boolean
 		tintBy?: string | null
 		cacheIcon?: boolean
+		/** Renders the pulsing placeholder in the avatar's own shape. */
+		skeleton?: boolean
 	}>(),
 	{
 		src: null,
@@ -109,6 +111,7 @@ const props = withDefaults(
 		raised: false,
 		tintBy: null,
 		cacheIcon: false,
+		skeleton: false,
 	},
 )
 

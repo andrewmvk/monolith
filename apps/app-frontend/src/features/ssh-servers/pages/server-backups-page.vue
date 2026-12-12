@@ -12,6 +12,9 @@
 	</div>
 
 	<ReadyTransition v-else :pending="isPending">
+		<template #skeleton>
+			<BackupsPageSkeleton />
+		</template>
 		<div class="flex flex-col gap-6">
 			<div class="grid gap-3 md:grid-cols-2">
 				<ServerStatCard
@@ -136,6 +139,7 @@ import {
 	BackupCreateModal,
 	BackupHistoryTable,
 	BackupRenameModal,
+	BackupsPageSkeleton,
 	Button,
 	commonMessages,
 	ConfirmModal,

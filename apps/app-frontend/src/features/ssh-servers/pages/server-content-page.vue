@@ -26,6 +26,9 @@
 			</template>
 		</EmptyState>
 		<ReadyTransition v-else :pending="initialLoad">
+			<template #skeleton>
+				<ContentPageSkeleton :managed-content="!!server?.modpack" :bottom-padding="false" />
+			</template>
 			<ContentPageLayout :bottom-padding="false" :highlighted-item-id="highlightedItemId">
 				<template #itemTitleBadges="{ item }">
 					<PackChangeBadge :kinds="packChangesOf(item.id)" />
@@ -102,6 +105,7 @@ import {
 	ConfirmEnvironmentModal,
 	ConfirmModal,
 	ContentPageLayout,
+	ContentPageSkeleton,
 	ContentUpdaterModal,
 	defineMessages,
 	EmptyState,

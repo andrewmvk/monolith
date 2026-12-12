@@ -232,6 +232,7 @@
 			</div>
 		</FloatingActionBar>
 	</div>
+	<FilePageSkeleton v-else />
 </template>
 
 <script setup lang="ts">
@@ -272,6 +273,7 @@ import { useFileSearch } from './composables/file-search'
 import { useFileSelection } from './composables/file-selection'
 import { useFileSorting } from './composables/file-sorting'
 import { useFileUndoRedo } from './composables/file-undo-redo'
+import FilePageSkeleton from './FilePage.Skeleton.vue'
 import { injectFileManager } from './providers/file-manager'
 import type { FileItem } from './types'
 import { breadcrumbPath, childFolderPath, pathSegments } from './utils'

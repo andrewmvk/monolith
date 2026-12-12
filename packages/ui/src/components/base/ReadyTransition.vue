@@ -1,5 +1,8 @@
 <script setup lang="ts">
 /**
+ * The `skeleton` slot is shown in place of the content while `pending` is true. Give it the
+ * component's `.Skeleton` equivalent so the page keeps its shape while it loads.
+ *
  * If `pending` is false on mount and never becomes true, the slot renders with no
  * enter transition (cache-hit fast path). After a real pending phase, transitions
  * behave as before for subsequent toggles.
@@ -70,7 +73,9 @@ onBeforeUnmount(release)
 			<div v-if="!resolvedPending" key="content" class="ready-transition-content">
 				<slot />
 			</div>
-			<div v-else key="pending" aria-hidden="true" class="ready-transition-pending" />
+			<div v-else key="pending" aria-hidden="true" class="ready-transition-pending">
+				<slot name="skeleton" />
+			</div>
 		</Transition>
 	</template>
 	<slot v-else />

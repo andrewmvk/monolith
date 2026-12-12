@@ -189,6 +189,8 @@
 </template>
 
 <script setup lang="ts">
+import './project-card-layout.css'
+
 import type { ProjectStatus } from '@modrinth/utils'
 import dayjs from 'dayjs'
 import { computed } from 'vue'
@@ -202,6 +204,7 @@ import ServerOnlinePlayers from '../server/ServerOnlinePlayers.vue'
 import ServerPing from '../server/ServerPing.vue'
 import ServerRecentPlays from '../server/ServerRecentPlays.vue'
 import ServerRegion from '../server/ServerRegion.vue'
+import { projectCardSurface } from './project-card-styles'
 import ProjectCardAuthor from './ProjectCardAuthor.vue'
 import ProjectCardDate from './ProjectCardDate.vue'
 import ProjectCardEnvironment, {
@@ -254,8 +257,7 @@ const props = defineProps<{
 	maxTags?: number
 }>()
 
-const baseCardStyle =
-	'w-full h-full border-[1px] border-solid border-surface-4 overflow-hidden bg-surface-3 rounded-2xl transition-all smart-clickable:outline-on-focus smart-clickable:highlight-on-hover'
+const baseCardStyle = `${projectCardSurface} transition-all smart-clickable:outline-on-focus smart-clickable:highlight-on-hover`
 
 const updatedDate = computed(() =>
 	props.dateUpdated ? dayjs(props.dateUpdated).toDate() : undefined,
@@ -306,102 +308,6 @@ const cssColor = computed(() => {
 
 :deep(.project-card-container) {
 	container-type: inline-size;
-}
-
-.grid-project-card-list {
-	grid-template:
-		'icon info stats stats'
-		'icon info stats stats'
-		'icon tags tags tags';
-	grid-template-columns: auto 1fr auto auto;
-}
-
-.grid-project-card-list.has-actions {
-	grid-template:
-		'icon info actions actions'
-		'icon info dummy stats'
-		'icon tags tags stats';
-	grid-template-columns: auto 1fr auto auto;
-}
-
-.grid-project-card-list__icon {
-	grid-area: icon;
-}
-
-.grid-project-card-list__info {
-	grid-area: info;
-}
-
-.grid-project-card-list__actions {
-	grid-area: actions;
-}
-
-.grid-project-card-list__stats {
-	grid-area: stats;
-}
-
-.grid-project-card-list__tags {
-	grid-area: tags;
-}
-
-@container (width < 850px) {
-	.project-card__icon {
-		--_override-size: 64px;
-	}
-
-	.grid-project-card-list {
-		grid-template:
-			'icon info stats'
-			'icon info stats'
-			'tags tags tags';
-		grid-template-columns: auto 1fr auto;
-	}
-
-	.grid-project-card-list.has-actions {
-		grid-template:
-			'icon info actions'
-			'icon info stats'
-			'tags tags stats';
-		grid-template-columns: auto 1fr auto;
-	}
-}
-
-@container (width < 550px) {
-	.project-card__icon {
-		--_override-size: 64px;
-	}
-
-	.grid-project-card-list {
-		grid-template:
-			'icon info'
-			'icon info'
-			'tags tags'
-			'stats stats';
-		grid-template-columns: auto 1fr;
-	}
-
-	.grid-project-card-list.has-actions {
-		grid-template:
-			'icon info'
-			'icon info'
-			'tags tags'
-			'stats stats'
-			'actions actions';
-		grid-template-columns: auto 1fr;
-	}
-
-	.grid-project-card-list__stats,
-	.grid-project-card-list__actions {
-		@apply items-start w-full;
-	}
-
-	.grid-project-card-list__info {
-		@apply gap-0.5;
-	}
-
-	.project-card-summary {
-		@apply text-sm;
-	}
 }
 
 /*noinspection CssUnresolvedCustomProperty*/

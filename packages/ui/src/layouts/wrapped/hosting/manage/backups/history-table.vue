@@ -191,7 +191,7 @@ import {
 } from '@modrinth/assets'
 import { computed, ref } from 'vue'
 
-import type { SortDirection, TableColumn } from '#ui/components/base'
+import type { SortDirection } from '#ui/components/base'
 import Avatar from '#ui/components/base/Avatar.vue'
 import BulletDivider from '#ui/components/base/BulletDivider.vue'
 import type { ButtonMenuOption } from '#ui/components/base/buttons'
@@ -203,6 +203,8 @@ import { useFormatDateTime } from '#ui/composables/format-date-time'
 import { useRelativeTime } from '#ui/composables/how-ago'
 import { defineMessages, useVIntl } from '#ui/composables/i18n'
 import { commonMessages } from '#ui/utils/common-messages'
+
+import { useBackupHistoryColumns } from './history-columns'
 
 type Backup = Archon.BackupsQueue.v1.BackupQueueBackup
 
@@ -243,22 +245,6 @@ const formatRelativeTime = useRelativeTime()
 const formatDateTime = useFormatDateTime({ dateStyle: 'long', timeStyle: 'short' })
 
 const messages = defineMessages({
-	nameColumn: {
-		id: 'servers.backups.history.column.name',
-		defaultMessage: 'Name',
-	},
-	createdColumn: {
-		id: 'servers.backups.history.column.created',
-		defaultMessage: 'Created',
-	},
-	createdByColumn: {
-		id: 'servers.backups.history.column.created-by',
-		defaultMessage: 'Created by',
-	},
-	sizeColumn: {
-		id: 'servers.backups.history.column.size',
-		defaultMessage: 'Size',
-	},
 	autoBadge: {
 		id: 'servers.backups.history.auto-badge',
 		defaultMessage: 'Auto',
@@ -289,34 +275,7 @@ const messages = defineMessages({
 	},
 })
 
-const columns = computed<TableColumn<'name' | 'created' | 'createdBy' | 'actions'>[]>(() => [
-	{
-		key: 'name',
-		label: formatMessage(messages.nameColumn),
-		enableSorting: true,
-		cellClass: 'pr-4',
-	},
-	{
-		key: 'created',
-		label: formatMessage(messages.createdColumn),
-		width: 'max(8rem, 20%)',
-		enableSorting: true,
-		defaultSortDirection: 'desc',
-		cellClass: 'pr-4',
-	},
-	{
-		key: 'createdBy',
-		label: formatMessage(props.sizes ? messages.sizeColumn : messages.createdByColumn),
-		width: 'max(10rem, 22%)',
-		cellClass: 'pr-4',
-	},
-	{
-		key: 'actions',
-		label: formatMessage(commonMessages.actionsLabel),
-		width: '10.5rem',
-		align: 'right',
-	},
-])
+const columns = useBackupHistoryColumns(() => !!props.sizes)
 
 const sortColumn = ref<string | undefined>('created')
 const sortDirection = ref<SortDirection>('desc')

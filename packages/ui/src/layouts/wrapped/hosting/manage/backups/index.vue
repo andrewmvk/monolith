@@ -12,6 +12,9 @@
 	</div>
 
 	<ReadyTransition v-else :pending="readyPending">
+		<template #skeleton>
+			<BackupsPageSkeleton />
+		</template>
 		<div class="flex flex-col gap-6">
 			<div class="grid gap-3 md:grid-cols-2">
 				<SlotCard
@@ -211,6 +214,7 @@ import { commonMessages } from '#ui/utils/common-messages'
 
 import DeletedBackups from './deleted-backups.vue'
 import HistoryTable from './history-table.vue'
+import BackupsPageSkeleton from './page.skeleton.vue'
 import SlotCard from './slot-card.vue'
 import { useFocusedBackup } from './use-focused-backup'
 

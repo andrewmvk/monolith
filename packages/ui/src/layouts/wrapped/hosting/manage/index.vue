@@ -133,17 +133,7 @@
 
 			<Transition name="fade" mode="out-in">
 				<div v-if="showServersListLoading" key="loading" class="flex flex-col gap-3">
-					<div
-						v-for="i in 3"
-						:key="i"
-						class="flex animate-pulse flex-row items-center gap-4 overflow-x-hidden rounded-2xl border-[1px] border-solid border-button-bg bg-bg-raised p-4"
-					>
-						<div class="size-16 rounded-xl bg-button-bg"></div>
-						<div class="flex flex-1 flex-col gap-2">
-							<div class="h-6 w-48 rounded bg-button-bg"></div>
-							<div class="h-4 w-64 rounded bg-button-bg opacity-75"></div>
-						</div>
-					</div>
+					<ServerListingSkeleton v-for="i in 3" :key="i" />
 				</div>
 
 				<div
@@ -285,6 +275,7 @@ import { Button, ButtonLink } from '#ui/components/base/buttons'
 import ServersUpgradeModalWrapper from '#ui/components/billing/ServersUpgradeModalWrapper.vue'
 import type { ServerListingOwner } from '#ui/components/servers/access'
 import MedalServerListing from '#ui/components/servers/marketing/MedalServerListing.vue'
+import ServerListingSkeleton from '#ui/components/servers/ServerListing.Skeleton.vue'
 import ServerListing, {
 	type SelfHostedServerListing,
 } from '#ui/components/servers/ServerListing.vue'
