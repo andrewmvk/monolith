@@ -435,6 +435,7 @@ function handleSort(column: ContentCardTableSortColumn) {
 					:override-file="item.overrideFile"
 					:enabled="item.enabled"
 					:locked="item.locked"
+					:required="item.required"
 					:installing="item.installing"
 					:install-progress="item.installProgress"
 					:has-update="item.hasUpdate"

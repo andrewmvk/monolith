@@ -54,6 +54,13 @@ cloudflare/curseforge-proxy/ CurseForge proxy that holds the API key (Cloudflare
 - An invite is a player-only modpack with a `monolith-server.json` entry. The CurseForge content it cannot link is listed for the players to get by hand.
 - The content revision of an invite or an update is the `revision` of the manifest on the server. An update is pending while that revision is above the one published last. Publishing with nothing changed raises the manifest revision first, so players still see the update (for example after a config file changed).
 
+## Content dependencies
+
+- Switching content off or removing it changes what has to follow, and asks first (`resolveDependencyChain`, the `getDependencyChain` hook of the content manager context, `ContentDependencyChainModal`). Content that needs it is switched off or removed with it, and content that only it needed (nothing else that is on needs it) is switched off. Switching off asks once. Removing offers to remove the content that needs it or to switch that off instead.
+- Servers take the links from `requires` of each file. Instances take them from the required dependencies of the Modrinth version of each item, so rows show the same "requires" and "required by" pills as servers.
+- On an invited instance, content that only the player runs and content the server runs do not follow each other. Content the invite locks never changes with a chain and keeps what it needs on.
+- "Skip non-essential warnings" turns the chain off.
+
 ## Build and check
 
 | Task                    | Command                                                                                                     |

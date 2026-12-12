@@ -13,6 +13,7 @@ export { default as ConfirmReinstallModal } from './components/modals/ConfirmRei
 export { default as ConfirmRepairModal } from './components/modals/ConfirmRepairModal.vue'
 export { default as ConfirmUnlinkModal } from './components/modals/ConfirmUnlinkModal.vue'
 export { default as ContentUpdaterModal } from './components/modals/content-updater-modal/index.vue'
+export { default as ContentDependencyChainModal } from './components/modals/ContentDependencyChainModal.vue'
 export { default as ContentDependencyWarningModal } from './components/modals/ContentDependencyWarningModal.vue'
 export type {
 	ContentInstallInstance,
@@ -21,11 +22,13 @@ export type {
 } from './components/modals/ContentInstallModal.vue'
 export { default as ContentInstallModal } from './components/modals/ContentInstallModal.vue'
 export { default as InlineBackupCreator } from './components/modals/InlineBackupCreator.vue'
+export { isClientOnlyEnvironment } from './composables/content-filtering'
 export { default as ContentCardLayout } from './layout.vue'
 export { default as ContentPageLayout } from './layout.vue'
 export * from './providers'
 export * from './types'
 export * from './utils/addon-environment'
+export * from './utils/dependency-chain'
 export * from './utils/enabled-for-messages'
 export * from './utils/managed-content'
 export * from './utils/update-channels'

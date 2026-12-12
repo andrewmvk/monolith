@@ -3791,12 +3791,6 @@
   "app.ssh-servers.content.change-sides-title": {
     "message": "Change where {name} is enabled"
   },
-  "app.ssh-servers.content.disable-description": {
-    "message": "Disabling content that other enabled content needs can stop that content from working or prevent the server from starting."
-  },
-  "app.ssh-servers.content.disable-title": {
-    "message": "Disable {itemType}"
-  },
   "app.ssh-servers.content.duplicate.description": {
     "message": "This looks already installed: {items}. Install it anyway?"
   },

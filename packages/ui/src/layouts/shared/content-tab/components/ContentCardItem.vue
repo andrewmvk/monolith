@@ -544,7 +544,7 @@ const installTooltip = computed(() => {
 			</div>
 
 			<Toggle
-				v-if="enabled !== undefined && !hideToggle"
+				v-if="enabled !== undefined && !hideToggle && !required"
 				v-tooltip="toggleTooltip"
 				:model-value="!isContentDisabled"
 				:disabled="isToggleDisabled"

@@ -122,11 +122,11 @@ import {
 import { computed, ref, watch } from 'vue'
 
 import { projectPagePath } from '@/features/curseforge/adapters'
+import ContentRelationsBadge from '@/shared/components/content-relations/content-relations-badge.vue'
+import ContentRelationsList from '@/shared/components/content-relations/content-relations-list.vue'
+import { useRelationText } from '@/shared/components/content-relations/use-relation-text'
+import { useRevealContentRow } from '@/shared/components/content-relations/use-reveal-content-row'
 
-import ContentRelationsBadge from '../content/content-relations-badge.vue'
-import ContentRelationsList from '../content/content-relations-list.vue'
-import { useRelationText } from '../content/use-relation-text'
-import { useRevealContentRow } from '../content/use-reveal-content-row'
 import { useSshContentManager } from '../content/use-ssh-content-manager'
 import SshConnectionProblem from '../files/connection-problem.vue'
 import { useQueryConnectionProblem } from '../use-connection-problem'

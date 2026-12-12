@@ -4,7 +4,7 @@ import { computed, type MaybeRefOrGetter, toValue } from 'vue'
 
 import { getServerInviteServerSidePaths } from '@/platform/app-lib/server-invites/commands'
 
-import { serverInviteKeys } from './queries'
+import { serverInviteKeys, serverInviteLinkQueryOptions } from './queries'
 
 function withoutDisabledSuffix(path: string) {
 	return path.replace(/\.disabled$/, '')
@@ -21,10 +21,18 @@ export function useInviteLockedContent(instanceId: MaybeRefOrGetter<string>) {
 		})),
 	)
 	const lockedPaths = computed(() => new Set(pathsQuery.data.value ?? []))
+	const linkQuery = useQuery(
+		computed(() => ({
+			...serverInviteLinkQueryOptions(toValue(instanceId)),
+			enabled: !!toValue(instanceId),
+		})),
+	)
+	/** Whether the instance was made from a server invite. */
+	const isInvite = computed(() => !!linkQuery.data.value)
 
 	function isLocked(item: ContentItem) {
 		return !!item.file_path && lockedPaths.value.has(withoutDisabledSuffix(item.file_path))
 	}
 
-	return { isLocked }
+	return { isLocked, isInvite }
 }

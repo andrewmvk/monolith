@@ -57,8 +57,8 @@
 import { FloatingMenu, useVIntl } from '@modrinth/ui'
 import { type Component, computed, nextTick, ref, useId } from 'vue'
 
-import type { RelationEntry } from './content-relations'
 import ContentRelationsList from './content-relations-list.vue'
+import type { RelationEntry } from './types'
 import { type RelationDirection, relationMessages, useRelationText } from './use-relation-text'
 
 const FOCUSABLE = 'button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'

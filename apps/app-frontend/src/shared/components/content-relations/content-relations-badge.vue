@@ -19,7 +19,7 @@
 import { LayersIcon, PackageIcon } from '@modrinth/assets'
 
 import ContentRelationPill from './content-relation-pill.vue'
-import type { ContentRelationEntries } from './content-relations'
+import type { ContentRelationEntries } from './types'
 
 defineProps<{
 	relations: ContentRelationEntries
