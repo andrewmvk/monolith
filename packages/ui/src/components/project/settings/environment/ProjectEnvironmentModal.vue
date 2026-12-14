@@ -1,7 +1,7 @@
 <template>
 	<NewModal ref="modal" :scrollable="true" max-content-height="82vh" :closable="true">
 		<template #title>
-			<span class="text-lg font-extrabold text-contrast">{{
+			<span class="text-lg font-display font-semibold text-contrast">{{
 				formatMessage(bulkEnvironment ? messages.applyToAllVersions : messages.title)
 			}}</span>
 		</template>

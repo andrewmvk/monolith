@@ -17,11 +17,7 @@ const widths = ['w-3/4', 'w-1/2', 'w-2/3', 'w-5/6']
 </script>
 
 <template>
-	<div
-		role="presentation"
-		aria-hidden="true"
-		class="overflow-hidden rounded-2xl border border-solid border-surface-4"
-	>
+	<div role="presentation" aria-hidden="true" class="overflow-hidden rounded-xl">
 		<div class="overflow-x-auto overflow-y-hidden">
 			<table
 				class="w-full table-fixed border-separate border-spacing-0 border-surface-4"

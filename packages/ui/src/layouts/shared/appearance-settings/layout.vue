@@ -33,7 +33,7 @@ const sidebarPreferenceValues = sidebarPreferences?.value
 	<div>
 		<section>
 			<div class="flex flex-col gap-1">
-				<h2 class="m-0 text-xl font-semibold text-contrast">
+				<h2 class="m-0 font-display text-xl font-semibold text-contrast">
 					{{ formatMessage(messages.colorThemeTitle) }}
 				</h2>
 				<p class="m-0 text-secondary">
@@ -77,9 +77,12 @@ const sidebarPreferenceValues = sidebarPreferences?.value
 			</AppearanceSettingRow>
 		</section>
 
-		<section v-if="projectLayouts" class="mt-8 border-0 border-t border-solid border-divider pt-6">
+		<section
+			v-if="projectLayouts"
+			class="mt-8 border-0 border-t border-solid border-surface-4 pt-6"
+		>
 			<div class="flex flex-col gap-1">
-				<h2 class="m-0 text-xl font-semibold text-contrast">
+				<h2 class="m-0 font-display text-xl font-semibold text-contrast">
 					{{ formatMessage(messages.projectListLayoutsTitle) }}
 				</h2>
 				<p class="m-0 text-secondary">
@@ -97,7 +100,7 @@ const sidebarPreferenceValues = sidebarPreferences?.value
 			</div>
 		</section>
 
-		<div class="mt-8 border-0 border-t border-solid border-divider pt-6">
+		<div class="mt-8 border-0 border-t border-solid border-surface-4 pt-6">
 			<div class="flex flex-col gap-6">
 				<AppearanceSettingRow
 					control-id="advanced-rendering"

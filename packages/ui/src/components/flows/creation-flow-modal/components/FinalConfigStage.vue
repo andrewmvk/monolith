@@ -4,12 +4,12 @@
 			v-if="ctx.flowType !== 'server-onboarding' && ctx.flowType !== 'reset-server'"
 			class="flex flex-col gap-2"
 		>
-			<span class="font-semibold text-contrast">{{ formatMessage(messages.worldNameLabel) }}</span>
+			<span class="font-medium text-contrast">{{ formatMessage(messages.worldNameLabel) }}</span>
 			<Input v-model="worldName" :placeholder="formatMessage(messages.worldNamePlaceholder)" />
 		</div>
 
 		<div v-if="ctx.setupType.value === 'vanilla'" class="flex flex-col gap-2">
-			<span class="font-semibold text-contrast">{{
+			<span class="font-medium text-contrast">{{
 				formatMessage(commonMessages.gameVersionLabel)
 			}}</span>
 			<Combobox
@@ -21,7 +21,7 @@
 			>
 				<template v-if="ctx.showSnapshotToggle" #dropdown-footer>
 					<button
-						class="flex w-full cursor-pointer items-center justify-center gap-1.5 border-0 border-t border-solid border-surface-5 bg-transparent py-3 text-center text-sm font-semibold text-secondary transition-colors hover:text-contrast"
+						class="flex w-full cursor-pointer items-center justify-center gap-1.5 border-0 border-t border-solid border-surface-4 bg-transparent py-3 text-center text-sm font-semibold text-secondary transition-colors hover:text-contrast"
 						@mousedown.prevent
 						@click="ctx.showSnapshots.value = !ctx.showSnapshots.value"
 					>
@@ -38,17 +38,17 @@
 		</div>
 
 		<div class="flex flex-col gap-2">
-			<span class="font-semibold text-contrast">{{ formatMessage(messages.gamemodeLabel) }}</span>
+			<span class="font-medium text-contrast">{{ formatMessage(messages.gamemodeLabel) }}</span>
 			<Chips v-model="gamemode" :items="gamemodeItems" :format-label="formatGamemodeLabel" />
 		</div>
 
 		<div v-if="gamemode !== 'hardcore'" class="flex flex-col gap-2">
-			<span class="font-semibold text-contrast">{{ formatMessage(messages.difficultyLabel) }}</span>
+			<span class="font-medium text-contrast">{{ formatMessage(messages.difficultyLabel) }}</span>
 			<Chips v-model="difficulty" :items="difficultyItems" :format-label="formatDifficultyLabel" />
 		</div>
 
 		<div class="flex flex-col gap-2">
-			<span class="font-semibold text-contrast">{{ formatMessage(messages.worldTypeLabel) }}</span>
+			<span class="font-medium text-contrast">{{ formatMessage(messages.worldTypeLabel) }}</span>
 			<Combobox
 				v-model="worldTypeOption"
 				:options="worldTypeOptions"
@@ -57,7 +57,7 @@
 		</div>
 
 		<div class="flex flex-col gap-2">
-			<span class="font-semibold text-contrast">
+			<span class="font-medium text-contrast">
 				<IntlFormatted :message-id="messages.worldSeedLabelWithOptional">
 					<template #optional="{ children }">
 						<span class="text-secondary font-normal">
@@ -70,19 +70,19 @@
 			<span class="text-sm text-secondary">{{ formatMessage(messages.worldSeedDescription) }}</span>
 		</div>
 
-		<div class="h-px w-full bg-surface-5" />
+		<div class="h-px w-full bg-surface-4" />
 
 		<Accordion overflow-visible button-class="w-full bg-transparent m-0 p-0 border-none">
 			<template #title>
 				<SettingsIcon class="size-4 shrink-0 text-primary" />
-				<span class="font-semibold text-contrast text-lg">{{
+				<span class="font-display font-semibold text-contrast text-lg">{{
 					formatMessage(messages.additionalSettingsTitle)
 				}}</span>
 			</template>
 			<div class="flex flex-col gap-4 pt-4">
 				<div class="flex w-full flex-row items-center justify-between gap-4">
 					<div class="flex flex-col gap-1">
-						<span class="font-semibold text-contrast">{{
+						<span class="font-medium text-contrast">{{
 							formatMessage(messages.generateStructuresLabel)
 						}}</span>
 						<span class="text-sm text-secondary">
@@ -93,7 +93,7 @@
 				</div>
 
 				<div class="flex flex-col gap-2">
-					<span class="font-semibold text-contrast">{{
+					<span class="font-medium text-contrast">{{
 						formatMessage(messages.generatorSettingsLabel)
 					}}</span>
 					<Combobox

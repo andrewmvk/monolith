@@ -32,11 +32,11 @@ const { getSharedInstanceOwner } = useSharedInstanceOwners(hiddenInstances)
 </script>
 
 <template>
-	<section v-if="auth.user.value" class="mt-8 border-0 border-t border-solid border-divider pt-6">
-		<h2 class="m-0 text-xl font-semibold text-contrast">
+	<section v-if="auth.user.value" class="mt-8 border-0 border-t border-solid border-surface-4 pt-6">
+		<h2 class="m-0 text-lg font-semibold text-contrast">
 			{{ formatMessage(messages.title) }}
 		</h2>
-		<p class="m-0 mt-1">{{ formatMessage(messages.description) }}</p>
+		<p class="m-0 mt-1 text-sm text-secondary">{{ formatMessage(messages.description) }}</p>
 		<div v-if="hiddenInstances.length > 0" class="mt-4 flex flex-col gap-2">
 			<template v-for="instance in hiddenInstances" :key="instance.id">
 				<HiddenSharedInstanceRow

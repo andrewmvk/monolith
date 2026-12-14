@@ -60,7 +60,9 @@ const modal = ref<InstanceType<typeof NewModal>>()
 const contentContainer = ref<HTMLElement | null>(null)
 const tableContainer = ref<HTMLElement | null>(null)
 const modalHeading = ref<HTMLElement | null>(null)
-const { showTopFade, showBottomFade } = useScrollIndicator(tableContainer)
+const { maskStyle: tableMaskStyle } = useScrollIndicator(tableContainer)
+const changelogScroll = ref<HTMLElement | null>(null)
+const { maskStyle: changelogMaskStyle } = useScrollIndicator(changelogScroll, { fadeSize: 40 })
 const changelogItemId = ref<string>()
 const changelogEntered = ref(false)
 const changelogHeadingId = useId()
@@ -261,7 +263,7 @@ defineExpose({ show, hide })
 		:header="formatMessage(messages.header)"
 		width="1200px"
 		max-width="1200px"
-		class="update-all-modal @container !rounded-[20px] !bg-surface-3"
+		class="update-all-modal @container !rounded-2xl"
 		no-padding
 		:disable-close="actionLoading"
 		:initial-focus="initialFocus"
@@ -271,7 +273,7 @@ defineExpose({ show, hide })
 			<h2
 				ref="modalHeading"
 				tabindex="-1"
-				class="m-0 text-2xl font-semibold text-contrast focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-shadow"
+				class="m-0 text-xl font-display font-semibold text-contrast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-shadow"
 			>
 				{{ formatMessage(messages.header) }}
 			</h2>
@@ -284,7 +286,7 @@ defineExpose({ show, hide })
 			class="relative flex h-[643px] max-h-[643px] min-h-0 shrink overflow-clip bg-surface-2"
 		>
 			<div
-				class="flex w-full min-h-0 min-w-0 flex-col bg-surface-3"
+				class="flex w-full min-h-0 min-w-0 flex-col bg-surface-2"
 				:class="{
 					'hidden @[720px]:flex @[720px]:w-[240px] @[940px]:w-[304px] @[1080px]:w-[360px]':
 						compactTable,
@@ -293,13 +295,12 @@ defineExpose({ show, hide })
 			>
 				<div
 					v-if="!loading && rows.length"
-					class="update-all-modal-scroll-header relative z-[1] grid shrink-0 border-0 border-b border-solid border-surface-5 bg-surface-3"
+					class="update-all-modal-scroll-header relative z-[1] grid shrink-0 bg-surface-3 text-contrast"
 					:class="
 						compactTable
 							? 'grid-cols-1'
 							: '@[720px]:grid-cols-[240px_minmax(0,1fr)_120px] @[900px]:grid-cols-[240px_minmax(0,1fr)_128px] @[940px]:grid-cols-[304px_minmax(0,1fr)_128px] @[1080px]:grid-cols-[360px_minmax(0,1fr)_128px]'
 					"
-					:data-show-fade="showTopFade"
 				>
 					<div class="flex items-center gap-3 px-4 py-3 font-semibold">
 						<Checkbox
@@ -328,8 +329,9 @@ defineExpose({ show, hide })
 				</div>
 				<div
 					ref="tableContainer"
-					class="min-h-0 flex-1 overflow-auto bg-surface-3 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-brand-shadow"
+					class="scroll-mask-y min-h-0 flex-1 overflow-auto bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-shadow"
 					role="region"
+					:style="tableMaskStyle"
 					:aria-label="formatMessage(messages.projectList)"
 					:tabindex="!loading && rows.length ? 0 : -1"
 				>
@@ -360,7 +362,7 @@ defineExpose({ show, hide })
 								<tr
 									v-for="(row, index) in rows"
 									:key="row.id"
-									class="h-[57px] border-0 border-b border-solid border-surface-5"
+									class="h-[57px]"
 									:class="[
 										index % 2 ? 'bg-surface-1.5' : 'bg-surface-2',
 										row.version && !controlsDisabled
@@ -389,7 +391,7 @@ defineExpose({ show, hide })
 													as="button"
 													:title="row.project.title"
 													type="button"
-													class="min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-medium text-contrast hover:underline focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-shadow"
+													class="min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-medium text-contrast hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-shadow"
 													:disabled="!row.version || controlsDisabled"
 													:aria-label="
 														formatMessage(messages.viewChangelog, { project: row.project.title })
@@ -468,7 +470,7 @@ defineExpose({ show, hide })
 								<div
 									v-for="row in rows"
 									:key="row.id"
-									class="min-w-0 rounded-2xl border border-solid border-surface-5 bg-surface-2 p-4"
+									class="min-w-0 rounded-xl bg-surface-3 p-4"
 									role="group"
 									:aria-label="row.project.title"
 									:class="
@@ -494,7 +496,7 @@ defineExpose({ show, hide })
 										<Avatar :src="row.project.icon_url" size="28px" class="!rounded-lg" />
 										<button
 											type="button"
-											class="min-w-0 flex-1 cursor-pointer break-words border-0 bg-transparent p-0 text-left font-medium text-contrast hover:underline focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-shadow"
+											class="min-w-0 flex-1 cursor-pointer break-words border-0 bg-transparent p-0 text-left font-medium text-contrast hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-shadow"
 											:disabled="!row.version || controlsDisabled"
 											:data-changelog-id="row.id"
 											:aria-label="
@@ -562,18 +564,12 @@ defineExpose({ show, hide })
 					</div>
 				</div>
 			</div>
-			<div
-				aria-hidden="true"
-				class="pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-gradient-to-t from-surface-2 to-transparent transition-opacity duration-150"
-				:class="showBottomFade ? 'opacity-100' : 'opacity-0'"
-			/>
-
 			<AnimatePresence :initial="false" :on-exit-complete="handleChangelogExitComplete">
 				<Motion
 					v-if="activeRow && activeRow.version"
 					key="changelog-panel"
 					as="section"
-					class="@container absolute inset-y-0 right-0 z-10 flex w-full min-w-0 flex-col border-0 border-l border-solid border-surface-5 bg-surface-2 @[720px]:w-[calc(100%_-_240px)] @[940px]:w-[calc(100%_-_304px)] @[1080px]:w-[calc(100%_-_360px)]"
+					class="@container absolute inset-y-0 right-0 z-10 flex w-full min-w-0 flex-col bg-surface-3 @[720px]:w-[calc(100%_-_240px)] @[940px]:w-[calc(100%_-_304px)] @[1080px]:w-[calc(100%_-_360px)]"
 					:aria-labelledby="changelogHeadingId"
 					:initial="noChangelogMotion ? { x: 0, opacity: 1 } : { x: '100%', opacity: 0 }"
 					animate="open"
@@ -594,7 +590,7 @@ defineExpose({ show, hide })
 						}}
 					</div>
 					<div
-						class="grid min-h-[68px] grid-cols-[auto_minmax(0,1fr)] items-center gap-3 border-0 border-b border-solid border-surface-5 p-4 @[560px]:flex @[560px]:flex-wrap"
+						class="grid min-h-[68px] grid-cols-[auto_minmax(0,1fr)] items-center gap-3 p-4 @[560px]:flex @[560px]:flex-wrap"
 					>
 						<IconButton
 							v-tooltip="formatMessage(messages.closeChangelog)"
@@ -615,7 +611,7 @@ defineExpose({ show, hide })
 									formatMessage(messages.changelogFor, { project: activeRow.project.title })
 								"
 								tabindex="-1"
-								class="m-0 min-w-0 flex-1 truncate text-xl font-semibold text-contrast focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-shadow"
+								class="m-0 min-w-0 flex-1 truncate text-xl font-display font-semibold text-contrast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-shadow"
 							/>
 						</div>
 						<div class="col-span-2 flex min-w-0 items-center gap-2 @[560px]:col-span-1">
@@ -638,8 +634,10 @@ defineExpose({ show, hide })
 					</div>
 					<div
 						:key="activeRow.version.id"
-						class="relative min-h-0 flex-1 overflow-y-auto p-4 pb-14 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-brand-shadow"
+						ref="changelogScroll"
+						class="scroll-mask-y relative min-h-0 flex-1 overflow-y-auto p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-shadow"
 						role="region"
+						:style="changelogMaskStyle"
 						:aria-labelledby="changelogHeadingId"
 						tabindex="0"
 						:aria-busy="loadingChangelog"
@@ -658,15 +656,12 @@ defineExpose({ show, hide })
 						/>
 						<p v-else class="m-0 text-secondary">{{ formatMessage(messages.noChangelog) }}</p>
 					</div>
-					<div
-						class="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-surface-2 to-transparent"
-					/>
 				</Motion>
 			</AnimatePresence>
 		</div>
 
 		<div
-			class="flex shrink-0 flex-col items-stretch justify-between gap-4 border-0 border-t border-solid border-surface-5 p-4 @[720px]:flex-row @[720px]:items-center @[720px]:p-6"
+			class="flex shrink-0 flex-col items-stretch justify-between gap-4 bg-surface-1 p-4 @[720px]:flex-row @[720px]:items-center @[720px]:p-6"
 		>
 			<div class="flex min-w-0 flex-1 items-start gap-2">
 				<CircleAlertIcon class="size-6 shrink-0 text-orange" aria-hidden="true" />
@@ -715,23 +710,6 @@ defineExpose({ show, hide })
 </template>
 
 <style>
-.update-all-modal-scroll-header::after {
-	position: absolute;
-	top: 100%;
-	right: 0;
-	left: 0;
-	height: 1.5rem;
-	pointer-events: none;
-	content: '';
-	background: linear-gradient(to bottom, var(--surface-2), transparent);
-	opacity: 0;
-}
-
-.update-all-modal-scroll-header[data-show-fade='true']::after {
-	opacity: 1;
-	transition: opacity 150ms;
-}
-
 .update-all-modal > [data-modal-content] {
 	display: flex;
 	min-height: 0;

@@ -1,6 +1,6 @@
 import type { IDecoration, IDisposable, IMarker, ITerminalAddon, Terminal } from '@xterm/xterm'
 
-import { getCssVar } from '#ui/composables/terminal'
+import { getColorVar } from '#ui/composables/terminal'
 
 import type { LogLevel } from '../types'
 
@@ -38,9 +38,9 @@ function blendHex(base: string, overlay: string, alpha: number): string {
 }
 
 export function computeHighlightColors(): HighlightColors {
-	const bg = getCssVar('--surface-2', '#1d1f23')
-	const red = getCssVar('--color-red', '#ff496e')
-	const orange = getCssVar('--color-orange', '#ffa347')
+	const bg = getColorVar('--surface-2', '#1d1f23')
+	const red = getColorVar('--color-red', '#ff496e')
+	const orange = getColorVar('--color-orange', '#ffa347')
 	return {
 		errorPrimary: blendHex(bg, red, 0.15),
 		errorWrap: blendHex(bg, red, 0.04),

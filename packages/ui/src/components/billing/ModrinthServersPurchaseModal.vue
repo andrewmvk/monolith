@@ -433,11 +433,11 @@ function goToBreadcrumbStep(id: string) {
 <template>
 	<NewModal ref="modal" @hide="handleHide">
 		<template #title>
-			<div class="flex items-center gap-1 font-bold text-secondary">
+			<div class="flex items-center gap-1 font-semibold text-secondary">
 				<template v-for="(step, index) in visibleSteps" :key="step">
 					<button
 						v-if="index < currentStepIndex"
-						class="bg-transparent active:scale-95 font-bold text-secondary p-0"
+						class="bg-transparent active:scale-[0.98] font-semibold text-secondary p-0"
 						@click="goToBreadcrumbStep(step)"
 					>
 						{{ formatMessage(titles[step]) }}

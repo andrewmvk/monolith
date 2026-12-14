@@ -4,14 +4,10 @@
 		:aria-label="formatMessage(messages.fileNavigation)"
 	>
 		<div v-if="!isEditing" class="flex items-center gap-2 @[800px]:hidden">
-			<Input
+			<SearchInput
 				:model-value="searchQuery"
-				:icon="SearchIcon"
-				type="search"
 				name="search"
-				autocomplete="off"
 				:placeholder="formatMessage(messages.searchFiles)"
-				size="medium"
 				wrapper-class="flex-1 min-w-0"
 				@update:model-value="$emit('update:searchQuery', $event)"
 			/>
@@ -27,16 +23,12 @@
 			/>
 
 			<div v-if="!isEditing" class="flex flex-shrink-0 items-center gap-2">
-				<Input
+				<SearchInput
 					id="search-folder"
 					:model-value="searchQuery"
-					:icon="SearchIcon"
-					type="search"
 					name="search"
-					autocomplete="off"
 					:placeholder="formatMessage(messages.searchFiles)"
 					class="hidden @[800px]:inline-flex"
-					size="medium"
 					wrapper-class="w-full sm:w-[280px]"
 					@update:model-value="$emit('update:searchQuery', $event)"
 				/>
@@ -45,13 +37,12 @@
 					v-if="showRefreshButton"
 					type="outlined"
 					native-type="button"
-					size="lg"
 					:disabled="refreshing"
 					@click="handleRefresh"
 				>
 					<RefreshCwIcon
 						aria-hidden="true"
-						class="h-5 w-5 transition-transform"
+						class="transition-transform"
 						:class="refreshing ? 'animate-spin' : ''"
 					/>
 					{{ formatMessage(commonMessages.refreshButton) }}
@@ -62,8 +53,7 @@
 					:label="formatMessage(messages.createNew)"
 					:disabled="disabled"
 					:tooltip="disabled ? disabledTooltip : undefined"
-					size="lg"
-					class="justify-center gap-2 !w-auto !px-2.5 !rounded-xl"
+					class="justify-center gap-2 !w-auto !px-2.5"
 					:options="[
 						{
 							id: 'file',
@@ -165,7 +155,7 @@ import {
 import { computed, ref } from 'vue'
 
 import { Button, IconButton, TeleportOverflowMenu } from '#ui/components/base/buttons'
-import Input from '#ui/components/base/inputs/Input.vue'
+import SearchInput from '#ui/components/base/inputs/SearchInput.vue'
 import { defineMessages, useVIntl } from '#ui/composables/i18n'
 import { commonMessages } from '#ui/utils/common-messages'
 

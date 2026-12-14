@@ -15,14 +15,10 @@ const nameWidths = ['w-40', 'w-24', 'w-56', 'w-32', 'w-48', 'w-36']
 				<Skeleton class="h-10 w-28" />
 			</div>
 		</div>
-		<div
-			class="@container relative flex flex-col overflow-clip rounded-[20px] border border-solid border-surface-4 shadow-sm"
-		>
-			<div
-				class="flex h-12 items-center justify-between gap-4 rounded-t-[20px] bg-surface-3 pl-3 pr-4"
-			>
+		<div class="@container relative flex flex-col overflow-clip rounded-xl bg-surface-2">
+			<div class="flex h-12 items-center justify-between gap-4 bg-surface-3 pl-3 pr-4">
 				<div class="flex flex-[2.5_1_0%] items-center gap-3">
-					<Skeleton class="size-5 shrink-0 !rounded-md" />
+					<Skeleton class="size-5 shrink-0 !rounded" />
 					<Skeleton class="h-4 w-14" />
 				</div>
 				<Skeleton class="hidden h-4 min-w-[100px] flex-[0.5_1_0%] @[640px]:block" />
@@ -33,13 +29,10 @@ const nameWidths = ['w-40', 'w-24', 'w-56', 'w-32', 'w-48', 'w-36']
 				v-for="n in rows"
 				:key="n"
 				class="flex h-12 w-full items-center justify-between gap-4 border-0 border-t border-solid border-surface-4 pl-3 pr-4"
-				:class="[
-					n % 2 === 1 ? 'bg-surface-2' : 'bg-surface-1.5',
-					n === rows ? 'rounded-b-[20px]' : '',
-				]"
+				:class="n % 2 === 1 ? 'bg-surface-2' : 'bg-surface-1.5'"
 			>
 				<div class="flex min-w-0 flex-[2.5_1_0%] items-center gap-3">
-					<Skeleton class="size-5 shrink-0 !rounded-md" />
+					<Skeleton class="size-5 shrink-0 !rounded" />
 					<Skeleton class="size-5 shrink-0" />
 					<Skeleton class="h-4" :class="nameWidths[n % nameWidths.length]" />
 				</div>

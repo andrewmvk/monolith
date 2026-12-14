@@ -35,8 +35,8 @@
 			</div>
 		</Teleport>
 
-		<div class="flex flex-col gap-2.5">
-			<span class="text-lg font-semibold text-contrast">{{
+		<div class="flex flex-col gap-3">
+			<span class="font-display text-lg font-semibold text-contrast">{{
 				formatMessage(messages.actionLogTitle)
 			}}</span>
 			<div>
@@ -55,8 +55,8 @@
 			<span class="text-primary">{{ formatMessage(messages.clearActionLogDescription) }}</span>
 		</div>
 
-		<div class="flex flex-col gap-2.5">
-			<span class="text-lg font-semibold text-contrast">
+		<div class="flex flex-col gap-3">
+			<span class="font-display text-lg font-semibold text-contrast">
 				{{ formatMessage(server.locked_since ? messages.unlockServer : messages.lockServer) }}
 			</span>
 			<div>
@@ -67,8 +67,8 @@
 			</div>
 		</div>
 
-		<div v-if="suspensionLift" class="flex flex-col gap-2.5">
-			<span class="text-lg font-semibold text-contrast">
+		<div v-if="suspensionLift" class="flex flex-col gap-3">
+			<span class="font-display text-lg font-semibold text-contrast">
 				{{ formatMessage(messages.suspensionLiftedTitle) }}
 			</span>
 			<div class="flex flex-wrap items-center gap-3">
@@ -97,8 +97,8 @@
 			</span>
 		</div>
 
-		<div v-else-if="server.status !== 'suspended'" class="flex flex-col gap-2.5">
-			<span class="text-lg font-semibold text-contrast">
+		<div v-else-if="server.status !== 'suspended'" class="flex flex-col gap-3">
+			<span class="font-display text-lg font-semibold text-contrast">
 				{{ formatMessage(messages.suspendServer) }}
 			</span>
 			<div>
@@ -110,8 +110,8 @@
 		</div>
 
 		<div class="flex items-center justify-between gap-4">
-			<div class="flex flex-col gap-2.5">
-				<span id="drop-client-mods-label" class="text-lg font-semibold text-contrast">
+			<div class="flex flex-col gap-3">
+				<span id="drop-client-mods-label" class="font-display text-lg font-semibold text-contrast">
 					Drop client mods
 				</span>
 				<span id="drop-client-mods-description" class="text-primary">
@@ -129,8 +129,8 @@
 			/>
 		</div>
 
-		<div class="flex flex-col gap-2.5">
-			<span class="text-lg font-semibold text-contrast">
+		<div class="flex flex-col gap-3">
+			<span class="font-display text-lg font-semibold text-contrast">
 				{{ formatMessage(messages.resetToOnboardingButton) }}
 			</span>
 			<div>

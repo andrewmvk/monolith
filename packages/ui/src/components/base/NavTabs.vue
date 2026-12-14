@@ -9,9 +9,8 @@
 		>
 			<nav
 				ref="scrollContainer"
-				class="relative flex w-fit rounded-full bg-bg-raised p-1 text-xs sm:text-sm font-bold"
+				class="relative flex w-fit rounded-xl bg-surface-3 p-1 text-xs font-medium sm:text-sm"
 				:class="{
-					'card-shadow border border-solid border-surface-4': mode === 'navigation',
 					'tab-color-delayed': colorChangeDelayed,
 				}"
 				v-bind="pageNav ? {} : $attrs"
@@ -24,7 +23,7 @@
 						ref="tabLinkElements"
 						:replace="replace"
 						:to="query ? (link.href ? `?${query}=${link.href}` : '?') : link.href"
-						class="button-animation z-[1] flex flex-row items-center gap-2 px-4 py-2 focus:rounded-full"
+						class="button-animation z-[1] flex flex-row items-center gap-2 rounded-lg px-3 py-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-shadow"
 						:class="getSSRFallbackClasses(index)"
 						@mouseenter="link.onHover?.()"
 						@focus="link.onHover?.()"
@@ -47,7 +46,7 @@
 						v-show="link.shown ?? true"
 						:key="link.href"
 						ref="tabLinkElements"
-						class="button-animation z-[1] flex flex-row items-center gap-2 px-4 py-2 hover:cursor-pointer focus:rounded-full"
+						class="button-animation z-[1] flex flex-row items-center gap-2 rounded-lg px-3 py-1.5 hover:cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-shadow"
 						:class="getSSRFallbackClasses(index)"
 						@click="emit('tabClick', index, link)"
 					>
@@ -65,9 +64,9 @@
 
 				<div
 					v-if="sliderReady && currentActiveIndex !== -1"
-					class="pointer-events-none absolute rounded-full"
+					class="pointer-events-none absolute rounded-lg"
 					:class="[
-						subpageSelected ? 'bg-button-bg' : 'bg-button-bgSelected',
+						subpageSelected ? 'bg-surface-4' : 'bg-brand-soft',
 						{ 'navtabs-transition': transitionsEnabled },
 					]"
 					:style="sliderStyle"
@@ -161,22 +160,22 @@ function getSSRFallbackClasses(index: number) {
 	if (currentActiveIndex.value !== index) return {}
 
 	return {
-		'rounded-full': true,
-		'bg-button-bgSelected': !subpageSelected.value,
-		'bg-button-bg': subpageSelected.value,
+		'rounded-lg': true,
+		'bg-brand-soft': !subpageSelected.value,
+		'bg-surface-4': subpageSelected.value,
 	}
 }
 
 function getIconClasses(index: number) {
 	return {
-		'text-button-textSelected': isActiveAndNotSubpage.value(index),
+		'text-brand-soft-ink': isActiveAndNotSubpage.value(index),
 		'text-secondary': !isActiveAndNotSubpage.value(index),
 	}
 }
 
 function getLabelClasses(index: number) {
 	return {
-		'text-button-textSelected': isActiveAndNotSubpage.value(index),
+		'text-brand-soft-ink': isActiveAndNotSubpage.value(index),
 		'text-contrast': !isActiveAndNotSubpage.value(index),
 	}
 }

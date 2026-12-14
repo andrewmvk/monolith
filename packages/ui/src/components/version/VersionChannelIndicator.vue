@@ -52,13 +52,13 @@ const messages = defineMessages({
 <template>
 	<div
 		:class="[
-			'flex font-bold justify-center items-center rounded-full',
+			'flex font-semibold justify-center items-center rounded-md',
 			sizeClasses,
 			channel === 'release'
-				? 'bg-bg-green text-brand-green'
+				? 'bg-bg-green text-green'
 				: channel === 'beta'
-					? 'bg-bg-orange text-brand-orange'
-					: 'bg-bg-red text-brand-red',
+					? 'bg-bg-orange text-orange'
+					: 'bg-bg-red text-red',
 		]"
 	>
 		{{ channel ? formatMessage(messages[`${channel}Symbol`]) : '?' }}

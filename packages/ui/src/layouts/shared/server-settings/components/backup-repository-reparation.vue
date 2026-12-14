@@ -15,7 +15,9 @@
 		</Teleport>
 
 		<div class="flex flex-col gap-1">
-			<span class="text-lg font-semibold text-contrast">Backup repository reparation</span>
+			<span class="font-display text-lg font-semibold text-contrast"
+				>Backup repository reparation</span
+			>
 			<span class="text-primary">
 				Check a backup repository for damage and repair it. Backups of the repository are paused
 				while an operation runs.
@@ -49,7 +51,7 @@
 				Other operations can start once it finishes. This page refreshes automatically.
 			</Admonition>
 
-			<div class="flex flex-col gap-2.5">
+			<div class="flex flex-col gap-3">
 				<span class="font-semibold text-contrast">Check</span>
 				<Checkbox
 					v-model="readData"
@@ -72,22 +74,26 @@
 				</div>
 			</div>
 
-			<div v-if="checkOutput" class="flex flex-col gap-2.5 rounded-2xl bg-surface-2 p-4">
+			<div v-if="checkOutput" class="flex flex-col gap-3 rounded-xl bg-surface-2 p-4">
 				<span class="font-semibold text-contrast">Check results</span>
 				<div class="flex flex-wrap gap-6">
 					<div class="flex flex-col">
 						<span class="text-secondary">Errors</span>
-						<span class="text-2xl font-semibold text-contrast">{{ checkOutput.num_errors }}</span>
+						<span class="font-display text-2xl font-semibold text-contrast">{{
+							checkOutput.num_errors
+						}}</span>
 					</div>
 					<div class="flex flex-col">
 						<span class="text-secondary">Broken packs</span>
-						<span class="text-2xl font-semibold text-contrast">{{
+						<span class="font-display text-2xl font-semibold text-contrast">{{
 							checkOutput.broken_packs.length
 						}}</span>
 					</div>
 					<div class="flex flex-col">
 						<span class="text-secondary">Missing pack errors</span>
-						<span class="text-2xl font-semibold text-contrast">{{ missingPackErrors }}</span>
+						<span class="font-display text-2xl font-semibold text-contrast">{{
+							missingPackErrors
+						}}</span>
 					</div>
 				</div>
 				<div class="flex flex-col gap-1">
@@ -104,13 +110,13 @@
 						{{ pluralize(checkOutput.errors.length, 'error') }}
 					</summary>
 					<pre
-						class="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-xl bg-surface-3 p-3 font-mono text-sm"
+						class="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-surface-3 p-3 font-mono text-sm"
 						>{{ checkOutput.errors.join('\n') }}</pre
 					>
 				</details>
 			</div>
 
-			<div v-if="latestRun" class="flex flex-col gap-2.5">
+			<div v-if="latestRun" class="flex flex-col gap-3">
 				<span class="font-semibold text-contrast">Repairs</span>
 				<div class="flex flex-wrap gap-2">
 					<Button
@@ -127,14 +133,14 @@
 				</div>
 			</div>
 
-			<div v-if="latestRun" class="flex flex-col gap-2.5">
+			<div v-if="latestRun" class="flex flex-col gap-3">
 				<span class="font-semibold text-contrast">
 					Run {{ latestRun.id }}, started {{ formatRelativeTime(latestRun.created_at) }}
 				</span>
 				<div
 					v-for="operation in latestRun.operations"
 					:key="operation.id"
-					class="flex flex-col gap-1.5 rounded-2xl bg-surface-2 p-4"
+					class="flex flex-col gap-1.5 rounded-xl bg-surface-2 p-4"
 				>
 					<div class="flex flex-wrap items-center gap-2">
 						<component :is="operationIcons[operation.operation_type]" class="size-5" />
@@ -156,7 +162,7 @@
 					<details v-if="operation.results">
 						<summary class="cursor-pointer text-secondary">Raw results</summary>
 						<pre
-							class="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-xl bg-surface-3 p-3 font-mono text-sm"
+							class="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-surface-3 p-3 font-mono text-sm"
 							>{{ JSON.stringify(operation.results, null, 2) }}</pre
 						>
 					</details>

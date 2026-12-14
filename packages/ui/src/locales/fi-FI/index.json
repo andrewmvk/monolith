@@ -1148,12 +1148,6 @@
   "settings.display.theme.light": {
     "defaultMessage": "Vaalea"
   },
-  "settings.display.theme.oled": {
-    "defaultMessage": "OLED"
-  },
-  "settings.display.theme.retro": {
-    "defaultMessage": "Retro"
-  },
   "settings.display.theme.system": {
     "defaultMessage": "Synkronoi järjestelmän kanssa"
   },
@@ -1170,4 +1164,3 @@
     "defaultMessage": "Sinulla on tallentamattomia muutoksia."
   }
 }
-

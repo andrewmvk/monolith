@@ -1099,8 +1099,8 @@ function openVideoModal() {
 	width: 100%;
 	padding: 1.5rem;
 	padding-left: 2.5rem;
-	background: var(--color-button-bg);
-	border: 2px dashed var(--color-gray);
+	background: var(--surface-3);
+	border: 2px dashed var(--surface-5);
 	border-radius: var(--radius-md);
 	cursor: pointer;
 	transition:
@@ -1168,7 +1168,7 @@ function openVideoModal() {
 	.divider {
 		width: 0.125rem;
 		height: 1.8rem;
-		background-color: var(--color-button-bg);
+		background-color: var(--surface-4);
 		border-radius: var(--radius-max);
 		margin-inline: var(--gap-xs);
 	}
@@ -1197,10 +1197,10 @@ function openVideoModal() {
 }
 
 .markdown-body-wrapper {
-	border: 1px solid var(--color-divider);
+	background: var(--surface-3);
 	border-radius: var(--radius-md);
 	width: 100%;
-	padding: var(--radius-md);
+	padding: var(--gap-md);
 	min-height: 6rem;
 }
 
@@ -1218,7 +1218,7 @@ function openVideoModal() {
 		color: var(--color-contrast);
 		display: block;
 		font-size: 1.17rem;
-		font-weight: 700;
+		font-weight: 600;
 
 		.required {
 			color: var(--color-red);

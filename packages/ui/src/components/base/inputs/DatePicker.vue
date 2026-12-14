@@ -1557,7 +1557,7 @@ defineExpose({
 }
 
 .modrinth-date-picker :deep(.flatpickr-calendar) {
-	@apply mt-2 touch-manipulation rounded-2xl border border-solid border-surface-5 bg-surface-3 shadow-none p-3 text-primary select-none;
+	@apply mt-2 touch-manipulation rounded-xl border border-solid border-surface-4 bg-surface-3 p-3 text-primary select-none shadow-[var(--shadow-floating)];
 	box-sizing: content-box;
 }
 
@@ -1574,7 +1574,7 @@ defineExpose({
 }
 
 .modrinth-date-picker.calendar-only :deep(.flatpickr-calendar) {
-	@apply m-0;
+	@apply m-0 shadow-none;
 	box-sizing: content-box;
 }
 
@@ -1639,16 +1639,21 @@ defineExpose({
 
 .modrinth-date-picker :deep(.flatpickr-current-month input.cur-year),
 .modrinth-date-picker :deep(.flatpickr-current-month .flatpickr-monthDropdown-months) {
-	@apply touch-manipulation rounded-xl bg-surface-4 py-1 font-semibold text-contrast hover:bg-surface-5 min-h-10;
+	@apply touch-manipulation rounded-lg bg-surface-4 py-1 font-medium text-contrast hover:bg-surface-5 min-h-10;
 }
 
 .modrinth-date-picker :deep(.flatpickr-current-month .flatpickr-monthDropdown-months) {
 	@apply min-w-28 pl-3 pr-8;
 	appearance: none;
-	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23334a50' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 	background-position: calc(100% - 8px) calc(50%);
 	background-repeat: no-repeat;
 	background-size: 16px 16px;
+}
+:global(.dark-mode)
+	.modrinth-date-picker
+	:deep(.flatpickr-current-month .flatpickr-monthDropdown-months) {
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23e6eef0' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 .modrinth-date-picker :deep(.flatpickr-current-month .modrinth-hidden-cur-month) {
 	display: none;
@@ -1686,14 +1691,14 @@ defineExpose({
 
 .modrinth-date-picker :deep(.flatpickr-current-month input.cur-year:focus),
 .modrinth-date-picker :deep(.flatpickr-current-month .flatpickr-monthDropdown-months:focus) {
-	@apply outline-none ring-4 ring-brand-shadow;
+	@apply outline-none ring-2 ring-brand-shadow;
 }
 
 .modrinth-date-picker :deep(.numInputWrapper span.arrowUp) {
-	@apply border-0 rounded-tr-xl;
+	@apply border-0 rounded-tr-lg;
 }
 .modrinth-date-picker :deep(.numInputWrapper span.arrowDown) {
-	@apply border-0 rounded-br-xl;
+	@apply border-0 rounded-br-lg;
 }
 
 .modrinth-date-picker :deep(.numInputWrapper span.arrowUp::after) {
@@ -1706,7 +1711,7 @@ defineExpose({
 
 .modrinth-date-picker :deep(.flatpickr-prev-month),
 .modrinth-date-picker :deep(.flatpickr-next-month) {
-	@apply top-2.5 mx-3.5 flex h-10 w-10 touch-manipulation items-center justify-center rounded-full p-0 text-secondary hover:bg-surface-4 hover:text-contrast;
+	@apply top-2.5 mx-3.5 flex h-10 w-10 touch-manipulation items-center justify-center rounded-lg p-0 text-secondary hover:bg-surface-4 hover:text-contrast;
 }
 
 .modrinth-date-picker :deep(.flatpickr-prev-month.flatpickr-disabled),
@@ -1727,11 +1732,11 @@ defineExpose({
 }
 
 .modrinth-date-picker :deep(.flatpickr-weekday) {
-	@apply text-xs font-semibold text-secondary;
+	@apply text-xs font-medium text-secondary;
 }
 
 .modrinth-date-picker :deep(.flatpickr-day) {
-	@apply relative z-0 m-0 max-w-none touch-manipulation rounded-full border border-solid border-transparent text-primary hover:bg-surface-4 hover:text-contrast font-semibold aspect-square h-auto;
+	@apply relative z-0 m-0 max-w-none touch-manipulation rounded-lg border border-solid border-transparent text-primary hover:bg-surface-4 hover:text-contrast font-medium tabular-nums aspect-square h-auto;
 }
 .modrinth-date-picker
 	:deep(
@@ -1776,17 +1781,17 @@ defineExpose({
 .modrinth-date-picker.show-today :deep(.flatpickr-day.today.selected::after),
 .modrinth-date-picker.show-today :deep(.flatpickr-day.today.startRange::after),
 .modrinth-date-picker.show-today :deep(.flatpickr-day.today.endRange::after) {
-	@apply bg-brand-inverted;
+	@apply bg-brand-ink;
 }
 
 .modrinth-date-picker :deep(.flatpickr-day.selected),
 .modrinth-date-picker :deep(.flatpickr-day.startRange),
 .modrinth-date-picker :deep(.flatpickr-day.endRange) {
-	@apply z-[1] border-brand bg-brand text-brand-inverted !shadow-none hover:border-brand hover:bg-brand hover:text-brand-inverted hover:shadow-none;
+	@apply z-[1] border-brand bg-brand text-brand-ink !shadow-none hover:border-brand hover:bg-brand hover:text-brand-ink hover:shadow-none;
 }
 
 .modrinth-date-picker :deep(.flatpickr-day.inRange) {
-	@apply rounded-none border-transparent bg-transparent text-brand shadow-none hover:rounded-none hover:border-transparent hover:bg-transparent;
+	@apply rounded-none border-transparent bg-transparent text-brand-strong shadow-none hover:rounded-none hover:border-transparent hover:bg-transparent;
 }
 
 .modrinth-date-picker :deep(.flatpickr-calendar.multiMonth .flatpickr-day.inRange) {
@@ -1805,21 +1810,21 @@ defineExpose({
 }
 
 .modrinth-date-picker :deep(.flatpickr-day.inRange:nth-child(7n + 1)::before) {
-	@apply rounded-l-xl;
+	@apply rounded-l-lg;
 	left: 0;
 }
 
 .modrinth-date-picker :deep(.flatpickr-day.inRange:nth-child(7n)::before) {
-	@apply rounded-r-xl;
+	@apply rounded-r-lg;
 	right: 0;
 }
 
 .modrinth-date-picker :deep(.flatpickr-day.startRange:not(.endRange)) {
-	@apply rounded-full border-brand;
+	@apply rounded-lg border-brand;
 }
 
 .modrinth-date-picker :deep(.flatpickr-day.startRange:not(.endRange)::before) {
-	@apply rounded-l-xl;
+	@apply rounded-l-lg;
 	left: 50%;
 	right: -1px;
 }
@@ -1831,22 +1836,22 @@ defineExpose({
 }
 
 .modrinth-date-picker :deep(.flatpickr-day.startRange:nth-child(7n):not(.endRange)::before) {
-	@apply rounded-r-xl;
+	@apply rounded-r-lg;
 	right: 0;
 }
 
 .modrinth-date-picker :deep(.flatpickr-day.endRange:not(.startRange)) {
-	@apply rounded-full border-brand;
+	@apply rounded-lg border-brand;
 }
 
 .modrinth-date-picker :deep(.flatpickr-day.endRange:not(.startRange)::before) {
-	@apply rounded-r-xl;
+	@apply rounded-r-lg;
 	left: -1px;
 	right: 50%;
 }
 
 .modrinth-date-picker :deep(.flatpickr-day.endRange:nth-child(7n + 1):not(.startRange)::before) {
-	@apply rounded-l-xl;
+	@apply rounded-l-lg;
 	left: 0;
 }
 
@@ -1862,7 +1867,7 @@ defineExpose({
 			.flatpickr-day.hidden
 			+ .flatpickr-day.endRange:not(.startRange)::before
 	) {
-	@apply rounded-l-xl;
+	@apply rounded-l-lg;
 	left: 0;
 }
 
@@ -1872,7 +1877,7 @@ defineExpose({
 	:deep(
 		.flatpickr-calendar.multiMonth .flatpickr-day.startRange:not(.endRange):has(+ .hidden)::before
 	) {
-	@apply rounded-r-xl;
+	@apply rounded-r-lg;
 	right: 0;
 }
 
@@ -1917,16 +1922,16 @@ defineExpose({
 }
 
 .modrinth-date-picker :deep(.flatpickr-time) {
-	@apply mt-2 flex h-11 max-h-none items-center  gap-2 border-0 border-t border-solid border-surface-5 px-1 pt-2 overflow-visible leading-none;
+	@apply mt-2 flex h-11 max-h-none items-center  gap-2 border-0 border-t border-solid border-surface-4 px-1 pt-2 overflow-visible leading-none;
 }
 
 .modrinth-date-picker :deep(.flatpickr-time .numInputWrapper) {
-	@apply h-full flex-1 rounded-xl bg-surface-4;
+	@apply h-full flex-1 rounded-lg bg-surface-4;
 }
 
 .modrinth-date-picker :deep(.flatpickr-time input),
 .modrinth-date-picker :deep(.flatpickr-time .flatpickr-am-pm) {
-	@apply h-full touch-manipulation rounded-xl bg-transparent px-2 text-center font-semibold text-primary hover:bg-surface-5 focus:bg-surface-5;
+	@apply h-full touch-manipulation rounded-lg bg-transparent px-2 text-center font-medium tabular-nums text-primary hover:bg-surface-5 focus:bg-surface-5;
 }
 
 .modrinth-date-picker :deep(.flatpickr-time .flatpickr-time-separator) {

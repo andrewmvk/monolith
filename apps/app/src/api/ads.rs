@@ -385,7 +385,7 @@ fn get_webview_position<R: Runtime>(
     let width = 300.0 * dpr;
     let height = 250.0 * dpr;
 
-    let main_window_size = main_window.outer_size()?;
+    let main_window_size = main_window.inner_size()?;
     let x = (main_window_size.width as f32) - width;
     let y = (main_window_size.height as f32) - height;
 
@@ -398,7 +398,7 @@ fn get_webview_position<R: Runtime>(
 fn get_overlay_webview_position_for_window<R: Runtime>(
     main_window: &tauri::Window<R>,
 ) -> crate::api::Result<(PhysicalPosition<f32>, PhysicalSize<f32>)> {
-    let main_window_size = main_window.outer_size()?;
+    let main_window_size = main_window.inner_size()?;
     let title_bar_height =
         APP_TITLE_BAR_HEIGHT * main_window.scale_factor()? as f32;
 

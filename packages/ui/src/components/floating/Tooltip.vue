@@ -259,7 +259,7 @@ function onFocusOut(event: FocusEvent) {
 				v-if="isOpen"
 				:key="jumpKey"
 				ref="floating"
-				class="v-popper__inner z-[100010] rounded-lg border border-solid border-surface-5 bg-surface-3 px-3 py-1.5 text-sm font-medium text-contrast card-shadow"
+				class="v-popper__inner z-[100010] !rounded-md !border-0 bg-surface-4 !px-2.5 !py-1.5 !text-xs font-medium !leading-4 text-contrast shadow-[var(--shadow-floating)]"
 				:class="[
 					`v-popper--theme-${theme}`,
 					moving && 'tooltip-moving',
@@ -275,7 +275,7 @@ function onFocusOut(event: FocusEvent) {
 				<div
 					v-if="showArrow"
 					ref="arrowEl"
-					class="tooltip-arrow absolute size-2 border-b border-r border-0 border-solid border-surface-5 bg-surface-3"
+					class="tooltip-arrow absolute size-2 rounded-[1px] bg-surface-4"
 					:style="arrowStyles"
 				/>
 			</div>

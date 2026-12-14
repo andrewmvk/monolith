@@ -65,7 +65,7 @@ const appearance = computed(() => {
 	}
 	return {
 		icon: props.selectedJob?.paused ? 'paused' : 'running',
-		borderClass: 'border-surface-5',
+		borderClass: 'border-surface-4',
 		backgroundColor: 'var(--surface-4)',
 		highlighted: false,
 	}
@@ -153,7 +153,7 @@ const layout = computed(() => {
 		titleWidth: Math.max(0, expandedWidth - controlsWidth - 49 - rateSlotWidth),
 		width: idle.value ? idleSize : props.selectedJob ? expandedWidth : controlsWidth + 2,
 		height: idle.value ? idleSize : 32,
-		borderRadius: idle.value ? idleSize / 2 : 12,
+		borderRadius: idle.value ? idleSize / 2 : 8,
 		controlsPadding: idle.value ? (idleSize - 18) / 2 : 12,
 	}
 })
@@ -248,7 +248,7 @@ defineExpose({ focus: () => trigger.value?.focus() })
 							<CheckIcon
 								v-if="appearance.icon === 'complete'"
 								key="complete"
-								class="absolute size-4 text-brand"
+								class="absolute size-4 text-brand-strong"
 								aria-hidden="true"
 							/>
 							<CircleAlertIcon
@@ -330,7 +330,7 @@ defineExpose({ focus: () => trigger.value?.focus() })
 				>
 					<Motion
 						as="span"
-						class="absolute inset-y-0 left-0 grid h-5 place-items-center overflow-hidden rounded-full border border-solid border-brand text-xs font-medium leading-4 text-brand tabular-nums"
+						class="absolute inset-y-0 left-0 grid h-6 place-items-center overflow-hidden rounded-md bg-brand-soft text-xs font-medium leading-4 text-brand-soft-ink tabular-nums"
 						:style="{
 							width: `${countWidth}px`,
 							backgroundColor: 'var(--color-green-highlight)',

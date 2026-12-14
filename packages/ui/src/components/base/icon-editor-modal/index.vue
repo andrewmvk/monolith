@@ -300,12 +300,8 @@ const messages = defineMessages({
 		:disable-close="saving"
 	>
 		<div class="flex h-[552px] max-h-[calc(100vh-168px)] min-h-0">
-			<aside
-				class="flex w-[244px] shrink-0 flex-col gap-4 overflow-y-auto border-0 border-r border-solid border-surface-5 p-6"
-			>
-				<div
-					class="flex w-full flex-col items-center gap-3.5 rounded-[20px] border border-solid border-surface-4 bg-surface-2 p-5"
-				>
+			<aside class="flex w-[244px] shrink-0 flex-col gap-4 overflow-y-auto bg-surface-1 p-6">
+				<div class="flex w-full flex-col items-center gap-4">
 					<Avatar
 						:src="selectedSymbolOption.asset"
 						size="132px"
@@ -340,12 +336,14 @@ const messages = defineMessages({
 				</Button>
 
 				<div v-if="visibleRecentConfigs.length" class="flex flex-col gap-2.5">
-					<span class="font-semibold text-contrast">{{ formatMessage(messages.recents) }}</span>
+					<span class="font-display font-semibold text-contrast">{{
+						formatMessage(messages.recents)
+					}}</span>
 					<div class="grid grid-cols-4 gap-3">
 						<button
 							v-for="(recentConfig, index) in visibleRecentConfigs"
 							:key="`${backgroundKey(recentConfig.background)}-${recentConfig.symbol}`"
-							class="icon-outline relative size-10 cursor-pointer overflow-hidden rounded-xl border-0 p-0 transition-transform hover:scale-105"
+							class="icon-outline relative size-10 cursor-pointer overflow-hidden rounded-lg border-0 p-0 transition-transform hover:scale-105"
 							:aria-label="`${formatMessage(messages.recents)} ${index + 1}`"
 							@click="selectRecent(recentConfig)"
 						>
@@ -356,8 +354,8 @@ const messages = defineMessages({
 			</aside>
 
 			<div class="min-w-0 flex-1 overflow-y-auto bg-surface-2">
-				<section class="border-0 border-b border-solid border-surface-5 p-4">
-					<h3 class="m-0 mb-3 text-lg font-semibold text-contrast">
+				<section class="p-4 pb-2">
+					<h3 class="m-0 mb-3 text-lg font-display font-semibold text-contrast">
 						{{ formatMessage(messages.background) }}
 					</h3>
 					<div class="relative">
@@ -380,7 +378,7 @@ const messages = defineMessages({
 							<button
 								v-for="option in backgroundOptions"
 								:key="option.id"
-								class="icon-option icon-outline relative aspect-square w-[calc((100%_-_3.125rem)/6)] shrink-0 cursor-pointer rounded-[20px] border-0 p-0"
+								class="icon-option icon-outline relative aspect-square w-[calc((100%_-_3.125rem)/6)] shrink-0 cursor-pointer rounded-lg border-0 p-0"
 								:class="{ 'icon-outline-selected': selectedBackground === option.id }"
 								:style="iconBackgroundStyle(option.background)"
 								:aria-label="formatMessage(option.name)"
@@ -403,21 +401,21 @@ const messages = defineMessages({
 				</section>
 
 				<section class="p-4">
-					<h3 class="m-0 mb-3 text-lg font-semibold text-contrast">
+					<h3 class="m-0 mb-3 text-lg font-display font-semibold text-contrast">
 						{{ formatMessage(messages.symbol) }}
 					</h3>
 					<div class="grid grid-cols-6 gap-2.5">
 						<template v-for="(option, index) in symbolOptions" :key="option.id">
 							<hr
 								v-if="index === vanillaSymbolStartIndex"
-								class="col-span-6 my-2.5 mx-1 w-full border-0 border-t border-solid border-surface-5"
+								class="col-span-6 my-2.5 mx-1 w-full border-0 border-t border-solid border-surface-4"
 							/>
 							<button
 								v-tooltip="{
 									content: formatMessage(option.name),
 									delay: { show: 500, hide: 0 },
 								}"
-								class="icon-option icon-outline relative aspect-square cursor-pointer overflow-hidden rounded-[20px] border-0 bg-transparent p-0"
+								class="icon-option icon-outline relative aspect-square cursor-pointer overflow-hidden rounded-lg border-0 bg-transparent p-0"
 								:class="{ 'icon-outline-selected': selectedSymbol === option.id }"
 								:aria-label="formatMessage(option.name)"
 								:aria-pressed="selectedSymbol === option.id"
@@ -479,7 +477,7 @@ const messages = defineMessages({
 }
 
 .icon-outline-selected {
-	outline-color: color-mix(in srgb, var(--color-text-primary) 60%, transparent);
+	outline-color: var(--color-brand);
 }
 
 .background-scroll-shadow-left {

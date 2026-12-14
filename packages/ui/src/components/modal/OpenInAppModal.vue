@@ -29,14 +29,16 @@
 						<span class="countdown-number">{{ countdown }}</span>
 					</div>
 
-					<h2 class="m-0 text-3xl font-bold text-contrast text-center">
+					<h2 class="m-0 text-3xl font-display font-semibold text-contrast text-center">
 						{{ formatMessage(messages.openingApp) }}
 					</h2>
 
 					<div
-						class="flex flex-col items-center gap-4 bg-surface-3 rounded-3xl border border-solid border-surface-5 p-6"
+						class="flex flex-col items-center gap-4 bg-surface-2 rounded-2xl p-6 shadow-floating"
 					>
-						<div class="flex items-center gap-3 rounded-xl bg-surface-2 p-3 w-full">
+						<div
+							class="flex items-center gap-3 w-full pb-4 border-0 border-b border-solid border-surface-4"
+						>
 							<Avatar :src="serverProject.icon" :alt="serverProject.name" size="48px" />
 							<div class="flex flex-col gap-1">
 								<span class="font-semibold text-contrast">{{ serverProject.name }}</span>
@@ -57,7 +59,7 @@
 							<div class="flex flex-col gap-2">
 								<div class="flex text-base gap-2 items-center">
 									<div
-										class="w-5 h-5 border border-solid rounded-full flex items-center justify-center border-brand bg-brand-highlight text-brand"
+										class="w-5 h-5 rounded-full flex items-center justify-center bg-brand-highlight text-brand-strong"
 									>
 										<CheckIcon />
 									</div>
@@ -65,7 +67,7 @@
 								</div>
 								<div class="flex text-base gap-2 items-center">
 									<div
-										class="w-5 h-5 border border-solid rounded-full flex items-center justify-center border-brand bg-brand-highlight text-brand"
+										class="w-5 h-5 rounded-full flex items-center justify-center bg-brand-highlight text-brand-strong"
 									>
 										<CheckIcon />
 									</div>
@@ -73,7 +75,7 @@
 								</div>
 								<div class="flex text-base gap-2 items-center">
 									<div
-										class="w-5 h-5 border border-solid rounded-full flex items-center justify-center border-brand bg-brand-highlight text-brand"
+										class="w-5 h-5 rounded-full flex items-center justify-center bg-brand-highlight text-brand-strong"
 									>
 										<CheckIcon />
 									</div>
@@ -273,8 +275,8 @@ defineExpose({ show, hide, open })
 .fullscreen-overlay {
 	position: fixed;
 	inset: 0;
-	background: linear-gradient(to bottom, rgba(66, 131, 92, 0.23) 0%, rgba(17, 35, 43, 0.4) 97%);
-	backdrop-filter: blur(12px);
+	background: rgb(0 0 0 / 0.6);
+	backdrop-filter: blur(4px);
 	opacity: 0;
 	transition: opacity 0.3s ease-out;
 	cursor: pointer;
@@ -320,13 +322,14 @@ defineExpose({ show, hide, open })
 }
 
 .countdown-progress {
-	stroke: var(--color-green);
+	stroke: var(--color-brand);
 	transition: stroke-dashoffset 0.05s linear;
 }
 
 .countdown-number {
 	font-size: 3rem;
-	font-weight: 700;
+	font-weight: 600;
+	font-family: var(--font-display);
 	color: var(--color-contrast);
 	z-index: 1;
 }

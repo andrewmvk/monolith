@@ -13,7 +13,7 @@ defineOptions({
 </script>
 
 <template>
-	<Tooltip placement="bottom" panel-class="!rounded-2xl !p-2">
+	<Tooltip placement="bottom" panel-class="!rounded-xl !p-2">
 		<TagItem v-if="tags.length > 0" v-bind="$attrs" tabindex="0"> +{{ tags.length }} </TagItem>
 		<template #popper>
 			<div class="flex gap-1 flex-wrap max-w-[20rem]">

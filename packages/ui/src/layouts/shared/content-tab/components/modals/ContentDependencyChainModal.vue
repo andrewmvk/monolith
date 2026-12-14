@@ -47,30 +47,27 @@
 				</span>
 				<ul
 					role="list"
-					class="m-0 flex max-h-[240px] list-none flex-col overflow-y-auto rounded-xl border border-solid border-surface-5 bg-surface-2 p-0"
+					class="m-0 flex max-h-[240px] list-none flex-col divide-y divide-solid divide-surface-4 overflow-y-auto rounded-xl bg-surface-3 p-0"
 				>
-					<li
-						v-for="row in rows"
-						:key="row.item.id"
-						class="flex items-center gap-3 border-0 border-t border-solid border-surface-4 px-3 py-2 first:border-t-0"
-					>
+					<li v-for="row in rows" :key="row.item.id" class="flex items-center gap-3 px-3 py-2">
 						<Avatar
 							:src="row.item.project.icon_url"
 							:alt="row.item.project.title"
 							:tint-by="row.item.project.id"
 							size="32px"
 							no-shadow
+							class="!rounded"
 						/>
 						<span class="flex min-w-0 flex-1 flex-col">
 							<span class="truncate font-medium text-contrast">{{ row.item.project.title }}</span>
 							<span class="truncate text-xs text-secondary">{{ row.reason }}</span>
 						</span>
 						<span
-							class="shrink-0 rounded-full border border-solid px-2 py-0.5 text-xs font-semibold"
+							class="inline-flex items-center shrink-0 rounded-md h-6 px-2 text-xs font-medium"
 							:class="
 								row.outcome === 'remove'
-									? 'border-red bg-highlight-red text-red'
-									: 'border-orange bg-highlight-orange text-orange'
+									? 'bg-highlight-red text-red'
+									: 'bg-highlight-orange text-orange'
 							"
 						>
 							{{
@@ -84,7 +81,7 @@
 
 		<template #actions>
 			<div class="flex flex-wrap justify-end gap-2">
-				<Button type="outlined" class="!border !border-surface-5" @click="hide">
+				<Button type="outlined" @click="hide">
 					<XIcon aria-hidden="true" />
 					{{ formatMessage(commonMessages.cancelButton) }}
 				</Button>

@@ -3,7 +3,6 @@ import { defineMessages, useScrollIndicator, useVIntl } from '@modrinth/ui'
 import { OverlayScrollbars } from 'overlayscrollbars'
 import { computed, onMounted, onScopeDispose, ref } from 'vue'
 
-import { useTheme } from '@/composables/use-theme'
 import PrideFundraiserBanner from '@/features/campaigns/pride-fundraiser-banner.vue'
 import FriendsList from '@/features/friends/friends-list/index.vue'
 import AccountsCard from '@/features/minecraft-accounts/accounts-card.vue'
@@ -22,16 +21,12 @@ const props = defineProps<{
 }>()
 
 const { formatMessage } = useVIntl()
-const appTheme = useTheme()
 const accounts = ref<InstanceType<typeof AccountsCard> | null>(null)
 const friends = ref<InstanceType<typeof FriendsList> | null>(null)
 const scrollContainer = ref<HTMLElement | null>(null)
 const scrollViewport = ref<HTMLElement | null>(null)
-const upgradeHeight = ref(0)
-const promotionPaddingStyle = computed(() =>
-	props.showAd ? { paddingBottom: `calc(1rem + ${upgradeHeight.value}px)` } : undefined,
-)
-const { showTopFade, showBottomFade, checkScrollState } = useScrollIndicator(scrollViewport)
+const promotionPaddingStyle = computed(() => (props.showAd ? { paddingBottom: '1rem' } : undefined))
+const { maskStyle, checkScrollState } = useScrollIndicator(scrollViewport, { fadeSize: 32 })
 
 let removeScrollbarListener: (() => void) | undefined
 
@@ -79,12 +74,9 @@ const messages = defineMessages({
 
 <template>
 	<div
-		class="app-sidebar mt-px relative flex h-[calc(100vh-var(--top-bar-height))] w-[300px] shrink-0 flex-col overflow-visible border-0 border-l-[1px] border-solid border-[--brand-gradient-border] before:pointer-events-none before:absolute before:inset-y-0 before:-left-8 before:w-8 before:content-['']"
-		:class="{
-			'before:shadow-[-15px_0_15px_-15px_rgba(0,0,0,0.1)_inset]': appTheme.advancedRendering,
-		}"
+		class="app-sidebar relative flex h-[calc(100vh-var(--top-bar-height))] w-[300px] shrink-0 flex-col overflow-visible"
 	>
-		<div class="relative flex min-h-0 grow shrink flex-col">
+		<div class="scroll-mask-y relative flex min-h-0 grow shrink flex-col" :style="maskStyle">
 			<div
 				ref="scrollContainer"
 				v-overlay-scrollbars="scrollbarOptions"
@@ -120,24 +112,14 @@ const messages = defineMessages({
 					<NewsSidebar :style="promotionPaddingStyle" />
 				</div>
 			</div>
-			<div
-				class="sidebar-scroll-fade pointer-events-none absolute inset-x-0 top-0 z-10 h-8 rotate-180 transition-opacity duration-200 motion-reduce:transition-none"
-				:class="showTopFade ? 'opacity-100' : 'opacity-0'"
-				aria-hidden="true"
-			/>
-			<div
-				class="sidebar-scroll-fade pointer-events-none absolute inset-x-0 bottom-0 z-10 h-8 transition-opacity duration-200 motion-reduce:transition-none"
-				:class="showAd || showBottomFade ? 'opacity-100' : 'opacity-0'"
-				aria-hidden="true"
-			/>
 		</div>
-		<Promotion v-if="showAd" @upgrade-height="upgradeHeight = $event" />
+		<Promotion v-if="showAd" />
 	</div>
 </template>
 
 <style scoped>
 .app-sidebar {
-	background: var(--brand-gradient-bg);
+	background: var(--surface-shell);
 	--color-button-bg: var(--brand-gradient-button);
 	--surface-4: var(--brand-gradient-button);
 	--color-button-bg-hover: var(--brand-gradient-border);
@@ -148,9 +130,5 @@ const messages = defineMessages({
 
 .sidebar-teleport-content:empty + .sidebar-default-content.sidebar-enabled {
 	display: contents;
-}
-
-.sidebar-scroll-fade {
-	background: var(--brand-gradient-fade-out-color);
 }
 </style>

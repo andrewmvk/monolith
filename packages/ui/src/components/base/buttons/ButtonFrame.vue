@@ -11,26 +11,22 @@ import type {
 } from './types'
 
 const baseClasses = [
-	// Base
 	'relative inline-flex min-w-0 shrink-0 items-center justify-center',
 	'whitespace-nowrap border-0 no-underline',
-	// Interactions
 	'touch-manipulation cursor-pointer select-none transition-[background-color,color,box-shadow,filter,opacity,transform] duration-150 ease-out',
-	'enabled:active:scale-[0.97]',
-	// Hovering
+	'enabled:active:scale-[0.98]',
 	'[&:not(:disabled):not([aria-disabled=true]):hover]:brightness-[--hover-brightness]',
-	// Accessibility
-	'[&:not(:disabled):not([aria-disabled=true]):focus-visible]:brightness-[--hover-brightness] focus-visible:outline-none [&:not(:disabled):not([aria-disabled=true]):focus-visible]:ring-4 [&:not(:disabled):not([aria-disabled=true]):focus-visible]:ring-brand-shadow',
+	'focus-visible:outline-none [&:not(:disabled):not([aria-disabled=true]):focus-visible]:ring-2 [&:not(:disabled):not([aria-disabled=true]):focus-visible]:ring-brand-shadow',
 	'disabled:cursor-not-allowed disabled:opacity-50',
 	'[&[aria-disabled=true]]:cursor-not-allowed [&[aria-disabled=true]]:opacity-50',
 ].join(' ')
 
 const sizeClasses: Record<ButtonSize, string> = {
-	xs: 'h-7 gap-1 rounded-lg px-1.5 text-sm font-semibold leading-5 [&>svg]:size-4 [&>svg]:min-h-4 [&>svg]:min-w-4 [&>svg]:shrink-0',
-	sm: 'h-8 gap-1 rounded-[10px] px-1.5 text-sm font-semibold leading-5 [&>svg]:size-4 [&>svg]:min-h-4 [&>svg]:min-w-4 [&>svg]:shrink-0',
-	md: 'h-9 gap-1.5 rounded-xl px-2.5 text-base font-semibold leading-5 [&>svg]:size-5 [&>svg]:min-h-5 [&>svg]:min-w-5 [&>svg]:shrink-0',
-	lg: 'h-10 gap-2 rounded-[14px] px-4 text-base font-semibold leading-5 [&>svg]:size-5 [&>svg]:min-h-5 [&>svg]:min-w-5 [&>svg]:shrink-0',
-	xl: 'h-12 gap-2 rounded-2xl px-3.5 text-base font-extrabold leading-5 [&>svg]:size-6 [&>svg]:min-h-6 [&>svg]:min-w-6 [&>svg]:shrink-0',
+	xs: 'h-7 gap-1 rounded-md px-2 text-xs font-medium leading-4 [&>svg]:size-3.5 [&>svg]:min-h-3.5 [&>svg]:min-w-3.5 [&>svg]:shrink-0',
+	sm: 'h-8 gap-1.5 rounded-lg px-2.5 text-sm font-medium leading-5 [&>svg]:size-4 [&>svg]:min-h-4 [&>svg]:min-w-4 [&>svg]:shrink-0',
+	md: 'h-9 gap-1.5 rounded-lg px-3 text-sm font-medium leading-5 [&>svg]:size-[18px] [&>svg]:min-h-[18px] [&>svg]:min-w-[18px] [&>svg]:shrink-0',
+	lg: 'h-10 gap-2 rounded-lg px-4 text-base font-medium leading-5 [&>svg]:size-5 [&>svg]:min-h-5 [&>svg]:min-w-5 [&>svg]:shrink-0',
+	xl: 'h-12 gap-2 rounded-xl px-6 text-base font-semibold leading-5 [&>svg]:size-5 [&>svg]:min-h-5 [&>svg]:min-w-5 [&>svg]:shrink-0',
 }
 
 const iconOnlySizeClasses: Record<ButtonSize, string> = {
@@ -42,32 +38,59 @@ const iconOnlySizeClasses: Record<ButtonSize, string> = {
 }
 
 const typeClasses: Record<ButtonType, string> = {
-	base: 'button-frame--base bg-surface-4 text-contrast [&>svg]:text-primary',
-	colored:
-		'button-frame--colored bg-[--button-color] text-[var(--color-accent-contrast)] [&>svg]:text-inherit',
-	'colored-text':
-		'button-frame--colored-text bg-surface-4 text-[--button-color] [&>svg]:text-inherit',
+	base: 'button-frame--base text-contrast [&>svg]:text-primary',
+	colored: 'button-frame--colored bg-[--button-color] text-[--button-ink] [&>svg]:text-inherit',
+	'colored-text': 'button-frame--tonal text-[--button-text] [&>svg]:text-inherit',
 	outlined:
-		'button-frame--outlined bg-transparent text-[var(--button-color,var(--color-contrast))] [&>svg]:text-[var(--button-color,var(--color-base))]',
+		'button-frame--outlined bg-transparent text-[var(--button-text,var(--color-contrast))] [&>svg]:text-[var(--button-text,var(--color-base))]',
 	quiet: 'button-frame--quiet bg-transparent [&>svg]:text-inherit',
 }
 
 const interactionClasses: Record<ButtonInteraction, string> = {
 	surface:
-		'[&:not(:disabled):not([aria-disabled=true]):hover]:bg-surface-4 [&:not(:disabled):not([aria-disabled=true]):focus-visible]:bg-surface-4',
+		'[&:not(:disabled):not([aria-disabled=true]):hover]:bg-surface-3 [&:not(:disabled):not([aria-disabled=true]):focus-visible]:bg-surface-3',
 	filled:
-		'[&:not(:disabled):not([aria-disabled=true]):hover]:!bg-[--button-color] [&:not(:disabled):not([aria-disabled=true]):focus-visible]:!bg-[--button-color] [&:not(:disabled):not([aria-disabled=true]):hover]:!text-[var(--color-accent-contrast)] [&:not(:disabled):not([aria-disabled=true]):focus-visible]:!text-[var(--color-accent-contrast)]',
+		'[&:not(:disabled):not([aria-disabled=true]):hover]:!bg-[--button-color] [&:not(:disabled):not([aria-disabled=true]):focus-visible]:!bg-[--button-color] [&:not(:disabled):not([aria-disabled=true]):hover]:!text-[--button-ink] [&:not(:disabled):not([aria-disabled=true]):focus-visible]:!text-[--button-ink]',
 	none: '[&:not(:disabled):not([aria-disabled=true]):hover]:!brightness-100 [&:not(:disabled):not([aria-disabled=true]):focus-visible]:!brightness-100',
 }
 
-const colorVariables: Record<ButtonColor, string> = {
-	brand: 'var(--color-brand)',
-	red: 'var(--color-red)',
-	orange: 'var(--color-orange)',
-	green: 'var(--color-green)',
-	blue: 'var(--color-blue)',
-	purple: 'var(--color-purple)',
-	medal_promotion: 'var(--medal-promotion-text-orange, var(--color-orange))',
+const colorVariables: Record<ButtonColor, { fill: string; ink: string; text: string }> = {
+	brand: {
+		fill: 'var(--color-brand)',
+		ink: 'var(--color-brand-ink)',
+		text: 'var(--color-brand-strong)',
+	},
+	teal: {
+		fill: 'var(--color-secondary-fill)',
+		ink: 'var(--color-secondary-ink)',
+		text: 'var(--color-secondary-soft-ink)',
+	},
+	red: { fill: 'var(--color-red)', ink: 'var(--color-accent-contrast)', text: 'var(--color-red)' },
+	orange: {
+		fill: 'var(--color-orange)',
+		ink: 'var(--color-accent-contrast)',
+		text: 'var(--color-orange)',
+	},
+	green: {
+		fill: 'var(--color-green)',
+		ink: 'var(--color-accent-contrast)',
+		text: 'var(--color-green)',
+	},
+	blue: {
+		fill: 'var(--color-blue)',
+		ink: 'var(--color-accent-contrast)',
+		text: 'var(--color-blue)',
+	},
+	purple: {
+		fill: 'var(--color-purple)',
+		ink: 'var(--color-accent-contrast)',
+		text: 'var(--color-purple)',
+	},
+	medal_promotion: {
+		fill: 'var(--medal-promotion-text-orange, var(--color-orange))',
+		ink: 'var(--color-accent-contrast)',
+		text: 'var(--medal-promotion-text-orange, var(--color-orange))',
+	},
 }
 
 const props = withDefaults(
@@ -110,8 +133,11 @@ const style = computed((): CSSProperties | undefined => {
 	)
 		return undefined
 
+	const variables = colorVariables[props.color ?? 'brand']
 	return {
-		'--button-color': colorVariables[props.color ?? 'brand'],
+		'--button-color': variables.fill,
+		'--button-ink': variables.ink,
+		'--button-text': variables.text,
 	} as CSSProperties
 })
 
@@ -132,42 +158,45 @@ defineExpose({ element })
 </template>
 
 <style scoped>
-.button-frame--base,
-.button-frame--colored-text {
-	box-shadow:
-		inset 0 0 0 1px var(--surface-5),
-		0 1px 1px rgba(0, 0, 0, 0.12);
+.button-frame--base {
+	background-color: var(--surface-4);
+	box-shadow: var(--shadow-button);
 }
 
-.button-frame--colored {
-	box-shadow:
-		0 0 0 1px color-mix(in srgb, var(--button-color) 30%, transparent),
-		0 2px 4px rgba(0, 0, 0, 0.04),
-		0 5px 8px rgba(0, 0, 0, 0.04),
-		0 10px 18px rgba(0, 0, 0, 0.03),
-		0 24px 48px rgba(0, 0, 0, 0.03);
+:global(.dark-mode) .button-frame--base {
+	background-color: var(--surface-3);
+	box-shadow: none;
 }
 
-.button-frame--colored::before {
-	position: absolute;
-	inset: 0;
-	padding: 1px;
-	pointer-events: none;
-	content: '';
-	border-radius: inherit;
-	background: linear-gradient(180deg, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0));
-	-webkit-mask:
-		linear-gradient(#000 0 0) content-box,
-		linear-gradient(#000 0 0);
-	-webkit-mask-composite: xor;
-	mask-composite: exclude;
+.button-frame--base:not(:disabled):not([aria-disabled='true']):hover {
+	background-color: var(--surface-2);
+	filter: none;
+}
+
+:global(.dark-mode) .button-frame--base:not(:disabled):not([aria-disabled='true']):hover {
+	background-color: var(--surface-4);
+}
+
+.button-frame--tonal {
+	background-color: color-mix(in oklab, var(--button-color) 14%, transparent);
+}
+
+.button-frame--tonal:not(:disabled):not([aria-disabled='true']):hover {
+	background-color: color-mix(in oklab, var(--button-color) 22%, transparent);
+	filter: none;
 }
 
 .button-frame--outlined {
-	box-shadow: 0 0 0 1px var(--button-color, var(--surface-5));
+	box-shadow: inset 0 0 0 1px
+		color-mix(in oklab, var(--button-color, var(--surface-5)) 45%, transparent);
+}
+
+.button-frame--outlined:not(:disabled):not([aria-disabled='true']):hover {
+	background-color: color-mix(in oklab, var(--button-color, var(--color-base)) 8%, transparent);
+	filter: none;
 }
 
 .button-frame--quiet {
-	color: var(--button-color, var(--color-base));
+	color: var(--button-text, var(--color-base));
 }
 </style>

@@ -1388,9 +1388,6 @@
   "app.nav.switch-account": {
     "message": "Fiókváltás"
   },
-  "app.nav.upgrade-to-modrinth-plus": {
-    "message": "Frissíts a Modrinth+-ra"
-  },
   "app.nav.view-profile": {
     "message": "Profil megtekintése"
   },
@@ -2744,12 +2741,6 @@
   "app.settings.privacy.discord-rich-presence.title": {
     "message": "Discord Rich Presence"
   },
-  "app.settings.privacy.telemetry.description": {
-    "message": "A Modrinth névtelen használati és telemetriai adatokat gyűjt a felhasználói élmény javítása és személyre szabása érdekében. Ha kikapcsolod ezt a beállítást, leiratkozol erről, és a rendszer többé nem gyűjti az adataidat."
-  },
-  "app.settings.privacy.telemetry.title": {
-    "message": "Telemetria"
-  },
   "app.settings.resource-management.always-show-copy-details.description": {
     "message": "A „Részletek másolása” művelet megjelenítése, amíg a telepítés várólistán van vagy fut. A művelet mindig elérhető a sikertelen vagy megszakított telepítések esetén."
   },
@@ -3322,21 +3313,6 @@
   },
   "app.skins.toggle-ears-features-on": {
     "message": "Bekapcsolás"
-  },
-  "app.survey.body": {
-    "message": "Megosztanád velünk a tapasztalataidat a Modrinth App használatáról néhány kérdés megválaszolásával?"
-  },
-  "app.survey.footer": {
-    "message": "A visszajelzésed közvetlenül a Modrinth csapatához kerül, és segít a jövőbeli frissítések alakításában!"
-  },
-  "app.survey.no-thanks": {
-    "message": "Nem, köszönöm"
-  },
-  "app.survey.take-survey": {
-    "message": "Kérdőív kitöltése"
-  },
-  "app.survey.title": {
-    "message": "Hali, Modrinth-felhasználó!"
   },
   "app.sync-instances-update.choose-source.data-packs": {
     "message": "Válaszd ki, hogy melyik példányból másolja át az adatcsomagjaidat. Ezeket a csomagokat csak a kezdeti szinkronizáláshoz használja, ezt követően bármelyik példányból szerkesztheted őket."

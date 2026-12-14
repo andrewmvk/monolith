@@ -2,7 +2,7 @@
 	<div class="flex flex-col gap-2">
 		<!-- Header -->
 		<div class="flex items-center justify-between">
-			<span class="font-semibold text-contrast">{{
+			<span class="font-medium text-contrast">{{
 				formatMessage(messages.launcherInstancesTitle)
 			}}</span>
 			<Button
@@ -22,10 +22,9 @@
 		</template>
 		<template v-else>
 			<!-- Search -->
-			<Input
+			<SearchInput
 				v-if="ctx.importLaunchers.value.length > 0"
 				v-model="ctx.importSearchQuery.value"
-				:icon="SearchIcon"
 				:placeholder="formatMessage(messages.searchInstanceNamePlaceholder)"
 			/>
 
@@ -34,11 +33,11 @@
 				<div
 					v-for="launcher in visibleLaunchers"
 					:key="launcher.name"
-					class="flex flex-col rounded-[20px] border border-solid border-surface-4 shadow-sm overflow-clip"
+					class="flex flex-col rounded-xl overflow-clip"
 				>
 					<!-- Launcher header -->
 					<button
-						class="flex w-full cursor-pointer items-center gap-3 border-none bg-surface-3 p-3 text-left transition-colors"
+						class="flex w-full cursor-pointer items-center gap-3 border-none bg-surface-3 p-3 text-left transition-colors hover:bg-surface-4"
 						@click="toggleLauncherExpanded(launcher.name)"
 					>
 						<ChevronRightIcon
@@ -51,7 +50,7 @@
 							@update:model-value="toggleLauncherAll(launcher, $event)"
 							@click.stop
 						/>
-						<span class="font-semibold text-contrast">{{ launcher.name }}</span>
+						<span class="font-medium text-contrast">{{ launcher.name }}</span>
 					</button>
 
 					<!-- Instance list (expanded) -->
@@ -59,7 +58,7 @@
 						<div class="flex flex-col">
 							<template v-for="(instance, i) in filteredInstances(launcher)" :key="instance">
 								<div
-									class="flex items-center gap-3 border-0 border-t border-solid border-surface-4 py-3 pr-3"
+									class="flex items-center gap-3 py-3 pr-3"
 									:class="i % 2 === 0 ? 'bg-surface-2' : 'bg-surface-1.5'"
 									style="padding-left: 2.75rem"
 								>
@@ -99,7 +98,7 @@
 </template>
 
 <script setup lang="ts">
-import { ChevronRightIcon, FolderSearchIcon, SearchIcon } from '@modrinth/assets'
+import { ChevronRightIcon, FolderSearchIcon } from '@modrinth/assets'
 import { defineMessages, useVIntl } from '@modrinth/ui'
 import { computed, onMounted, ref, watch } from 'vue'
 
@@ -110,6 +109,7 @@ import type { ImportableLauncher } from '../../../../providers/instance-import'
 import Checkbox from '../../../base/Checkbox.vue'
 import Collapsible from '../../../base/Collapsible.vue'
 import Input from '../../../base/inputs/Input.vue'
+import SearchInput from '../../../base/inputs/SearchInput.vue'
 import { injectCreationFlowContext } from '../creation-flow-context'
 
 const ctx = injectCreationFlowContext()

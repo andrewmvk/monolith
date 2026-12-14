@@ -139,7 +139,7 @@
 						<ServerIcon
 							:image="serverHeaderImage"
 							:config="serverData.is_medal ? null : serverIconConfig"
-							:class="isNuxt ? 'size-20 !rounded-2xl' : 'size-16 !rounded-xl'"
+							:class="isNuxt ? 'size-20 !rounded-xl' : 'size-16 !rounded-xl'"
 						/>
 					</template>
 
@@ -151,7 +151,7 @@
 									date: formatDateTime(serverData.locked_since),
 								})
 							"
-							class="border-brand-red bg-highlight-red !text-red"
+							class="bg-highlight-red !text-red"
 						>
 							{{ formatMessage(lockMessages.lockedBadge) }}
 						</PageHeaderBadgeItem>
@@ -254,7 +254,7 @@
 					<div
 						v-if="!isConnected && !isReconnecting && !isLoading"
 						data-pyro-server-ws-error
-						class="mb-4 flex w-full flex-row items-center gap-4 rounded-2xl bg-bg-red p-4 text-contrast"
+						class="mb-4 flex w-full flex-row items-center gap-4 rounded-xl bg-bg-red p-4 text-contrast"
 					>
 						<IssuesIcon class="size-5 text-red" />
 						Something went wrong...
@@ -263,7 +263,7 @@
 					<div
 						v-if="isReconnecting"
 						data-pyro-server-ws-reconnecting
-						class="mb-4 flex w-full flex-row items-center gap-4 rounded-2xl bg-bg-orange p-4 text-sm text-contrast"
+						class="mb-4 flex w-full flex-row items-center gap-4 rounded-xl bg-bg-orange p-4 text-sm text-contrast"
 					>
 						<LoaderCircleIcon class="h-5 w-5 animate-spin" />
 						Hang on, we're reconnecting to your server.
@@ -302,8 +302,8 @@
 		v-if="showAdvancedDebugInfo"
 		class="relative mx-auto mt-6 box-border w-full min-w-0 max-w-[1280px] px-6"
 	>
-		<h2 class="m-0 text-lg font-extrabold text-contrast">Server data</h2>
-		<pre class="markdown-body w-full overflow-auto rounded-2xl bg-bg-raised p-4 text-sm">{{
+		<h2 class="m-0 font-display text-lg font-semibold text-contrast">Server data</h2>
+		<pre class="markdown-body w-full overflow-auto rounded-xl bg-surface-2 p-4 font-mono text-sm">{{
 			safeStringify(serverData)
 		}}</pre>
 	</div>

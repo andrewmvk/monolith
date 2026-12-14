@@ -3,7 +3,6 @@ import type { CSSProperties } from 'vue'
 import { computed, ref } from 'vue'
 
 import type { AnchoredTeleportSide } from '../../../../utils/use-anchored-teleport'
-import { buttonMenuPanelClasses } from './button-menu'
 
 defineOptions({ inheritAttrs: false })
 
@@ -46,7 +45,7 @@ defineExpose({ element })
 			:id="props.panelId"
 			ref="element"
 			v-bind="$attrs"
-			:class="buttonMenuPanelClasses"
+			class="button-menu-panel"
 			:style="[props.panelStyle, expandStyle]"
 			role="menu"
 			:aria-label="props.label"
@@ -67,7 +66,7 @@ defineExpose({ element })
 			/>
 			<div
 				data-anchored-scroll-region
-				class="flex flex-col p-2 overflow-y-auto"
+				class="flex flex-col p-1 overflow-y-auto"
 				:style="{ maxHeight: props.panelStyle.maxHeight }"
 			>
 				<slot />
@@ -98,8 +97,8 @@ defineExpose({ element })
 }
 
 .button-menu-arrow[data-side='bottom']::before {
-	border-top: 1px solid var(--surface-5);
-	border-left: 1px solid var(--surface-5);
+	border-top: 1px solid var(--surface-4);
+	border-left: 1px solid var(--surface-4);
 	border-radius: 0 0 99999px 0;
 }
 
@@ -108,8 +107,8 @@ defineExpose({ element })
 }
 
 .button-menu-arrow[data-side='top']::before {
-	border-right: 1px solid var(--surface-5);
-	border-bottom: 1px solid var(--surface-5);
+	border-right: 1px solid var(--surface-4);
+	border-bottom: 1px solid var(--surface-4);
 }
 
 .button-menu-arrow[data-side='right'] {
@@ -117,8 +116,8 @@ defineExpose({ element })
 }
 
 .button-menu-arrow[data-side='right']::before {
-	border-bottom: 1px solid var(--surface-5);
-	border-left: 1px solid var(--surface-5);
+	border-bottom: 1px solid var(--surface-4);
+	border-left: 1px solid var(--surface-4);
 }
 
 .button-menu-arrow[data-side='left'] {
@@ -126,8 +125,8 @@ defineExpose({ element })
 }
 
 .button-menu-arrow[data-side='left']::before {
-	border-top: 1px solid var(--surface-5);
-	border-right: 1px solid var(--surface-5);
+	border-top: 1px solid var(--surface-4);
+	border-right: 1px solid var(--surface-4);
 }
 
 .button-menu-bridge {

@@ -239,7 +239,7 @@ onBeforeUnmount(cancelRecording)
 				@auxclick.prevent.stop
 			>
 				<TriangleAlertIcon v-if="!recording && conflicts.length" aria-hidden="true" />
-				<span class="min-w-0 truncate">{{ visibleLabel }}</span>
+				<span class="min-w-0 truncate font-mono text-sm">{{ visibleLabel }}</span>
 			</Button>
 		</span>
 

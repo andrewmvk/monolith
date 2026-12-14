@@ -55,7 +55,7 @@ const messages = defineMessages({
 			<Avatar :src="context.project?.icon_url" alt="" size="48px" no-shadow />
 			<div class="flex flex-col gap-1">
 				<span
-					class="text-contrast font-medium"
+					class="text-contrast font-display font-semibold"
 					:class="{ 'group-hover:underline': !!dependencyLink }"
 					>{{ context.project?.title ?? context.dependency.file_name }}</span
 				>
@@ -70,7 +70,7 @@ const messages = defineMessages({
 						}}
 					</template>
 					<template v-else-if="context.version">
-						{{ context.version.version_number }}
+						<span class="font-mono tabular-nums">{{ context.version.version_number }}</span>
 					</template>
 					<template v-else>
 						{{ formatMessage(messages.unavailableVersion) }}

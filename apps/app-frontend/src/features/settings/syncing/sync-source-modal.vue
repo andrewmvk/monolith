@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import { RefreshCwIcon, SearchIcon, SpinnerIcon, XIcon } from '@modrinth/assets'
+import { RefreshCwIcon, SpinnerIcon, XIcon } from '@modrinth/assets'
 import {
 	Avatar,
 	Button,
 	CheckCircleButton,
 	commonMessages,
 	defineMessages,
-	Input,
 	NewModal,
+	SearchInput,
 	useVIntl,
 } from '@modrinth/ui'
 import { computed, ref, useTemplateRef } from 'vue'
@@ -95,22 +95,18 @@ defineExpose({ show, hide })
 		ref="modal"
 		:header="title"
 		no-padding
-		actions-divider
 		max-width="560px"
 		width="560px"
 		:disable-close="pending"
 		:on-after-hide="() => emit('close')"
 	>
-		<p class="m-0 border-0 border-b border-solid border-surface-5 p-6 text-primary">
+		<p class="m-0 p-6 pt-0 text-primary">
 			{{ description }}
 		</p>
 
-		<div class="flex h-[400px] flex-col gap-3 overflow-y-auto bg-surface-2 px-6 py-4">
-			<Input
+		<div class="flex h-[400px] flex-col gap-3 overflow-y-auto bg-surface-1 px-6 py-4">
+			<SearchInput
 				v-model="search"
-				:icon="SearchIcon"
-				type="search"
-				autocomplete="off"
 				:placeholder="formatMessage(messages.search)"
 				:aria-label="formatMessage(messages.search)"
 				class="shrink-0"
@@ -143,7 +139,7 @@ defineExpose({ show, hide })
 						class="min-h-10"
 						@click="selectedInstanceId = source.id"
 					>
-						<span class="size-5 shrink-0 overflow-hidden rounded-[6px]">
+						<span class="size-5 shrink-0 overflow-hidden rounded">
 							<Avatar
 								:src="getInstanceIconUrl(source.icon_path)"
 								:alt="source.name"

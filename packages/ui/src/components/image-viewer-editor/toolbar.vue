@@ -64,13 +64,13 @@ function tooltip(groupIndex: number, toolIndex: number) {
 
 <template>
 	<div
-		class="absolute left-6 top-1/2 z-10 flex -translate-y-1/2 flex-col items-center gap-2 rounded-[20px] border border-solid border-white/10 bg-surface-3 px-3 py-2.5 shadow-[0_1rem_3rem_rgb(0_0_0_/_32%)] max-[900px]:bottom-[5.25rem] max-[900px]:left-1/2 max-[900px]:top-auto max-[900px]:-translate-x-1/2 max-[900px]:translate-y-0 max-[900px]:flex-row"
+		class="absolute left-6 top-1/2 z-10 flex -translate-y-1/2 flex-col items-center gap-2 rounded-xl border border-solid border-surface-4 bg-surface-3 p-1 shadow-[var(--shadow-floating)] max-[900px]:bottom-[5.25rem] max-[900px]:left-1/2 max-[900px]:top-auto max-[900px]:-translate-x-1/2 max-[900px]:translate-y-0 max-[900px]:flex-row"
 		role="toolbar"
 		:aria-label="formatMessage(messages.annotationTools)"
 		@click.stop
 	>
 		<template v-for="(group, groupIndex) in toolGroups" :key="group[0]?.id">
-			<div v-if="groupIndex > 0" class="h-px w-6 bg-white/10 max-[900px]:h-6 max-[900px]:w-px" />
+			<div v-if="groupIndex > 0" class="h-px w-6 bg-surface-4 max-[900px]:h-6 max-[900px]:w-px" />
 			<IconButton
 				v-for="(option, toolIndex) in group"
 				:key="option.id"
@@ -79,8 +79,7 @@ function tooltip(groupIndex: number, toolIndex: number) {
 				type="quiet"
 				:color="props.tool === option.id ? 'green' : undefined"
 				:class="{
-					'!bg-highlight-green shadow-[inset_0_0_0_1px_var(--color-green)]':
-						props.tool === option.id,
+					'!bg-brand-soft !text-brand-soft-ink': props.tool === option.id,
 				}"
 				:aria-pressed="props.tool === option.id"
 				@click="emit('select', option.id)"

@@ -1,7 +1,7 @@
 <template>
 	<div class="flex flex-col gap-2">
 		<div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-			<span class="font-semibold text-contrast">
+			<span class="font-display font-semibold text-contrast">
 				{{ formatMessage(messages.storageTitle) }}
 			</span>
 			<span
@@ -23,15 +23,15 @@
 			:aria-valuenow="used"
 			:aria-valuemin="0"
 			:aria-valuemax="limit"
-			class="relative h-3.5 overflow-hidden rounded-full bg-surface-4"
+			class="relative h-3 overflow-hidden rounded-full bg-surface-4"
 		>
 			<div
-				class="absolute inset-y-0 left-0 bg-gradient-to-b from-white/10 to-black/10 motion-safe:transition-[width,background-color] motion-safe:duration-300"
+				class="absolute inset-y-0 left-0 motion-safe:transition-[width,background-color] motion-safe:duration-300"
 				:style="{ width: `${withinLimitPercent}%`, backgroundColor: barColor }"
 			/>
 			<div
 				v-if="overLimit"
-				class="absolute inset-y-0 right-0 bg-red bg-gradient-to-b from-white/10 to-black/10 motion-safe:transition-[left] motion-safe:duration-300"
+				class="absolute inset-y-0 right-0 bg-red motion-safe:transition-[left] motion-safe:duration-300"
 				:style="{ left: `calc(${limitMarkerPercent}% + 2px)` }"
 			/>
 			<div

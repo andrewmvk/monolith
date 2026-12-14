@@ -663,7 +663,7 @@ function cancelEditing() {
 			{{ String(saveMutation.error.value) }}
 		</p>
 
-		<hr class="mt-1 bg-surface-5 border-none h-[1px] w-full" />
+		<hr class="mt-1 bg-surface-4 border-none h-[1px] w-full" />
 		<div class="flex items-center gap-2 justify-end">
 			<Button
 				v-if="isAttributed"

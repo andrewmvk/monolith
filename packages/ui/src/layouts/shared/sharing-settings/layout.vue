@@ -103,8 +103,8 @@ const messages = defineMessages({
 			:revoking-id="revokingId"
 			@revoke="showRevoke"
 		/>
-		<section class="flex flex-col gap-2.5">
-			<h3 class="m-0 text-lg font-semibold text-contrast">
+		<section class="flex flex-col gap-3">
+			<h3 class="m-0 font-display text-lg font-semibold text-contrast">
 				{{ formatMessage(messages.unpublishTitle) }}
 			</h3>
 			<div>

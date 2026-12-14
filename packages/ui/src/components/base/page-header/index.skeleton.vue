@@ -33,8 +33,8 @@ withDefaults(
 					<div v-if="metadata" class="flex items-center gap-3 max-md:hidden">
 						<Skeleton class="h-5 w-20" />
 						<Skeleton class="h-5 w-16" />
-						<Skeleton shape="pill" class="h-6 w-16" />
-						<Skeleton shape="pill" class="h-6 w-20" />
+						<Skeleton shape="pill" class="h-6 w-16 !rounded-md" />
+						<Skeleton shape="pill" class="h-6 w-20 !rounded-md" />
 					</div>
 				</div>
 			</div>

@@ -165,7 +165,7 @@
     "message": "Hide nametag"
   },
   "app.appearance-settings.minimize-launcher.description": {
-    "message": "Minimize Modrinth App when Minecraft starts."
+    "message": "Minimize monolith when Minecraft starts."
   },
   "app.appearance-settings.minimize-launcher.title": {
     "message": "Minimize app"
@@ -222,7 +222,7 @@
     "message": "Hidden instances"
   },
   "app.behavior-settings.refocus-on-game-close.description": {
-    "message": "Bring Modrinth App to the foreground when Minecraft exits."
+    "message": "Bring monolith to the foreground when Minecraft exits."
   },
   "app.behavior-settings.refocus-on-game-close.title": {
     "message": "Refocus app when Minecraft closes"
@@ -588,7 +588,7 @@
     "message": "View instance"
   },
   "app.hosting.update-required.description": {
-    "message": "You need to update to use Modrinth Hosting through the Modrinth App"
+    "message": "You need to update to use Modrinth Hosting through monolith"
   },
   "app.hosting.update-required.download": {
     "message": "Download to update"
@@ -597,7 +597,7 @@
     "message": "Excited Modrinth Bot"
   },
   "app.hosting.update-required.title": {
-    "message": "Modrinth App update required"
+    "message": "monolith update required"
   },
   "app.install.phase.downloading_content": {
     "message": "Downloading content"
@@ -705,7 +705,7 @@
     "message": "Your changes haven't been shared yet"
   },
   "app.instance.admonitions.shared-instance.owner-update-body": {
-    "message": "You pushed an update to this shared instance from another Modrinth App installation. Download the latest changes to keep managing it from here."
+    "message": "You pushed an update to this shared instance from another monolith installation. Download the latest changes to keep managing it from here."
   },
   "app.instance.admonitions.shared-instance.owner-update-button": {
     "message": "Download update"
@@ -1449,7 +1449,7 @@
     "message": "Unpublish and leave {count} shared instances"
   },
   "app.library.unpublish-shared-instance.modal.admonition-body": {
-    "message": "{count, plural, one {This deletes the shared instance from Modrinth's servers. People using it in the Modrinth App will stop receiving updates, and it will be removed from your library.} other {This deletes these shared instances from Modrinth's servers. People using them in the Modrinth App will stop receiving updates, and they will be removed from your library.}}"
+    "message": "{count, plural, one {This deletes the shared instance from Modrinth's servers. People using it in monolith will stop receiving updates, and it will be removed from your library.} other {This deletes these shared instances from Modrinth's servers. People using them in monolith will stop receiving updates, and they will be removed from your library.}}"
   },
   "app.library.unpublish-shared-instance.modal.admonition-header": {
     "message": "{count, plural, one {Unpublishing shared instance} other {Unpublishing # shared instances}}"
@@ -1569,7 +1569,7 @@
     "message": "Pushed from another installation"
   },
   "app.modal.update-to-play.owner-description": {
-    "message": "These changes were pushed from another Modrinth App installation. Unpushed changes to shared content on this installation will be replaced."
+    "message": "These changes were pushed from another monolith installation. Unpushed changes to shared content on this installation will be replaced."
   },
   "app.modal.update-to-play.owner-header": {
     "message": "Update available"
@@ -1611,7 +1611,7 @@
     "message": "Modrinth account"
   },
   "app.nav.modrinth-hosting": {
-    "message": "Modrinth Hosting"
+    "message": "Hosting"
   },
   "app.nav.remove-account": {
     "message": "Remove account"
@@ -1624,9 +1624,6 @@
   },
   "app.nav.switch-account": {
     "message": "Switch account"
-  },
-  "app.nav.upgrade-to-modrinth-plus": {
-    "message": "Upgrade to Modrinth+"
   },
   "app.nav.view-profile": {
     "message": "View profile"
@@ -1887,7 +1884,7 @@
     "message": "Share servers with friends"
   },
   "app.settings.app-version": {
-    "message": "Modrinth App {version}"
+    "message": "monolith {version}"
   },
   "app.settings.default-instance-options.environment-variables.description": {
     "message": "Environment variables set when launching an instance."
@@ -2991,16 +2988,10 @@
     "message": "Ads make Modrinth possible and fund creator payouts. Our partners may store or access cookies in the app to personalize ads and measure performance. You can opt out or manage your preferences below."
   },
   "app.settings.privacy.discord-rich-presence.description": {
-    "message": "Show Modrinth App as your current activity on Discord. This does not affect Rich Presence added to instances by mods. Requires an app restart."
+    "message": "Show monolith as your current activity on Discord. This does not affect Rich Presence added to instances by mods. Requires an app restart."
   },
   "app.settings.privacy.discord-rich-presence.title": {
     "message": "Discord Rich Presence"
-  },
-  "app.settings.privacy.telemetry.description": {
-    "message": "Modrinth collects anonymized analytics and usage data to improve our user experience and customize your experience. By disabling this option, you opt out and your data will no longer be collected."
-  },
-  "app.settings.privacy.telemetry.title": {
-    "message": "Telemetry"
   },
   "app.settings.resource-management.always-show-copy-details.description": {
     "message": "Show the Copy details action while an install is queued or running. It is always available for failed or interrupted installs."
@@ -3030,7 +3021,7 @@
     "message": "Browse for an app directory"
   },
   "app.settings.resource-management.app-directory.description": {
-    "message": "Where Modrinth App stores instances and other files. Changes take effect after restarting the app."
+    "message": "Where monolith stores instances and other files. Changes take effect after restarting the app."
   },
   "app.settings.resource-management.app-directory.select": {
     "message": "Select a new app directory"
@@ -4532,21 +4523,6 @@
   "app.ssh-servers.terminal.open-failed": {
     "message": "Could not open the terminal"
   },
-  "app.survey.body": {
-    "message": "Would you mind answering a few questions about your experience with Modrinth App?"
-  },
-  "app.survey.footer": {
-    "message": "This feedback will go directly to the Modrinth team and help guide future updates!"
-  },
-  "app.survey.no-thanks": {
-    "message": "No thanks"
-  },
-  "app.survey.take-survey": {
-    "message": "Take survey"
-  },
-  "app.survey.title": {
-    "message": "Hey there Modrinth user!"
-  },
   "app.sync-instances-update.choose-source.data-packs": {
     "message": "Choose which instance to copy your data packs from. These packs are only used for the initial sync, and you can edit them from any instance afterward."
   },
@@ -4632,13 +4608,13 @@
     "message": "Synced resource packs"
   },
   "app.update-popup.body.download-complete": {
-    "message": "Modrinth App v{version} has finished downloading. Reload to update now, or automatically when you close Modrinth App."
+    "message": "monolith v{version} has finished downloading. Reload to update now, or automatically when you close monolith."
   },
   "app.update-popup.body.linux": {
-    "message": "Modrinth App v{version} is available. Use your package manager to update for the latest features and fixes!"
+    "message": "monolith v{version} is available. Use your package manager to update for the latest features and fixes!"
   },
   "app.update-popup.body.metered": {
-    "message": "Modrinth App v{version} is available now! Since you're on a metered network, we didn't automatically download it."
+    "message": "monolith v{version} is available now! Since you're on a metered network, we didn't automatically download it."
   },
   "app.update-popup.changelog": {
     "message": "Changelog"
@@ -4689,7 +4665,7 @@
     "message": "Skip"
   },
   "app.welcome-screen.title": {
-    "message": "Welcome to Modrinth"
+    "message": "Welcome to monolith"
   },
   "app.world.server-modal.placeholder-address": {
     "message": "example.modrinth.gg"
@@ -4851,7 +4827,7 @@
     "message": "Unlink shared instance"
   },
   "installation-settings.unpublish-shared-instance.modal.admonition-body": {
-    "message": "This deletes the shared instance from Modrinth's servers. People using it in the Modrinth App will stop receiving updates, but your local instance and its content will stay on this device."
+    "message": "This deletes the shared instance from Modrinth's servers. People using it in monolith will stop receiving updates, but your local instance and its content will stay on this device."
   },
   "instance.action.check-for-updates": {
     "message": "Check for updates"
@@ -5301,7 +5277,7 @@
     "message": "Network error"
   },
   "instance.shared-instance.owner-behind.text": {
-    "message": "A newer version was pushed from another Modrinth App installation. Download it, then try again."
+    "message": "A newer version was pushed from another monolith installation. Download it, then try again."
   },
   "instance.shared-instance.owner-behind.title": {
     "message": "Couldn't push update"

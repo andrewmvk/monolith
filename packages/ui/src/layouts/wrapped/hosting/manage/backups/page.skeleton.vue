@@ -7,7 +7,7 @@ import HistoryTableSkeleton from './history-table.skeleton.vue'
 <template>
 	<div role="presentation" aria-hidden="true" class="flex flex-col gap-6">
 		<div class="grid gap-3 md:grid-cols-2">
-			<Skeleton v-for="n in 2" :key="n" class="min-h-[145px] w-full !rounded-[20px]" />
+			<Skeleton v-for="n in 2" :key="n" class="min-h-[145px] w-full !rounded-xl" />
 		</div>
 		<section class="flex flex-col gap-4">
 			<Skeleton class="h-8 w-40" />

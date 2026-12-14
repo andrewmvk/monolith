@@ -112,12 +112,12 @@ function formatEraserMode(value: ScreenshotEraserMode) {
 
 <template>
 	<div
-		class="absolute bottom-6 left-1/2 z-10 flex w-max max-w-[calc(100%_-_3rem)] -translate-x-1/2 items-center gap-2 rounded-[20px] border border-solid border-white/10 bg-surface-3 p-2 shadow-[0_1rem_3rem_rgb(0_0_0_/_32%)] max-[900px]:flex-wrap max-[900px]:justify-center"
+		class="absolute bottom-6 left-1/2 z-10 flex w-max max-w-[calc(100%_-_3rem)] -translate-x-1/2 items-center gap-2 rounded-xl border border-solid border-surface-4 bg-surface-3 p-1 shadow-[var(--shadow-floating)] max-[900px]:flex-wrap max-[900px]:justify-center"
 		@click.stop
 	>
 		<div v-if="hasPropertyControls" class="flex min-w-0 items-center gap-2">
 			<div v-if="showCropControls" class="flex items-center gap-2">
-				<span class="shrink-0 text-base font-semibold leading-5 tabular-nums text-white/60">
+				<span class="shrink-0 text-base font-semibold leading-5 tabular-nums text-secondary">
 					{{ formatMessage(messages.cropDimensions, { width: cropWidth, height: cropHeight }) }}
 				</span>
 				<Button type="quiet" :disabled="!canResetCrop" @click="resetCrop">
@@ -149,7 +149,7 @@ function formatEraserMode(value: ScreenshotEraserMode) {
 				@change.capture="commitPropertyEdit"
 				@focusout="commitPropertyEdit"
 			>
-				<span class="shrink-0 text-base font-semibold leading-5 text-white/60">
+				<span class="shrink-0 text-base font-semibold leading-5 text-secondary">
 					{{ formatMessage(propertyValueKind === 'size' ? messages.size : messages.width) }}
 				</span>
 				<input
@@ -170,13 +170,13 @@ function formatEraserMode(value: ScreenshotEraserMode) {
 					:max="propertyMax"
 					step="1"
 					:aria-label="formatMessage(propertyValueKind === 'size' ? messages.size : messages.width)"
-					class="editor-property-value h-9 w-12 shrink-0 rounded-xl border border-solid border-surface-5 bg-surface-4 px-1 text-center text-base font-semibold leading-5 tabular-nums text-white outline-none focus:ring-4 focus:ring-brand-shadow"
+					class="editor-property-value h-9 w-12 shrink-0 rounded-lg border border-solid border-transparent bg-surface-4 px-1 text-center text-base font-semibold leading-5 tabular-nums text-contrast outline-none focus:ring-2 focus:ring-brand-shadow"
 					@input="handlePropertyInput"
 				/>
 			</div>
 		</div>
 
-		<div v-if="hasPropertyControls" class="h-6 w-px bg-white/10" />
+		<div v-if="hasPropertyControls" class="h-6 w-px bg-surface-4" />
 		<div class="flex items-center gap-2">
 			<IconButton
 				v-if="canDelete"
@@ -217,7 +217,7 @@ function formatEraserMode(value: ScreenshotEraserMode) {
 			<Button
 				v-tooltip="formatMessage(messages.fitToWorkspace)"
 				type="quiet"
-				class="w-16 px-2 tabular-nums text-white/60"
+				class="w-16 px-2 tabular-nums text-secondary"
 				@click="setFit"
 			>
 				{{ isFit ? formatMessage(messages.fit) : `${Math.round(zoom * 100)}%` }}
@@ -233,7 +233,7 @@ function formatEraserMode(value: ScreenshotEraserMode) {
 			</IconButton>
 		</div>
 
-		<div class="h-6 w-px bg-white/10" />
+		<div class="h-6 w-px bg-surface-4" />
 		<Button type="quiet" :disabled="busy" @click="emit('cancel')">
 			<XIcon aria-hidden="true" />
 			{{ formatMessage(commonMessages.cancelButton) }}
@@ -279,15 +279,14 @@ function formatEraserMode(value: ScreenshotEraserMode) {
 		width: 0.875rem;
 		height: 0.875rem;
 		margin-top: -0.3125rem;
-		border: 2px solid var(--surface-1);
+		border: 2px solid var(--surface-3);
 		border-radius: 999px;
 		background: var(--color-brand);
-		box-shadow: 0 1px 3px rgb(0 0 0 / 35%);
 		appearance: none;
 	}
 
 	&:focus-visible::-webkit-slider-thumb {
-		box-shadow: 0 0 0 0.25rem var(--color-brand-shadow);
+		box-shadow: 0 0 0 2px var(--color-brand-shadow);
 	}
 
 	&::-moz-range-track {
@@ -305,10 +304,9 @@ function formatEraserMode(value: ScreenshotEraserMode) {
 	&::-moz-range-thumb {
 		width: 0.75rem;
 		height: 0.75rem;
-		border: 2px solid var(--surface-1);
+		border: 2px solid var(--surface-3);
 		border-radius: 999px;
 		background: var(--color-brand);
-		box-shadow: 0 1px 3px rgb(0 0 0 / 35%);
 	}
 }
 

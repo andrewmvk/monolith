@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { PlusIcon, SearchIcon, ServerStackIcon, SquarePlusIcon } from '@modrinth/assets'
-import { Button, defineMessages, Input, useVIntl } from '@modrinth/ui'
+import { PlusIcon, ServerStackIcon, SquarePlusIcon } from '@modrinth/assets'
+import { Button, defineMessages, SearchInput, useVIntl } from '@modrinth/ui'
 import { computed, inject } from 'vue'
 
 import FilterMenu from '@/components/ui/library/library-toolbar/filter-menu.vue'
@@ -32,12 +32,9 @@ function openNewGroup() {
 <template>
 	<div class="flex flex-col gap-2">
 		<div class="flex flex-wrap gap-2">
-			<Input
+			<SearchInput
 				v-model="search"
-				:icon="SearchIcon"
-				type="text"
 				:placeholder="formatMessage(messages.search)"
-				clearable
 				wrapper-class="min-w-[16rem] flex-1"
 			/>
 			<Button @click="openNewGroup">
@@ -55,7 +52,7 @@ function openNewGroup() {
 		</div>
 		<div class="flex flex-wrap items-center gap-2">
 			<SortMenu />
-			<div class="mx-2 h-6 w-px bg-surface-5" />
+			<div class="mx-2 h-6 w-px bg-surface-4" />
 			<FilterMenu />
 		</div>
 	</div>

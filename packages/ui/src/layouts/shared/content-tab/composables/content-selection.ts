@@ -9,9 +9,11 @@ export function useContentSelection(
 ) {
 	const selectedIds = ref<string[]>([])
 
-	const selectedItems = computed(() =>
-		items.value.filter((item) => selectedIds.value.includes(getItemId(item))),
-	)
+	const selectedItems = computed(() => {
+		if (selectedIds.value.length === 0) return []
+		const selected = new Set(selectedIds.value)
+		return items.value.filter((item) => selected.has(getItemId(item)))
+	})
 
 	watch(
 		() => items.value.map(getItemId),

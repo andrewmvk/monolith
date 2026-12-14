@@ -6560,17 +6560,11 @@
   "settings.display.theme.light": {
     "defaultMessage": "밝은 테마"
   },
-  "settings.display.theme.oled": {
-    "defaultMessage": "OLED"
-  },
   "settings.display.theme.preferred-dark-theme": {
     "defaultMessage": "어두운 테마 선호"
   },
   "settings.display.theme.preferred-light-theme": {
     "defaultMessage": "밝은 테마 선호"
-  },
-  "settings.display.theme.retro": {
-    "defaultMessage": "레트로"
   },
   "settings.display.theme.sync-across-devices": {
     "defaultMessage": "기기 간 테마 동기화"

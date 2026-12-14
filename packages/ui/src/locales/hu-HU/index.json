@@ -6425,17 +6425,11 @@
   "settings.display.theme.light": {
     "defaultMessage": "Világos"
   },
-  "settings.display.theme.oled": {
-    "defaultMessage": "OLED"
-  },
   "settings.display.theme.preferred-dark-theme": {
     "defaultMessage": "Sötét témát szeretnék"
   },
   "settings.display.theme.preferred-light-theme": {
     "defaultMessage": "Világos témát szeretnék"
-  },
-  "settings.display.theme.retro": {
-    "defaultMessage": "Retro"
   },
   "settings.display.theme.sync-across-devices": {
     "defaultMessage": "Téma szinkronizálása az eszközök között"

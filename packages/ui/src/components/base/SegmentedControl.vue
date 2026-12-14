@@ -100,12 +100,12 @@ onUnmounted(() => resizeObserver?.disconnect())
 		ref="container"
 		role="radiogroup"
 		:aria-label="ariaLabel"
-		class="relative h-9 items-center gap-0.5 rounded-xl border border-solid border-surface-5 p-px shadow-[0_1px_3px_rgba(0,0,0,0.15)]"
+		class="relative h-10 items-center gap-0.5 rounded-xl bg-surface-1 p-1"
 		:class="[layoutClass, { 'opacity-50': disabled }]"
 	>
 		<div
 			v-if="indicator"
-			class="indicator pointer-events-none absolute inset-y-px rounded-[10px]"
+			class="indicator pointer-events-none absolute inset-y-1 rounded-lg"
 			:class="{ 'indicator-transition': transitionsEnabled }"
 			:data-tone="indicatorTone"
 			:style="{ left: `${indicator.left}px`, right: `${indicator.right}px` }"
@@ -120,9 +120,11 @@ onUnmounted(() => resizeObserver?.disconnect())
 			role="radio"
 			:aria-checked="index === selectedIndex"
 			:interaction="index === selectedIndex ? 'none' : 'surface'"
-			class="relative z-[1] !rounded-[10px] !px-3 !font-medium disabled:!opacity-100"
+			class="relative z-[1] !rounded-lg !px-3 !font-medium disabled:!opacity-100"
 			:class="[
-				index === selectedIndex && indicatorTone === 'green' ? '!text-green' : '!text-contrast',
+				index === selectedIndex && indicatorTone === 'green'
+					? '!text-brand-soft-ink'
+					: '!text-contrast',
 				{ 'flex-1': fullWidth },
 			]"
 			:disabled="disabled"
@@ -135,20 +137,17 @@ onUnmounted(() => resizeObserver?.disconnect())
 
 <style scoped>
 .indicator[data-tone='green'] {
-	background-color: color-mix(in srgb, var(--color-green) 30%, var(--surface-3));
-	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-green) 60%, transparent);
+	background-color: var(--color-brand-soft);
 }
 
 .indicator[data-tone='neutral'] {
-	background-color: var(--surface-4);
-	box-shadow: inset 0 0 0 1px var(--surface-5);
+	background-color: var(--surface-3);
 }
 
 .indicator-transition {
 	transition:
 		left 80ms cubic-bezier(0.4, 0, 0.2, 1) v-bind(leftDelay),
 		right 80ms cubic-bezier(0.4, 0, 0.2, 1) v-bind(rightDelay),
-		background-color 100ms ease,
-		box-shadow 100ms ease;
+		background-color 100ms ease;
 }
 </style>

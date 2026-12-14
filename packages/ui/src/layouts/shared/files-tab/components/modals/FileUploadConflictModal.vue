@@ -21,10 +21,7 @@
 				</div>
 			</div>
 
-			<div
-				v-if="files.length"
-				class="flex flex-col bg-surface-2 p-4 max-h-[272px] overflow-y-auto border-t border-b border-r-0 border-l-0 border-solid border-surface-5"
-			>
+			<div v-if="files.length" class="flex flex-col bg-surface-2 p-4 max-h-[272px] overflow-y-auto">
 				<div
 					v-for="(file, index) in files"
 					:key="file"

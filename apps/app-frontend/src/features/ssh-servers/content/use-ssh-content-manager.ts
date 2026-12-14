@@ -18,6 +18,7 @@ import {
 	type ManagedContentData,
 	resolveDependencyChain,
 	type ShareModal,
+	structurallyEqual,
 	summarizeManagedContent,
 	useVIntl,
 } from '@modrinth/ui'
@@ -278,6 +279,8 @@ export function useSshContentManager(
 	const itemsByPath = computed(() => new Map(allItems.value.map((item) => [item.path, item])))
 	const relations = computed(() => buildContentRelations(allItems.value))
 
+	let previousRelationEntries = new Map<string, ContentRelationEntries>()
+
 	/** What each row is linked to, ready for the pills in the table. Rows without links are absent. */
 	const relationEntries = computed(() => {
 		const entries = new Map<string, ContentRelationEntries>()
@@ -288,6 +291,11 @@ export function useSshContentManager(
 				requires: toRelationEntries(linked.requires),
 			})
 		}
+		for (const [path, found] of entries) {
+			const before = previousRelationEntries.get(path)
+			if (before && structurallyEqual(before, found)) entries.set(path, before)
+		}
+		previousRelationEntries = entries
 		return entries
 	})
 

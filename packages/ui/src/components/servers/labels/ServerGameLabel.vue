@@ -12,7 +12,7 @@
 			<div class="flex flex-row items-center gap-1">
 				{{ game[0].toUpperCase() + game.slice(1) }}
 				<span v-if="mcVersion">{{ mcVersion }}</span>
-				<span v-else class="inline-block h-3 w-12 animate-pulse rounded bg-button-border"></span>
+				<span v-else class="inline-block h-3 w-12 animate-pulse rounded bg-surface-5"></span>
 			</div>
 		</AutoLink>
 		<div
@@ -22,7 +22,7 @@
 		>
 			{{ game[0].toUpperCase() + game.slice(1) }}
 			<span v-if="mcVersion">{{ mcVersion }}</span>
-			<span v-else class="inline-block h-3 w-16 animate-pulse rounded bg-button-border"></span>
+			<span v-else class="inline-block h-3 w-16 animate-pulse rounded bg-surface-5"></span>
 		</div>
 	</div>
 </template>

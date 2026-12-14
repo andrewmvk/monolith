@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import type { Labrinth } from '@modrinth/api-client'
-import { CheckIcon, PlusIcon, SearchIcon, SpinnerIcon, XIcon } from '@modrinth/assets'
+import { CheckIcon, PlusIcon, SpinnerIcon, XIcon } from '@modrinth/assets'
 import { computed, nextTick, ref } from 'vue'
 
-import { Input, NewModal } from '#ui/components'
+import { NewModal, SearchInput } from '#ui/components'
 import { Button } from '#ui/components/base/buttons'
 import { commonMessages } from '#ui/utils'
 
@@ -190,21 +190,16 @@ defineExpose({ show, hide })
 			<p class="text-secondary m-0">
 				{{ formatMessage(messages.addFilesModalDescription) }}
 			</p>
-			<Input
+			<SearchInput
 				ref="searchInputRef"
 				v-model="searchQuery"
-				type="text"
-				autocomplete="off"
 				:placeholder="formatMessage(messages.addFilesModalSearchPlaceholder)"
-				:icon="SearchIcon"
 				:disabled="pending"
-				size="medium"
 				class="sticky top-0"
-				clearable
 			/>
 		</div>
 		<div
-			class="flex flex-col gap-2 bg-surface-2 overflow-y-auto overflow-x-hidden border-0 border-y border-solid border-surface-5 max-h-[calc(max(50vh,600px))]"
+			class="flex flex-col gap-2 bg-surface-2 overflow-y-auto overflow-x-hidden border-0 border-y border-solid border-surface-4 max-h-[calc(max(50vh,600px))]"
 		>
 			<div v-if="assignableEntries.length === 0" class="text-secondary text-sm p-4 m-0">
 				{{ formatMessage(messages.addFilesModalEmpty) }}
@@ -218,13 +213,13 @@ defineExpose({ show, hide })
 					:key="entry.sha1"
 					:class="
 						isFileSelected(entry.sha1)
-							? 'border-brand bg-surface-4 hover:bg-surface-5'
-							: 'hover:bg-surface-3 even:bg-surface-2.5'
+							? 'bg-brand-soft hover:brightness-110'
+							: 'hover:bg-surface-3 even:bg-surface-1.5'
 					"
 				>
 					<button
 						type="button"
-						class="w-full text-left p-3 flex flex-col gap-1 appearance-none bg-transparent 3 transition-colors disabled:opacity-50"
+						class="w-full text-left p-3 flex flex-col gap-1 appearance-none bg-transparent transition-colors disabled:opacity-50"
 						:disabled="pending"
 						:aria-pressed="isFileSelected(entry.sha1)"
 						@click="toggleFileSelection(entry.sha1, $event)"
@@ -234,8 +229,8 @@ defineExpose({ show, hide })
 								class="size-4 shrink-0 rounded flex items-center justify-center border-[1px] border-solid"
 								:class="
 									isFileSelected(entry.sha1)
-										? 'bg-brand border-button-border text-brand-inverted'
-										: 'bg-surface-2 border-surface-5'
+										? 'bg-brand border-brand text-brand-ink'
+										: 'bg-surface-3 border-surface-5'
 								"
 							>
 								<CheckIcon

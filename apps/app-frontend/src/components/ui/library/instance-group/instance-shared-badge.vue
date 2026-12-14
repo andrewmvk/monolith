@@ -18,10 +18,10 @@ const { formatMessage } = useVIntl()
 	<Tooltip
 		placement="top"
 		class="absolute z-[2]"
-		:class="compact ? 'left-0 top-0' : 'left-1.5 top-1.5'"
+		:class="compact ? 'left-1 top-1' : 'left-2 top-2'"
 	>
 		<span
-			class="flex items-center justify-center rounded-full bg-white/70 text-surface-1"
+			class="flex items-center justify-center rounded bg-surface-control text-contrast"
 			:class="compact ? 'size-4' : 'size-6'"
 			role="img"
 			:aria-label="

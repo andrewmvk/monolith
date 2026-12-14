@@ -1,5 +1,5 @@
 <template>
-	<div v-if="groups.length > 0" class="@container flex flex-col gap-3 px-6">
+	<div v-if="groups.length > 0" class="@container flex flex-col gap-4 px-6">
 		<ChangeGroupCard v-for="group in groups" :key="group.id" v-model="choices" :group="group" />
 	</div>
 </template>

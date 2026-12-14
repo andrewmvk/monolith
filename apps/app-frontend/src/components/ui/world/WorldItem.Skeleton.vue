@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import '@/components/ui/instance-card.css'
+
 import { Avatar, Skeleton } from '@modrinth/ui'
 
 withDefaults(defineProps<{ cardBackground?: 'raised' | 'surface-2' }>(), {
-	cardBackground: 'raised',
+	cardBackground: 'surface-2',
 })
 </script>
 
@@ -10,21 +12,21 @@ withDefaults(defineProps<{ cardBackground?: 'raised' | 'surface-2' }>(), {
 	<div
 		role="presentation"
 		aria-hidden="true"
-		class="grid min-h-20 grid-cols-[auto_minmax(0,3fr)_minmax(0,4fr)_auto] items-center gap-2 rounded-[20px] border border-solid border-surface-4 p-3"
-		:class="cardBackground === 'raised' ? 'bg-bg-raised' : 'bg-surface-2'"
+		class="instance-card instance-row-card"
+		:class="{ '!bg-surface-3': cardBackground === 'raised' }"
 	>
-		<Avatar skeleton size="48px" no-shadow class="!rounded-[14px]" />
-		<div class="flex h-full flex-col justify-center gap-1.5">
+		<Avatar skeleton size="5rem" no-shadow class="instance-card-icon" />
+		<div class="flex min-w-0 flex-col justify-center gap-1.5">
 			<Skeleton class="h-5 w-40 max-w-full" />
-			<Skeleton class="h-4 w-24" />
+			<Skeleton class="h-4 w-24 max-w-full" />
 		</div>
-		<div class="flex flex-col justify-center gap-1.5">
+		<div class="flex min-w-0 flex-col justify-center gap-1.5">
 			<Skeleton class="h-4 w-3/4" />
 			<Skeleton class="h-4 w-1/2" />
 		</div>
-		<div class="flex items-center gap-2">
-			<Skeleton class="h-10 w-20" />
-			<Skeleton class="size-10" />
+		<div class="flex items-center gap-1">
+			<Skeleton class="h-9 w-20" />
+			<Skeleton class="size-9" />
 		</div>
 	</div>
 </template>

@@ -30,7 +30,7 @@ watch(error, (error) => {
 
 <template>
 	<div v-if="news && news.length > 0" class="p-4 flex flex-col items-center">
-		<h3 class="text-base mb-4 text-primary font-medium m-0 text-left w-full">
+		<h3 class="text-base mb-4 text-contrast font-semibold m-0 text-left w-full">
 			{{ formatMessage(messages.news) }}
 		</h3>
 		<div class="space-y-4 flex flex-col items-center w-full">

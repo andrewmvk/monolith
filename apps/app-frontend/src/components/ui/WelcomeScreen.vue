@@ -1,11 +1,15 @@
 <script setup lang="ts">
-import { CircleSlashIcon, ImportIcon, PlusIcon, ServerStackIcon } from '@modrinth/assets'
+import {
+	CircleSlashIcon,
+	ImportIcon,
+	MonolithMarkUrl,
+	PlusIcon,
+	ServerStackIcon,
+} from '@modrinth/assets'
 import { Button, defineMessages, IntlFormatted, SplitButton, useVIntl } from '@modrinth/ui'
 import { computed, inject, onMounted, onUnmounted, ref } from 'vue'
 
 import { injectServerInvites } from '@/features/server-invites/context'
-
-import modrinthSocialIcon from '../../assets/welcome/modrinth-social-icon.png'
 
 const showCreationModal = inject<() => void>('showCreationModal')
 const showImportModal = inject<() => void>('showImportModal')
@@ -20,7 +24,7 @@ const { formatMessage } = useVIntl()
 const messages = defineMessages({
 	welcomeTitle: {
 		id: 'app.welcome-screen.title',
-		defaultMessage: 'Welcome to Modrinth',
+		defaultMessage: 'Welcome to monolith',
 	},
 	welcomeDescription: {
 		id: 'app.welcome-screen.description',
@@ -112,15 +116,13 @@ onUnmounted(() => {
 	<div class="flex flex-col min-h-full px-6 pb-6 pt-16">
 		<div class="relative flex grow items-center justify-center">
 			<div class="relative isolate flex flex-col items-center gap-6">
-				<div
-					class="dot-pattern pointer-events-none absolute left-1/2 -top-52 -z-10 h-[29.875rem] w-[min(25.9375rem,80vw)] -translate-x-1/2 rounded-2xl [@media(max-height:700px)]:h-[23rem]"
-					aria-hidden="true"
-				/>
-				<div class="size-[6.25rem]">
-					<img :src="modrinthSocialIcon" alt="" class="pointer-events-none size-full" />
+				<div class="size-28">
+					<img :src="MonolithMarkUrl" alt="" class="pointer-events-none size-full object-contain" />
 				</div>
 				<div class="flex flex-col items-center gap-2">
-					<h1 class="m-0 flex items-center gap-2 text-2xl font-semibold leading-8 text-contrast">
+					<h1
+						class="m-0 flex items-center gap-2 font-display text-2xl font-semibold leading-8 text-contrast"
+					>
 						{{ formatMessage(messages.welcomeTitle) }}
 					</h1>
 					<p class="m-0 text-center text-base leading-6 text-primary">
@@ -132,7 +134,6 @@ onUnmounted(() => {
 						type="colored"
 						color="brand"
 						size="lg"
-						class="!shadow-none"
 						:options="createOptions"
 						:menu-label="formatMessage(messages.moreOptions)"
 						:primary-disabled="offline"
@@ -145,7 +146,7 @@ onUnmounted(() => {
 						<IntlFormatted :message-id="messages.quickCreateHint">
 							<template #shortcut="{ children }">
 								<kbd
-									class="inline-flex h-5 min-w-5 items-center justify-center rounded-md border border-solid border-surface-5 bg-button-bg px-1 text-xs font-normal leading-4 text-primary"
+									class="inline-flex h-6 min-w-6 items-center justify-center rounded-md bg-surface-4 px-1 font-mono text-xs font-normal leading-4 text-primary"
 								>
 									<component :is="() => children" />
 								</kbd>
@@ -170,19 +171,3 @@ onUnmounted(() => {
 		</div>
 	</div>
 </template>
-
-<style scoped>
-.dot-pattern {
-	background-image: radial-gradient(
-		circle,
-		color-mix(in srgb, var(--color-text-primary) 25%, transparent) 0.5px,
-		transparent 0.75px
-	);
-	background-size: 0.5625rem 0.5625rem;
-	opacity: 0.8;
-	-webkit-mask-image: radial-gradient(ellipse at center, black 10%, transparent 68%);
-	mask-image: radial-gradient(ellipse at center, black 10%, transparent 68%);
-	-webkit-mask-repeat: no-repeat;
-	mask-repeat: no-repeat;
-}
-</style>

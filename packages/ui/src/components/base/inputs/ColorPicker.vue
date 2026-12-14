@@ -3,7 +3,7 @@
 		ref="triggerRef"
 		v-tooltip="label"
 		type="button"
-		class="relative flex shrink-0 cursor-pointer items-center justify-center rounded-xl transition-[filter,box-shadow] hover:brightness-125 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-shadow disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:brightness-100"
+		class="relative flex shrink-0 cursor-pointer items-center justify-center rounded-lg transition-[filter,box-shadow] hover:brightness-125 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-shadow disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:brightness-100"
 		:class="triggerSizeClass"
 		:disabled="disabled"
 		:aria-label="label"
@@ -13,7 +13,7 @@
 		@click="toggle"
 	>
 		<span
-			class="size-full rounded-xl border border-solid border-surface-5"
+			class="size-full rounded-lg border border-solid border-surface-5"
 			:style="{ backgroundColor: model }"
 		/>
 	</button>
@@ -25,7 +25,7 @@
 				:id="panelId"
 				ref="panelRef"
 				popover="manual"
-				class="fixed isolate z-[9999] m-0 w-56 rounded-[14px] border-0 bg-surface-3 p-3 text-primary shadow-lg ring-1 ring-surface-5"
+				class="fixed isolate z-[9999] m-0 w-56 rounded-xl border border-solid border-surface-4 bg-surface-3 p-3 text-primary shadow-[var(--shadow-floating)]"
 				:style="panelStyle"
 				role="dialog"
 				:aria-label="label"
@@ -34,7 +34,7 @@
 			>
 				<div
 					ref="svRef"
-					class="relative h-36 w-full touch-none select-none rounded-lg outline-none focus-visible:ring-4 focus-visible:ring-brand-shadow"
+					class="relative h-36 w-full touch-none select-none rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-brand-shadow"
 					role="group"
 					:aria-label="formatMessage(messages.saturationAndBrightness, { label })"
 					tabindex="0"
@@ -60,13 +60,13 @@
 					@input="onHueInput"
 				/>
 
-				<InputFrame appearance="surface" size="standard" class="w-full">
+				<InputFrame appearance="button" size="standard" class="w-full">
 					<template #leading>
 						<span class="text-secondary" aria-hidden="true">#</span>
 					</template>
 					<input
 						v-model="hexInput"
-						class="w-full min-w-0 appearance-none border-0 bg-transparent p-0 text-base font-medium uppercase shadow-none outline-none focus:ring-0"
+						class="w-full min-w-0 appearance-none border-0 bg-transparent p-0 font-mono text-base font-medium uppercase shadow-none outline-none focus:ring-0"
 						:aria-label="formatMessage(messages.hexValue, { label })"
 						maxlength="6"
 						spellcheck="false"
@@ -332,7 +332,7 @@ defineExpose({ open: openPicker, close: closePicker })
 	&:focus-visible::-webkit-slider-thumb {
 		box-shadow:
 			0 0 0 1px rgb(0 0 0 / 40%),
-			0 0 0 0.25rem var(--color-brand-shadow);
+			0 0 0 0.125rem var(--color-brand-shadow);
 	}
 
 	&::-moz-range-track {

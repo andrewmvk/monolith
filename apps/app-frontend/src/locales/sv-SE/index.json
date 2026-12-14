@@ -1382,9 +1382,6 @@
   "app.nav.switch-account": {
     "message": "Byt konto"
   },
-  "app.nav.upgrade-to-modrinth-plus": {
-    "message": "Uppgradera till Modrinth+"
-  },
   "app.nav.view-profile": {
     "message": "Visa profil"
   },
@@ -2561,12 +2558,6 @@
   "app.settings.privacy.discord-rich-presence.description": {
     "message": "Visa Modrinth App som din nuvarande aktivitet på Discord. Detta påverkar inte Rich Presence som lagts till i instanser av moddar. Kräver en app omstart."
   },
-  "app.settings.privacy.telemetry.description": {
-    "message": "Modrinth samlar in anonymiserad statistik och användningsdata för att förbättra vår användarupplevelse och anpassa din upplevelse. Genom att inaktivera det här alternativet avanmäler du dig och din data kommer inte längre samlas in."
-  },
-  "app.settings.privacy.telemetry.title": {
-    "message": "Telemetri"
-  },
   "app.settings.resource-management.always-show-copy-details.title": {
     "message": "Visa alltid kopieringsdetaljer"
   },
@@ -3034,18 +3025,6 @@
   },
   "app.skins.toggle-ears-features-on": {
     "message": "Växla på"
-  },
-  "app.survey.body": {
-    "message": "Skulle du kunna svara på några frågor angående din upplevelse med Modrinth App?"
-  },
-  "app.survey.footer": {
-    "message": "Den här återkopplingen kommer gå direkt till Modrinth-teamet och hjälper till att vägleda framtida uppdateringar!"
-  },
-  "app.survey.no-thanks": {
-    "message": "Nej tack"
-  },
-  "app.survey.title": {
-    "message": "Hej där Modrinth-användare!"
   },
   "app.synced-content.change.disable-everywhere": {
     "message": "Inaktivera överallt"

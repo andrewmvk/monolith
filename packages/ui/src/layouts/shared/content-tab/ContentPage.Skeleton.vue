@@ -21,7 +21,7 @@ withDefaults(
 		class="flex flex-col gap-4"
 		:class="{ 'pb-6': bottomPadding }"
 	>
-		<Skeleton v-if="managedContent" class="h-[88px] w-full !rounded-2xl" />
+		<Skeleton v-if="managedContent" class="h-[88px] w-full !rounded-xl" />
 		<div class="flex flex-col gap-2">
 			<div class="flex flex-wrap items-center gap-2">
 				<Skeleton class="h-10 min-w-0 flex-1" />

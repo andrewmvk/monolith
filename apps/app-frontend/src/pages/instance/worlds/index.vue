@@ -25,28 +25,22 @@
 				<WorldItemSkeleton v-for="n in 4" :key="n" />
 			</div>
 		</template>
-		<div v-if="dedupedWorlds.length > 0" class="flex flex-col gap-2">
+		<div v-if="dedupedWorlds.length > 0" class="flex flex-col gap-3">
 			<div class="flex flex-wrap items-center gap-2">
-				<Input
+				<SearchInput
 					v-model="searchFilter"
-					:icon="SearchIcon"
-					type="text"
-					autocomplete="off"
-					:spellcheck="false"
-					size="medium"
 					wrapper-class="flex-1 min-w-0"
-					clearable
 					:placeholder="
 						formatMessage(messages.searchWorldsPlaceholder, { count: dedupedWorlds.length })
 					"
 				/>
 				<div class="flex gap-2">
-					<Button type="outlined" size="lg" @click="addServerModal?.show()">
-						<PlusIcon class="size-5" />
+					<Button @click="addServerModal?.show()">
+						<PlusIcon />
 						{{ formatMessage(messages.addServer) }}
 					</Button>
-					<Button type="colored" color="brand" size="lg" @click="instancePage.browseServers">
-						<CompassIcon class="size-5" />
+					<Button type="colored" color="brand" @click="instancePage.browseServers">
+						<CompassIcon />
 						<span>{{ formatMessage(messages.browseServers) }}</span>
 					</Button>
 				</div>
@@ -73,7 +67,7 @@
 					}}
 				</Button>
 			</div>
-			<div class="mt-2 flex w-full flex-col gap-2">
+			<div class="flex w-full flex-col gap-2">
 				<WorldItem
 					v-for="world in filteredWorlds"
 					:key="`world-${world.type}-${world.type == 'singleplayer' ? world.path : `${world.address}-${world.index}`}`"
@@ -129,7 +123,7 @@
 	</ReadyTransition>
 </template>
 <script setup lang="ts">
-import { CompassIcon, PlusIcon, RefreshCwIcon, SearchIcon } from '@modrinth/assets'
+import { CompassIcon, PlusIcon, RefreshCwIcon } from '@modrinth/assets'
 import { Button } from '@modrinth/ui'
 import {
 	commonMessages,
@@ -139,8 +133,8 @@ import {
 	GAME_MODES,
 	type GameVersion,
 	injectNotificationManager,
-	Input,
 	ReadyTransition,
+	SearchInput,
 	useReadyState,
 	useVIntl,
 } from '@modrinth/ui'
@@ -160,7 +154,6 @@ import WorldItem from '@/components/ui/world/WorldItem.vue'
 import { useAppEvent } from '@/composables/use-app-event'
 import { handleSevereError } from '@/composables/use-error.js'
 import { injectServerInvites } from '@/features/server-invites/context'
-import { trackEvent } from '@/helpers/analytics'
 import { get_project, get_project_v3 } from '@/helpers/cache.js'
 import { set_synced_option } from '@/helpers/instance'
 import { get_game_versions } from '@/helpers/tags'
@@ -586,11 +579,6 @@ async function joinWorld(world: World) {
 		const managedProjectId = instance.value.link?.project_id
 		if (managedProjectId && isManagedServerWorld(world)) {
 			await playServerProject(managedProjectId).catch(handleJoinError)
-			trackEvent('InstanceStart', {
-				loader: instance.value.loader,
-				game_version: instance.value.game_version,
-				source: 'WorldsPage',
-			})
 			startingInstance.value = false
 			return
 		}
@@ -599,11 +587,6 @@ async function joinWorld(world: World) {
 		if (await serverInvites.beforePlay(instanceId, joinServer)) {
 			await joinServer().catch(handleJoinError)
 		}
-		trackEvent('InstanceStart', {
-			loader: instance.value.loader,
-			game_version: instance.value.game_version,
-			source: 'WorldsPage',
-		})
 	} else if (world.type === 'singleplayer') {
 		await start_join_singleplayer_world(instance.value.id, world.path).catch(handleJoinError)
 	}

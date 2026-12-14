@@ -152,13 +152,13 @@ const proofImageItems = computed(() =>
 <template>
 	<div>
 		<div
-			class="flex flex-col gap-4 rounded-t-2xl p-4 mt-2 bg-surface-3 border border-solid border-surface-4"
-			:class="{ 'rounded-b-2xl': !$slots.footer, 'border-b-0': $slots.footer }"
+			class="flex flex-col gap-4 rounded-t-lg p-4 mt-2 bg-surface-3"
+			:class="{ 'rounded-b-lg': !$slots.footer }"
 		>
 			<div class="flex gap-4">
 				<div class="flex flex-col gap-3 w-full">
 					<div class="flex items-start justify-between gap-3">
-						<span class="text-contrast font-semibold flex items-center gap-2">
+						<span class="text-contrast font-display font-semibold flex items-center gap-2">
 							<CheckCircleIcon
 								v-if="attribution.kind === 'globally_allowed'"
 								class="text-green size-5"
@@ -224,7 +224,7 @@ const proofImageItems = computed(() =>
 									v-for="(src, idx) in attribution.image_urls"
 									:key="`${src}-${idx}`"
 									type="button"
-									class="block cursor-zoom-in bg-transparent p-0 rounded-xl border-[1px] border-solid border-surface-5 overflow-hidden shrink-0"
+									class="block cursor-zoom-in bg-transparent p-0 rounded-lg border border-solid border-surface-5 overflow-hidden shrink-0"
 									@click="proofImageViewer?.show(idx)"
 								>
 									<img
@@ -260,7 +260,7 @@ const proofImageItems = computed(() =>
 
 			<div
 				v-if="attributedAt"
-				class="inline-flex items-center flex-wrap gap-x-2 gap-y-1 pt-3 mt-1 border-0 border-t border-solid border-surface-5"
+				class="inline-flex items-center flex-wrap gap-x-2 gap-y-1 pt-3 mt-1 border-0 border-t border-solid border-surface-4"
 			>
 				<IntlFormatted
 					:message-id="messages.lastUpdated"
@@ -296,7 +296,7 @@ const proofImageItems = computed(() =>
 		</div>
 		<div
 			v-if="$slots.footer"
-			class="p-4 border-surface-4 border bg-surface-2 border-solid rounded-b-2xl"
+			class="p-4 border-0 border-t border-solid border-surface-4 bg-surface-3 rounded-b-lg"
 		>
 			<slot name="footer" />
 		</div>

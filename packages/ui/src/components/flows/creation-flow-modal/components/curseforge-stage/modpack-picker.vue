@@ -1,16 +1,16 @@
 <template>
 	<div class="flex flex-col gap-6">
 		<template v-if="modpack">
-			<div class="flex items-center gap-3 rounded-[20px] bg-surface-2 p-3">
+			<div class="flex items-center gap-3 rounded-xl bg-surface-3 p-3">
 				<div
-					class="size-12 shrink-0 overflow-hidden rounded-2xl border border-solid border-surface-5"
+					class="size-12 shrink-0 overflow-hidden rounded-lg border border-solid border-surface-5"
 				>
 					<Avatar
 						v-if="modpack.icon_url"
 						:src="modpack.icon_url"
 						:alt="modpack.name"
 						size="100%"
-						class="!rounded-2xl"
+						class="!rounded-lg"
 						no-shadow
 					/>
 				</div>
@@ -26,7 +26,7 @@
 			</div>
 
 			<div class="flex flex-col gap-2">
-				<span class="font-semibold text-contrast">
+				<span class="font-medium text-contrast">
 					{{ formatMessage(commonMessages.versionLabel) }}
 				</span>
 				<Combobox
@@ -83,7 +83,7 @@
 			<template v-else>
 				<Admonition type="warning" :body="formatMessage(messages.serverPackNone)" />
 				<div class="flex flex-col gap-2">
-					<span class="font-semibold text-contrast">
+					<span class="font-medium text-contrast">
 						<IntlFormatted :message-id="messages.serverPackLabel">
 							<template #optional="{ children }">
 								<span class="text-primary"><component :is="() => children" /></span>
@@ -101,7 +101,7 @@
 		<template v-else>
 			<template v-if="!selection.curseforgeModpackFile.value">
 				<div class="flex flex-col gap-2">
-					<label :for="linkId" class="font-semibold text-contrast">
+					<label :for="linkId" class="font-medium text-contrast">
 						{{ formatMessage(messages.linkLabel) }}
 					</label>
 					<Input
@@ -128,14 +128,14 @@
 					</p>
 				</div>
 				<div class="flex items-center gap-4">
-					<div class="h-px flex-1 bg-surface-5" />
+					<div class="h-px flex-1 bg-surface-4" />
 					<span class="font-medium text-primary">{{ formatMessage(messages.orUpload) }}</span>
-					<div class="h-px flex-1 bg-surface-5" />
+					<div class="h-px flex-1 bg-surface-4" />
 				</div>
 			</template>
 
 			<div class="flex flex-col gap-2">
-				<span class="font-semibold text-contrast">
+				<span class="font-medium text-contrast">
 					{{
 						formatMessage(
 							selection.curseforgeModpackFile.value
@@ -154,7 +154,7 @@
 			</div>
 
 			<div v-if="selection.curseforgeModpackFile.value" class="flex flex-col gap-2">
-				<span class="font-semibold text-contrast">
+				<span class="font-medium text-contrast">
 					<IntlFormatted :message-id="messages.serverPackLabel">
 						<template #optional="{ children }">
 							<span class="text-primary"><component :is="() => children" /></span>

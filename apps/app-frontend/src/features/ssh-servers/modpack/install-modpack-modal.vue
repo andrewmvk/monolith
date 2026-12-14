@@ -4,11 +4,15 @@
 			<div class="flex items-center gap-3">
 				<Avatar :src="pack.iconUrl" :alt="pack.name" size="3.5rem" no-shadow raised />
 				<div class="flex min-w-0 flex-col">
-					<span class="truncate text-lg font-semibold text-contrast">{{ pack.name }}</span>
-					<span v-if="pack.versionNumber" class="text-secondary">{{ pack.versionNumber }}</span>
+					<span class="truncate font-display text-lg font-semibold text-contrast">{{
+						pack.name
+					}}</span>
+					<span v-if="pack.versionNumber" class="font-mono text-sm tabular-nums text-secondary">{{
+						pack.versionNumber
+					}}</span>
 				</div>
 			</div>
-			<ul class="m-0 flex list-none flex-col gap-1.5 p-0">
+			<ul class="m-0 flex list-none flex-col gap-2 p-0">
 				<li v-if="madeFor">{{ madeFor }}</li>
 				<li v-if="contentSummary">{{ contentSummary }}</li>
 				<li v-if="serverRuns" class="text-secondary">{{ serverRuns }}</li>

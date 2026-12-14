@@ -1,7 +1,5 @@
 <template>
-	<div
-		class="relative flex h-[750px] items-center justify-center overflow-hidden rounded-[20px] bg-black"
-	>
+	<div class="relative flex h-[750px] items-center justify-center overflow-hidden bg-surface-1">
 		<div v-if="state.hasError" class="flex flex-col items-center justify-center gap-4">
 			<TriangleAlertIcon class="size-8 text-red" />
 			<p class="m-0 text-secondary">
@@ -12,7 +10,7 @@
 			v-show="isReady"
 			ref="imageRef"
 			:src="imageObjectUrl"
-			class="max-h-full max-w-full rounded-lg object-contain"
+			class="max-h-full max-w-full rounded object-contain"
 			:class="{ 'cursor-zoom-in': !zoomed, 'cursor-zoom-out': zoomed }"
 			:alt="formatMessage(messages.viewedImageAlt)"
 			@load="handleImageLoad"
@@ -22,7 +20,7 @@
 
 		<div
 			v-if="isReady"
-			class="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-2xl bg-surface-3/80 p-1.5 backdrop-blur-sm"
+			class="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-xl bg-surface-3 p-1 shadow-[var(--shadow-floating)]"
 		>
 			<Button v-tooltip="formatMessage(messages.zoomIn)" type="quiet" @click="zoomIn">
 				<ZoomInIcon />

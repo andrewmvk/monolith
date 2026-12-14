@@ -1,5 +1,7 @@
 <template>
-	<div class="flex w-full flex-col rounded-2xl border border-solid border-surface-5 bg-surface-4">
+	<div
+		class="flex w-full flex-col overflow-hidden rounded-xl bg-surface-3 divide-y divide-surface-4"
+	>
 		<button
 			v-for="account in accounts"
 			:key="account.id"
@@ -15,7 +17,7 @@
 		</button>
 		<button v-if="addAccountLabel" type="button" data-button :class="rowClass" @click="emit('add')">
 			<span
-				class="flex size-8 shrink-0 items-center justify-center rounded-full bg-surface-5 text-secondary"
+				class="flex size-8 shrink-0 items-center justify-center rounded-full bg-surface-4 text-secondary"
 			>
 				<PlusIcon aria-hidden="true" class="h-5 w-5" />
 			</span>
@@ -50,5 +52,5 @@ const emit = defineEmits<{
 }>()
 
 const rowClass =
-	'flex w-full !w-full items-center gap-2 border-0 border-t border-solid border-surface-5 bg-surface-4 px-4 py-2 text-left transition-colors first:rounded-t-2xl first:border-t-0 last:rounded-b-2xl hover:bg-surface-5'
+	'flex w-full !w-full items-center gap-2 border-0 bg-transparent px-4 py-2 text-left transition-colors hover:bg-surface-4'
 </script>

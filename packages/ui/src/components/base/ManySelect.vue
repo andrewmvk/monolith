@@ -14,14 +14,13 @@
 		</template>
 		<template #panel>
 			<div :class="dropdownClass">
-				<Input
+				<SearchInput
 					v-if="search"
 					id="search-input"
 					ref="searchInput"
 					v-model="searchQuery"
-					:icon="SearchIcon"
+					appearance="raised"
 					placeholder="Search..."
-					type="text"
 					wrapper-class="mb-2 w-full"
 					@keydown.enter="
 						() => {
@@ -65,11 +64,11 @@
 	</TeleportPopoutMenu>
 </template>
 <script setup lang="ts">
-import { CheckIcon, DropdownIcon, SearchIcon } from '@modrinth/assets'
+import { CheckIcon, DropdownIcon } from '@modrinth/assets'
 import { computed, ref } from 'vue'
 
 import { Button, TeleportPopoutMenu } from './buttons'
-import Input from './inputs/Input.vue'
+import SearchInput from './inputs/SearchInput.vue'
 import ScrollablePanel from './ScrollablePanel.vue'
 
 type Option = string | number | object

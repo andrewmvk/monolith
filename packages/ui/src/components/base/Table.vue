@@ -1,9 +1,6 @@
 <template>
-	<div class="overflow-hidden rounded-2xl border border-solid border-surface-4">
-		<div
-			v-if="hasHeaderSlot"
-			class="border-solid border-0 border-b border-surface-4 bg-surface-3 p-4"
-		>
+	<div class="overflow-hidden rounded-xl">
+		<div v-if="hasHeaderSlot" class="bg-surface-3 p-4">
 			<slot name="header" />
 		</div>
 		<div class="overflow-x-auto overflow-y-hidden">

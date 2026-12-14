@@ -89,7 +89,7 @@
 						>
 							<XIcon class="size-4 text-primary" />
 						</button>
-						<div class="h-5 w-[1px] shrink-0 bg-surface-5"></div>
+						<div class="h-5 w-px shrink-0 bg-surface-4"></div>
 						<ChevronLeftIcon
 							class="size-5 shrink-0 text-secondary transition-transform duration-150"
 							:class="
@@ -135,7 +135,7 @@
 			type="outlined"
 			native-type="button"
 			:size="addButtonSize"
-			:class="addButtonClass ?? '!border'"
+			:class="addButtonClass"
 			:aria-expanded="isAddMenuOpen"
 			aria-haspopup="menu"
 			@click="handleAddMenuTriggerClick"
@@ -155,7 +155,7 @@
 			<div
 				v-if="isAddMenuOpen && !isMobileActiveSubmenu"
 				ref="menuContainer"
-				class="fixed z-[9999] flex flex-col overflow-x-hidden overflow-y-auto rounded-[14px] border border-solid border-surface-5 bg-surface-4 shadow-2xl"
+				class="fixed z-[9999] flex flex-col gap-0.5 overflow-x-hidden overflow-y-auto rounded-xl border border-solid border-surface-4 bg-surface-3 p-1 shadow-[var(--shadow-floating)]"
 				:style="addMenuStyle"
 				role="menu"
 				@pointerdown.stop
@@ -168,10 +168,10 @@
 					:key="category.key"
 					:ref="(element) => setCategoryButtonRef(category.key, element)"
 					type="button"
-					class="group/filter-menu-button flex h-12 w-full appearance-none items-center justify-between gap-1 border-0 px-4 text-left text-base font-semibold text-primary shadow-none transition-all duration-150 hover:brightness-110 focus:brightness-110 bg-surface-4"
+					class="group/filter-menu-button flex h-9 w-full appearance-none items-center justify-between gap-1 rounded-lg border-0 bg-transparent px-2 text-left text-sm font-medium text-primary shadow-none transition-colors duration-150 hover:bg-surface-4 focus-visible:bg-surface-4 focus-visible:outline-none"
 					:class="
 						category.key === activeCategoryKey || isDirectCategorySelected(category)
-							? '!brightness-110'
+							? '!bg-surface-4 !text-contrast'
 							: ''
 					"
 					:role="category.direct ? 'menuitemcheckbox' : 'menuitem'"
@@ -184,7 +184,7 @@
 					<div class="flex items-center gap-1">
 						<CheckIcon
 							v-if="category.direct && isDirectCategorySelected(category)"
-							class="size-5 text-brand"
+							class="size-5 text-brand-strong"
 						/>
 						<ChevronRightIcon v-else-if="!category.direct" class="size-5 text-secondary" />
 					</div>
@@ -198,7 +198,7 @@
 			<div
 				v-if="isAddMenuOpen && activeCategory && (isMobileAddMenuLayout || hasSubmenuPosition)"
 				ref="submenu"
-				class="fixed z-[10000] flex max-h-[min(70vh,32rem)] max-w-[calc(100vw-1rem)] flex-col overflow-hidden rounded-[14px] border border-solid border-surface-5 bg-surface-4 shadow-2xl"
+				class="fixed z-[10000] flex max-h-[min(70vh,32rem)] max-w-[calc(100vw-1rem)] flex-col overflow-hidden rounded-xl border border-solid border-surface-4 bg-surface-3 shadow-[var(--shadow-floating)]"
 				:class="activeCategory.submenuClass ?? DEFAULT_SUBMENU_CLASS"
 				:style="submenuStyle"
 				@mouseenter="handleSubmenuMouseEnter"
@@ -208,11 +208,11 @@
 			>
 				<div
 					v-if="isMobileAddMenuLayout"
-					class="flex items-center border-0 border-b border-solid border-b-surface-5 bg-surface-4"
+					class="flex items-center border-0 border-b border-solid border-b-surface-4"
 				>
 					<button
 						type="button"
-						class="flex h-12 w-full items-center gap-2 border-0 bg-transparent px-4 text-left text-base font-semibold text-primary shadow-none transition-all hover:brightness-110 focus-visible:brightness-110"
+						class="flex h-12 w-full items-center gap-2 border-0 bg-transparent px-4 text-left text-base font-medium text-primary shadow-none transition-colors hover:bg-surface-4 focus-visible:bg-surface-4"
 						@click="returnToCategoryMenu"
 					>
 						<ChevronLeftIcon class="size-5 shrink-0 text-secondary" />
@@ -221,17 +221,15 @@
 				</div>
 				<div
 					v-if="activeCategory.searchable"
-					class="flex justify-between border-0 border-b border-solid border-b-surface-5 py-1.5 w-full"
+					class="flex justify-between border-0 border-b border-solid border-b-surface-4 py-1.5 w-full"
 				>
-					<Input
+					<SearchInput
 						v-model="categorySearchQuery"
-						:icon="SearchIcon"
-						type="text"
+						appearance="raised"
 						:placeholder="
 							activeCategory.searchPlaceholder ?? formatMessage(messages.searchPlaceholder)
 						"
-						wrapper-class="grow bg-surface-4 mx-1"
-						input-class="ps-9 mx-1.5"
+						wrapper-class="grow mx-1"
 					/>
 					<slot
 						name="search-actions"
@@ -244,7 +242,7 @@
 
 				<div
 					v-if="$slots['category-top']"
-					class="border-0 border-b border-solid border-b-surface-5"
+					class="border-0 border-b border-solid border-b-surface-4"
 				>
 					<slot
 						name="category-top"
@@ -256,7 +254,7 @@
 				</div>
 
 				<div
-					class="flex items-center justify-between gap-3 border-0 border-b border-solid border-b-surface-5 px-4 py-2.5 text-sm"
+					class="flex items-center justify-between gap-3 border-0 border-b border-solid border-b-surface-4 px-4 py-2.5 text-sm"
 				>
 					<span class="font-semibold text-secondary">{{ activeCategorySelectionLabel }}</span>
 					<button
@@ -277,12 +275,12 @@
 				</div>
 				<div
 					ref="activeCategoryOptionsScrollbar"
-					class="dropdown-filter-bar-options-scrollbar min-h-0 flex-1 bg-surface-4"
+					class="dropdown-filter-bar-options-scrollbar min-h-0 flex-1"
 					data-overlayscrollbars-initialize
 				>
 					<div
 						ref="activeCategoryOptionsContainer"
-						class="h-full min-h-0 overflow-y-auto"
+						class="h-full min-h-0 overflow-y-auto p-1"
 						data-overlayscrollbars-viewport
 					>
 						<div
@@ -311,7 +309,7 @@
 									:class="[
 										item.class,
 										item.dividerBefore && index > 0
-											? 'border-t border-solid border-surface-5'
+											? 'border-t border-solid border-surface-4'
 											: undefined,
 									]"
 								>
@@ -340,11 +338,11 @@
 								<button
 									v-else
 									type="button"
-									class="flex w-full cursor-pointer items-center gap-2.5 border-0 px-4 py-3.5 text-left text-contrast shadow-none transition-all duration-150 bg-surface-4 hover:brightness-[115%] focus-visible:brightness-[115%] focus-visible:outline-none"
+									class="flex w-full cursor-pointer items-center gap-2.5 border-0 bg-transparent px-3 py-3 text-left text-contrast shadow-none transition-colors duration-150 hover:bg-surface-4 focus-visible:bg-surface-4 focus-visible:outline-none"
 									:class="[
 										shouldVirtualizeActiveCategoryOptions ? 'h-12' : undefined,
 										{
-											'brightness-[115%]': item.selected,
+											'!bg-brand-soft': item.selected,
 											'pointer-events-none cursor-not-allowed opacity-50': item.disabled,
 										},
 									]"
@@ -355,10 +353,10 @@
 								>
 									<span
 										v-if="checkboxPosition === 'left'"
-										class="checkbox-shadow flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-[1px] border-solid"
+										class="flex h-5 w-5 shrink-0 items-center justify-center rounded border-[1px] border-solid"
 										:class="
 											item.selected
-												? 'border-button-border bg-brand text-brand-inverted'
+												? 'border-brand bg-brand text-brand-ink'
 												: 'border-surface-5 bg-surface-2'
 										"
 									>
@@ -390,7 +388,7 @@
 									</div>
 									<span
 										v-if="checkboxPosition === 'right'"
-										class="flex shrink-0 items-center justify-center text-brand"
+										class="flex shrink-0 items-center justify-center text-brand-strong"
 									>
 										<CheckIcon v-if="item.selected" aria-hidden="true" class="size-5" />
 									</span>
@@ -420,7 +418,6 @@ import {
 	ChevronRightIcon,
 	FilterIcon,
 	PlusIcon,
-	SearchIcon,
 	XIcon,
 } from '@modrinth/assets'
 import { onClickOutside } from '@vueuse/core'
@@ -433,7 +430,7 @@ import { Button, type ButtonElementHandle, type ButtonSize } from '#ui/component
 import { defineMessages, useVIntl } from '../../composables/i18n'
 import { useVirtualScroll } from '../../composables/virtual-scroll'
 import { dismissTooltip } from '../../providers/tooltip'
-import Input from './inputs/Input.vue'
+import SearchInput from './inputs/SearchInput.vue'
 import MultiSelect, { type MultiSelectItem } from './MultiSelect.vue'
 
 export type DropdownFilterBarOption = {
@@ -818,7 +815,7 @@ const appliedFilterPreviews = computed(() =>
 
 const hasAppliedFilters = computed(() => appliedFilterPreviews.value.length > 0)
 const shouldShowClear = computed(() => hasAppliedFilters.value || props.showClear)
-const DEFAULT_PREVIEW_TRIGGER_CLASS = 'max-w-[16rem] !rounded-xl'
+const DEFAULT_PREVIEW_TRIGGER_CLASS = 'max-w-[16rem] !rounded-lg'
 const effectivePreviewTriggerClass = computed(
 	() => (props.previewTriggerClass ?? DEFAULT_PREVIEW_TRIGGER_CLASS) + ' h-9',
 )
@@ -2000,10 +1997,6 @@ onBeforeUnmount(() => {
 </script>
 
 <style lang="scss" scoped>
-.checkbox-shadow {
-	box-shadow: 1px 1px 2px 0 rgba(0, 0, 0, 0.08);
-}
-
 .dropdown-filter-bar-options-scrollbar :deep(.os-theme-modrinth) {
 	--os-size: 8px;
 	--os-padding-perpendicular: 0px;
@@ -2012,9 +2005,9 @@ onBeforeUnmount(() => {
 	--os-track-bg-hover: transparent;
 	--os-track-bg-active: transparent;
 	--os-handle-border-radius: 9999px;
-	--os-handle-border: 2px solid var(--color-surface-4);
-	--os-handle-border-hover: 2px solid var(--color-surface-4);
-	--os-handle-border-active: 2px solid var(--color-surface-4);
+	--os-handle-border: 2px solid var(--surface-3);
+	--os-handle-border-hover: 2px solid var(--surface-3);
+	--os-handle-border-active: 2px solid var(--surface-3);
 	--os-handle-bg: var(--color-scrollbar, var(--color-surface-5));
 	--os-handle-bg-hover: var(--color-scrollbar, var(--color-surface-5));
 	--os-handle-bg-active: var(--color-scrollbar, var(--color-surface-5));

@@ -1,8 +1,5 @@
 <template>
-	<div
-		v-if="accounts.length === 0"
-		class="flex flex-col gap-3 bg-button-bg border border-solid border-surface-5 rounded-xl p-3 mt-2"
-	>
+	<div v-if="accounts.length === 0" class="flex flex-col gap-3 bg-surface-2 rounded-xl p-3 mt-2">
 		<span>{{ formatMessage(messages.notSignedIn) }}</span>
 		<Button
 			type="colored"
@@ -17,7 +14,7 @@
 	</div>
 	<Accordion
 		v-else
-		class="w-full mt-2 bg-button-bg border border-solid border-surface-5 rounded-xl overflow-clip"
+		class="w-full mt-2 bg-surface-2 rounded-xl overflow-clip"
 		button-class="button-base w-full bg-transparent px-3 py-2 border-0 cursor-pointer"
 		:open-by-default="false"
 	>
@@ -25,6 +22,7 @@
 			<div class="flex gap-2 w-full min-w-0">
 				<Avatar
 					size="36px"
+					class="!rounded"
 					:src="
 						selectedAccount
 							? avatarUrl
@@ -43,7 +41,7 @@
 				</div>
 			</div>
 		</template>
-		<div class="bg-button-bg pt-1 pb-2 border-0 border-t border-solid border-surface-5">
+		<div class="pt-1 pb-2">
 			<template v-if="accounts.length > 0">
 				<div v-for="account in accounts" :key="account.profile.id" class="flex gap-1 items-center">
 					<button
@@ -52,7 +50,7 @@
 					>
 						<RadioButtonCheckedIcon
 							v-if="selectedAccount && selectedAccount.profile.id === account.profile.id"
-							class="w-5 h-5 text-brand shrink-0"
+							class="w-5 h-5 text-brand-strong shrink-0"
 						/>
 						<RadioButtonIcon v-else class="w-5 h-5 text-secondary shrink-0" />
 						<Avatar :src="getAccountAvatarUrl(account)" size="24px" />
@@ -79,7 +77,7 @@
 						type="quiet"
 						color="red"
 						:label="formatMessage(messages.removeAccount)"
-						class="mr-2 !bg-button-bg !text-primary ![box-shadow:var(--shadow-button)] hover:!bg-red focus-visible:!bg-red hover:!text-[var(--color-accent-contrast)] focus-visible:!text-[var(--color-accent-contrast)]"
+						class="mr-2"
 						@click="logout(account.profile.id)"
 					>
 						<TrashIcon />
@@ -87,11 +85,7 @@
 				</div>
 			</template>
 			<div class="flex flex-col gap-2 px-2 pt-2">
-				<Button
-					class="w-full !bg-button-bg !text-primary ![box-shadow:var(--shadow-button)]"
-					:disabled="loginDisabled"
-					@click="addAccountModal?.show($event)"
-				>
+				<Button class="w-full" :disabled="loginDisabled" @click="addAccountModal?.show($event)">
 					<PlusIcon />
 					{{ formatMessage(messages.addAccount) }}
 				</Button>
@@ -126,7 +120,6 @@ import { computed, onUnmounted, ref } from 'vue'
 import steveSkinUrl from '@/assets/skins/steve.png'
 import { useAppEvent } from '@/composables/use-app-event'
 import { handleSevereError } from '@/composables/use-error.js'
-import { trackEvent } from '@/helpers/analytics'
 import {
 	get_default_user,
 	login as login_flow,
@@ -297,7 +290,6 @@ async function login() {
 		await setAccount(loggedIn)
 	}
 
-	trackEvent('AccountLogIn')
 	loginDisabled.value = false
 }
 
@@ -309,7 +301,6 @@ async function logout(id: string) {
 	} else {
 		emit('change')
 	}
-	trackEvent('AccountLogOut')
 }
 
 useAppEvent('process', async (e) => {

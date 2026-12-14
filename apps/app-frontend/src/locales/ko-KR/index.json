@@ -1388,9 +1388,6 @@
   "app.nav.switch-account": {
     "message": "계정 변경"
   },
-  "app.nav.upgrade-to-modrinth-plus": {
-    "message": "Modrinth+ 로 업그레이드"
-  },
   "app.nav.view-profile": {
     "message": "프로필 보기"
   },
@@ -2744,12 +2741,6 @@
   "app.settings.privacy.discord-rich-presence.title": {
     "message": "Discord 활동 상태"
   },
-  "app.settings.privacy.telemetry.description": {
-    "message": "Modrinth는 사용자 경험 향상 및 맞춤 설정을 위해 익명화된 분석 데이터와 사용 데이터를 수집합니다. 이 옵션을 비활성화하면 데이터 수집을 거부하게 되며, 더 이상 데이터가 수집되지 않습니다."
-  },
-  "app.settings.privacy.telemetry.title": {
-    "message": "원격 분석"
-  },
   "app.settings.resource-management.always-show-copy-details.description": {
     "message": "설치가 대기 중이거나 진행 중일 때 '상세 정보 복사' 버튼을 표시합니다. 실패했거나 중단된 설치 건에서는 항상 사용할 수 있습니다."
   },
@@ -3322,21 +3313,6 @@
   },
   "app.skins.toggle-ears-features-on": {
     "message": "켜기"
-  },
-  "app.survey.body": {
-    "message": "Modrinth App 이용 경험에 대한 몇 가지 질문에 답변해 주시겠어요?"
-  },
-  "app.survey.footer": {
-    "message": "이 피드백은 Modrinth 팀에 직접 전달되어 향후 업데이트에 반영됩니다!"
-  },
-  "app.survey.no-thanks": {
-    "message": "괜찮습니다"
-  },
-  "app.survey.take-survey": {
-    "message": "설문 참여하기"
-  },
-  "app.survey.title": {
-    "message": "안녕하세요, Modrinth 사용자님!"
   },
   "app.sync-instances-update.choose-source.data-packs": {
     "message": "데이터 팩을 복사할 인스턴스를 선택합니다. 팩은 초기 동기화에만 사용되며, 이후에는 아무 인스턴스에서 편집할 수 있습니다."

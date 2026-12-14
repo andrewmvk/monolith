@@ -48,10 +48,12 @@
 				class="flex items-center justify-between gap-6"
 			>
 				<div class="flex flex-col gap-1">
-					<h2 class="m-0 text-lg font-semibold text-contrast">
+					<h2 class="m-0 text-base font-medium text-contrast">
 						{{ formatMessage(messages.automatic) }}
 					</h2>
-					<span class="text-secondary">{{ formatMessage(messages.automaticDescription) }}</span>
+					<span class="text-sm text-secondary">{{
+						formatMessage(messages.automaticDescription)
+					}}</span>
 				</div>
 				<Toggle
 					id="modpack-history-automatic"

@@ -77,8 +77,9 @@ function tabLabelTooltip(index: number, label: string) {
 }
 
 const scrollContainer = ref<HTMLElement | null>(null)
-const { showTopFade, showBottomFade, checkScrollState, forceCheck } =
-	useScrollIndicator(scrollContainer)
+const { maskStyle, checkScrollState, forceCheck } = useScrollIndicator(scrollContainer, {
+	fadeSize: 40,
+})
 
 const floatingActionBarContainer = ref<HTMLElement | null>(null)
 const { height: floatingActionBarHeight } = useElementSize(floatingActionBarContainer)
@@ -89,11 +90,8 @@ const contentBottomPadding = computed(() =>
 watch(contentBottomPadding, () => forceCheck(), { flush: 'post' })
 
 const sidebarScrollContainer = ref<HTMLElement | null>(null)
-const {
-	showTopFade: showSidebarTopFade,
-	showBottomFade: showSidebarBottomFade,
-	checkScrollState: checkSidebarScrollState,
-} = useScrollIndicator(sidebarScrollContainer)
+const { maskStyle: sidebarMaskStyle, checkScrollState: checkSidebarScrollState } =
+	useScrollIndicator(sidebarScrollContainer)
 
 const modal = ref<InstanceType<typeof NewModal> | null>(null)
 
@@ -129,7 +127,7 @@ function tabClasses(tab: Tab, index: number) {
 			: 'bg-transparent text-orange hover:bg-highlight-orange'
 	}
 	return isSelected
-		? 'bg-[color-mix(in_srgb,var(--color-brand)_30%,transparent)] text-brand'
+		? 'bg-brand-soft text-brand-soft-ink'
 		: 'bg-transparent text-primary hover:bg-surface-4 hover:text-contrast'
 }
 
@@ -152,44 +150,38 @@ defineExpose({ show, hide, selectedTab, setTab })
 		:on-show="onShow"
 		:before-hide="beforeHide"
 		:disable-close="disableClose"
-		class="!rounded-[20px] !bg-surface-3"
+		class="overflow-hidden !rounded-2xl"
 		no-padding
+		hide-header
+		merge-header
 	>
-		<template v-if="$slots.title" #title>
-			<slot name="title" />
-		</template>
-		<div class="grid h-[min(65vh,640px)] min-h-0 grid-cols-[250px_minmax(0,1fr)] overflow-hidden">
-			<div class="relative flex min-h-0 min-w-0 flex-col gap-2 bg-surface-3 p-4">
+		<div class="grid h-[min(72vh,700px)] min-h-0 grid-cols-[250px_minmax(0,1fr)] overflow-hidden">
+			<div class="relative flex min-h-0 min-w-0 flex-col gap-3 bg-surface-1 p-4">
 				<div
-					aria-hidden="true"
-					class="pointer-events-none absolute inset-y-0 right-0 border-0 border-r border-solid border-surface-5"
-				/>
+					class="flex min-h-9 min-w-0 shrink-0 items-center px-2 [&>span]:min-w-0 [&>span]:flex-wrap [&>span]:gap-y-0"
+				>
+					<slot name="title">
+						<span
+							v-if="header"
+							class="min-w-0 break-words text-xl font-display font-semibold text-contrast"
+						>
+							{{ header }}
+						</span>
+					</slot>
+				</div>
 				<slot name="sidebar-header" />
 
 				<div class="relative min-h-0 flex-1">
-					<Transition
-						enter-active-class="transition-all duration-200 ease-out"
-						enter-from-class="opacity-0 max-h-0"
-						enter-to-class="opacity-100 max-h-4"
-						leave-active-class="transition-all duration-200 ease-in"
-						leave-from-class="opacity-100 max-h-4"
-						leave-to-class="opacity-0 max-h-0"
-					>
-						<div
-							v-if="showSidebarTopFade"
-							class="pointer-events-none absolute left-0 right-0 top-0 z-10 h-4 bg-gradient-to-b from-surface-3 to-transparent"
-						/>
-					</Transition>
-
 					<div
 						ref="sidebarScrollContainer"
-						class="tabbed-modal-scrollbar -mr-3 flex h-full flex-col gap-1 overflow-y-auto overscroll-contain pr-3"
+						class="scroll-mask-y tabbed-modal-scrollbar -mr-3 flex h-full flex-col gap-1 overflow-y-auto overscroll-contain pr-3"
+						:style="sidebarMaskStyle"
 						@scroll="checkSidebarScrollState"
 					>
 						<template v-for="(tab, index) in visibleTabs" :key="index">
 							<div
 								v-if="startsCategory(index) && tab.category"
-								class="shrink-0 truncate pb-1.5 text-sm font-extrabold uppercase leading-5 text-secondary"
+								class="shrink-0 truncate pb-1.5 text-xs font-semibold uppercase tracking-wide leading-5 text-secondary"
 								:class="{ 'mt-3': index > 0 }"
 							>
 								{{ formatMessage(tab.category) }}
@@ -200,7 +192,7 @@ defineExpose({ show, hide, selectedTab, setTab })
 								:target="tab.href ? '_blank' : undefined"
 								:rel="tab.href ? 'noopener noreferrer' : undefined"
 								:class="[
-									'flex min-w-0 shrink-0 gap-2 items-center text-left rounded-[14px] px-4 py-2.5 border-none text-base leading-5 font-semibold cursor-pointer active:scale-[0.97] transition-all no-underline',
+									'flex min-w-0 shrink-0 gap-2 items-center text-left rounded-lg px-3 py-2 border-none text-base leading-5 font-medium cursor-pointer active:scale-[0.97] transition-all no-underline',
 									{ 'no-click-animation subpixel-antialiased will-change-auto': tab.href },
 									tabClasses(tab, index),
 								]"
@@ -216,7 +208,7 @@ defineExpose({ show, hide, selectedTab, setTab })
 								</span>
 								<span
 									v-if="tab.badge"
-									class="shrink-0 rounded-full px-1.5 py-0.5 text-xs font-bold bg-brand-highlight text-brand-green"
+									class="inline-flex items-center shrink-0 rounded-md h-6 px-2 text-xs font-medium bg-brand-soft text-brand-soft-ink"
 								>
 									{{ formatMessage(tab.badge) }}
 								</span>
@@ -224,46 +216,19 @@ defineExpose({ show, hide, selectedTab, setTab })
 							</component>
 						</template>
 					</div>
-
-					<Transition
-						enter-active-class="transition-all duration-200 ease-out"
-						enter-from-class="opacity-0 max-h-0"
-						enter-to-class="opacity-100 max-h-14"
-						leave-active-class="transition-all duration-200 ease-in"
-						leave-from-class="opacity-100 max-h-14"
-						leave-to-class="opacity-0 max-h-0"
-					>
-						<div
-							v-if="showSidebarBottomFade"
-							class="pointer-events-none absolute bottom-0 left-0 right-0 z-10 h-14 bg-gradient-to-t from-surface-3 via-surface-3 via-20% to-transparent"
-						/>
-					</Transition>
 				</div>
 
 				<slot name="footer" />
 			</div>
 			<div class="relative min-h-0 min-w-0 bg-surface-2">
-				<Transition
-					enter-active-class="transition-all duration-200 ease-out"
-					enter-from-class="opacity-0 max-h-0"
-					enter-to-class="opacity-100 max-h-4"
-					leave-active-class="transition-all duration-200 ease-in"
-					leave-from-class="opacity-100 max-h-4"
-					leave-to-class="opacity-0 max-h-0"
-				>
-					<div
-						v-if="showTopFade"
-						class="pointer-events-none absolute left-0 right-0 top-0 z-10 h-4 bg-gradient-to-b from-surface-2 to-transparent"
-					/>
-				</Transition>
-
 				<div
 					ref="scrollContainer"
-					class="tabbed-modal-scrollbar absolute inset-0 overflow-y-auto overscroll-contain"
+					class="scroll-mask-y tabbed-modal-scrollbar absolute inset-0 overflow-y-auto overscroll-contain"
+					:style="maskStyle"
 					@scroll="checkScrollState"
 				>
 					<div
-						class="flow-root min-h-full px-6 pt-6"
+						class="flow-root min-h-full px-6 pt-14"
 						:style="{ paddingBottom: contentBottomPadding }"
 					>
 						<slot name="content" :tab="visibleTabs[selectedTab]" :index="selectedTab">
@@ -279,20 +244,6 @@ defineExpose({ show, hide, selectedTab, setTab })
 						</slot>
 					</div>
 				</div>
-
-				<Transition
-					enter-active-class="transition-all duration-200 ease-out"
-					enter-from-class="opacity-0 max-h-0"
-					enter-to-class="opacity-100 max-h-14"
-					leave-active-class="transition-all duration-200 ease-in"
-					leave-from-class="opacity-100 max-h-14"
-					leave-to-class="opacity-0 max-h-0"
-				>
-					<div
-						v-if="showBottomFade"
-						class="pointer-events-none absolute bottom-0 left-0 right-0 z-10 h-14 bg-gradient-to-t from-surface-2 to-transparent"
-					/>
-				</Transition>
 
 				<div
 					ref="floatingActionBarContainer"

@@ -1,7 +1,9 @@
 <template>
 	<NewModal ref="modal" @hide="handleHide">
 		<template #title>
-			<div class="text-2xl font-semibold text-contrast">{{ formatMessage(messages.title) }}</div>
+			<div class="font-display text-2xl font-semibold text-contrast">
+				{{ formatMessage(messages.title) }}
+			</div>
 		</template>
 
 		<div class="flex w-[40rem] max-w-full flex-col">
@@ -18,7 +20,7 @@
 				</p>
 
 				<div class="grid gap-4" :class="{ 'sm:grid-cols-[3fr_2fr]': region }">
-					<div class="bg-surface-2 p-4 rounded-2xl">
+					<div class="bg-surface-2 p-4 rounded-xl">
 						<div class="flex items-center gap-2 mb-3">
 							<ModrinthServersIcon class="flex h-5 w-fit" />
 							<TagItem>{{ planName }}</TagItem>
@@ -33,11 +35,11 @@
 					</div>
 					<div
 						v-if="region"
-						class="bg-surface-2 p-4 rounded-2xl flex flex-col gap-2 items-center justify-center"
+						class="bg-surface-2 p-4 rounded-xl flex flex-col gap-2 items-center justify-center"
 					>
 						<img
 							v-if="regionFlag"
-							class="aspect-[16/10] max-w-12 w-full object-cover rounded-md border-1 border-button-border border-solid"
+							class="aspect-[16/10] max-w-12 w-full object-cover rounded-md"
 							:src="regionFlag"
 							alt=""
 							aria-hidden="true"
@@ -51,7 +53,7 @@
 
 				<div
 					v-if="previewError"
-					class="mt-4 p-4 rounded-2xl bg-surface-2 text-sm text-red leading-relaxed"
+					class="mt-4 p-4 rounded-xl bg-surface-2 text-sm text-red leading-relaxed"
 				>
 					{{ formatMessage(messages.previewError) }}
 				</div>
@@ -75,7 +77,9 @@
 					"
 				/>
 
-				<div class="mt-2 flex items-center pl-4 pr-2 py-3 bg-bg rounded-2xl gap-2 text-secondary">
+				<div
+					class="mt-2 flex items-center pl-4 pr-2 py-3 bg-surface-1 rounded-xl gap-2 text-secondary"
+				>
 					<template v-if="loadingPreview && !paymentMethod">
 						<SpinnerIcon class="animate-spin" />
 					</template>
@@ -88,7 +92,7 @@
 						v-if="savedPaymentMethods.length > 0 || onAddPaymentMethod"
 						type="quiet"
 						size="xs"
-						class="ml-auto !h-6"
+						class="ml-auto !h-6 !rounded"
 						@click="choosingPaymentMethod = !choosingPaymentMethod"
 					>
 						<EditIcon /> {{ formatMessage(messages.changePaymentMethod) }}
@@ -97,7 +101,7 @@
 
 				<div
 					v-if="choosingPaymentMethod"
-					class="mt-2 flex flex-col gap-1 p-2 rounded-2xl bg-surface-2"
+					class="mt-2 flex flex-col gap-1 p-1 rounded-xl bg-surface-2"
 				>
 					<PaymentMethodOption
 						v-for="method in savedPaymentMethods"

@@ -7,7 +7,7 @@
 		<button
 			v-for="filter in options"
 			:key="`filter-${filter.id}`"
-			:class="`px-2 py-1 rounded-full font-semibold leading-none border-none cursor-pointer active:scale-[0.97] duration-100 transition-all ${selectedFilters.includes(filter.id) ? 'bg-brand-highlight text-brand' : 'bg-bg-raised text-secondary'}`"
+			:class="`h-8 px-3 rounded-lg text-sm font-medium leading-none border-none cursor-pointer active:scale-[0.97] duration-100 transition-[background-color,color,transform] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-shadow ${selectedFilters.includes(filter.id) ? 'bg-brand-soft text-brand-soft-ink' : 'bg-surface-3 text-primary hover:bg-surface-4'}`"
 			@click="toggleFilter(filter.id)"
 		>
 			{{ formatMessage(filter.message) }}

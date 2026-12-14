@@ -1,0 +1,17 @@
+/* Shared by every instance and world card. The shell clips the flush icon and supplies the radius. */
+.instance-card {
+	@apply relative overflow-hidden rounded-xl bg-surface-2;
+}
+
+/* Makes an Avatar fill its column edge to edge. The card shell clips the corners. */
+.instance-card-icon {
+	@apply !rounded-none !object-cover !outline-none;
+}
+
+/*
+ * Row cards on Home and the worlds tab, and their skeleton. The card is 80px tall and the icon
+ * column is 80px wide, so the icon is a square as tall as the card.
+ */
+.instance-row-card {
+	@apply grid h-20 grid-cols-[5rem_minmax(0,3fr)_minmax(0,4fr)_auto] items-center gap-3 pr-3;
+}

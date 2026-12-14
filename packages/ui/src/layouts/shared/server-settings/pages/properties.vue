@@ -31,14 +31,11 @@
 
 				<div class="w-full text-sm">
 					<label for="search-server-properties" class="sr-only"> Search server properties </label>
-					<Input
+					<SearchInput
 						id="search-server-properties"
 						v-model="searchInput"
 						wrapper-class="w-full"
-						type="search"
-						:icon="SearchIcon"
 						name="search"
-						autocomplete="off"
 						placeholder="Search server properties..."
 					/>
 				</div>
@@ -213,7 +210,7 @@
 					/>
 					<hr
 						v-if="hasVisibleAdvancedProperties"
-						class="m-0 h-px w-full border-none bg-divider"
+						class="m-0 h-px w-full border-none bg-surface-4"
 						aria-hidden="true"
 					/>
 					<!-- Advanced Properties -->
@@ -224,12 +221,14 @@
 						button-class="flex w-full flex-col gap-2 bg-transparent m-0 p-0 border-none"
 					>
 						<template #title>
-							<span class="text-lg font-semibold text-contrast">Advanced properties</span>
+							<span class="font-display text-lg font-semibold text-contrast"
+								>Advanced properties</span
+							>
 						</template>
 
 						<div class="flex flex-col gap-6 pt-4">
 							<template v-for="group in advancedGroupedProperties" :key="group.label">
-								<div v-if="hasVisibleProperties(group)" class="flex flex-col gap-2.5">
+								<div v-if="hasVisibleProperties(group)" class="flex flex-col gap-3">
 									<h3 class="m-0 text-base font-semibold text-contrast">
 										{{ group.label }}
 									</h3>
@@ -311,7 +310,9 @@
 						class="flex flex-col items-center gap-2 py-8 text-center text-secondary"
 					>
 						<SearchIcon class="size-10" />
-						<span class="text-lg font-semibold text-contrast">No properties found</span>
+						<span class="font-display text-lg font-semibold text-contrast"
+							>No properties found</span
+						>
 						<span>No properties match "{{ searchInput }}".</span>
 					</div>
 				</div>
@@ -349,6 +350,7 @@ import {
 	Chips,
 	InlineValidationMessage,
 	Input,
+	SearchInput,
 	Toggle,
 } from '#ui/components'
 import SaveBanner from '#ui/components/servers/SaveBanner.vue'

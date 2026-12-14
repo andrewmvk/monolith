@@ -1,9 +1,9 @@
 <template>
 	<div
 		:class="[
-			'relative grid grid-cols-[1.5rem_minmax(0,1fr)_auto] gap-x-2 rounded-2xl border border-solid p-4 text-contrast',
+			'relative grid grid-cols-[1.5rem_minmax(0,1fr)_auto] gap-x-2 rounded-xl p-4 text-contrast',
 			centerContent ? 'items-center' : 'items-start',
-			progress != null ? 'overflow-hidden pb-5' : '',
+			progress != null ? 'overflow-hidden pb-6' : '',
 			typeClasses[type],
 		]"
 	>
@@ -28,7 +28,7 @@
 			>
 				<div
 					v-if="header || $slots.header || normalizedTimestamp"
-					class="flex flex-wrap items-center gap-2 text-lg font-semibold leading-6"
+					class="flex flex-wrap items-center gap-2 font-display text-lg font-semibold leading-6"
 				>
 					<slot name="header">{{ header }}</slot>
 					<span
@@ -40,7 +40,7 @@
 						{{ relativeTimeLabel }}
 					</span>
 				</div>
-				<div v-if="!!$slots.default || body" class="font-normal text-contrast/85 leading-tight">
+				<div v-if="!!$slots.default || body" class="font-normal text-primary leading-tight">
 					<slot>{{ body }}</slot>
 				</div>
 			</div>
@@ -172,13 +172,13 @@ const timestampTooltip = computed(() => {
 })
 
 const typeClasses = {
-	info: 'border-brand-blue bg-bg-blue',
-	warning: 'border-brand-orange bg-bg-orange',
-	'circle-warning': 'border-brand-orange bg-bg-orange',
-	critical: 'border-brand-red bg-bg-red',
-	success: 'border-brand-green bg-bg-green',
-	moderation: 'border-brand-orange bg-bg-orange',
-	neutral: 'border-surface-4 bg-surface-3',
+	info: 'bg-bg-blue',
+	warning: 'bg-bg-orange',
+	'circle-warning': 'bg-bg-orange',
+	critical: 'bg-bg-red',
+	success: 'bg-bg-green',
+	moderation: 'bg-bg-orange',
+	neutral: 'bg-surface-3',
 }
 
 const iconClasses = {
@@ -211,12 +211,12 @@ const dismissHoverClasses: Partial<Record<NonNullable<typeof props.type>, string
 }
 
 const progressTrackClasses = {
-	info: 'bg-brand-blue/20',
-	warning: 'bg-brand-orange/20',
-	'circle-warning': 'bg-brand-orange/20',
-	critical: 'bg-brand-red/20',
-	success: 'bg-brand-green/20',
-	moderation: 'bg-brand-orange/20',
+	info: 'bg-highlight-blue',
+	warning: 'bg-highlight-orange',
+	'circle-warning': 'bg-highlight-orange',
+	critical: 'bg-highlight-red',
+	success: 'bg-highlight-green',
+	moderation: 'bg-highlight-orange',
 	neutral: 'bg-surface-4',
 }
 

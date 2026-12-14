@@ -17,7 +17,7 @@
 			<div
 				v-for="{ projectId, project } in loadedDependentProjects"
 				:key="projectId"
-				class="group flex min-w-0 items-center gap-2 rounded-xl px-1 pr-0 py-1 text-primary"
+				class="group flex min-w-0 items-center gap-2 rounded-lg px-1 pr-0 py-1 text-primary"
 			>
 				<img
 					v-if="project.icon_url"
@@ -37,11 +37,11 @@
 								: formatMessage(messages.exclude)
 						"
 						type="button"
-						class="flex shrink-0 cursor-pointer items-center justify-center rounded-xl border-0 px-2 py-2 transition-all [@media(hover:hover)]:py-1"
+						class="flex shrink-0 cursor-pointer items-center justify-center rounded-lg border-0 px-2 py-2 transition-all [@media(hover:hover)]:py-1"
 						:class="
 							excludedProjectIds.has(projectId)
 								? 'text-red opacity-100 bg-highlight-red'
-								: 'text-secondary [@media(hover:hover)]:opacity-0 group-hover:opacity-100 bg-transparent hover:bg-button-bg hover:text-red active:scale-[0.96]'
+								: 'text-secondary [@media(hover:hover)]:opacity-0 group-hover:opacity-100 bg-transparent hover:bg-surface-3 hover:text-red active:scale-[0.96]'
 						"
 						@click="toggleProjectExcluded(projectId)"
 					>
@@ -50,7 +50,7 @@
 					<button
 						v-tooltip="formatMessage(messages.removeIncludedProjectTooltip)"
 						type="button"
-						class="flex shrink-0 cursor-pointer items-center justify-center rounded-xl border-0 bg-transparent px-2 py-2 text-secondary transition-all [@media(hover:hover)]:py-1 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 hover:bg-button-bg hover:text-contrast active:scale-[0.96]"
+						class="flex shrink-0 cursor-pointer items-center justify-center rounded-lg border-0 bg-transparent px-2 py-2 text-secondary transition-all [@media(hover:hover)]:py-1 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 hover:bg-surface-3 hover:text-contrast active:scale-[0.96]"
 						:aria-label="
 							formatMessage(messages.removeIncludedProject, {
 								project: project.title,
@@ -81,18 +81,18 @@
 		/>
 		<template v-if="showSelectedProject">
 			<div
-				class="flex items-center gap-2 rounded-2xl p-2.5"
+				class="flex items-center gap-2 rounded-xl p-3"
 				:class="selectedProjectClass ?? 'bg-surface-2'"
 			>
 				<img
 					v-if="selectedProject?.icon_url"
 					:src="selectedProject.icon_url"
 					:alt="selectedProject.title"
-					class="size-12 shrink-0 rounded-xl object-cover"
+					class="size-12 shrink-0 rounded-lg object-cover"
 				/>
 				<PackageIcon v-else class="size-14 shrink-0 text-secondary" />
 				<div class="min-w-0 flex-1">
-					<div class="truncate text-base font-bold text-contrast">
+					<div class="truncate text-base font-semibold text-contrast">
 						{{ selectedProject?.title ?? selectedProjectId }}
 					</div>
 					<div class="relative right-2.5">

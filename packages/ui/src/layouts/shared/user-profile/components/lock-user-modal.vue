@@ -12,8 +12,10 @@
 				their account is unlocked.
 			</Admonition>
 
-			<div class="flex flex-col gap-2.5">
-				<label class="text-lg font-semibold text-contrast" for="lock-user-reason">Reason</label>
+			<div class="flex flex-col gap-3">
+				<label class="font-display text-lg font-semibold text-contrast" for="lock-user-reason"
+					>Reason</label
+				>
 				<Textarea
 					id="lock-user-reason"
 					v-model="reason"

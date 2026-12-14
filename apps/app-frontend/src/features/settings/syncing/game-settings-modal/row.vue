@@ -247,7 +247,7 @@ function updateValue(value: string | number | boolean | undefined) {
 				<h3
 					ref="settingLabelRef"
 					v-tooltip="truncatedTooltip(settingLabelRef, settingLabel)"
-					class="m-0 truncate text-lg font-semibold text-contrast"
+					class="m-0 truncate text-base font-medium text-contrast"
 				>
 					{{ settingLabel }}
 				</h3>
@@ -256,7 +256,7 @@ function updateValue(value: string | number | boolean | undefined) {
 					v-tooltip="validationMessage"
 					tabindex="0"
 					role="img"
-					class="flex shrink-0 rounded-md text-orange outline-none focus-visible:ring-4 focus-visible:ring-brand-shadow"
+					class="flex shrink-0 rounded-md text-orange outline-none focus-visible:ring-2 focus-visible:ring-brand-shadow"
 				>
 					<UnknownIcon class="size-4" aria-hidden="true" />
 				</span>
@@ -280,7 +280,7 @@ function updateValue(value: string | number | boolean | undefined) {
 					}}</span>
 				</a>
 			</RouterLink>
-			<p v-else-if="settingDescription" class="m-0 mt-0.5 text-primary">
+			<p v-else-if="settingDescription" class="m-0 mt-0.5 text-sm text-secondary">
 				{{ settingDescription }}
 			</p>
 		</div>

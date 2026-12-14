@@ -158,7 +158,7 @@ defineExpose({
 			>
 				<div v-if="link" class="group relative shrink-0">
 					<div ref="qrCode">
-						<QrcodeVue :value="url" class="!bg-white rounded-[var(--radius-md)]" margin="3" />
+						<QrcodeVue :value="url" class="!bg-white rounded-lg" margin="3" />
 					</div>
 					<IconButton
 						v-tooltip="'Copy QR code'"
@@ -192,10 +192,10 @@ defineExpose({
 						v-if="link"
 						v-tooltip="'Copy Link'"
 						type="button"
-						class="flex h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-xl border-none bg-button-bg px-3 pr-1.5 text-primary transition-all hover:bg-button-bg-hover hover:brightness-125 active:scale-95"
+						class="flex h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-lg border-none bg-surface-3 px-3 pr-1.5 text-primary transition-all hover:bg-surface-4 active:scale-[0.98]"
 						@click="copyText"
 					>
-						<span class="min-w-0 cursor-pointer truncate text-left font-semibold text-primary">
+						<span class="min-w-0 cursor-pointer truncate text-left font-medium text-primary">
 							{{ url }}
 						</span>
 						<div class="grid h-10 w-10 place-content-center">
@@ -221,7 +221,7 @@ defineExpose({
 							v-tooltip="'Send as an email'"
 							:href="sendEmail"
 							:target="targetParameter"
-							class="!w-9 !px-0 !rounded-full"
+							class="!w-9 !px-0"
 						>
 							<MailIcon aria-hidden="true" />
 						</ButtonLink>
@@ -230,7 +230,7 @@ defineExpose({
 							v-tooltip="'Open link in browser'"
 							:target="targetParameter"
 							:href="url"
-							class="!w-9 !px-0 !rounded-full"
+							class="!w-9 !px-0"
 						>
 							<GlobeIcon aria-hidden="true" />
 						</ButtonLink>
@@ -238,7 +238,7 @@ defineExpose({
 							v-tooltip="'Toot about it'"
 							:target="targetParameter"
 							:href="sendToot"
-							class="!w-9 !px-0 !rounded-full"
+							class="!w-9 !px-0"
 						>
 							<MastodonIcon aria-hidden="true" />
 						</ButtonLink>
@@ -246,7 +246,7 @@ defineExpose({
 							v-tooltip="'Tweet about it'"
 							:target="targetParameter"
 							:href="sendTweet"
-							class="!w-9 !px-0 !rounded-full"
+							class="!w-9 !px-0"
 						>
 							<TwitterIcon aria-hidden="true" />
 						</ButtonLink>
@@ -254,7 +254,7 @@ defineExpose({
 							v-tooltip="'Share on Reddit'"
 							:target="targetParameter"
 							:href="postOnReddit"
-							class="!w-9 !px-0 !rounded-full"
+							class="!w-9 !px-0"
 						>
 							<RedditIcon aria-hidden="true" />
 						</ButtonLink>

@@ -6498,7 +6498,7 @@
     "defaultMessage": "New server"
   },
   "servers.list-empty.no-servers-description": {
-    "defaultMessage": "Install mods, invite friends, and play together all from the Modrinth App."
+    "defaultMessage": "Install mods, invite friends, and play together all from monolith."
   },
   "servers.list-empty.one-click-mod-installs-description": {
     "defaultMessage": "Pick your favorite mods and we handle the rest."
@@ -6507,7 +6507,7 @@
     "defaultMessage": "One-click mod installs"
   },
   "servers.list-empty.play-with-friends-description": {
-    "defaultMessage": "Invite friends to play your server with one-click play from the Modrinth App."
+    "defaultMessage": "Invite friends to play your server with one-click play from monolith."
   },
   "servers.list-empty.play-with-friends-title": {
     "defaultMessage": "Play with friends"
@@ -6720,7 +6720,7 @@
     "defaultMessage": "Search {count} {count, plural, one {server} other {servers}}..."
   },
   "servers.manage.servers-title": {
-    "defaultMessage": "Modrinth Hosting"
+    "defaultMessage": "Hosting"
   },
   "servers.manage.shared-servers-title": {
     "defaultMessage": "Shared servers"
@@ -6885,7 +6885,7 @@
     "defaultMessage": "Copy server address"
   },
   "servers.play.card.app.description": {
-    "defaultMessage": "The easiest way to play is with the Modrinth App, which automatically installs all the required content for you and the players on your server."
+    "defaultMessage": "The easiest way to play is with monolith, which automatically installs all the required content for you and the players on your server."
   },
   "servers.play.card.app.invite-button": {
     "defaultMessage": "Invite players"
@@ -6894,7 +6894,7 @@
     "defaultMessage": "Play server"
   },
   "servers.play.card.app.title": {
-    "defaultMessage": "Play with Modrinth App"
+    "defaultMessage": "Play with monolith"
   },
   "servers.play.card.launcher.description": {
     "defaultMessage": "Install the required content using your preferred launcher, then add the server address in-game to join."
@@ -7308,7 +7308,7 @@
     "defaultMessage": "Configure your world"
   },
   "servers.setup.onboarding.step.invite-friends.description": {
-    "defaultMessage": "Invite friends to your server with a link and let them join in one click from the Modrinth App."
+    "defaultMessage": "Invite friends to your server with a link and let them join in one click from monolith."
   },
   "servers.setup.onboarding.step.invite-friends.title": {
     "defaultMessage": "Invite your friends"
@@ -7362,7 +7362,7 @@
     "defaultMessage": "Pause video"
   },
   "servers.sharing-update.purchase-description": {
-    "defaultMessage": "Get a server and share it directly with friends. When they accept in the Modrinth App, we’ll create an instance for them that is managed by your server."
+    "defaultMessage": "Get a server and share it directly with friends. When they accept in monolith, we’ll create an instance for them that is managed by your server."
   },
   "servers.sharing-update.resume": {
     "defaultMessage": "Resume"
@@ -7493,17 +7493,11 @@
   "settings.display.theme.light": {
     "defaultMessage": "Light"
   },
-  "settings.display.theme.oled": {
-    "defaultMessage": "OLED"
-  },
   "settings.display.theme.preferred-dark-theme": {
     "defaultMessage": "Preferred dark theme"
   },
   "settings.display.theme.preferred-light-theme": {
     "defaultMessage": "Preferred light theme"
-  },
-  "settings.display.theme.retro": {
-    "defaultMessage": "Retro"
   },
   "settings.display.theme.sync-across-devices": {
     "defaultMessage": "Sync theme across devices"
@@ -7533,7 +7527,7 @@
     "defaultMessage": "Search results"
   },
   "settings.language.coverage.app-tooltip": {
-    "defaultMessage": "About {percentage}% of the Modrinth App is available in this language."
+    "defaultMessage": "About {percentage}% of monolith is available in this language."
   },
   "settings.language.coverage.label": {
     "defaultMessage": "{percentage}% supported"

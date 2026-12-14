@@ -1,11 +1,11 @@
 <template>
-	<div class="flex max-w-lg flex-col items-center rounded-3xl bg-bg-raised p-8 shadow-xl">
+	<div class="flex max-w-lg flex-col items-center rounded-2xl bg-surface-2 p-8">
 		<div class="flex flex-col items-center text-center">
 			<div class="flex flex-col items-center gap-4">
 				<div class="grid place-content-center rounded-full bg-bg-orange p-4">
 					<component :is="icon" class="size-12 text-orange" />
 				</div>
-				<h1 class="m-0 mb-2 w-fit text-4xl font-bold">{{ title }}</h1>
+				<h1 class="m-0 mb-2 w-fit font-display text-4xl font-semibold">{{ title }}</h1>
 			</div>
 			<div v-if="!description">
 				<slot name="description" />
@@ -13,8 +13,8 @@
 			<p v-else class="text-lg text-secondary">{{ description }}</p>
 		</div>
 
-		<div v-if="errorDetails" class="my-4 w-full rounded-lg border border-divider bg-bg-raised">
-			<div class="divide-y divide-divider">
+		<div v-if="errorDetails" class="my-4 w-full rounded-lg bg-surface-3">
+			<div class="divide-y divide-surface-4">
 				<div
 					v-for="detail in errorDetails.filter((detail) => detail.type !== 'hidden')"
 					:key="detail.label"
@@ -23,7 +23,7 @@
 					<div v-if="detail.type === 'inline'" class="flex items-center justify-between">
 						<span class="font-medium text-secondary">{{ detail.label }}</span>
 						<div class="flex items-center gap-2">
-							<code class="rounded-lg bg-code-bg px-2 py-1 text-sm text-code-text">
+							<code class="rounded-md bg-surface-4 px-2 py-1 font-mono text-sm text-primary">
 								{{ detail.value }}
 							</code>
 						</div>
@@ -33,9 +33,9 @@
 						<div class="flex items-center justify-between">
 							<span class="font-medium text-secondary">{{ detail.label }}</span>
 						</div>
-						<div class="w-full overflow-hidden rounded-lg bg-code-bg p-3">
+						<div class="w-full overflow-hidden rounded-md bg-surface-4 p-3">
 							<code
-								class="block w-full overflow-x-auto break-words text-sm text-code-text whitespace-pre-wrap"
+								class="block w-full overflow-x-auto break-words font-mono text-sm text-primary whitespace-pre-wrap"
 							>
 								{{ detail.value }}
 							</code>

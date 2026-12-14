@@ -20,15 +20,12 @@ defineProps<{
 <template>
 	<AutoLink
 		:to="article.path"
-		class="active:scale-[0.99]! group flex flex-col transition-all ease-in-out hover:brightness-125 cursor-pointer"
+		class="active:scale-[0.99]! group flex flex-col transition-all ease-in-out hover:brightness-110 cursor-pointer"
 	>
 		<article class="flex h-full grow flex-col gap-4">
-			<img
-				:src="article.thumbnail"
-				class="aspect-video w-full rounded-xl border-[1px] border-solid border-button-border object-cover"
-			/>
+			<img :src="article.thumbnail" class="aspect-video w-full rounded-xl object-cover" />
 			<div class="flex grow flex-col gap-2">
-				<h3 class="m-0 text-base leading-tight group-hover:underline">
+				<h3 class="m-0 text-base font-display font-semibold leading-tight group-hover:underline">
 					{{ article.title }}
 				</h3>
 				<p v-if="article.summary" class="m-0 text-sm leading-tight text-primary">

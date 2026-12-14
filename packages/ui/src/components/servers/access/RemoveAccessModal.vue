@@ -20,7 +20,7 @@
 				}}
 			</Admonition>
 
-			<div class="flex min-w-0 items-center gap-2 rounded-[20px] bg-surface-2 p-3">
+			<div class="flex min-w-0 items-center gap-2 rounded-xl bg-surface-2 p-3">
 				<Avatar
 					:src="modalState.avatarUrl"
 					:alt="formatMessage(messages.userAvatarAlt, { username: modalState.username })"
@@ -36,7 +36,7 @@
 						}}</span>
 						<span
 							v-if="memberStatusLabel"
-							class="inline-flex h-6 shrink-0 items-center rounded-full border border-solid px-2 py-1 text-sm font-medium leading-none"
+							class="inline-flex h-6 shrink-0 items-center rounded-md px-2 py-1 text-sm font-medium leading-none"
 							:class="memberStatusClasses"
 						>
 							{{ memberStatusLabel }}
@@ -62,7 +62,7 @@
 			</div>
 
 			<div class="flex justify-end gap-2 pt-1">
-				<Button type="outlined" class="!border !border-surface-5" @click="hide">
+				<Button type="outlined" @click="hide">
 					<XIcon aria-hidden="true" />
 					{{ formatMessage(commonMessages.cancelButton) }}
 				</Button>
@@ -298,11 +298,11 @@ function formatRole(role: ServerAccessRole): string {
 function roleClasses(role: ServerAccessRole): string {
 	switch (role) {
 		case 'owner':
-			return 'border-orange bg-highlight-orange text-orange'
+			return 'bg-highlight-orange text-orange'
 		case 'editor':
-			return 'border-green bg-highlight-green text-green'
+			return 'bg-highlight-green text-green'
 		case 'viewer':
-			return 'border-blue bg-highlight-blue text-blue'
+			return 'bg-highlight-blue text-blue'
 	}
 }
 

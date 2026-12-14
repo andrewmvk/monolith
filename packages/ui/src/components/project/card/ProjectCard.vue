@@ -8,47 +8,39 @@
 				@mouseleave="$emit('mouseleave')"
 			></AutoLink>
 		</template>
-		<div v-if="layout === 'grid'" :class="[baseCardStyle, 'flex flex-col']">
+		<div :class="baseCardStyle">
 			<div
-				:style="{ '--_project-color': cssColor }"
-				class="relative bg-project-gradient overflow-clip aspect-[2/1] w-full border-0 border-b-[1px] border-solid border-surface-4"
+				class="project-card-media ease-brightness"
+				:class="{ 'project-card-media--pixelated': pixelated }"
 			>
 				<img
-					v-if="banner"
-					:src="banner"
+					v-if="mediaSrc && !mediaFailed"
+					:src="mediaSrc"
 					alt=""
-					class="absolute w-full h-full inset-0 object-cover object-center"
+					@load="onMediaLoad"
+					@error="mediaFailed = true"
 				/>
-				<img
-					v-else
-					src="https://cdn.modrinth.com/landing-new/landing.webp"
-					alt=""
-					class="absolute w-full h-full inset-0 object-cover object-center placeholder-banner scale-[200%]"
-				/>
+				<BoxIcon v-else class="project-card-media__placeholder" aria-hidden="true" />
 			</div>
-			<div class="p-4 flex flex-col gap-3 grow">
-				<div class="flex gap-3">
-					<Avatar :src="iconUrl" size="96px" class="project-card__icon ease-brightness" no-shadow />
-					<div class="flex flex-col gap-2 w-full">
-						<div class="grid grid-cols-[1fr_auto] gap-4">
-							<div class="flex flex-col gap-1">
-								<div class="flex gap-2 items-center">
-									<ProjectCardTitle :title="title" compact />
-									<ProjectCardAuthor v-if="author" :author="author" />
-									<ProjectStatusBadge v-if="status" :status="status" class="text-sm" />
-								</div>
-								<div class="m-0 font-normal line-clamp-2">
-									{{ summary }}
-								</div>
-							</div>
-						</div>
+			<div class="project-card-body" :class="{ 'project-card-body--actions': !!$slots.actions }">
+				<div class="project-card-text">
+					<div class="project-card-title-row">
+						<ProjectCardTitle :title="title" />
+						<ProjectCardAuthor v-if="author" :author="author" />
+						<ProjectStatusBadge v-if="status" :status="status" class="shrink-0" />
+					</div>
+					<div class="project-card-summary line-clamp-2 break-words text-secondary">
+						{{ summary }}
 					</div>
 				</div>
-				<div class="flex gap-2 shrink-0 empty:hidden smart-clickable:allow-pointer-events">
+				<div
+					v-if="!!$slots.actions"
+					class="project-card-actions smart-clickable:allow-pointer-events"
+				>
 					<slot name="actions" />
 				</div>
-				<div class="mt-auto flex flex-col gap-3 flex-wrap overflow-hidden justify-between grow">
-					<div class="flex items-center gap-1 flex-wrap overflow-hidden">
+				<div class="project-card-footer">
+					<div class="project-card-tags">
 						<template v-if="isServerProject">
 							<ServerOnlinePlayers
 								v-if="serverOnlinePlayers !== undefined"
@@ -72,9 +64,10 @@
 						<ProjectCardTags
 							v-if="tags"
 							:tags="tags"
+							:extra-tags="layout === 'list' ? extraTags : undefined"
 							:exclude-loaders="excludeLoaders"
 							:deprioritized-tags="deprioritizedTags"
-							:max-tags="(maxTags || 6) + (!!environment ? 0 : 1)"
+							:max-tags="visibleTagCount"
 						/>
 						<ServerModpackContent
 							v-if="serverModpackContent"
@@ -82,106 +75,20 @@
 							:icon="serverModpackContent.icon"
 							:onclick="serverModpackContent.onclick"
 							:show-custom-modpack-tooltip="serverModpackContent.showCustomModpackTooltip"
-							class="text-primary"
+							class="min-w-0 !shrink text-primary"
 						/>
 					</div>
 					<div
-						v-if="downloads !== undefined || followers !== undefined"
-						class="flex items-center gap-3 justify-between flex-wrap"
+						v-if="downloads !== undefined || followers !== undefined || showDate"
+						class="project-card-stats"
 					>
-						<div class="flex items-center gap-3 no-wrap flex-wrap">
-							<ProjectCardStats :downloads="downloads" :followers="followers" />
-						</div>
-						<ProjectCardDate v-if="date && autoDisplayDate" :type="autoDisplayDate" :date="date" />
-					</div>
-				</div>
-			</div>
-		</div>
-		<div
-			v-else
-			:class="[
-				baseCardStyle,
-				'p-4 grid grid-project-card-list gap-x-3 gap-y-2',
-				{ 'has-actions': !!$slots.actions },
-			]"
-		>
-			<Avatar
-				:src="iconUrl"
-				size="100px"
-				class="project-card__icon grid-project-card-list__icon ease-brightness"
-				no-shadow
-			/>
-			<div class="flex flex-col gap-2 grid-project-card-list__info">
-				<div class="flex gap-2 items-center">
-					<ProjectCardTitle :title="title" />
-					<ProjectCardAuthor v-if="author" :author="author" />
-					<ProjectStatusBadge v-if="status" :status="status" />
-				</div>
-				<div class="project-card-summary m-0 font-normal line-clamp-2">
-					{{ summary }}
-				</div>
-			</div>
-
-			<div
-				v-if="!!$slots.actions"
-				class="flex gap-1 shrink-0 ml-auto empty:hidden smart-clickable:allow-pointer-events grid-project-card-list__actions"
-			>
-				<slot name="actions" />
-			</div>
-			<div
-				class="flex flex-col gap-3 items-end shrink-0 ml-auto empty:hidden grid-project-card-list__stats"
-				:class="{ 'mt-3': !!$slots.actions }"
-			>
-				<div
-					v-if="downloads !== undefined || followers !== undefined"
-					class="flex items-center gap-3"
-				>
-					<ProjectCardStats :downloads="downloads" :followers="followers" />
-				</div>
-				<ProjectCardDate v-if="date && autoDisplayDate" :type="autoDisplayDate" :date="date" />
-			</div>
-			<div class="mt-auto flex items-center gap-3 grid-project-card-list__tags">
-				<div class="flex items-center gap-2 w-full">
-					<template v-if="isServerProject">
-						<ServerOnlinePlayers
-							v-if="serverOnlinePlayers !== undefined"
-							:online="serverOnlinePlayers"
-							:status-online="serverStatusOnline"
-							:hide-label="true"
-						/>
-						<ServerRecentPlays
-							v-if="serverRecentPlays !== undefined"
-							:recent-plays="serverRecentPlays"
-							:hide-label="true"
-						/>
-					</template>
-					<div class="flex items-center gap-1">
-						<template v-if="isServerProject">
-							<ServerPing v-if="serverPing && serverStatusOnline" :ping="serverPing" />
-							<ServerRegion
-								v-if="serverRegion"
-								:region="serverRegion"
-								class="smart-clickable:allow-pointer-events"
-							/>
-						</template>
-						<ProjectCardEnvironment v-if="environment" :environment="environment" />
-						<ProjectCardTags
-							v-if="tags"
-							:tags="tags"
-							:extra-tags="extraTags"
-							:exclude-loaders="excludeLoaders"
-							:deprioritized-tags="deprioritizedTags"
-							:max-tags="(maxTags || (!!$slots.actions ? 4 : 5)) + (!!environment ? 0 : 1)"
+						<ProjectCardStats :downloads="downloads" :followers="followers" />
+						<ProjectCardDate
+							v-if="showDate && autoDisplayDate && date"
+							:type="autoDisplayDate"
+							:date="date"
 						/>
 					</div>
-					<ServerModpackContent
-						v-if="serverModpackContent"
-						:name="serverModpackContent.name"
-						:icon="serverModpackContent.icon"
-						:onclick="serverModpackContent.onclick"
-						:show-custom-modpack-tooltip="serverModpackContent.showCustomModpackTooltip"
-						class="text-primary"
-					/>
 				</div>
 			</div>
 		</div>
@@ -191,12 +98,13 @@
 <script setup lang="ts">
 import './project-card-layout.css'
 
+import { BoxIcon } from '@modrinth/assets'
 import type { ProjectStatus } from '@modrinth/utils'
 import dayjs from 'dayjs'
-import { computed } from 'vue'
+import { computed, ref, useSlots, watch } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
 
-import { AutoLink, Avatar } from '../../base'
+import { AutoLink } from '../../base'
 import { SmartClickable } from '../../base/index.ts'
 import ProjectStatusBadge from '../ProjectStatusBadge.vue'
 import ServerModpackContent from '../server/ServerModpackContent.vue'
@@ -204,7 +112,6 @@ import ServerOnlinePlayers from '../server/ServerOnlinePlayers.vue'
 import ServerPing from '../server/ServerPing.vue'
 import ServerRecentPlays from '../server/ServerRecentPlays.vue'
 import ServerRegion from '../server/ServerRegion.vue'
-import { projectCardSurface } from './project-card-styles'
 import ProjectCardAuthor from './ProjectCardAuthor.vue'
 import ProjectCardDate from './ProjectCardDate.vue'
 import ProjectCardEnvironment, {
@@ -257,7 +164,10 @@ const props = defineProps<{
 	maxTags?: number
 }>()
 
-const baseCardStyle = `${projectCardSurface} transition-all smart-clickable:outline-on-focus smart-clickable:highlight-on-hover`
+const slots = useSlots()
+
+const baseCardStyle =
+	'project-card-surface transition-all smart-clickable:outline-on-focus smart-clickable:highlight-on-hover'
 
 const updatedDate = computed(() =>
 	props.dateUpdated ? dayjs(props.dateUpdated).toDate() : undefined,
@@ -289,17 +199,27 @@ const date = computed(() => {
 
 const extraTags = computed(() => props.allTags?.filter((tag) => !props.tags?.includes(tag)))
 
-const cssColor = computed(() => {
-	if (props.color === undefined || typeof props.color === 'string') {
-		return props.color
-	}
+const mediaSrc = computed(() => props.iconUrl || props.banner || undefined)
+const mediaFailed = ref(false)
+const pixelated = ref(false)
 
-	const color = props.color >>> 0
-	const b = color & 0xff
-	const g = (color & 0xff00) >>> 8
-	const r = (color & 0xff0000) >>> 16
-	return 'rgba(' + [r, g, b, 1].join(',') + ')'
+const showDate = computed(() => props.layout === 'list' && !!date.value && !!autoDisplayDate.value)
+
+const visibleTagCount = computed(
+	() =>
+		(props.maxTags || (props.layout === 'grid' ? 2 : slots.actions ? 4 : 5)) +
+		(props.environment ? 0 : 1),
+)
+
+watch(mediaSrc, () => {
+	mediaFailed.value = false
+	pixelated.value = false
 })
+
+function onMediaLoad(event: Event) {
+	const image = event.target as HTMLImageElement
+	pixelated.value = image.naturalWidth > 0 && image.naturalWidth < 32
+}
 </script>
 <style scoped>
 .no-outline {
@@ -308,23 +228,5 @@ const cssColor = computed(() => {
 
 :deep(.project-card-container) {
 	container-type: inline-size;
-}
-
-/*noinspection CssUnresolvedCustomProperty*/
-.bg-project-gradient {
-	--_gradient-start: var(--_project-color, #000);
-	--_gradient-end: var(--_project-color, #000);
-	@supports (background-color: oklch(from var(--_project-color, #000) l c h)) {
-		--_gradient-start: oklch(
-			from var(--_project-color, #000) calc(l * 0.8) calc(c * 0.8) calc(h + 15)
-		);
-		--_gradient-end: oklch(from var(--_project-color, #000) calc(l * 0.5) calc(c * 0.9) h);
-	}
-	background-color: var(--_gradient-start);
-	background-image: linear-gradient(to bottom right, var(--_gradient-start), var(--_gradient-end));
-}
-
-.placeholder-banner {
-	opacity: 0.7;
 }
 </style>

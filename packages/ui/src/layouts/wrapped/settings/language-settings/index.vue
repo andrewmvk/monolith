@@ -1,6 +1,6 @@
 <template>
 	<div>
-		<h2 class="m-0 text-xl font-semibold text-contrast">
+		<h2 class="m-0 font-display text-xl font-semibold text-contrast">
 			{{ formatMessage(commonSettingsMessages.language) }}
 		</h2>
 

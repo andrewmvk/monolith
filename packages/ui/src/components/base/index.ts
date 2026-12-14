@@ -83,6 +83,7 @@ export {
 	Input,
 	InputClearButton,
 	InputFrame,
+	SearchInput,
 	Textarea,
 } from './inputs'
 export { default as IntlFormatted } from './IntlFormatted.vue'

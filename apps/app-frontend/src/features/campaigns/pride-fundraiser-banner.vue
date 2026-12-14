@@ -57,14 +57,14 @@ function daysLeft() {
 		<section
 			role="link"
 			tabindex="0"
-			class="flex w-full cursor-pointer flex-col gap-3 rounded-xl border border-solid border-surface-5 bg-button-bg p-3 text-primary transition-[border-color,filter] hover:border-surface-6 hover:brightness-125 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+			class="flex w-full cursor-pointer flex-col gap-3 rounded-xl bg-surface-2 p-3 text-primary transition-colors hover:bg-surface-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-shadow"
 			aria-label="Open Pride fundraiser"
 			@click="openPrideFundraiser"
 			@keydown.enter="openPrideFundraiser"
 			@keydown.space.prevent="openPrideFundraiser"
 		>
 			<div class="flex w-full items-center justify-between gap-2">
-				<h2 class="m-0 min-w-0 truncate text-base font-semibold text-contrast">
+				<h2 class="m-0 min-w-0 truncate font-display text-base font-semibold text-contrast">
 					Pride Fundraiser 2026
 				</h2>
 				<button
@@ -77,8 +77,7 @@ function daysLeft() {
 					<XIcon aria-hidden="true" class="size-5" />
 				</button>
 			</div>
-			<div class="h-px w-full bg-surface-5" />
-			<div class="flex w-full flex-col gap-2.5">
+			<div class="flex w-full flex-col gap-3">
 				<div class="flex items-end gap-1 whitespace-nowrap">
 					<span class="text-base font-semibold leading-5 text-contrast">
 						{{ formatUsd(campaignInfo.total_donations_usd) }}

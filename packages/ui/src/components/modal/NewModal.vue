@@ -42,7 +42,7 @@
 					tabindex="-1"
 					:aria-labelledby="hideHeader ? undefined : headerId"
 					:aria-label="hideHeader ? header : undefined"
-					class="modal-body flex flex-col bg-bg-raised rounded-2xl border border-solid border-surface-5 outline-none"
+					class="modal-body flex flex-col bg-surface-2 rounded-2xl outline-none"
 					:class="{ 'changing-stage': contentTransitioning }"
 					:inert="contentTransitioning"
 					v-bind="$attrs"
@@ -50,11 +50,11 @@
 					<div
 						v-if="!hideHeader"
 						data-tauri-drag-region
-						class="grid grid-cols-[1fr_auto] items-center gap-4 p-6 border-solid border-0 border-b-[1px] border-surface-5 max-w-full"
+						class="grid max-w-full grid-cols-[1fr_auto] items-center gap-4 border-0 border-b border-solid border-surface-4 p-6 pb-4"
 					>
 						<div :id="headerId" class="flex text-wrap break-words items-center gap-3 min-w-0">
 							<slot name="title">
-								<span v-if="header" class="text-2xl font-semibold text-contrast">
+								<span v-if="header" class="text-xl font-display font-semibold text-contrast">
 									{{ header }}
 								</span>
 							</slot>
@@ -65,6 +65,7 @@
 								v-if="closable"
 								v-tooltip="closeLabel"
 								:label="closeLabel"
+								type="quiet"
 								:disabled="disableClose"
 								@click="hide"
 							>
@@ -86,30 +87,16 @@
 					</div>
 
 					<div v-if="scrollable" class="relative flex-1 min-h-0 flex flex-col">
-						<Transition
-							enter-active-class="transition-all duration-200 ease-out"
-							enter-from-class="opacity-0 max-h-0"
-							enter-to-class="opacity-100 max-h-6"
-							leave-active-class="transition-all duration-200 ease-in"
-							leave-from-class="opacity-100 max-h-6"
-							leave-to-class="opacity-0 max-h-0"
-						>
-							<div
-								v-if="showTopFade"
-								class="pointer-events-none absolute left-0 right-0 top-0 z-10 h-6 bg-gradient-to-b from-bg-raised to-transparent"
-							/>
-						</Transition>
-
 						<div
 							ref="scrollContainer"
 							data-modal-content
 							:class="[
-								'flex-1 min-h-0 overflow-y-auto',
+								'scroll-mask-y flex-1 min-h-0 overflow-y-auto',
 								props.noPadding ? '' : 'p-6',
 								{ '!pb-0': $slots.actions && !actionsDivider && !props.noPadding },
 								{ 'pt-12': props.mergeHeader && closable && !props.noPadding },
 							]"
-							:style="{ maxHeight: maxContentHeight }"
+							:style="[{ maxHeight: maxContentHeight }, maskStyle]"
 							@scroll="checkScrollState"
 						>
 							<slot
@@ -117,20 +104,6 @@
 								contact support and explain what you were doing.</slot
 							>
 						</div>
-
-						<Transition
-							enter-active-class="transition-all duration-200 ease-out"
-							enter-from-class="opacity-0 max-h-0"
-							enter-to-class="opacity-100 max-h-6"
-							leave-active-class="transition-all duration-200 ease-in"
-							leave-from-class="opacity-100 max-h-6"
-							leave-to-class="opacity-0 max-h-0"
-						>
-							<div
-								v-if="showBottomFade"
-								class="pointer-events-none absolute bottom-0 left-0 right-0 z-10 h-6 bg-gradient-to-t from-bg-raised to-transparent"
-							/>
-						</Transition>
 					</div>
 
 					<div
@@ -146,11 +119,7 @@
 						<slot />
 					</div>
 
-					<div
-						v-if="$slots.actions"
-						:class="{ 'pt-4 border-0 border-t border-solid border-surface-5': actionsDivider }"
-						class="p-4"
-					>
+					<div v-if="$slots.actions" :class="{ 'pt-4 bg-surface-1': actionsDivider }" class="p-4">
 						<slot name="actions" />
 					</div>
 				</div>
@@ -361,7 +330,7 @@ let hideTimeout: ReturnType<typeof setTimeout> | null = null
 let showTimeout: ReturnType<typeof setTimeout> | undefined
 
 const scrollContainer = ref<HTMLElement | null>(null)
-const { showTopFade, showBottomFade, checkScrollState } = useScrollIndicator(scrollContainer)
+const { maskStyle, checkScrollState } = useScrollIndicator(scrollContainer)
 
 const FOCUSABLE_SELECTOR =
 	'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
@@ -751,25 +720,17 @@ defineOptions({
 	visibility: hidden;
 	pointer-events: none;
 	transition: all 0.2s ease-out;
-	//transform: translate(
-	//    calc((-50vw + var(--_mouse-x, 50vw) * 1px) / 2),
-	//    calc((-50vh + var(--_mouse-y, 50vh) * 1px) / 2)
-	//  )
-	//  scaleX(0.8) scaleY(0.5);
-	border-radius: 180px;
-	//filter: blur(5px);
 
-	// Fade variants
 	&.standard {
-		background: linear-gradient(to bottom, rgba(29, 48, 43, 0.52) 0%, rgba(14, 21, 26, 0.95) 100%);
+		background: rgb(0 0 0 / 0.6);
 	}
 
 	&.warning {
-		background: linear-gradient(to bottom, rgba(48, 38, 29, 0.52) 0%, rgba(26, 20, 14, 0.95) 100%);
+		background: color-mix(in oklab, var(--color-orange-950) 25%, rgb(0 0 0 / 0.6));
 	}
 
 	&.danger {
-		background: linear-gradient(to bottom, rgba(43, 18, 26, 0.52) 0%, rgba(49, 10, 15, 0.95) 100%);
+		background: color-mix(in oklab, var(--color-red-950) 25%, rgb(0 0 0 / 0.6));
 	}
 
 	@media (prefers-reduced-motion) {
@@ -780,7 +741,7 @@ defineOptions({
 		opacity: 1;
 		visibility: visible;
 		pointer-events: auto;
-		backdrop-filter: blur(5px);
+		backdrop-filter: blur(4px);
 	}
 
 	&.noblur {
@@ -823,7 +784,7 @@ defineOptions({
 
 	> .modal-body {
 		position: fixed;
-		box-shadow: 4px 4px 26px 10px rgba(0, 0, 0, 0.08);
+		box-shadow: var(--shadow-floating);
 		max-height: calc(100% - 2 * var(--gap-lg));
 		max-width: min(var(--modal-max-width), calc(100% - 2 * var(--gap-lg)));
 		overflow-y: hidden;

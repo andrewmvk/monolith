@@ -6,8 +6,8 @@
 				<div v-for="i in 2" :key="`creator-skeleton-${i}`" class="flex gap-2 items-center">
 					<div class="size-[32px] rounded-full bg-surface-4 animate-pulse"></div>
 					<div class="flex flex-col gap-1.5">
-						<div class="w-24 h-4 rounded-full bg-surface-4 animate-pulse"></div>
-						<div class="w-16 h-3 rounded-full bg-surface-4 animate-pulse"></div>
+						<div class="w-24 h-4 rounded-md bg-surface-4 animate-pulse"></div>
+						<div class="w-16 h-3 rounded-md bg-surface-4 animate-pulse"></div>
 					</div>
 				</div>
 			</template>
@@ -32,7 +32,7 @@
 							<slot name="organization-details" :organization="organization" />
 						</div>
 					</AutoLink>
-					<hr v-if="sortedMembers.length > 0" class="w-full border-button-border my-0.5" />
+					<hr v-if="sortedMembers.length > 0" class="w-full border-surface-4 my-0.5" />
 				</template>
 				<AutoLink
 					v-for="member in sortedMembers"

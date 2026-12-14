@@ -211,13 +211,22 @@ const isChildOfDropdown = (element) => {
 
 <style lang="scss" scoped>
 .animated-dropdown {
+	--field-bg: var(--surface-4);
+	--field-bg-hover: var(--surface-3);
+	--panel-bg: var(--surface-3);
+	--panel-bg-hover: var(--surface-4);
+
 	width: 20rem;
-	height: 40px;
+	height: 36px;
 	position: relative;
 	display: inline-block;
 
 	&:focus {
 		outline: 0;
+	}
+
+	&:focus-visible .selected {
+		box-shadow: 0 0 0 2px var(--color-brand-shadow);
 	}
 
 	.selected {
@@ -227,17 +236,20 @@ const isChildOfDropdown = (element) => {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		padding: var(--gap-sm) var(--gap-lg);
-		background-color: var(--color-button-bg);
+		padding: var(--gap-sm) var(--gap-md);
+		background-color: var(--field-bg);
+		color: var(--color-contrast);
+		font-weight: 500;
 		gap: var(--gap-md);
 		cursor: pointer;
 		user-select: none;
 		border-radius: var(--radius-md);
-		box-shadow:
-			var(--shadow-inset-sm),
-			0 0 0 0 transparent;
 
 		transition: 0.05s;
+
+		&:hover:not(.disabled) {
+			background-color: var(--field-bg-hover);
+		}
 
 		&:not(.render-down):not(.render-up) {
 			transition-delay: 0.2s;
@@ -257,12 +269,6 @@ const isChildOfDropdown = (element) => {
 			border-radius: var(--radius-md) var(--radius-md) 0 0;
 		}
 
-		&:focus {
-			outline: 0;
-			filter: brightness(1.25);
-			transition: filter 0.1s ease-in-out;
-		}
-
 		.arrow {
 			transition: transform 0.2s ease;
 
@@ -276,15 +282,15 @@ const isChildOfDropdown = (element) => {
 		z-index: 100005;
 		max-height: v-bind('maxVisibleOptions ? `calc(${maxVisibleOptions} * 3rem)` : "18.75rem"');
 		overflow-y: auto;
-		box-shadow:
-			var(--shadow-inset-sm),
-			0 0 0 0 transparent;
+		background-color: var(--panel-bg);
+		box-shadow: var(--shadow-floating);
 
 		.option {
-			background-color: var(--color-button-bg);
+			background-color: var(--panel-bg);
+			color: var(--color-contrast);
 			display: flex;
 			align-items: center;
-			padding: var(--gap-md);
+			padding: var(--gap-sm) var(--gap-md);
 			cursor: pointer;
 			user-select: none;
 
@@ -292,21 +298,16 @@ const isChildOfDropdown = (element) => {
 				cursor: pointer;
 			}
 
-			&:hover {
-				filter: brightness(0.85);
-				transition: filter 0.2s ease-in-out;
-			}
-
+			&:hover,
 			&:focus {
 				outline: 0;
-				filter: brightness(0.85);
-				transition: filter 0.2s ease-in-out;
+				background-color: var(--panel-bg-hover);
 			}
 
 			&.selected-option {
-				background-color: var(--color-brand);
-				color: var(--color-accent-contrast);
-				font-weight: bolder;
+				background-color: var(--color-brand-soft);
+				color: var(--color-brand-soft-ink);
+				font-weight: 500;
 			}
 
 			input {
@@ -314,6 +315,11 @@ const isChildOfDropdown = (element) => {
 			}
 		}
 	}
+}
+
+:global(.dark-mode) .animated-dropdown {
+	--field-bg: var(--surface-3);
+	--field-bg-hover: var(--surface-4);
 }
 
 .options-enter-active,

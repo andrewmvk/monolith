@@ -26,14 +26,14 @@ const periodSuffix = computed(() => {
 </script>
 <template>
 	<Accordion
-		class="rounded-2xl overflow-hidden bg-bg"
+		class="rounded-xl overflow-hidden bg-surface-1"
 		button-class="bg-transparent p-0 w-full p-4 active:scale-[0.98] transition-transform duration-100"
 	>
 		<template #title>
 			<div class="w-full flex items-center justify-between">
-				<div class="flex items-center gap-2 text-contrast font-bold">Total</div>
+				<div class="flex items-center gap-2 text-contrast font-semibold">Total</div>
 				<div class="text-right mr-1">
-					<span class="text-primary font-bold">
+					<span class="text-primary font-semibold tabular-nums">
 						<template v-if="loading">
 							<SpinnerIcon class="animate-spin size-4" />
 						</template>
@@ -43,7 +43,7 @@ const periodSuffix = computed(() => {
 				</div>
 			</div>
 		</template>
-		<div class="p-4 flex flex-col gap-4 bg-table-alternateRow">
+		<div class="p-4 flex flex-col gap-4 bg-surface-3">
 			<div
 				v-for="{ title, amount } in billingItems"
 				:key="title"

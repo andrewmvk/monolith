@@ -1019,9 +1019,6 @@
   "app.nav.sign-in-to-modrinth-account": {
     "message": "Inicie sessão no Modrinth"
   },
-  "app.nav.upgrade-to-modrinth-plus": {
-    "message": "Atualizar para o Modrinth+"
-  },
   "app.navigation.home": {
     "message": "Página inicial"
   },
@@ -1171,12 +1168,6 @@
   },
   "app.settings.privacy.discord-rich-presence.title": {
     "message": "Presença avançada no Discord"
-  },
-  "app.settings.privacy.telemetry.description": {
-    "message": "A Modrinth recolhe dados analíticos e de utilização anonimizados para melhorar a experiência dos nossos utilizadores e personalizar a sua experiência. Ao desativar esta opção, está a optar por não participar e os seus dados deixarão de ser recolhidos."
-  },
-  "app.settings.privacy.telemetry.title": {
-    "message": "Telemetria"
   },
   "app.settings.resource-management.always-show-copy-details.description": {
     "message": "Mostrar a ação «Copiar detalhes» enquanto uma instalação estiver na fila ou em execução. Esta ação está sempre disponível para instalações que tenham falhado ou sido interrompidas."

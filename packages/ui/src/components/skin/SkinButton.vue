@@ -84,7 +84,7 @@ watch(
 
 		<span
 			v-if="active && !selected && !$slots['top-buttons']"
-			class="pointer-events-none absolute right-3 top-3 z-20 size-3 rounded-full border-2 border-solid border-surface-3 bg-green"
+			class="pointer-events-none absolute right-3 top-3 z-20 size-3 rounded-full border-2 border-solid border-surface-2 bg-green"
 		></span>
 
 		<span
@@ -152,22 +152,10 @@ watch(
 
 .skin-button {
 	aspect-ratio: 31 / 40;
-	border-color: var(--surface-4);
-	border-radius: 20px;
-	background: var(--surface-3);
+	border-color: transparent;
+	border-radius: var(--radius-lg);
+	background: var(--surface-2);
 	isolation: isolate;
-	box-shadow:
-		0 1px 1px rgba(0, 0, 0, 0.25),
-		0 1px 2px rgba(0, 0, 0, 0.15);
-}
-
-.skin-button::after {
-	position: absolute;
-	inset: 0;
-	z-index: 5;
-	pointer-events: none;
-	content: '';
-	background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(37, 39, 45, 0.2) 100%);
 }
 
 .skin-button:has(:focus-visible) {
@@ -179,11 +167,7 @@ watch(
 .skin-button:not(.skin-button--disabled):focus-within,
 .skin-button--with-actions:hover,
 .skin-button--with-actions:focus-within {
-	border-color: var(--surface-5);
-	background: var(--surface-4);
-	box-shadow:
-		0 1px 2px rgba(0, 0, 0, 0.25),
-		0 1px 4px rgba(0, 0, 0, 0.15);
+	background: var(--surface-3);
 }
 
 .skin-button.skin-button--selected,
@@ -191,9 +175,8 @@ watch(
 .skin-button.skin-button--selected:focus-within,
 .skin-button.skin-button--selected.skin-button--with-actions:hover,
 .skin-button.skin-button--selected.skin-button--with-actions:focus-within {
-	border-color: color-mix(in srgb, var(--color-text-primary) 40%, transparent);
+	border-color: var(--color-brand);
 	background: var(--surface-3);
-	filter: brightness(1.1);
 }
 
 .skin-button--disabled {

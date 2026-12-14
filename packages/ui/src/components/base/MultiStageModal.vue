@@ -22,12 +22,12 @@
 				class="relative w-full"
 			>
 				<div
-					class="pointer-events-none absolute left-0 top-0 bottom-0 w-8 bg-gradient-to-r from-bg-raised to-transparent z-10 transition-opacity duration-200"
-					:class="showLeftShadow ? 'opacity-100' : 'opacity-0'"
-				/>
-				<div
 					ref="breadcrumbScroller"
-					class="flex w-full overflow-x-auto overflow-y-hidden scrollbar-hide pr-6"
+					class="scroll-mask-x flex w-full overflow-x-auto overflow-y-hidden scrollbar-hide pr-6"
+					:style="{
+						'--fade-left': showLeftShadow ? '2rem' : '0px',
+						'--fade-right': showRightShadow ? '2rem' : '0px',
+					}"
 					@wheel.prevent="onBreadcrumbWheel"
 					@scroll="updateScrollShadows"
 				>
@@ -37,10 +37,9 @@
 							class="flex w-max items-center"
 						>
 							<button
-								class="bg-transparent active:scale-95 font-bold text-secondary p-0 w-max py-3 px-1"
+								class="bg-transparent active:scale-[0.98] font-display font-semibold text-secondary p-0 w-max py-3 px-1 rounded-lg hover:text-contrast transition-colors"
 								:class="{
-									'!text-contrast font-bold': resolveCtxFn(currentStage.id, context) === stage.id,
-									'font-bold': resolveCtxFn(currentStage.id, context) !== stage.id,
+									'!text-contrast': resolveCtxFn(currentStage.id, context) === stage.id,
 									'opacity-50 cursor-not-allowed': cannotNavigateToStage(index),
 								}"
 								:disabled="cannotNavigateToStage(index)"
@@ -56,12 +55,10 @@
 						</div>
 					</template>
 				</div>
-				<div
-					class="pointer-events-none absolute right-0 top-0 bottom-0 w-8 bg-gradient-to-l from-bg-raised to-transparent z-10 transition-opacity duration-200"
-					:class="showRightShadow ? 'opacity-100' : 'opacity-0'"
-				/>
 			</div>
-			<span v-else class="text-lg font-bold text-contrast sm:text-xl">{{ resolvedTitle }}</span>
+			<span v-else class="text-lg font-display font-semibold text-contrast sm:text-xl">{{
+				resolvedTitle
+			}}</span>
 		</template>
 
 		<progress
@@ -476,11 +473,11 @@ progress::-webkit-progress-bar {
 }
 
 progress::-webkit-progress-value {
-	@apply bg-contrast;
+	@apply bg-brand;
 }
 
 progress::-moz-progress-bar {
-	@apply bg-contrast;
+	@apply bg-brand;
 }
 
 .scrollbar-hide {

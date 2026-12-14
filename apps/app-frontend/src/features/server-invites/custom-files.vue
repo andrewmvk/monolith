@@ -11,13 +11,9 @@
 		</template>
 		<ul
 			role="list"
-			class="@container m-0 mt-2 flex max-h-[240px] list-none flex-col overflow-y-auto rounded-2xl border border-solid border-surface-5 bg-surface-2 p-0"
+			class="@container m-0 mt-2 flex max-h-[240px] list-none flex-col divide-y divide-surface-4 overflow-y-auto rounded-xl bg-surface-3 p-0"
 		>
-			<li
-				v-for="row in rows"
-				:key="row.id"
-				class="flex min-h-14 items-center gap-3 border-0 border-t border-solid border-surface-5 px-4 py-2.5 first:border-t-0"
-			>
+			<li v-for="row in rows" :key="row.id" class="flex min-h-14 items-center gap-3 px-4 py-2">
 				<FileIcon class="size-5 shrink-0 text-secondary" aria-hidden="true" />
 				<div v-tooltip="row.path" class="flex min-w-0 flex-1 flex-col gap-0.5">
 					<span class="line-clamp-2 text-sm font-medium text-contrast [overflow-wrap:anywhere]">
@@ -25,7 +21,7 @@
 					</span>
 					<span class="truncate text-xs text-secondary">{{ row.reason }}</span>
 				</div>
-				<span class="hidden shrink-0 text-xs tabular-nums text-secondary @[400px]:block">
+				<span class="hidden shrink-0 font-mono text-xs tabular-nums text-secondary @[400px]:block">
 					{{ row.size }}
 				</span>
 			</li>

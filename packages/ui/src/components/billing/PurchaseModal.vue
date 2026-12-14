@@ -1,7 +1,7 @@
 <template>
 	<NewModal ref="purchaseModal">
 		<template #title>
-			<span class="text-contrast text-xl font-extrabold">
+			<span class="text-contrast font-display text-xl font-semibold">
 				<template v-if="productType === 'midas'">Subscribe to Modrinth+!</template>
 				<template v-else-if="productType === 'pyro'">
 					<template v-if="existingSubscription"> Upgrade server plan </template>
@@ -15,7 +15,7 @@
 				<span
 					:class="{
 						'text-secondary': purchaseModalStep !== 0,
-						'font-bold': purchaseModalStep === 0,
+						'font-semibold': purchaseModalStep === 0,
 					}"
 				>
 					Configure
@@ -26,7 +26,7 @@
 			<span
 				:class="{
 					'text-secondary': purchaseModalStep !== (productType === 'pyro' && !projectId ? 1 : 0),
-					'font-bold': purchaseModalStep === (productType === 'pyro' && !projectId ? 1 : 0),
+					'font-semibold': purchaseModalStep === (productType === 'pyro' && !projectId ? 1 : 0),
 				}"
 			>
 				{{ productType === 'pyro' ? 'Billing' : 'Plan' }}
@@ -38,7 +38,7 @@
 			<span
 				:class="{
 					'text-secondary': purchaseModalStep !== (productType === 'pyro' && !projectId ? 2 : 1),
-					'font-bold': purchaseModalStep === (productType === 'pyro' && !projectId ? 2 : 1),
+					'font-semibold': purchaseModalStep === (productType === 'pyro' && !projectId ? 2 : 1),
 				}"
 			>
 				Payment
@@ -47,7 +47,7 @@
 			<span
 				:class="{
 					'text-secondary': purchaseModalStep !== (productType === 'pyro' && !projectId ? 3 : 2),
-					'font-bold': purchaseModalStep === (productType === 'pyro' && !projectId ? 3 : 2),
+					'font-semibold': purchaseModalStep === (productType === 'pyro' && !projectId ? 3 : 2),
 				}"
 			>
 				Review
@@ -58,7 +58,7 @@
 			class="md:w-[600px] flex flex-col gap-4"
 		>
 			<div v-if="!existingSubscription">
-				<p class="my-2 text-lg font-bold">Configure your server</p>
+				<p class="my-2 font-display text-lg font-semibold">Configure your server</p>
 				<div class="flex flex-col gap-4">
 					<Input v-model="serverName" placeholder="Server name" :maxlength="48" />
 					<!-- <DropdownSelect
@@ -87,7 +87,7 @@
 							@click="serverLoader = loader"
 						>
 							<TagIcon :tag="loader" enforce-type="loader" class="!h-12 !w-12" />
-							<p class="text-lg font-bold m-0">{{ loader }}</p>
+							<p class="font-display text-lg font-semibold m-0">{{ loader }}</p>
 						</button>
 					</div>
 					<div class="flex items-center gap-2">
@@ -100,7 +100,7 @@
 			</div>
 			<div v-if="customServer">
 				<div class="flex gap-2 items-center">
-					<p class="my-2 text-lg font-bold">
+					<p class="my-2 font-display text-lg font-semibold">
 						<template v-if="existingSubscription">Upgrade your RAM</template>
 						<template v-else>Configure your RAM</template>
 					</p>
@@ -188,7 +188,7 @@
 			class="md:w-[600px]"
 		>
 			<div>
-				<p class="my-2 text-lg font-bold">Choose billing interval</p>
+				<p class="my-2 font-display text-lg font-semibold">Choose billing interval</p>
 				<div v-if="existingPlan" class="flex flex-col gap-3 mb-4 text-secondary">
 					<p class="m-0">
 						The prices below reflect the new <strong>renewal cost</strong> of your upgraded
@@ -206,7 +206,10 @@
 						class="flex cursor-pointer items-center gap-2"
 						@click="selectedPlan = interval"
 					>
-						<RadioButtonCheckedIcon v-if="selectedPlan === interval" class="h-8 w-8 text-brand" />
+						<RadioButtonCheckedIcon
+							v-if="selectedPlan === interval"
+							class="h-8 w-8 text-brand-strong"
+						/>
 						<RadioButtonIcon v-else class="h-8 w-8 text-secondary" />
 						<span
 							class="text-lg capitalize"
@@ -216,7 +219,7 @@
 						</span>
 						<span
 							v-if="interval === 'yearly' || interval === 'quarterly'"
-							class="rounded-full bg-brand px-2 py-1 font-bold text-brand-inverted"
+							class="rounded-md bg-brand px-2 py-1 font-semibold text-brand-inverted"
 						>
 							SAVE
 							{{
@@ -235,7 +238,7 @@
 				<div class="mt-4 flex justify-between border-0 border-t border-solid border-code-bg pt-4">
 					<span class="text-xl text-secondary">Total</span>
 					<div class="flex items-baseline gap-2">
-						<span class="text-2xl font-extrabold text-primary">
+						<span class="font-display text-2xl font-semibold text-primary">
 							{{ formatPrice(price.prices.intervals[selectedPlan], price.currency_code) }}
 						</span>
 						<span class="text-lg text-secondary">/ {{ selectedPlan }}</span>
@@ -270,9 +273,9 @@
 		>
 			<div
 				v-if="mutatedProduct.metadata.type === 'pyro' && !existingSubscription"
-				class="r-4 rounded-xl bg-bg p-4 mb-4"
+				class="rounded-xl bg-surface-1 p-4 mb-4"
 			>
-				<p class="my-2 text-lg font-bold text-primary">Server details</p>
+				<p class="my-2 font-display text-lg font-semibold text-primary">Server details</p>
 				<div class="flex items-center gap-4">
 					<img
 						v-if="projectImage"
@@ -281,15 +284,15 @@
 						class="w-16 h-16 rounded"
 					/>
 					<div>
-						<p v-if="projectName" class="font-bold">{{ projectName }}</p>
+						<p v-if="projectName" class="font-semibold">{{ projectName }}</p>
 						<p>Server name: {{ serverName }}</p>
 						<p v-if="!projectId">Loader: {{ serverLoader }}</p>
 					</div>
 				</div>
 			</div>
 			<div>
-				<div class="r-4 rounded-xl bg-bg p-4">
-					<p class="my-2 text-lg font-bold text-primary">Purchase details</p>
+				<div class="rounded-xl bg-surface-1 p-4">
+					<p class="my-2 font-display text-lg font-semibold text-primary">Purchase details</p>
 					<div class="mb-2 flex justify-between">
 						<span class="text-secondary">
 							{{ mutatedProduct.metadata.type === 'midas' ? 'Modrinth+' : 'Modrinth Hosting' }}
@@ -312,13 +315,13 @@
 						<span class="text-secondary text-end">{{ formatPrice(tax, price.currency_code) }}</span>
 					</div>
 					<div class="mt-4 flex justify-between border-0 border-t border-solid border-code-bg pt-4">
-						<span class="text-lg font-bold">Today's total</span>
-						<span class="text-lg font-extrabold text-primary text-end">
+						<span class="font-display text-lg font-semibold">Today's total</span>
+						<span class="font-display text-lg font-semibold text-primary text-end">
 							{{ formatPrice(total, price.currency_code) }}
 						</span>
 					</div>
 				</div>
-				<p class="my-2 text-lg font-bold">Pay for it with</p>
+				<p class="my-2 font-display text-lg font-semibold">Pay for it with</p>
 				<Combobox
 					v-model="selectedPaymentMethodId"
 					placeholder="Payment method"
@@ -329,7 +332,7 @@
 					class="max-w-[20rem]"
 				/>
 			</div>
-			<p class="m-0 mt-9 text-sm text-secondary">
+			<p class="m-0 mt-8 text-sm text-secondary">
 				<strong>By clicking "Subscribe", you are purchasing a recurring subscription.</strong>
 				<br />
 				You'll be charged

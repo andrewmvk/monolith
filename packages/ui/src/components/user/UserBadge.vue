@@ -24,7 +24,7 @@ defineProps<{
 	<Tooltip class="flex">
 		<AutoLink
 			:to="link?.href"
-			class="rounded-2xl flex"
+			class="rounded-lg flex"
 			:class="{
 				'hover:bg-surface-4 focus:bg-surface-4': !!link,
 			}"

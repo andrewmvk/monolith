@@ -40,10 +40,8 @@ defineProps<{
 
 function pillClass(active: boolean) {
 	return [
-		'cursor-pointer rounded-xl border border-solid px-3 py-1.5 text-sm font-medium leading-5 transition-all duration-100 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-shadow',
-		active
-			? 'border-brand bg-brand-highlight text-brand'
-			: 'border-surface-5 bg-transparent text-primary hover:bg-surface-3',
+		'h-8 cursor-pointer rounded-lg border-0 px-3 text-sm font-medium leading-5 transition-[background-color,color,transform] duration-100 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-shadow',
+		active ? 'bg-brand-soft text-brand-soft-ink' : 'bg-surface-3 text-primary hover:bg-surface-4',
 	]
 }
 
@@ -55,9 +53,3 @@ function toggle(id: string) {
 	}
 }
 </script>
-
-<style scoped>
-.filter-pills__chips {
-	filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.15));
-}
-</style>

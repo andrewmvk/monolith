@@ -101,12 +101,10 @@ async function install() {
 }
 
 .project-card {
-	background-color: var(--color-bg);
 	width: 100%;
 
-	:deep(.badge) {
-		border: 1px solid var(--color-raised-bg);
-		background-color: var(--color-accent-contrast);
+	:deep(.project-card-surface) {
+		background-color: var(--surface-1);
 	}
 }
 </style>

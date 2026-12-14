@@ -7,11 +7,8 @@
 		:description="formatMessage(messages.signInRequiredDescription)"
 	>
 		<template #illustration>
-			<div class="relative mb-4 h-[200px]">
+			<div class="scroll-mask-bottom relative mb-4 h-[200px]" style="--fade-bottom: 3.5rem">
 				<img :src="ThinkingRinthbot" alt="" class="h-full w-auto object-contain" />
-				<div
-					class="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-surface-2 to-transparent"
-				/>
 			</div>
 		</template>
 		<template #actions>
@@ -24,8 +21,8 @@
 
 	<div v-else class="flex flex-col gap-8">
 		<section class="flex flex-col gap-6">
-			<div class="flex flex-col gap-2.5">
-				<h2 class="m-0 text-lg font-semibold text-contrast">
+			<div class="flex flex-col gap-3">
+				<h2 class="m-0 font-display text-lg font-semibold text-contrast">
 					{{ formatMessage(messages.friendRequestsTitle) }}
 				</h2>
 				<Chips
@@ -43,8 +40,8 @@
 				</p>
 			</div>
 
-			<div class="flex flex-col gap-2.5">
-				<h2 class="m-0 text-lg font-semibold text-contrast">
+			<div class="flex flex-col gap-3">
+				<h2 class="m-0 font-display text-lg font-semibold text-contrast">
 					{{ formatMessage(messages.sharedInstanceInvitesTitle) }}
 				</h2>
 				<Chips
@@ -62,8 +59,8 @@
 				</p>
 			</div>
 
-			<div class="flex flex-col gap-2.5">
-				<h2 class="m-0 text-lg font-semibold text-contrast">
+			<div class="flex flex-col gap-3">
+				<h2 class="m-0 font-display text-lg font-semibold text-contrast">
 					{{ formatMessage(messages.hostingAccessTitle) }}
 				</h2>
 				<Chips
@@ -84,7 +81,7 @@
 
 		<section class="flex flex-col gap-4">
 			<div class="flex flex-col gap-1">
-				<h2 class="m-0 text-lg font-semibold text-contrast">
+				<h2 class="m-0 font-display text-lg font-semibold text-contrast">
 					{{ formatMessage(messages.blockedUsersTitle) }}
 				</h2>
 				<p class="m-0 text-secondary">
@@ -97,24 +94,11 @@
 				</ul>
 			</div>
 
-			<div class="relative overflow-hidden rounded-2xl border border-solid border-surface-4">
-				<Transition
-					enter-active-class="transition-all duration-200 ease-out"
-					enter-from-class="opacity-0 max-h-0"
-					enter-to-class="opacity-100 max-h-3"
-					leave-active-class="transition-all duration-200 ease-in"
-					leave-from-class="opacity-100 max-h-3"
-					leave-to-class="opacity-0 max-h-0"
-				>
-					<div
-						v-if="showTopFade"
-						class="pointer-events-none absolute left-0 right-0 top-0 z-10 h-3 bg-gradient-to-b from-bg-raised to-transparent"
-					/>
-				</Transition>
-
+			<div class="relative overflow-hidden rounded-xl bg-surface-2">
 				<div
 					ref="blockedUsersTable"
-					class="max-h-[20.5rem] overflow-y-auto"
+					class="scroll-mask-y max-h-[20.5rem] overflow-y-auto"
+					:style="maskStyle"
 					@scroll="checkScrollState"
 				>
 					<Table
@@ -184,20 +168,6 @@
 						</template>
 					</Table>
 				</div>
-
-				<Transition
-					enter-active-class="transition-all duration-200 ease-out"
-					enter-from-class="opacity-0 max-h-0"
-					enter-to-class="opacity-100 max-h-3"
-					leave-active-class="transition-all duration-200 ease-in"
-					leave-from-class="opacity-100 max-h-3"
-					leave-to-class="opacity-0 max-h-0"
-				>
-					<div
-						v-if="showBottomFade"
-						class="pointer-events-none absolute bottom-0 left-0 right-0 z-10 h-3 bg-gradient-to-t from-bg-raised to-transparent"
-					/>
-				</Transition>
 			</div>
 		</section>
 	</div>
@@ -264,7 +234,7 @@ const preferenceControlsTooltip = computed(() => {
 	if (saving.value || preferencesUpdating.value) return formatMessage(messages.savingPreferences)
 	return formatMessage(messages.preferencesUnavailable)
 })
-const { showTopFade, showBottomFade, checkScrollState } = useScrollIndicator(blockedUsersTable)
+const { maskStyle, checkScrollState } = useScrollIndicator(blockedUsersTable)
 
 const originalState = computed<SocialSettingsState>(() => ({
 	friendPrivacy: preferences.value?.social.friend_privacy ?? 'everyone',

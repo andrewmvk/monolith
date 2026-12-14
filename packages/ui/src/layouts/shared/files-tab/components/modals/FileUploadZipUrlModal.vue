@@ -2,7 +2,7 @@
 	<NewModal ref="modal" :header="formatMessage(messages.zipHeader)">
 		<form class="flex flex-col gap-6 md:w-[700px]" @submit.prevent="handleSubmit">
 			<!-- URL input -->
-			<div class="flex flex-col gap-2.5">
+			<div class="flex flex-col gap-3">
 				<div class="text-sm text-secondary">
 					{{ formatMessage(messages.zipDescription) }}
 				</div>

@@ -111,7 +111,7 @@ watch(
 	<section class="flex w-full flex-col">
 		<div
 			v-if="!hideHeader"
-			class="group/header flex h-10 w-full items-center gap-2 border-0 border-b border-solid border-b-surface-5"
+			class="group/header flex h-10 w-full items-center gap-2 border-0 border-b border-solid border-b-surface-4"
 		>
 			<div class="group/open-target flex min-w-0 cursor-pointer items-center gap-2" @click="toggle">
 				<button
@@ -131,7 +131,7 @@ watch(
 					ref="titleInput"
 					v-model="titleModel"
 					activation-mode="manual"
-					class="!h-10 select-none text-base font-semibold text-primary group-hover/open-target:text-contrast"
+					class="!h-10 select-none font-display text-base font-semibold text-primary group-hover/open-target:text-contrast"
 					:edit-label="formatMessage(commonMessages.renameButton)"
 					max-width="24rem"
 					icon-text-class="select-none"
@@ -141,11 +141,11 @@ watch(
 				/>
 				<span
 					v-else
-					class="select-none truncate text-base font-semibold text-primary group-hover/open-target:text-contrast"
+					class="select-none truncate font-display text-base font-semibold text-primary group-hover/open-target:text-contrast"
 				>
 					{{ title }}
 				</span>
-				<TagItem v-if="count" class="shrink-0 border-surface-3 bg-surface-2">
+				<TagItem v-if="count" class="shrink-0 !rounded-md border-transparent bg-surface-control">
 					{{ count }}
 				</TagItem>
 			</div>
@@ -161,7 +161,7 @@ watch(
 			@on-open="handleOpen"
 			@on-close="handleClose"
 		>
-			<div class="mt-2.5">
+			<div class="mt-3">
 				<slot />
 			</div>
 		</Accordion>

@@ -46,7 +46,7 @@
 							<div class="flex shrink-0 items-center">
 								<Button
 									type="quiet"
-									class="cursor-pointer whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+									class="cursor-pointer whitespace-nowrap font-mono focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-shadow"
 									:aria-current="
 										!isEditing && index === breadcrumbs.length - 1 ? 'location' : undefined
 									"
@@ -66,7 +66,7 @@
 						</li>
 					</TransitionGroup>
 					<li v-if="isEditing && editingFileName" class="flex items-center px-3 text-base">
-						<span class="font-semibold !text-contrast" aria-current="location">
+						<span class="font-mono font-semibold !text-contrast" aria-current="location">
 							{{ editingFileName }}
 						</span>
 					</li>

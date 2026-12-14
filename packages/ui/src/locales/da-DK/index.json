@@ -2000,17 +2000,11 @@
   "settings.display.theme.light": {
     "defaultMessage": "Lys"
   },
-  "settings.display.theme.oled": {
-    "defaultMessage": "OLED"
-  },
   "settings.display.theme.preferred-dark-theme": {
     "defaultMessage": "Foretrækker mørkt tema"
   },
   "settings.display.theme.preferred-light-theme": {
     "defaultMessage": "Foretrækker lyst tema"
-  },
-  "settings.display.theme.retro": {
-    "defaultMessage": "Retro"
   },
   "settings.display.theme.system": {
     "defaultMessage": "Synkroniser med system"

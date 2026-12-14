@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { SearchIcon } from '@modrinth/assets'
 import Fuse from 'fuse.js/dist/fuse.basic'
 import { computed, ref } from 'vue'
 
 import CheckCircleButton from '#ui/components/base/buttons/CheckCircleButton.vue'
-import Input from '#ui/components/base/inputs/Input.vue'
+import SearchInput from '#ui/components/base/inputs/SearchInput.vue'
 import {
 	buildLocaleMessages,
 	defineMessages,
@@ -55,7 +54,7 @@ const messages = defineMessages({
 	},
 	appCoverageTooltip: {
 		id: 'settings.language.coverage.app-tooltip',
-		defaultMessage: 'About {percentage}% of the Modrinth App is available in this language.',
+		defaultMessage: 'About {percentage}% of monolith is available in this language.',
 	},
 	websiteCoverageTooltip: {
 		id: 'settings.language.coverage.website-tooltip',
@@ -218,12 +217,10 @@ function getCategoryName(category: Category): string {
 <template>
 	<div class="flex flex-col gap-4">
 		<div v-if="$locales.length > 1" class="-mb-4">
-			<Input
+			<SearchInput
 				id="language-search"
 				v-model="$query"
-				:icon="SearchIcon"
 				name="language"
-				type="search"
 				:placeholder="formatMessage(messages.searchFieldPlaceholder)"
 				:disabled="isChangingLocale()"
 				wrapper-class="w-full"

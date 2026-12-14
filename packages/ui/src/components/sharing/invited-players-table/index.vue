@@ -2,19 +2,15 @@
 	<div class="flex min-w-0 flex-col gap-4">
 		<div class="flex flex-col gap-2">
 			<div class="flex items-center gap-2">
-				<Input
+				<SearchInput
 					v-model="search"
-					:icon="SearchIcon"
 					:placeholder="formatMessage(messages.searchUsers, { count: rows.length })"
 					wrapper-class="min-w-0 flex-1"
-					size="medium"
-					clearable
 				/>
 				<template v-if="canManage">
 					<Button
 						v-if="showPushUpdate"
 						type="outlined"
-						size="lg"
 						class="shrink-0 !border"
 						:disabled="pushUpdateDisabled || pushUpdatePending"
 						@click="emit('push-update', $event)"
@@ -28,7 +24,6 @@
 					<Button
 						type="colored"
 						color="brand"
-						size="lg"
 						class="shrink-0"
 						:disabled="inviteDisabled || invitePending"
 						@click="emit('invite', $event)"
@@ -108,7 +103,7 @@
 			<template #cell-joined="{ row }">
 				<span
 					v-if="row.pending"
-					class="inline-flex h-7 items-center rounded-full border border-surface-5 border-solid bg-surface-4 px-2.5 py-1 text-sm font-semibold text-secondary"
+					class="inline-flex items-center rounded-md bg-surface-control h-6 px-2 text-xs font-medium text-secondary"
 					>{{ formatMessage(messages.pending) }}</span
 				>
 				<span v-else-if="row.joinedAt" v-tooltip="formatDateTime(row.joinedAt)">{{
@@ -140,20 +135,13 @@
 </template>
 
 <script setup lang="ts">
-import {
-	FilterIcon,
-	SearchIcon,
-	SpinnerIcon,
-	UploadIcon,
-	UserPlusIcon,
-	XIcon,
-} from '@modrinth/assets'
+import { FilterIcon, SpinnerIcon, UploadIcon, UserPlusIcon, XIcon } from '@modrinth/assets'
 import { computed, ref, toRef } from 'vue'
 
 import AutoLink from '#ui/components/base/AutoLink.vue'
 import Avatar from '#ui/components/base/Avatar.vue'
 import { Button, IconButton } from '#ui/components/base/buttons'
-import Input from '#ui/components/base/inputs/Input.vue'
+import SearchInput from '#ui/components/base/inputs/SearchInput.vue'
 import Table, { type TableColumn } from '#ui/components/base/Table.vue'
 import { useFormatDateTime, useRelativeTime } from '#ui/composables'
 import { defineMessages, useVIntl } from '#ui/composables/i18n'
@@ -288,10 +276,8 @@ const columns = computed<TableColumn<InvitedPlayerColumn>[]>(() => {
 
 function filterClass(active: boolean) {
 	return [
-		'cursor-pointer rounded-full border border-solid px-3 py-1.5 text-base font-semibold leading-5 transition-all duration-100 active:scale-[0.97]',
-		active
-			? 'border-brand bg-brand-highlight text-brand'
-			: 'border-surface-5 bg-surface-4 text-primary hover:bg-surface-5',
+		'inline-flex h-8 cursor-pointer items-center rounded-lg border-0 px-3 text-sm font-medium transition-all duration-100 active:scale-[0.98]',
+		active ? 'bg-brand-soft text-brand-soft-ink' : 'bg-surface-3 text-primary hover:bg-surface-4',
 	]
 }
 

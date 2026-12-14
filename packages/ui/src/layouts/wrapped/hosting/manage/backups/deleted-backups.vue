@@ -1,20 +1,16 @@
 <template>
 	<section class="flex flex-col gap-4">
-		<h2 class="m-0 text-2xl font-semibold text-contrast">
+		<h2 class="m-0 font-display text-2xl font-semibold text-contrast">
 			{{ formatMessage(messages.title) }}
 		</h2>
 
 		<div class="flex flex-col gap-2 md:flex-row md:items-center">
-			<Input
+			<SearchInput
 				v-model="search"
-				:icon="SearchIcon"
-				type="search"
-				size="medium"
 				wrapper-class="min-w-0 md:flex-1"
 				:placeholder="formatMessage(messages.searchPlaceholder, { count: backups.length })"
 				:aria-label="formatMessage(messages.searchLabel)"
 				:clear-label="formatMessage(commonMessages.clearButton)"
-				clearable
 			/>
 			<DropdownFilterBar
 				v-model="filters"
@@ -42,7 +38,7 @@
 					<span class="truncate text-primary" :title="backup.name">{{ backup.name }}</span>
 					<span
 						v-if="backup.automated"
-						class="inline-flex h-6 shrink-0 items-center rounded-full border border-solid border-blue bg-highlight-blue px-2 text-xs font-semibold text-blue"
+						class="inline-flex h-6 shrink-0 items-center rounded-md bg-highlight-blue px-2 text-xs font-semibold text-blue"
 					>
 						{{ formatMessage(messages.autoBadge) }}
 					</span>
@@ -58,13 +54,13 @@
 			<template #cell-reason="{ row: backup }">
 				<span
 					v-if="backup.deleted_suspension"
-					class="inline-flex h-7 items-center rounded-full border border-solid border-orange bg-highlight-orange px-2.5 text-sm font-semibold text-orange"
+					class="inline-flex h-6 items-center rounded-md bg-highlight-orange px-2 text-xs font-semibold text-orange"
 				>
 					{{ formatMessage(messages.reasonSuspension) }}
 				</span>
 				<span
 					v-else
-					class="inline-flex h-7 items-center rounded-full border border-solid border-red bg-highlight-red px-2.5 text-sm font-semibold text-red"
+					class="inline-flex h-6 items-center rounded-md bg-highlight-red px-2 text-xs font-semibold text-red"
 				>
 					{{ formatMessage(messages.reasonDeleted) }}
 				</span>
@@ -105,7 +101,7 @@
 			</template>
 
 			<template #row-below="{ row: backup }">
-				<pre class="m-2 overflow-x-auto rounded-xl bg-surface-3 p-2 text-xs">{{ backup }}</pre>
+				<pre class="m-2 overflow-x-auto rounded bg-surface-3 p-2 text-xs">{{ backup }}</pre>
 			</template>
 
 			<template #empty-state>
@@ -145,7 +141,7 @@
 
 <script setup lang="ts">
 import type { Archon } from '@modrinth/api-client'
-import { ClipboardCopyIcon, SearchIcon, UndoIcon } from '@modrinth/assets'
+import { ClipboardCopyIcon, UndoIcon } from '@modrinth/assets'
 import { useMutation, useQueryClient } from '@tanstack/vue-query'
 import { computed, ref } from 'vue'
 
@@ -153,7 +149,7 @@ import type { DropdownFilterBarCategory, SortDirection, TableColumn } from '#ui/
 import { Button, IconButton } from '#ui/components/base/buttons'
 import DropdownFilterBar from '#ui/components/base/DropdownFilterBar.vue'
 import FloatingActionBar from '#ui/components/base/FloatingActionBar.vue'
-import Input from '#ui/components/base/inputs/Input.vue'
+import SearchInput from '#ui/components/base/inputs/SearchInput.vue'
 import Table from '#ui/components/base/Table.vue'
 import { useFormatDateTime } from '#ui/composables/format-date-time'
 import { useRelativeTime } from '#ui/composables/how-ago'

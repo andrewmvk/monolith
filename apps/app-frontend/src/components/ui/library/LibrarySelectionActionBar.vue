@@ -5,7 +5,7 @@
 		hide-when-modal-open
 	>
 		<div class="flex items-center gap-0.5">
-			<span class="px-4 py-2.5 text-base font-semibold text-contrast tabular-nums">
+			<span class="px-4 py-2 text-base font-semibold text-contrast tabular-nums">
 				{{ formatMessage(messages.selectedCount, { count: selectedLibraryInstances.size }) }}
 			</span>
 			<div class="mx-1 h-6 w-px bg-surface-5" />

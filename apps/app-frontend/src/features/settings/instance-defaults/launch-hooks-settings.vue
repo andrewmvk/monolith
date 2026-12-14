@@ -82,8 +82,8 @@ const messages = defineMessages({
 <template>
 	<div class="flex flex-col gap-6">
 		<template v-if="settings">
-			<div class="flex flex-col gap-2.5">
-				<h2 class="m-0 text-lg font-semibold text-contrast">
+			<div class="flex flex-col gap-2">
+				<h2 class="m-0 text-base font-medium text-contrast">
 					{{ formatMessage(messages.preLaunchHookTitle) }}
 				</h2>
 				<Input
@@ -95,12 +95,12 @@ const messages = defineMessages({
 					:placeholder="formatMessage(messages.preLaunchHookPlaceholder)"
 					wrapper-class="w-full"
 				/>
-				<p class="m-0 leading-tight">
+				<p class="m-0 text-sm text-secondary">
 					{{ formatMessage(messages.preLaunchHookDescription) }}
 				</p>
 			</div>
-			<div class="flex flex-col gap-2.5">
-				<h2 class="m-0 text-lg font-semibold text-contrast">
+			<div class="flex flex-col gap-2">
+				<h2 class="m-0 text-base font-medium text-contrast">
 					{{ formatMessage(messages.wrapperHookTitle) }}
 				</h2>
 				<Input
@@ -112,12 +112,12 @@ const messages = defineMessages({
 					:placeholder="formatMessage(messages.wrapperHookPlaceholder)"
 					wrapper-class="w-full"
 				/>
-				<p class="m-0 leading-tight">
+				<p class="m-0 text-sm text-secondary">
 					{{ formatMessage(messages.wrapperHookDescription) }}
 				</p>
 			</div>
-			<div class="flex flex-col gap-2.5">
-				<h2 class="m-0 text-lg font-semibold text-contrast">
+			<div class="flex flex-col gap-2">
+				<h2 class="m-0 text-base font-medium text-contrast">
 					{{ formatMessage(messages.postExitHookTitle) }}
 				</h2>
 				<Input
@@ -129,11 +129,11 @@ const messages = defineMessages({
 					:placeholder="formatMessage(messages.postExitHookPlaceholder)"
 					wrapper-class="w-full"
 				/>
-				<p class="m-0 leading-tight">
+				<p class="m-0 text-sm text-secondary">
 					{{ formatMessage(messages.postExitHookDescription) }}
 				</p>
 			</div>
-			<div class="m-0 leading-tight">
+			<div class="m-0 text-sm text-secondary">
 				{{ formatMessage(messages.hookVariablesDescription) }}
 				<ul>
 					<li>{{ formatMessage(messages.instanceNameDescription) }}</li>

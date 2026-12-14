@@ -1,96 +1,132 @@
 /* Layout shared by ProjectCard and ProjectCard.Skeleton, so a skeleton always has the card's shape. */
-.grid-project-card-list {
-	grid-template:
-		'icon info stats stats'
-		'icon info stats stats'
-		'icon tags tags tags';
-	grid-template-columns: auto 1fr auto auto;
+.project-card-surface {
+	--project-card-height: 8.25rem;
+
+	@apply relative flex w-full overflow-hidden rounded-xl bg-surface-2;
+
+	height: var(--project-card-height);
 }
 
-.grid-project-card-list.has-actions {
-	grid-template:
-		'icon info actions actions'
-		'icon info dummy stats'
-		'icon tags tags stats';
-	grid-template-columns: auto 1fr auto auto;
+.project-card-media {
+	position: relative;
+	display: grid;
+	flex: none;
+	place-items: center;
+	height: 100%;
+	aspect-ratio: 1 / 1;
+	overflow: hidden;
+	background-color: var(--surface-3);
 }
 
-.grid-project-card-list__icon {
-	grid-area: icon;
+.project-card-media > img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	object-position: center;
 }
 
-.grid-project-card-list__info {
-	grid-area: info;
+.project-card-media--pixelated > img {
+	image-rendering: pixelated;
 }
 
-.grid-project-card-list__actions {
-	grid-area: actions;
+.project-card-media__placeholder {
+	width: 2.5rem;
+	height: 2.5rem;
+	color: var(--color-secondary);
 }
 
-.grid-project-card-list__stats {
-	grid-area: stats;
+.project-card-body {
+	display: flex;
+	flex: 1 1 0%;
+	flex-direction: column;
+	justify-content: space-between;
+	gap: 0.5rem;
+	min-width: 0;
+	padding: 1rem;
 }
 
-.grid-project-card-list__tags {
-	grid-area: tags;
+.project-card-text {
+	display: flex;
+	flex-direction: column;
+	gap: 0.25rem;
+	min-width: 0;
 }
 
-@container (width < 850px) {
-	.project-card__icon {
-		--_override-size: 64px;
-	}
-
-	.grid-project-card-list {
-		grid-template:
-			'icon info stats'
-			'icon info stats'
-			'tags tags tags';
-		grid-template-columns: auto 1fr auto;
-	}
-
-	.grid-project-card-list.has-actions {
-		grid-template:
-			'icon info actions'
-			'icon info stats'
-			'tags tags stats';
-		grid-template-columns: auto 1fr auto;
-	}
+.project-card-title-row {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	height: 1.5rem;
+	min-width: 0;
+	overflow: hidden;
 }
 
-@container (width < 550px) {
-	.project-card__icon {
-		--_override-size: 64px;
-	}
+.project-card-summary {
+	height: 2.5rem;
+	margin: 0;
+	font-size: 0.875rem;
+	line-height: 1.25rem;
+}
 
-	.grid-project-card-list {
-		grid-template:
-			'icon info'
-			'icon info'
-			'tags tags'
-			'stats stats';
-		grid-template-columns: auto 1fr;
-	}
+.project-card-footer {
+	display: flex;
+	align-items: center;
+	gap: 0.75rem;
+	height: 1.5rem;
+	min-width: 0;
+}
 
-	.grid-project-card-list.has-actions {
-		grid-template:
-			'icon info'
-			'icon info'
-			'tags tags'
-			'stats stats'
-			'actions actions';
-		grid-template-columns: auto 1fr;
-	}
+.project-card-tags {
+	display: flex;
+	flex: 1 1 0%;
+	flex-wrap: nowrap;
+	align-items: center;
+	gap: 0.25rem;
+	min-width: 0;
+	overflow: hidden;
+}
 
-	.grid-project-card-list__stats,
-	.grid-project-card-list__actions {
-		@apply items-start w-full;
-	}
+.project-card-tags > * {
+	flex-shrink: 0;
+}
 
-	.grid-project-card-list__info {
-		@apply gap-0.5;
-	}
+.project-card-stats {
+	display: flex;
+	flex: 0 1 auto;
+	align-items: center;
+	gap: 0.75rem;
+	min-width: 0;
+	overflow: hidden;
+	font-size: 0.875rem;
+	line-height: 1.25rem;
+	white-space: nowrap;
+	color: var(--color-secondary);
+}
 
-	.project-card-summary {
-		@apply text-sm;
-	}
+.project-card-body--actions {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	grid-template-rows: minmax(0, 1fr) auto;
+	column-gap: 0.75rem;
+}
+
+.project-card-body--actions > .project-card-text {
+	grid-column: 1;
+	grid-row: 1;
+}
+
+.project-card-actions {
+	grid-column: 2;
+	grid-row: 1;
+	align-self: start;
+	justify-self: end;
+}
+
+.project-card-body--actions > .project-card-footer {
+	grid-column: 1 / -1;
+	grid-row: 2;
+}
+
+.project-card-surface .project-card-tag {
+	--_bg-color: var(--surface-control);
 }

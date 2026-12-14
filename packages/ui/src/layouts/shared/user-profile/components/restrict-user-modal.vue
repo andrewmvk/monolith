@@ -34,8 +34,8 @@
 				</div>
 			</div>
 
-			<div class="flex flex-col gap-2.5">
-				<label class="text-lg font-semibold text-contrast" for="restrict-user-reason">
+			<div class="flex flex-col gap-3">
+				<label class="font-display text-lg font-semibold text-contrast" for="restrict-user-reason">
 					{{ formatMessage(messages.reasonLabel) }}
 				</label>
 				<Textarea
@@ -46,8 +46,11 @@
 				/>
 			</div>
 
-			<div class="flex flex-col gap-2.5">
-				<label class="text-lg font-semibold text-contrast" for="restrict-user-private-reason">
+			<div class="flex flex-col gap-3">
+				<label
+					class="font-display text-lg font-semibold text-contrast"
+					for="restrict-user-private-reason"
+				>
 					{{ formatMessage(messages.privateReasonLabel) }}
 				</label>
 				<Textarea

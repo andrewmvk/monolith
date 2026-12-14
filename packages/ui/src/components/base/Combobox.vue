@@ -1,7 +1,7 @@
 <template>
 	<div ref="containerRef" class="relative inline-block w-full">
 		<!-- Searchable mode: input trigger -->
-		<div v-if="searchable" class="relative w-full rounded-xl">
+		<div v-if="searchable" class="relative w-full rounded-lg">
 			<!-- Selection mirror must match InputFrame's leading and trailing slot geometry. -->
 			<div
 				v-if="searchSelectionOverlayVisible"
@@ -90,10 +90,7 @@
 					v-if="showIconInSelected && selectedOption?.icon"
 					class="h-5 w-5 shrink-0"
 				/>
-				<span
-					v-if="selectedOption"
-					class="min-w-0 truncate font-semibold leading-tight text-inherit"
-				>
+				<span v-if="selectedOption" class="min-w-0 truncate font-medium leading-tight text-inherit">
 					<slot name="selected" :label="selectedTriggerText">{{ selectedTriggerText }}</slot>
 				</span>
 				<span v-else class="min-w-0 truncate text-secondary opacity-70 font-medium leading-tight">
@@ -115,11 +112,8 @@
 				<div
 					v-if="shouldRenderDropdown"
 					ref="dropdownRef"
-					class="fixed z-[100005] flex flex-col overflow-hidden rounded-[14px] bg-surface-4 border border-solid border-surface-5"
-					:class="[
-						props.dropdownClass,
-						openDirection === 'up' ? 'shadow-[0_-25px_50px_-12px_rgb(0,0,0,0.25)]' : 'shadow-2xl',
-					]"
+					class="fixed z-[100005] flex flex-col overflow-hidden rounded-xl border border-solid border-surface-4 bg-surface-3 shadow-[var(--shadow-floating)]"
+					:class="props.dropdownClass"
 					:style="[dropdownStyle, { transformOrigin: dropdownTransformOrigin }]"
 					:role="listbox ? 'listbox' : 'menu'"
 					@pointerdown.stop
@@ -129,7 +123,7 @@
 					<div
 						v-if="filteredOptions.length > 0"
 						ref="optionsScrollbarRef"
-						class="combobox-options-scrollbar bg-surface-4"
+						class="combobox-options-scrollbar"
 						data-overlayscrollbars-initialize
 						@mousedown.prevent.stop
 					>
@@ -139,9 +133,9 @@
 							:style="{ maxHeight: `${maxHeight}px` }"
 							data-overlayscrollbars-viewport
 						>
-							<div ref="optionsListRef" class="relative flex flex-col">
+							<div ref="optionsListRef" class="relative flex flex-col gap-0.5 p-1">
 								<template v-for="(item, index) in filteredOptions" :key="item.key">
-									<div v-if="item.type === 'divider'" class="h-px bg-surface-5"></div>
+									<div v-if="item.type === 'divider'" class="mx-1 my-0.5 h-px bg-surface-4"></div>
 									<component
 										:is="item.type === 'link' ? 'a' : 'span'"
 										v-else
@@ -152,7 +146,7 @@
 										:aria-selected="listbox && item.value === modelValue"
 										:aria-disabled="item.disabled || undefined"
 										:data-focused="focusedIndex === index"
-										class="group/option flex items-center gap-2.5 cursor-pointer px-4 py-3 text-left transition-all duration-150"
+										class="group/option flex items-center gap-2.5 cursor-pointer rounded-lg px-3 py-2 text-left transition-colors duration-150"
 										:class="getOptionClasses(item, index)"
 										tabindex="-1"
 										@mousedown.prevent
@@ -171,19 +165,25 @@
 														:is="item.icon"
 														v-if="item.icon"
 														class="h-5 w-5"
-														:class="item.value === modelValue ? 'text-green' : 'text-primary'"
+														:class="
+															item.value === modelValue ? 'text-brand-soft-ink' : 'text-primary'
+														"
 													/>
 													<div class="flex flex-col gap-1.5">
 														<span
-															class="font-semibold leading-tight"
-															:class="item.value === modelValue ? 'text-green' : 'text-primary'"
+															class="font-medium leading-tight"
+															:class="
+																item.value === modelValue ? 'text-brand-soft-ink' : 'text-primary'
+															"
 														>
 															{{ item.label }}
 														</span>
 														<span
 															v-if="item.subLabel"
 															class="text-sm"
-															:class="item.value === modelValue ? 'text-green' : 'text-secondary'"
+															:class="
+																item.value === modelValue ? 'text-brand-soft-ink' : 'text-secondary'
+															"
 														>
 															{{ item.subLabel }}
 														</span>
@@ -512,8 +512,9 @@ function getOptionClasses(item: ComboboxOption<T> & { key: string }, _index: num
 	return [
 		item.class,
 		{
-			'bg-surface-4 text-contrast hover:brightness-[115%] focus:brightness-[115%]': !isSelected,
-			'bg-highlight-green text-green hover:bg-highlight-green focus:bg-highlight-green': isSelected,
+			'text-contrast hover:bg-surface-4 focus:bg-surface-4 data-[focused=true]:bg-surface-4':
+				!isSelected,
+			'bg-brand-soft text-brand-soft-ink': isSelected,
 			'cursor-not-allowed opacity-50 pointer-events-none': item.disabled,
 		},
 	]
@@ -1184,9 +1185,9 @@ watch(
 	--os-track-bg-hover: transparent;
 	--os-track-bg-active: transparent;
 	--os-handle-border-radius: 9999px;
-	--os-handle-border: 2px solid var(--color-surface-4);
-	--os-handle-border-hover: 2px solid var(--color-surface-4);
-	--os-handle-border-active: 2px solid var(--color-surface-4);
+	--os-handle-border: 2px solid var(--surface-3);
+	--os-handle-border-hover: 2px solid var(--surface-3);
+	--os-handle-border-active: 2px solid var(--surface-3);
 	--os-handle-bg: var(--color-scrollbar, var(--color-surface-5));
 	--os-handle-bg-hover: var(--color-scrollbar, var(--color-surface-5));
 	--os-handle-bg-active: var(--color-scrollbar, var(--color-surface-5));

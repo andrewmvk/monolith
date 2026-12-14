@@ -69,8 +69,10 @@ const props = withDefaults(defineProps<PageHeaderIconProps & PageHeaderInteracti
 })
 
 const badgeClass = computed(() => [
-	'inline-flex items-center gap-1 rounded-full border border-solid border-surface-5 bg-button-bg px-2 py-1 text-sm font-semibold leading-none text-secondary text-nowrap',
-	props.to || props.action ? 'm-0 cursor-pointer hover:underline' : '',
+	'inline-flex items-center gap-1 rounded-md bg-surface-control h-6 px-2 text-xs font-medium text-secondary text-nowrap',
+	props.to || props.action
+		? 'm-0 cursor-pointer transition-[filter] hover:brightness-[var(--hover-brightness)]'
+		: '',
 	props.disabled ? 'cursor-not-allowed opacity-60' : '',
 ])
 const badgeClassString = computed(() => badgeClass.value.filter(Boolean).join(' '))

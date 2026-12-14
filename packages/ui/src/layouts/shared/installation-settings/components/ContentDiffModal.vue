@@ -69,10 +69,7 @@
 			<slot name="extra" />
 		</div>
 
-		<div
-			v-if="showBackupCreator"
-			class="p-4 border-t border-solid border-surface-5 border-b-0 border-l-0 border-r-0"
-		>
+		<div v-if="showBackupCreator" class="bg-surface-1 p-4">
 			<InlineBackupCreator
 				ref="backupCreator"
 				backup-name="Before version change"
@@ -97,7 +94,7 @@
 						</Button>
 					</div>
 					<div class="flex gap-2">
-						<Button v-if="secondaryLabel" type="outlined" class="!border" @click="handleSecondary">
+						<Button v-if="secondaryLabel" type="outlined" @click="handleSecondary">
 							{{ secondaryLabel }}
 						</Button>
 						<Button
@@ -123,11 +120,11 @@
 					</Button>
 				</div>
 				<div class="flex gap-2">
-					<Button type="outlined" class="!border" @click="handleCancel">
+					<Button type="outlined" @click="handleCancel">
 						<XIcon />
 						{{ formatMessage(commonMessages.cancelButton) }}
 					</Button>
-					<Button v-if="secondaryLabel" type="outlined" class="!border" @click="handleSecondary">
+					<Button v-if="secondaryLabel" type="outlined" @click="handleSecondary">
 						{{ secondaryLabel }}
 					</Button>
 					<Button

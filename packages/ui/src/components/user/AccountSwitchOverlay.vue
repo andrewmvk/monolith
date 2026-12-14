@@ -6,7 +6,7 @@
 			role="status"
 		>
 			<span
-				class="flex cursor-default select-none items-center gap-4 text-xl font-semibold text-contrast"
+				class="flex cursor-default select-none items-center gap-4 text-xl font-display font-semibold text-contrast"
 			>
 				<RefreshCwIcon aria-hidden="true" class="h-6 w-6 animate-spin" />
 				{{ formatMessage(messages.switchingAccounts) }}
@@ -36,7 +36,7 @@ const messages = defineMessages({
 
 <style scoped>
 .account-switch-overlay {
-	background-color: color-mix(in srgb, var(--color-bg) 82%, transparent);
+	background-color: color-mix(in srgb, var(--surface-1) 82%, transparent);
 }
 
 .fade-enter-active {

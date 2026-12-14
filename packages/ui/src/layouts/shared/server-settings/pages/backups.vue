@@ -11,7 +11,7 @@
 				class="flex items-center justify-between gap-4 border-0 border-b border-solid border-surface-5 pb-6"
 			>
 				<div>
-					<h3 id="auto-backups-label" class="m-0 text-lg font-semibold text-contrast">
+					<h3 id="auto-backups-label" class="m-0 font-display text-lg font-semibold text-contrast">
 						{{ formatMessage(messages.autoTitle) }}
 					</h3>
 					<p id="auto-backups-description" class="m-0 mt-1">
@@ -30,8 +30,8 @@
 			</div>
 
 			<div class="flex flex-col gap-6" :class="{ 'opacity-50': !autoEnabled }">
-				<div class="flex flex-col gap-2.5">
-					<h3 class="m-0 text-lg font-semibold text-contrast">
+				<div class="flex flex-col gap-3">
+					<h3 class="m-0 font-display text-lg font-semibold text-contrast">
 						{{ formatMessage(messages.intervalTitle) }}
 					</h3>
 					<SegmentedControl
@@ -45,8 +45,8 @@
 					/>
 				</div>
 
-				<div class="flex flex-col gap-2.5">
-					<h3 class="m-0 text-lg font-semibold text-contrast">
+				<div class="flex flex-col gap-3">
+					<h3 class="m-0 font-display text-lg font-semibold text-contrast">
 						{{ formatMessage(messages.manualSlotsTitle) }}
 					</h3>
 					<Slider

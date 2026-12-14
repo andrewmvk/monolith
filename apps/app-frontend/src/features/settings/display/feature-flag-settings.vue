@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { SearchIcon } from '@modrinth/assets'
-import { Button, Input, Toggle } from '@modrinth/ui'
+import { Button, SearchInput, Toggle } from '@modrinth/ui'
 import Fuse from 'fuse.js'
 import { computed, ref, watch } from 'vue'
 
@@ -45,17 +44,11 @@ watch(
 )
 </script>
 <template>
-	<div class="flex flex-col gap-2.5">
-		<Input
-			v-model="searchQuery"
-			type="search"
-			:icon="SearchIcon"
-			placeholder="Search flags..."
-			wrapper-class="w-full"
-		/>
+	<div class="flex flex-col gap-3">
+		<SearchInput v-model="searchQuery" placeholder="Search flags..." wrapper-class="w-full" />
 		<div v-for="option in filteredFlags" :key="option" class="flex items-center justify-between">
 			<div>
-				<h2 class="m-0 text-lg font-semibold text-contrast capitalize">
+				<h2 class="m-0 text-base font-medium text-contrast capitalize">
 					{{ option.replaceAll('_', ' ') }}
 				</h2>
 			</div>

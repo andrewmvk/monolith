@@ -363,7 +363,7 @@ const messages = defineMessages({
 	},
 	appVersion: {
 		id: 'app.settings.app-version',
-		defaultMessage: 'Modrinth App {version}',
+		defaultMessage: 'monolith {version}',
 	},
 	macos: {
 		id: 'app.settings.operating-system.macos',
@@ -386,7 +386,7 @@ const messages = defineMessages({
 		:floating-action-bar-shown="hasUnsavedChanges"
 	>
 		<template #title>
-			<span class="text-2xl font-semibold text-contrast">
+			<span class="font-display text-2xl font-semibold text-contrast">
 				{{ formatMessage(commonMessages.settingsLabel) }}
 			</span>
 		</template>
@@ -411,7 +411,7 @@ const messages = defineMessages({
 						<ProgressBar :progress="progress" />
 					</template>
 				</div>
-				<p v-if="appSettings.devMode" class="text-brand font-semibold m-0 mb-2">
+				<p v-if="appSettings.devMode" class="text-brand-strong font-semibold m-0 mb-2">
 					{{ formatMessage(developerModeEnabled) }}
 				</p>
 				<div class="flex items-center gap-3">
@@ -420,7 +420,7 @@ const messages = defineMessages({
 						:disabled="developerModeMutation.isPending.value"
 						class="p-0 m-0 bg-transparent border-none cursor-pointer button-animation"
 						:class="{
-							'text-brand': appSettings.devMode,
+							'text-brand-strong': appSettings.devMode,
 							'text-secondary': !appSettings.devMode,
 						}"
 						@click="devModeCount"

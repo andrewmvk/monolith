@@ -74,7 +74,7 @@ const sortOptions = computed<ButtonMenuOption[]>(() => {
 
 <template>
 	<TeleportOverflowMenu
-		class="!h-[34px] !text-sm !font-medium"
+		class="!h-8 !text-sm !font-medium"
 		:icon-only="false"
 		:label="formatMessage(messages.sortByLabel, { mode: sortLabels[sortMode]() })"
 		:options="sortOptions"

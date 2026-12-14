@@ -1,21 +1,21 @@
 <template>
 	<NewModal ref="modal" :header="formatMessage(messages.header)" max-width="544px" no-padding>
-		<div class="grid grid-cols-[1fr_auto] gap-2.5 h-[154px] px-7 pt-4 pb-1 pr-9">
-			<div class="flex flex-col gap-2.5 items-start justify-center h-min mt-5">
-				<div class="font-semibold text-xl text-contrast">
+		<div class="grid grid-cols-[1fr_auto] gap-3 h-[154px] px-6 pt-4 pb-1 pr-8">
+			<div class="flex flex-col gap-3 items-start justify-center h-min mt-4">
+				<div class="font-display font-semibold text-xl text-contrast">
 					{{ formatMessage(messages.descriptionHeader) }}
 				</div>
 				<div class="text-secondary leading-6">
 					{{ formatMessage(messages.description) }}
 				</div>
 			</div>
-			<div class="relative h-full w-[96px] overflow-hidden mx-3">
+			<div
+				class="scroll-mask-bottom relative h-full w-[96px] overflow-hidden mx-3"
+				style="--fade-bottom: 24px"
+			>
 				<div class="absolute top-0 left-0 z-0 w-full flex grow-0 flex-col items-end p-0">
 					<img :src="steveImage" alt="" class="self-stretch" />
 				</div>
-				<div
-					class="absolute left-0 bottom-0 z-10 order-1 h-6 w-[120px] shrink-0 grow-0 bg-[linear-gradient(180deg,rgba(39,41,46,0)_0%,#27292E_80%,#27292E_100%)]"
-				></div>
 			</div>
 		</div>
 
@@ -75,7 +75,6 @@ import steveImage from '@/assets/steve-look-up-left.webp'
 import { handleSevereError } from '@/composables/use-error.js'
 import { injectMinecraftAccounts } from '@/features/minecraft-accounts/context'
 import OfflineAccountModal from '@/features/minecraft-accounts/offline-account-modal.vue'
-import { trackEvent } from '@/helpers/analytics'
 import { login as loginFlow, set_default_user } from '@/helpers/auth.js'
 
 const { formatMessage } = useVIntl()
@@ -133,7 +132,6 @@ async function signIn() {
 
 		await set_default_user(loggedIn.profile.id)
 		await minecraftAccounts.value?.refreshValues()
-		await trackEvent('AccountLogIn', { source: 'MinecraftRequiredModal' })
 		modal.value?.hide()
 	} catch (error) {
 		handleSevereError(error)

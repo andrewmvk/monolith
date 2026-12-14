@@ -204,7 +204,7 @@ export type AppSettings = {
 	max_concurrent_downloads: number
 	max_concurrent_writes: number
 
-	theme: 'dark' | 'light' | 'oled' | 'retro' | 'system'
+	theme: 'dark' | 'light' | 'oled' | 'retro' | 'system' // oled and retro are retired and read as dark
 	default_page: 'Home' | 'Library'
 	collapsed_navigation: boolean
 	advanced_rendering: boolean

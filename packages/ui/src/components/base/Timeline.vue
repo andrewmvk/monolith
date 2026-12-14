@@ -25,8 +25,8 @@ withDefaults(
 .timeline-indicator {
 	background-image: linear-gradient(
 		to bottom,
-		var(--timeline-line-color, var(--color-raised-bg)) 66%,
-		rgba(255, 255, 255, 0) 0%
+		var(--timeline-line-color, var(--surface-4)) 66%,
+		transparent 0%
 	);
 	background-size: 100% 30px;
 	background-repeat: repeat-y;

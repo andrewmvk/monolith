@@ -12,6 +12,7 @@ export type ButtonInteraction = 'surface' | 'filled' | 'none'
 // TODO: Standardized color string enum props across @modrinth/ui
 export type ButtonColor =
 	| 'brand'
+	| 'teal'
 	| 'red'
 	| 'orange'
 	| 'green'

@@ -1,7 +1,6 @@
 <script setup>
 import { ModrinthApiError } from '@modrinth/api-client'
 import {
-	ArrowBigUpDashIcon,
 	ArrowLeftRightIcon,
 	CompassIcon,
 	ImageIcon,
@@ -88,7 +87,6 @@ import NavButton from '@/components/ui/NavButton.vue'
 import QuickInstanceSwitcher from '@/components/ui/QuickInstanceSwitcher.vue'
 import SharedInstanceInviteHandler from '@/components/ui/shared-instances/shared-instance-invite-handler/index.vue'
 import SplashScreen from '@/components/ui/SplashScreen.vue'
-import SurveyPopup from '@/components/ui/SurveyPopup.vue'
 import { useCheckDisableMouseover } from '@/composables/macCssFix.js'
 import { useAppEvent } from '@/composables/use-app-event'
 import { useAppSettings } from '@/composables/use-app-settings.ts'
@@ -123,7 +121,6 @@ import {
 	should_show_ads_consent_popup,
 	take_ads_window_hold,
 } from '@/helpers/ads.js'
-import { debugAnalytics, initAnalytics, trackEvent } from '@/helpers/analytics'
 import { check_reachable } from '@/helpers/auth.js'
 import { get_user, get_user_many, get_version } from '@/helpers/cache.js'
 import { gameSettingsQueryOptions } from '@/helpers/game-options'
@@ -601,7 +598,7 @@ const messages = defineMessages({
 	},
 	modrinthHosting: {
 		id: 'app.nav.modrinth-hosting',
-		defaultMessage: 'Modrinth Hosting',
+		defaultMessage: 'Hosting',
 	},
 	screenshots: {
 		id: 'app.nav.screenshots',
@@ -646,10 +643,6 @@ const messages = defineMessages({
 	restarting: {
 		id: 'app.restarting',
 		defaultMessage: 'Restarting...',
-	},
-	upgradeToModrinthPlus: {
-		id: 'app.nav.upgrade-to-modrinth-plus',
-		defaultMessage: 'Upgrade to Modrinth+',
 	},
 })
 
@@ -709,7 +702,6 @@ async function setupApp() {
 		native_decorations,
 		theme,
 		locale,
-		telemetry,
 		hide_nametag_skins_page,
 		advanced_rendering,
 		toggle_sidebar,
@@ -799,12 +791,6 @@ async function setupApp() {
 			isFullscreen.value = await getCurrentWindow().isFullscreen()
 		}),
 	)
-
-	if (telemetry) {
-		initAnalytics()
-		if (dev) debugAnalytics()
-		trackEvent('Launched', { version, dev })
-	}
 
 	const osType = await traceStartupStep('Read operating system type', async () => type())
 	if (osType === 'macos') {
@@ -1318,16 +1304,6 @@ const modrinthAccountMenuOptions = computed(() => [
 		action: () => router.push(`/user/${encodeURIComponent(credentials.value.user.username)}`),
 	},
 	{
-		id: 'plus',
-		label: formatMessage(messages.upgradeToModrinthPlus),
-		icon: ArrowBigUpDashIcon,
-		type: 'link',
-		href: 'https://modrinth.plus?app',
-		target: '_blank',
-		tone: 'purple',
-		shown: !hasPlus.value,
-	},
-	{
 		id: 'add-friend',
 		label: formatMessage(messages.addFriend),
 		icon: UserPlusIcon,
@@ -1540,9 +1516,6 @@ async function handleCommand(e) {
 			} else {
 				await install_create_modpack_instance(location).catch(handleError)
 			}
-			trackEvent('InstanceCreate', {
-				source: 'CreationModalFileDrop',
-			})
 		}
 	} else if (e.event === 'LaunchInstance') {
 		const instance = await getInstance(e.id).catch(handleError)
@@ -1608,16 +1581,16 @@ const updatePopupMessages = defineMessages({
 	},
 	meteredBody: {
 		id: 'app.update-popup.body.metered',
-		defaultMessage: `Modrinth App v{version} is available now! Since you're on a metered network, we didn't automatically download it.`,
+		defaultMessage: `monolith v{version} is available now! Since you're on a metered network, we didn't automatically download it.`,
 	},
 	downloadedBody: {
 		id: 'app.update-popup.body.download-complete',
-		defaultMessage: `Modrinth App v{version} has finished downloading. Reload to update now, or automatically when you close Modrinth App.`,
+		defaultMessage: `monolith v{version} has finished downloading. Reload to update now, or automatically when you close monolith.`,
 	},
 	linuxBody: {
 		id: 'app.update-popup.body.linux',
 		defaultMessage:
-			'Modrinth App v{version} is available. Use your package manager to update for the latest features and fixes!',
+			'monolith v{version} is available. Use your package manager to update for the latest features and fixes!',
 	},
 	reload: {
 		id: 'app.update-popup.reload',
@@ -2040,7 +2013,7 @@ provideAppUpdateDownloadProgress(appUpdateDownload)
 		<InstanceActionModals ref="instanceActionModals" />
 		<SharedInstanceModals ref="sharedInstanceModals" />
 		<div
-			class="app-grid-navbar bg-bg-raised flex flex-col p-[0.5rem] pt-0 gap-[0.25rem] w-[--left-bar-width]"
+			class="app-grid-navbar flex flex-col items-center gap-1 bg-surface-shell p-2 pt-0 w-[--left-bar-width]"
 		>
 			<NavButton
 				v-tooltip.right="formatMessage(messages.home)"
@@ -2110,7 +2083,7 @@ provideAppUpdateDownloadProgress(appUpdateDownload)
 				v-if="credentials === undefined"
 				v-tooltip.right="profileButtonTooltip"
 				type="quiet"
-				size="xl"
+				size="lg"
 				disabled
 				class="pointer-events-none"
 				:label="formatMessage(messages.loadingProfile)"
@@ -2121,7 +2094,7 @@ provideAppUpdateDownloadProgress(appUpdateDownload)
 				v-else-if="credentials?.user"
 				v-tooltip.right="profileButtonTooltip"
 				type="quiet"
-				size="xl"
+				size="lg"
 				:label="formatMessage(messages.modrinthAccount)"
 				:options="modrinthAccountMenuOptions"
 				placement="right-end"
@@ -2150,13 +2123,13 @@ provideAppUpdateDownloadProgress(appUpdateDownload)
 				v-else-if="accountSwitcherAccounts.length > 0"
 				v-tooltip.right="profileButtonTooltip"
 				type="quiet"
-				size="xl"
+				size="lg"
 				:label="formatMessage(messages.signInToModrinthAccount)"
 				:options="accountSwitcherOptions"
 				placement="right-end"
 				:distance="4"
 			>
-				<LogInIcon class="!text-brand" />
+				<LogInIcon class="!text-brand-strong" />
 				<template
 					v-for="account in accountSwitcherAccounts"
 					:key="account.user_id"
@@ -2168,7 +2141,7 @@ provideAppUpdateDownloadProgress(appUpdateDownload)
 				</template>
 			</TeleportOverflowMenu>
 			<NavButton v-else v-tooltip.right="profileButtonTooltip" :to="() => requestSignIn()">
-				<LogInIcon class="text-brand" />
+				<LogInIcon class="text-brand-strong" />
 			</NavButton>
 		</div>
 		<AppTitleBar
@@ -2188,7 +2161,6 @@ provideAppUpdateDownloadProgress(appUpdateDownload)
 		}"
 	>
 		<div class="app-viewport flex-grow router-view">
-			<SurveyPopup />
 			<div
 				class="loading-indicator-container h-8 fixed z-50 pointer-events-none"
 				:style="{
@@ -2313,7 +2285,7 @@ provideAppUpdateDownloadProgress(appUpdateDownload)
 .app-grid-layout,
 .app-contents {
 	--top-bar-height: 3rem;
-	--left-bar-width: 4rem;
+	--left-bar-width: 3.5rem;
 	--right-bar-width: 300px;
 }
 
@@ -2324,7 +2296,7 @@ provideAppUpdateDownloadProgress(appUpdateDownload)
 	grid-template-rows: auto minmax(0, 1fr);
 	position: relative;
 	//z-index: 0;
-	background-color: var(--color-raised-bg);
+	background-color: var(--surface-shell);
 	height: 100vh;
 }
 
@@ -2351,7 +2323,7 @@ provideAppUpdateDownloadProgress(appUpdateDownload)
 	right: 0;
 	bottom: 0;
 	height: calc(100vh - var(--top-bar-height));
-	background-color: var(--color-bg);
+	background-color: var(--surface-1);
 	border-top-left-radius: var(--radius-xl);
 
 	display: grid;
@@ -2369,10 +2341,6 @@ provideAppUpdateDownloadProgress(appUpdateDownload)
 }
 
 .disable-advanced-rendering {
-	&.app-contents::before {
-		box-shadow: none;
-	}
-
 	*,
 	:deep(*) {
 		box-shadow: none !important;
@@ -2388,25 +2356,9 @@ provideAppUpdateDownloadProgress(appUpdateDownload)
 	scrollbar-gutter: stable;
 }
 
-.app-contents::before {
-	z-index: 30;
-	content: '';
-	position: fixed;
-	left: var(--left-bar-width);
-	top: var(--top-bar-height);
-	right: calc(-1 * var(--left-bar-width));
-	bottom: calc(-1 * var(--left-bar-width));
-	border-radius: var(--radius-xl);
-	box-shadow: 1px 1px 15px rgba(0, 0, 0, 0.1) inset;
-	border-color: var(--surface-5);
-	border-width: 1px;
-	border-style: solid;
-	pointer-events: none;
-}
-
 @media (prefers-reduced-motion: no-preference) {
 	.nav-button-animated-enter-active {
-		transition: all 0.5s cubic-bezier(0.15, 1.4, 0.64, 0.96);
+		transition: all 0.5s cubic-bezier(0.16, 1, 0.3, 1);
 	}
 
 	.nav-button-animated-leave-active {
@@ -2420,7 +2372,7 @@ provideAppUpdateDownloadProgress(appUpdateDownload)
 	.nav-button-animated-enter-active::before {
 		content: '';
 		inset: 0;
-		border-radius: 100vw;
+		border-radius: var(--radius-md);
 		background-color: var(--color-brand-highlight);
 		position: absolute;
 		animation: pop 0.5s ease-in forwards;

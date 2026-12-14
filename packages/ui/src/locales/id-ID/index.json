@@ -2393,17 +2393,11 @@
   "settings.display.theme.light": {
     "defaultMessage": "Terang"
   },
-  "settings.display.theme.oled": {
-    "defaultMessage": "OLED"
-  },
   "settings.display.theme.preferred-dark-theme": {
     "defaultMessage": "Tema gelap pilihan"
   },
   "settings.display.theme.preferred-light-theme": {
     "defaultMessage": "Tema terang pilihan"
-  },
-  "settings.display.theme.retro": {
-    "defaultMessage": "Retro"
   },
   "settings.display.theme.system": {
     "defaultMessage": "Sinkronkan dengan sistem"

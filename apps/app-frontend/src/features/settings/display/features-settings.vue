@@ -252,10 +252,10 @@ onBeforeUnmount(() => {
 	<section class="border-0 border-b border-solid border-surface-4 pb-6">
 		<div class="flex items-center justify-between gap-4">
 			<div>
-				<h2 id="sync-features-across-devices-label" class="m-0 text-lg font-semibold text-contrast">
+				<h2 id="sync-features-across-devices-label" class="m-0 text-base font-medium text-contrast">
 					{{ formatMessage(messages.syncAcrossDevicesTitle) }}
 				</h2>
-				<p class="m-0 mt-1 text-secondary">
+				<p class="m-0 mt-1 text-sm text-secondary">
 					{{ formatMessage(messages.syncAcrossDevicesDescription) }}
 				</p>
 			</div>
@@ -277,13 +277,13 @@ onBeforeUnmount(() => {
 	</section>
 
 	<section class="mt-6">
-		<h2 class="m-0 text-xl font-semibold text-contrast">
+		<h2 class="m-0 text-lg font-semibold text-contrast">
 			{{ formatMessage(messages.instancePagesTitle) }}
 		</h2>
 		<div class="mt-4 flex flex-col gap-6">
 			<div class="flex items-center justify-between gap-4">
 				<div>
-					<h3 class="m-0 text-lg font-semibold text-contrast">
+					<h3 class="m-0 text-base font-medium text-contrast">
 						{{ formatMessage(messages.showWorldsTabTitle) }}
 					</h3>
 				</div>
@@ -296,7 +296,7 @@ onBeforeUnmount(() => {
 
 			<div class="flex items-center justify-between gap-4">
 				<div>
-					<h3 class="m-0 text-lg font-semibold text-contrast">
+					<h3 class="m-0 text-base font-medium text-contrast">
 						{{ formatMessage(messages.showFilesTabTitle) }}
 					</h3>
 				</div>
@@ -309,7 +309,7 @@ onBeforeUnmount(() => {
 
 			<div class="flex items-center justify-between gap-4">
 				<div>
-					<h3 class="m-0 text-lg font-semibold text-contrast">
+					<h3 class="m-0 text-base font-medium text-contrast">
 						{{ formatMessage(messages.showScreenshotsTabTitle) }}
 					</h3>
 				</div>
@@ -323,16 +323,16 @@ onBeforeUnmount(() => {
 	</section>
 
 	<section class="mt-8 border-0 border-t border-solid border-surface-4 pt-6">
-		<h2 class="m-0 text-xl font-semibold text-contrast">
+		<h2 class="m-0 text-lg font-semibold text-contrast">
 			{{ formatMessage(messages.sidebarTitle) }}
 		</h2>
 		<div class="mt-4 flex flex-col gap-6">
 			<div class="flex items-center justify-between gap-4">
 				<div>
-					<h3 class="m-0 text-lg font-semibold text-contrast">
+					<h3 class="m-0 text-base font-medium text-contrast">
 						{{ formatMessage(messages.showAllScreenshotsTitle) }}
 					</h3>
-					<p class="m-0 mt-1">
+					<p class="m-0 mt-1 text-sm text-secondary">
 						{{ formatMessage(messages.showAllScreenshotsDescription) }}
 					</p>
 				</div>
@@ -345,10 +345,12 @@ onBeforeUnmount(() => {
 
 			<div class="flex items-center justify-between gap-4">
 				<div>
-					<h3 class="m-0 text-lg font-semibold text-contrast">
+					<h3 class="m-0 text-base font-medium text-contrast">
 						{{ formatMessage(messages.showSkinSelectorTitle) }}
 					</h3>
-					<p class="m-0 mt-1">{{ formatMessage(messages.showSkinSelectorDescription) }}</p>
+					<p class="m-0 mt-1 text-sm text-secondary">
+						{{ formatMessage(messages.showSkinSelectorDescription) }}
+					</p>
 				</div>
 				<Toggle
 					id="show-skin-selector-in-sidebar"
@@ -357,8 +359,8 @@ onBeforeUnmount(() => {
 				/>
 			</div>
 
-			<div class="flex flex-col gap-2.5">
-				<h3 class="m-0 text-lg font-semibold text-contrast">
+			<div class="flex flex-col gap-3">
+				<h3 class="m-0 text-base font-medium text-contrast">
 					{{ formatMessage(messages.quickInstancesTitle) }}
 				</h3>
 				<Slider
@@ -369,7 +371,7 @@ onBeforeUnmount(() => {
 					:max="QUICK_INSTANCE_LIMIT_MAX"
 					:step="1"
 				/>
-				<p class="m-0 leading-tight">
+				<p class="m-0 text-sm text-secondary">
 					{{ formatMessage(messages.quickInstancesDescription) }}
 				</p>
 			</div>
@@ -377,15 +379,17 @@ onBeforeUnmount(() => {
 	</section>
 
 	<section class="mt-8 border-0 border-t border-solid border-surface-4 pt-6">
-		<h2 class="m-0 text-xl font-semibold text-contrast">
+		<h2 class="m-0 text-lg font-semibold text-contrast">
 			{{ formatMessage(messages.playPageTitle) }}
 		</h2>
 		<div class="mt-4 flex items-center justify-between gap-4">
 			<div>
-				<h3 class="m-0 text-lg font-semibold text-contrast">
+				<h3 class="m-0 text-base font-medium text-contrast">
 					{{ formatMessage(messages.showJumpInTitle) }}
 				</h3>
-				<p class="m-0 mt-1">{{ formatMessage(messages.showJumpInDescription) }}</p>
+				<p class="m-0 mt-1 text-sm text-secondary">
+					{{ formatMessage(messages.showJumpInDescription) }}
+				</p>
 			</div>
 			<Toggle
 				id="show-jump-in-section"

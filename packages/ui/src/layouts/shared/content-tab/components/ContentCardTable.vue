@@ -205,7 +205,13 @@ const { listContainer, totalHeight, visibleRange, visibleTop, visibleItems, scro
 	})
 
 watch(
-	[() => props.items.findIndex((item) => item.id === props.highlightedItemId), listContainer],
+	[
+		() =>
+			props.highlightedItemId
+				? props.items.findIndex((item) => item.id === props.highlightedItemId)
+				: -1,
+		listContainer,
+	],
 	([index, container], _, onCleanup) => {
 		if (index < 0 || !container) return
 		const frame = requestAnimationFrame(() => scrollToIndex(index))
@@ -220,18 +226,25 @@ defineExpose({
 	visibleItems,
 })
 
-// Selection logic
+/** Table level values every row depends on; a row is only rendered again when one of them or its own item changes. */
+const rowMemoDeps = computed(() => [
+	layout.value,
+	hasEnabledForColumn.value,
+	hasAnyActions.value,
+	props.showVersion,
+	props.showSelection,
+])
+
 const selectableItems = computed(() => props.items.filter((item) => !item.disabled))
+const selectedSet = computed(() => new Set(selectedIds.value))
 
 const allSelected = computed(() => {
 	if (selectableItems.value.length === 0) return false
-	return selectableItems.value.every((item) => selectedIds.value.includes(item.id))
+	return selectableItems.value.every((item) => selectedSet.value.has(item.id))
 })
 
 const someSelected = computed(() => {
-	return (
-		selectableItems.value.some((item) => selectedIds.value.includes(item.id)) && !allSelected.value
-	)
+	return selectableItems.value.some((item) => selectedSet.value.has(item.id)) && !allSelected.value
 })
 
 function toggleSelectAll() {
@@ -244,13 +257,9 @@ function toggleSelectAll() {
 
 const lastSelectedIndex = ref<number | null>(null)
 
-function toggleItemSelection(
-	itemId: string,
-	selected: boolean,
-	index?: number,
-	event?: MouseEvent,
-) {
-	if (selected && event?.shiftKey && lastSelectedIndex.value !== null && index !== undefined) {
+function toggleItemSelection(itemId: string, selected: boolean, event?: MouseEvent) {
+	const index = props.items.findIndex((item) => item.id === itemId)
+	if (selected && event?.shiftKey && lastSelectedIndex.value !== null && index >= 0) {
 		const start = Math.min(lastSelectedIndex.value, index)
 		const end = Math.max(lastSelectedIndex.value, index)
 		const rangeIds = props.items
@@ -260,20 +269,16 @@ function toggleItemSelection(
 		const merged = new Set([...selectedIds.value, ...rangeIds])
 		selectedIds.value = [...merged]
 	} else if (selected) {
-		if (!selectedIds.value.includes(itemId)) {
+		if (!selectedSet.value.has(itemId)) {
 			selectedIds.value = [...selectedIds.value, itemId]
 		}
 	} else {
 		selectedIds.value = selectedIds.value.filter((id) => id !== itemId)
 	}
 
-	if (index !== undefined) {
+	if (index >= 0) {
 		lastSelectedIndex.value = index
 	}
-}
-
-function isItemSelected(itemId: string): boolean {
-	return selectedIds.value.includes(itemId)
 }
 
 function handleSort(column: ContentCardTableSortColumn) {
@@ -290,8 +295,8 @@ function handleSort(column: ContentCardTableSortColumn) {
 	<div
 		ref="tableRef"
 		role="table"
-		class="@container relative border border-solid border-surface-4 shadow-sm overflow-clip"
-		:class="[flat ? 'border-x-0' : 'rounded-[20px]', isStuck || hideHeader ? 'border-t-0' : '']"
+		class="@container relative overflow-clip bg-surface-2"
+		:class="flat ? '' : 'rounded-xl'"
 		:style="contentColumnStyles"
 	>
 		<div aria-hidden="true" inert class="pointer-events-none invisible absolute left-0 top-0 w-max">
@@ -320,9 +325,8 @@ function handleSort(column: ContentCardTableSortColumn) {
 			class="sticky top-0 z-10 grid grid-cols-[var(--content-columns)] items-center gap-x-4 bg-surface-3 px-3"
 			:class="[
 				stacked ? 'gap-y-2 py-2' : 'h-12',
-				flat || isStuck ? 'rounded-none' : 'rounded-t-[20px]',
 				isStuck
-					? 'transition-[border-radius] duration-100 border-0 border-y border-solid border-surface-4 shadow-md before:pointer-events-none before:absolute before:inset-x-0 before:-top-4 before:h-5 before:bg-surface-3'
+					? 'border-0 border-b border-solid border-surface-4 before:pointer-events-none before:absolute before:inset-x-0 before:-top-4 before:h-5 before:bg-surface-3'
 					: '',
 			]"
 		>
@@ -412,13 +416,20 @@ function handleSort(column: ContentCardTableSortColumn) {
 			ref="listContainer"
 			role="rowgroup"
 			class="relative w-full"
-			:class="flat ? '' : 'rounded-b-[20px]'"
 			:style="{ minHeight: `${totalHeight}px`, overflowAnchor: 'none' }"
 		>
 			<div class="absolute w-full" :style="{ top: `${visibleTop}px` }">
 				<ContentCardItem
 					v-for="(item, idx) in visibleItems"
 					:key="item.id"
+					v-memo="[
+						item,
+						visibleRange.start + idx,
+						selectedSet.has(item.id),
+						item.id === highlightedItemId,
+						hideDelete,
+						...rowMemoDeps,
+					]"
 					:data-content-card-item="item.id"
 					:project="item.project"
 					:project-type="item.projectType"
@@ -455,9 +466,9 @@ function handleSort(column: ContentCardTableSortColumn) {
 					:show-checkbox="showSelection"
 					:hide-delete="hideDelete || item.hideDelete"
 					:hide-actions="!hasAnyActions"
-					:selected="isItemSelected(item.id)"
+					:selected="selectedSet.has(item.id)"
 					:class="[
-						isItemSelected(item.id)
+						selectedSet.has(item.id)
 							? 'bg-surface-2.5'
 							: (visibleRange.start + idx) % 2 === 1
 								? 'bg-surface-1.5'
@@ -466,12 +477,8 @@ function handleSort(column: ContentCardTableSortColumn) {
 						item.id === highlightedItemId
 							? 'outline outline-2 -outline-offset-2 outline-brand'
 							: '',
-						visibleRange.start + idx === items.length - 1 && !flat ? 'rounded-b-[20px]' : '',
 					]"
-					@select="
-						(val, event) =>
-							toggleItemSelection(item.id, val ?? false, visibleRange.start + idx, event)
-					"
+					@select="(val, event) => toggleItemSelection(item.id, val ?? false, event)"
 					@update:enabled="(val) => emit('update:enabled', item.id, val)"
 					@update:enabled-for="(side, val) => emit('update:enabled-for', item.id, side, val)"
 					v-on="getItemListeners(item.id)"
@@ -489,15 +496,18 @@ function handleSort(column: ContentCardTableSortColumn) {
 			</div>
 		</div>
 
-		<div
-			v-else-if="items.length > 0"
-			ref="listContainer"
-			role="rowgroup"
-			:class="flat ? '' : 'rounded-b-[20px]'"
-		>
+		<div v-else-if="items.length > 0" ref="listContainer" role="rowgroup">
 			<ContentCardItem
 				v-for="(item, index) in items"
 				:key="item.id"
+				v-memo="[
+					item,
+					index,
+					selectedSet.has(item.id),
+					item.id === highlightedItemId,
+					hideDelete,
+					...rowMemoDeps,
+				]"
 				:data-content-card-item="item.id"
 				:project="item.project"
 				:project-type="item.projectType"
@@ -534,18 +544,17 @@ function handleSort(column: ContentCardTableSortColumn) {
 				:show-checkbox="showSelection"
 				:hide-delete="hideDelete || item.hideDelete"
 				:hide-actions="!hasAnyActions"
-				:selected="isItemSelected(item.id)"
+				:selected="selectedSet.has(item.id)"
 				:class="[
-					isItemSelected(item.id)
+					selectedSet.has(item.id)
 						? 'bg-surface-2.5'
 						: index % 2 === 1
 							? 'bg-surface-1.5'
 							: 'bg-surface-2',
 					'border-0 border-t border-solid border-surface-4',
 					item.id === highlightedItemId ? 'outline outline-2 -outline-offset-2 outline-brand' : '',
-					index === items.length - 1 && !flat ? 'rounded-b-[20px]' : '',
 				]"
-				@select="(val, event) => toggleItemSelection(item.id, val ?? false, index, event)"
+				@select="(val, event) => toggleItemSelection(item.id, val ?? false, event)"
 				@update:enabled="(val) => emit('update:enabled', item.id, val)"
 				@update:enabled-for="(side, val) => emit('update:enabled-for', item.id, side, val)"
 				v-on="getItemListeners(item.id)"
@@ -562,11 +571,7 @@ function handleSort(column: ContentCardTableSortColumn) {
 			</ContentCardItem>
 		</div>
 
-		<div
-			v-else
-			class="flex items-center justify-center py-12"
-			:class="flat ? '' : 'rounded-b-[20px]'"
-		>
+		<div v-else class="flex items-center justify-center py-12">
 			<slot name="empty">
 				<span class="text-secondary">{{ formatMessage(commonMessages.noItemsLabel) }}</span>
 			</slot>

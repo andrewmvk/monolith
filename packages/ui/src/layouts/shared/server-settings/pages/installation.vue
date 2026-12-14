@@ -5,8 +5,8 @@
 			@reset-server="showResetServerModal"
 		>
 			<template #extra>
-				<div class="flex flex-col gap-2.5">
-					<span class="text-lg font-semibold text-contrast">{{
+				<div class="flex flex-col gap-3">
+					<span class="font-display text-lg font-semibold text-contrast">{{
 						formatMessage(messages.resetServerTitle)
 					}}</span>
 					<div>

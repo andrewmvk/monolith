@@ -22,7 +22,7 @@ const headingTag = computed(() => `h${props.headingLevel}`)
 			<component
 				:is="headingTag"
 				:id="`${controlId}-label`"
-				class="m-0 text-lg font-semibold text-contrast"
+				class="m-0 font-display text-lg font-semibold text-contrast"
 			>
 				{{ title }}
 			</component>

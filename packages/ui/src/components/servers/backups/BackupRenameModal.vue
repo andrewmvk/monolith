@@ -2,7 +2,7 @@
 	<NewModal ref="modal" header="Renaming backup" width="500px" @show="focusInput">
 		<div class="flex flex-col gap-2">
 			<label for="backup-name-input">
-				<span class="text-lg font-semibold text-contrast"> Name </span>
+				<span class="font-display text-lg font-semibold text-contrast"> Name </span>
 			</label>
 			<Input
 				id="backup-name-input"

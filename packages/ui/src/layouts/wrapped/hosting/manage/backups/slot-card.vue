@@ -4,7 +4,7 @@
 			<template v-if="offLabel">{{ offLabel }}</template>
 			<template v-else>
 				<span class="tabular-nums">{{ used }}</span>
-				<span class="ml-1 whitespace-nowrap text-2xl font-semibold">
+				<span class="ml-1 whitespace-nowrap font-display text-2xl font-semibold">
 					{{ formatMessage(messages.slotLimit, { limit }) }}
 				</span>
 			</template>
@@ -22,10 +22,10 @@
 				<div
 					v-for="segment in limit"
 					:key="segment"
-					class="h-full flex-1 rounded-full"
-					:class="[color === 'blue' ? 'bg-blue' : 'bg-purple', { 'opacity-30': segment > used }]"
+					class="h-full flex-1 rounded-sm"
+					:class="segment > used ? 'bg-surface-4' : color === 'blue' ? 'bg-brand' : 'bg-teal-500'"
 				/>
-				<div v-if="limit === 0" class="h-full flex-1 rounded-full bg-surface-5" />
+				<div v-if="limit === 0" class="h-full flex-1 rounded-sm bg-surface-4" />
 			</div>
 
 			<div class="flex flex-wrap items-center gap-2 font-medium text-secondary">

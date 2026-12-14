@@ -4,20 +4,15 @@ import { computed, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import type { ButtonMenuAction, ButtonMenuLink } from '../types'
-import {
-	buttonMenuItemClasses,
-	buttonMenuTones,
-	getButtonMenuItemAttrs,
-	isLink,
-} from './button-menu'
+import { buttonMenuTones, getButtonMenuItemAttrs, isLink } from './button-menu'
 
 const trailingActionClasses =
-	'button-menu-trailing relative flex size-10 shrink-0 cursor-pointer items-center justify-center border-0 bg-transparent p-0 opacity-0 ' +
-	"pointer-events-none before:pointer-events-none before:absolute before:size-8 before:rounded-full before:content-[''] " +
+	'button-menu-trailing relative flex size-8 shrink-0 cursor-pointer items-center justify-center border-0 bg-transparent p-0 opacity-0 ' +
+	"pointer-events-none before:pointer-events-none before:absolute before:size-7 before:rounded-lg before:content-[''] " +
 	'focus-visible:outline-none ' +
 	'group-hover/button-menu-item:pointer-events-auto group-hover/button-menu-item:opacity-100 ' +
 	'focus-visible:pointer-events-auto focus-visible:opacity-100 ' +
-	'[&>svg]:relative [&>svg]:z-[1] [&>svg]:size-5'
+	'[&>svg]:relative [&>svg]:z-[1] [&>svg]:size-[18px]'
 
 const props = defineProps<{
 	option: ButtonMenuAction | ButtonMenuLink
@@ -96,7 +91,7 @@ function handleFocus(event: FocusEvent) {
 			v-tooltip="props.option.tooltip"
 			v-bind="itemAttrs"
 			:to="props.option.to"
-			:class="[buttonMenuItemClasses, 'flex-1']"
+			class="button-menu-item flex-1"
 			@click="handleClick"
 			@keydown="handleKeydown"
 			@focus="handleFocus"
@@ -104,7 +99,7 @@ function handleFocus(event: FocusEvent) {
 			<RadioButtonCheckedIcon
 				v-if="props.option.selected === true"
 				aria-hidden="true"
-				class="!text-brand"
+				class="!text-brand-strong"
 			/>
 			<RadioButtonIcon
 				v-else-if="props.option.selected === false"
@@ -125,7 +120,7 @@ function handleFocus(event: FocusEvent) {
 			"
 			:download="props.option.download"
 			:aria-disabled="props.option.disabled || undefined"
-			:class="[buttonMenuItemClasses, 'flex-1']"
+			class="button-menu-item flex-1"
 			@click="handleClick"
 			@keydown="handleKeydown"
 			@focus="handleFocus"
@@ -133,7 +128,7 @@ function handleFocus(event: FocusEvent) {
 			<RadioButtonCheckedIcon
 				v-if="props.option.selected === true"
 				aria-hidden="true"
-				class="!text-brand"
+				class="!text-brand-strong"
 			/>
 			<RadioButtonIcon
 				v-else-if="props.option.selected === false"
@@ -149,7 +144,7 @@ function handleFocus(event: FocusEvent) {
 			v-bind="itemAttrs"
 			type="button"
 			:aria-disabled="props.option.disabled || undefined"
-			:class="[buttonMenuItemClasses, 'flex-1']"
+			class="button-menu-item flex-1"
 			@click="handleClick"
 			@keydown="handleKeydown"
 			@focus="handleFocus"
@@ -157,7 +152,7 @@ function handleFocus(event: FocusEvent) {
 			<RadioButtonCheckedIcon
 				v-if="props.option.selected === true"
 				aria-hidden="true"
-				class="!text-brand"
+				class="!text-brand-strong"
 			/>
 			<RadioButtonIcon
 				v-else-if="props.option.selected === false"

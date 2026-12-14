@@ -55,7 +55,7 @@ const colors = {
 	},
 	gray: {
 		fg: 'bg-gray',
-		bg: 'bg-bg-gray',
+		bg: 'bg-surface-4',
 	},
 }
 
@@ -87,7 +87,6 @@ const percent = computed(() => props.progress / props.max)
 					colors[props.color].fg,
 					{ 'progress-bar--animated': animated },
 					{ 'progress-bar--waiting': waiting },
-					{ 'progress-bar--gradient-border': gradientBorder },
 					striped ? `progress-bar--striped--${color}` : '',
 				]"
 				:style="!waiting ? { width: `${percent * 100}%` } : {}"
@@ -116,24 +115,6 @@ const percent = computed(() => props.progress / props.max)
 	100% {
 		left: 100%;
 		width: 20%;
-	}
-}
-
-.progress-bar--gradient-border {
-	position: relative;
-
-	&::after {
-		content: '';
-		position: absolute;
-		inset: 0;
-		background: linear-gradient(to bottom, rgba(255, 255, 255, 0.3), transparent);
-		border-radius: inherit;
-		mask:
-			linear-gradient(#fff 0 0) content-box,
-			linear-gradient(#fff 0 0);
-		mask-composite: xor;
-		padding: 2px;
-		pointer-events: none;
 	}
 }
 

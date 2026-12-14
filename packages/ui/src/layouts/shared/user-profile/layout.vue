@@ -109,7 +109,7 @@
 		>
 			<div class="flex flex-col gap-3">
 				<div v-if="isAdminViewing" class="flex flex-col gap-1">
-					<span class="text-lg font-bold text-primary">
+					<span class="font-display text-lg font-semibold text-primary">
 						{{ formatMessage(commonMessages.emailLabel) }}
 					</span>
 					<span
@@ -121,17 +121,17 @@
 						class="flex w-fit items-center gap-1"
 					>
 						<span>{{ user.email }}</span>
-						<CheckIcon v-if="user.email_verified" class="h-4 w-4 text-brand" />
+						<CheckIcon v-if="user.email_verified" class="h-4 w-4 text-brand-strong" />
 						<XIcon v-else class="h-4 w-4 text-red" />
 					</span>
 				</div>
 
 				<div v-else class="flex flex-col gap-1">
-					<span class="text-lg font-bold text-primary">
+					<span class="font-display text-lg font-semibold text-primary">
 						{{ formatMessage(messages.emailVerifiedLabel) }}
 					</span>
 					<span class="flex w-fit items-center gap-1">
-						<CheckIcon v-if="user.email_verified" class="h-4 w-4 text-brand" />
+						<CheckIcon v-if="user.email_verified" class="h-4 w-4 text-brand-strong" />
 						<XIcon v-else class="h-4 w-4 text-red" />
 						{{
 							user.email_verified
@@ -142,7 +142,7 @@
 				</div>
 
 				<div v-if="isAdminViewing" class="flex flex-col gap-1">
-					<span class="text-lg font-bold text-primary">
+					<span class="font-display text-lg font-semibold text-primary">
 						{{ formatMessage(messages.authProvidersLabel) }}
 					</span>
 					<ul class="flex flex-col gap-1 pl-4 leading-normal m-0">
@@ -175,7 +175,7 @@
 				</div>
 
 				<div v-if="isAdminViewing" class="flex flex-col gap-1">
-					<span class="text-lg font-bold text-primary">
+					<span class="font-display text-lg font-semibold text-primary">
 						{{ formatMessage(messages.paymentMethodsLabel) }}
 					</span>
 					<span>
@@ -199,7 +199,7 @@
 				</div>
 
 				<div class="flex flex-col gap-1">
-					<span class="text-lg font-bold text-primary">
+					<span class="font-display text-lg font-semibold text-primary">
 						{{ formatMessage(messages.hasPasswordLabel) }}
 					</span>
 					<span>
@@ -212,7 +212,7 @@
 				</div>
 
 				<div class="flex flex-col gap-1">
-					<span class="text-lg font-bold text-primary">
+					<span class="font-display text-lg font-semibold text-primary">
 						{{ formatMessage(messages.hasTotpLabel) }}
 					</span>
 					<span>
@@ -336,13 +336,13 @@
 							/>
 						</template>
 						<div
-							class="smart-clickable:outline-on-focus smart-clickable:highlight-on-hover flex h-full w-full flex-col gap-4 overflow-hidden rounded-2xl border-[1px] border-solid border-surface-4 bg-surface-3 p-4 text-left transition-all"
+							class="smart-clickable:outline-on-focus smart-clickable:highlight-on-hover flex h-full w-full flex-col gap-4 overflow-hidden rounded-xl bg-surface-2 p-4 text-left transition-all"
 						>
 							<div class="grid grid-cols-[auto_1fr] gap-4">
-								<Avatar :src="collection.icon_url" size="64px" no-shadow />
+								<Avatar :src="collection.icon_url" size="64px" no-shadow class="!rounded-lg" />
 								<div class="flex min-w-0 flex-col gap-2">
 									<h2
-										class="smart-clickable:underline-on-hover m-0 truncate text-lg font-semibold text-contrast"
+										class="smart-clickable:underline-on-hover m-0 truncate font-display text-lg font-semibold text-contrast"
 									>
 										{{ collection.name }}
 									</h2>
@@ -406,7 +406,7 @@
 			<template #sidebar>
 				<div class="flex flex-col" :class="{ 'gap-4': variant === 'web' }">
 					<div v-if="sortedOrganizations.length > 0" :class="sidebarSectionClass">
-						<h2 class="m-0 mb-2 text-lg font-semibold text-contrast">
+						<h2 class="m-0 mb-2 font-display text-lg font-semibold text-contrast">
 							{{ formatMessage(messages.profileOrganizations) }}
 						</h2>
 						<div class="flex flex-wrap gap-2">
@@ -572,8 +572,8 @@ const router = useRouter()
 const { formatMessage } = useVIntl()
 const sidebarSectionClass = computed(() =>
 	props.variant === 'app'
-		? 'border-0 border-b-[1px] border-solid border-[--brand-gradient-border] p-4'
-		: 'rounded-2xl border border-solid border-surface-4 bg-surface-3 p-4',
+		? 'border-0 border-b-[1px] border-solid border-surface-4 p-4'
+		: 'rounded-xl bg-surface-2 p-4',
 )
 
 const messages = defineMessages({

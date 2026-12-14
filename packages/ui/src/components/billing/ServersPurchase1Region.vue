@@ -232,7 +232,7 @@ onMounted(async () => {
 	</ModalLoadingIndicator>
 	<template v-else>
 		<template v-if="!hideRegionSelection">
-			<h2 class="mt-0 mb-4 text-xl font-bold text-contrast">
+			<h2 class="mt-0 mb-4 font-display text-xl font-semibold text-contrast">
 				{{ formatMessage(messages.prompt) }}
 			</h2>
 			<div class="grid grid-cols-1 sm:grid-cols-2 auto-rows-fr gap-4">
@@ -263,7 +263,7 @@ onMounted(async () => {
 		</template>
 		<template v-if="custom">
 			<h2
-				class="mb-2 text-xl font-bold text-contrast"
+				class="mb-2 font-display text-xl font-semibold text-contrast"
 				:class="hideRegionSelection ? 'mt-0' : 'mt-4'"
 			>
 				{{
@@ -273,13 +273,13 @@ onMounted(async () => {
 			<div>
 				<Slider v-model="selectedRam" :min="minRam" :max="maxRam" :step="2" unit="GB" />
 				<p v-if="selectedPrice" class="mt-2 mb-0">
-					<span class="text-contrast text-lg font-bold"
+					<span class="text-contrast font-display text-lg font-semibold"
 						>{{ formatPrice(selectedPrice, currency, true) }} / month</span
 					><span v-if="interval !== 'monthly'"
 						>, {{ formatMessage(messages.billedInterval, { interval }) }}</span
 					>
 				</p>
-				<div class="bg-bg rounded-xl p-4 mt-2 text-secondary h-14">
+				<div class="bg-surface-1 rounded-xl p-4 mt-2 text-secondary h-14">
 					<div v-if="selectedPlanSpecs">
 						<ServersSpecs
 							class="!flex-row justify-between"

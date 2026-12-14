@@ -154,9 +154,7 @@ const cardWidth = computed(
 	() => (gridWidth.value - gap.value * (columnCount.value - 1)) / columnCount.value,
 )
 const cardHeight = computed(() =>
-	compactMode.value
-		? remSize.value * 3.875 + 2
-		: Math.max(0, cardWidth.value) + remSize.value * 3.375,
+	compactMode.value ? remSize.value * 4 : Math.max(0, cardWidth.value) + remSize.value * 4.25,
 )
 const gridHeight = computed(() =>
 	Math.max(
@@ -191,6 +189,7 @@ function instancePosition(index: number) {
 	return {
 		position: 'absolute' as const,
 		width: `${cardWidth.value}px`,
+		height: `${cardHeight.value}px`,
 		left: `${(index % columnCount.value) * (cardWidth.value + gap.value)}px`,
 		top: `${Math.floor(index / columnCount.value) * (cardHeight.value + gap.value)}px`,
 	}
@@ -551,7 +550,7 @@ watch([gridHeight, () => props.instanceGroup.instances], () => {
 		</Transition>
 		<div
 			v-if="!hideHeader"
-			class="group/header h-10 flex w-full items-center gap-2 border-0 border-b border-solid border-b-surface-5"
+			class="group/header h-10 flex w-full items-center gap-2 border-0 border-b border-solid border-b-surface-4"
 			:class="{
 				'instance-group-reorder-handle': isReorderableGroup && canDragReorder,
 			}"
@@ -583,7 +582,7 @@ watch([gridHeight, () => props.instanceGroup.instances], () => {
 					ref="groupNameInput"
 					v-model="groupName"
 					activation-mode="manual"
-					class="text-base font-semibold !h-10 text-primary select-none group-hover/open-target:text-contrast"
+					class="font-display text-base font-semibold !h-10 text-primary select-none group-hover/open-target:text-contrast"
 					:edit-label="formatMessage(commonMessages.renameButton)"
 					max-width="24rem"
 					icon-text-class="select-none"
@@ -593,19 +592,19 @@ watch([gridHeight, () => props.instanceGroup.instances], () => {
 				/>
 				<span
 					v-else-if="isUngrouped"
-					class="text-base font-semibold text-primary select-none group-hover/open-target:text-contrast"
+					class="font-display text-base font-semibold text-primary select-none group-hover/open-target:text-contrast"
 				>
 					{{ formatMessage(messages.ungrouped) }}
 				</span>
 				<span
 					v-else
-					class="flex items-center gap-1.5 text-base font-semibold text-primary select-none group-hover/open-target:text-contrast"
+					class="flex items-center gap-1.5 font-display text-base font-semibold text-primary select-none group-hover/open-target:text-contrast"
 				>
 					{{ formatMessage(messages.favorites) }}
 				</span>
 				<TagItem
 					v-if="instanceGroup.instances.length"
-					class="shrink-0 border-surface-3 bg-surface-2"
+					class="shrink-0 !rounded-md border-transparent bg-surface-3"
 				>
 					{{ instanceGroup.instances.length }}
 				</TagItem>
@@ -634,7 +633,7 @@ watch([gridHeight, () => props.instanceGroup.instances], () => {
 			@on-close="setSectionCollapsed(instanceGroup.id, true)"
 		>
 			<div
-				class="mt-2.5 overflow-hidden transition-[height] duration-200 ease-out motion-reduce:transition-none"
+				class="mt-3 overflow-hidden transition-[height] duration-200 ease-out motion-reduce:transition-none"
 				:style="{
 					height: instanceGridHeight === undefined ? undefined : `${instanceGridHeight}px`,
 				}"

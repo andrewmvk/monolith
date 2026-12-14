@@ -26,7 +26,6 @@ import { useAppEvent } from '@/composables/use-app-event'
 import { useAppSettings } from '@/composables/use-app-settings.ts'
 import { injectServerInvites } from '@/features/server-invites/context'
 import { serverStatusQueryOptions } from '@/features/servers/queries'
-import { trackEvent } from '@/helpers/analytics'
 import { kill, run } from '@/helpers/instance'
 import { get_all } from '@/helpers/process'
 import { traceStartupStep } from '@/helpers/startup-debug'
@@ -381,13 +380,6 @@ async function joinWorld(world: WorldWithInstance, instance?: GameInstance) {
 		await serverInvites.playInstance(world.instance_id, () =>
 			start_join_server(world.instance_id, world.address),
 		)
-		if (instance) {
-			trackEvent('InstanceStart', {
-				loader: instance.loader,
-				game_version: instance.game_version,
-				source: 'WorldItem',
-			})
-		}
 	} else if (world.type === 'singleplayer') {
 		await start_join_singleplayer_world(world.instance_id, world.path).catch(handleError)
 	}
@@ -395,22 +387,11 @@ async function joinWorld(world: WorldWithInstance, instance?: GameInstance) {
 
 async function playInstance(instance: GameInstance) {
 	if (instance.quarantined) return
-	await serverInvites
-		.playInstance(instance.id, () => run(instance.id))
-		.finally(() => {
-			trackEvent('InstanceStart', {
-				loader: instance.loader,
-				game_version: instance.game_version,
-				source: 'WorldItem',
-			})
-		})
+	await serverInvites.playInstance(instance.id, () => run(instance.id)).finally(() => {})
 }
 
 async function stopInstance(path: string) {
 	await kill(path).catch(handleError)
-	trackEvent('InstanceStop', {
-		source: 'RecentWorldsList',
-	})
 }
 
 const currentInstance = ref<string>()
@@ -463,7 +444,9 @@ onUnmounted(() => {
 		button-class="group mt-1 mb-3 flex w-fit cursor-pointer items-center border-0 bg-transparent p-0 text-left"
 	>
 		<template #title>
-			<span class="flex items-center gap-1 text-2xl font-semibold leading-none text-contrast mr-1">
+			<span
+				class="flex items-center gap-1 font-display text-2xl font-semibold leading-none text-contrast mr-1"
+			>
 				{{ formatMessage(messages.jumpIn) }}
 			</span>
 		</template>

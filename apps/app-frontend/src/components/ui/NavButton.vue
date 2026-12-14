@@ -10,7 +10,7 @@
 			'subpage-active': isSubpage && isSubpage(route),
 			disabled: disabled,
 		}"
-		class="nav-button border-none text-primary cursor-pointer w-12 rounded-full h-12 flex items-center justify-center text-2xl transition-all bg-transparent hover:bg-button-bg hover:text-contrast"
+		class="nav-button flex size-10 cursor-pointer items-center justify-center rounded-lg border-none bg-transparent text-xl text-primary transition-colors hover:bg-surface-3 hover:text-contrast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-shadow disabled:cursor-not-allowed disabled:opacity-50"
 		@click="onClick"
 	>
 		<slot />
@@ -55,39 +55,18 @@ defineOptions({
 <style lang="scss" scoped>
 .nav-button {
 	position: relative;
-
-	&::before {
-		content: '';
-		position: absolute;
-		inset: 0;
-		background-color: var(--color-button-bg-selected);
-		border-radius: 50%;
-		opacity: 0;
-		scale: 0.4;
-		z-index: -1;
-		transition:
-			opacity 0.25s var(--ease-out-expo),
-			scale 0.25s var(--ease-out-expo);
-	}
-}
-
-.router-link-active,
-.subpage-active {
-	svg {
-		filter: drop-shadow(0 0 0.5rem black);
-	}
 }
 
 .router-link-active {
-	@apply text-[--color-button-text-selected];
-	&::before {
-		background-color: var(--color-button-bg-selected);
-		scale: 1;
-		opacity: 1;
+	@apply bg-[--color-button-bg-selected] text-[--color-button-text-selected];
+
+	&:hover {
+		@apply bg-[--color-button-bg-selected] text-[--color-button-text-selected];
+		filter: brightness(var(--hover-brightness));
 	}
 }
 
 .subpage-active {
-	@apply text-contrast bg-button-bg;
+	@apply bg-surface-3 text-contrast;
 }
 </style>

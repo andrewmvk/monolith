@@ -209,7 +209,7 @@ function saveCacheLimit() {
 					}}
 				</span>
 			</div>
-			<p class="m-0 text-secondary">{{ formatMessage(messages.description) }}</p>
+			<p class="m-0 text-sm text-secondary">{{ formatMessage(messages.description) }}</p>
 		</div>
 
 		<div class="flex flex-col gap-3">
@@ -229,7 +229,7 @@ function saveCacheLimit() {
 				<template v-for="category in categories" :key="category.id">
 					<div
 						v-if="category.bytes > 0"
-						class="h-full min-w-0 bg-gradient-to-b from-white/10 to-black/10 motion-safe:transition-[flex-grow] motion-safe:duration-300"
+						class="h-full min-w-0 motion-safe:transition-[flex-grow] motion-safe:duration-300"
 						:class="category.color"
 						:style="{ flexGrow: category.bytes, flexBasis: '0%' }"
 					/>
@@ -279,10 +279,10 @@ function saveCacheLimit() {
 
 		<div class="flex flex-col gap-4 @lg:flex-row @lg:items-center">
 			<div class="flex min-w-0 flex-1 flex-col gap-1">
-				<h3 class="m-0 text-lg font-semibold text-contrast">
+				<h3 class="m-0 text-base font-medium text-contrast">
 					<label for="store-cache-limit">{{ formatMessage(messages.limit) }}</label>
 				</h3>
-				<p id="store-cache-limit-description" class="m-0">
+				<p id="store-cache-limit-description" class="m-0 text-sm text-secondary">
 					{{ formatMessage(messages.limitDescription) }}
 				</p>
 			</div>
@@ -302,6 +302,6 @@ function saveCacheLimit() {
 				</template>
 			</Input>
 		</div>
-		<hr class="m-0 w-full border-0 border-t border-solid border-surface-5" />
+		<hr class="m-0 w-full border-0 border-t border-solid border-surface-4" />
 	</section>
 </template>

@@ -49,7 +49,7 @@
 				</span>
 				<span
 					v-else-if="backup.automated"
-					class="inline-flex h-7 items-center rounded-full border border-solid border-blue bg-highlight-blue px-2.5 text-sm font-semibold text-blue"
+					class="inline-flex h-6 items-center rounded-md bg-highlight-blue px-2 text-xs font-semibold text-blue"
 				>
 					{{ formatMessage(messages.autoBadge) }}
 				</span>
@@ -76,7 +76,7 @@
 			</template>
 
 			<template #row-below="{ row: backup }">
-				<pre class="m-2 overflow-x-auto rounded-xl bg-surface-3 p-2 text-xs">{{ backup }}</pre>
+				<pre class="m-2 overflow-x-auto rounded bg-surface-3 p-2 text-xs">{{ backup }}</pre>
 			</template>
 
 			<template #empty-state>
@@ -90,7 +90,7 @@
 			<div
 				v-for="backup in rows"
 				:key="backup.id"
-				class="flex min-w-0 flex-col gap-3 rounded-2xl border border-solid border-surface-4 bg-surface-2 p-4"
+				class="flex min-w-0 flex-col gap-3 rounded-xl bg-surface-2 p-4"
 				:class="rowClass(backup)"
 			>
 				<div class="flex min-w-0 items-center gap-3">
@@ -164,14 +164,14 @@
 						</TeleportOverflowMenu>
 					</div>
 				</div>
-				<pre v-if="showDebugInfo" class="m-0 overflow-x-auto rounded-xl bg-surface-3 p-2 text-xs">{{
+				<pre v-if="showDebugInfo" class="m-0 overflow-x-auto rounded-lg bg-surface-3 p-2 text-xs">{{
 					backup
 				}}</pre>
 			</div>
 		</div>
 		<div
 			v-else
-			class="flex h-40 items-center justify-center rounded-2xl border border-solid border-surface-4 text-secondary @[44rem]:hidden"
+			class="flex h-40 items-center justify-center rounded-xl bg-surface-2 text-secondary @[44rem]:hidden"
 		>
 			{{ formatMessage(messages.noResults) }}
 		</div>

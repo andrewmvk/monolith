@@ -5318,17 +5318,11 @@
   "settings.display.theme.light": {
     "defaultMessage": "ライト"
   },
-  "settings.display.theme.oled": {
-    "defaultMessage": "OLED"
-  },
   "settings.display.theme.preferred-dark-theme": {
     "defaultMessage": "選択したダークテーマ"
   },
   "settings.display.theme.preferred-light-theme": {
     "defaultMessage": "選択したライトテーマ"
-  },
-  "settings.display.theme.retro": {
-    "defaultMessage": "レトロ"
   },
   "settings.display.theme.sync-across-devices": {
     "defaultMessage": "テーマをデバイス間で同期"

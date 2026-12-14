@@ -94,7 +94,7 @@ function toggle(side: ContentSide) {
 			v-for="side in sides"
 			:key="side"
 			aria-hidden="true"
-			class="flex h-8 animate-pulse items-center rounded-xl border border-solid border-transparent bg-surface-4 px-3 text-sm font-medium"
+			class="flex h-8 animate-pulse items-center rounded-lg border border-solid border-transparent bg-surface-4 px-3 text-sm font-medium"
 		>
 			<span class="invisible">{{ formatMessage(messages[side]) }}</span>
 		</span>
@@ -111,11 +111,11 @@ function toggle(side: ContentSide) {
 				class: 'max-w-80 !leading-snug',
 			}"
 			type="button"
-			class="flex h-8 items-center rounded-xl border border-solid px-3 text-sm font-medium transition-[background-color,border-color,color,opacity,transform] duration-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-shadow"
+			class="flex h-8 items-center rounded-lg px-3 text-sm font-medium transition-[background-color,color,opacity,transform] duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-shadow"
 			:class="[
 				isSelected(side)
-					? 'border-brand bg-brand-highlight text-brand'
-					: 'border-surface-5 bg-transparent text-primary hover:bg-surface-3',
+					? 'bg-brand-soft text-brand-soft-ink'
+					: 'bg-surface-3 text-primary hover:bg-surface-4',
 				isDisabled(side) ? 'cursor-not-allowed opacity-50' : 'cursor-pointer active:scale-[0.97]',
 			]"
 			:aria-pressed="isSelected(side)"

@@ -23,31 +23,42 @@ export function getContentItemDisplayName(item: ContentItem) {
 	return item.project?.title ?? item.embedded_metadata?.name ?? item.file_name
 }
 
-function compareByName(a: ContentItem, b: ContentItem) {
-	return (
-		getContentItemDisplayName(a)
-			.toLowerCase()
-			.localeCompare(getContentItemDisplayName(b).toLowerCase()) ||
-		a.file_name.localeCompare(b.file_name)
-	)
+const collator = new Intl.Collator()
+
+interface SortEntry {
+	item: ContentItem
+	name: string
+	added: string
 }
 
+function compareByName(a: SortEntry, b: SortEntry) {
+	return collator.compare(a.name, b.name) || collator.compare(a.item.file_name, b.item.file_name)
+}
+
+/**
+ * Sorting compares every pair of items many times, so the lowercase name is computed once per item
+ * instead of once per comparison, and one shared collator does the comparing.
+ */
 export function sortContentItems(items: ContentItem[], mode: ContentSortMode) {
-	const sorted = [...items]
+	const entries: SortEntry[] = items.map((item) => ({
+		item,
+		name: getContentItemDisplayName(item).toLowerCase(),
+		added: item.date_added ?? '',
+	}))
 	switch (mode) {
 		case 'alphabetical-desc':
-			return sorted.sort((a, b) => compareByName(b, a))
+			entries.sort((a, b) => compareByName(b, a))
+			break
 		case 'date-added-newest':
-			return sorted.sort(
-				(a, b) => (b.date_added ?? '').localeCompare(a.date_added ?? '') || compareByName(a, b),
-			)
+			entries.sort((a, b) => collator.compare(b.added, a.added) || compareByName(a, b))
+			break
 		case 'date-added-oldest':
-			return sorted.sort(
-				(a, b) => (a.date_added ?? '').localeCompare(b.date_added ?? '') || compareByName(a, b),
-			)
+			entries.sort((a, b) => collator.compare(a.added, b.added) || compareByName(a, b))
+			break
 		default:
-			return sorted.sort(compareByName)
+			entries.sort(compareByName)
 	}
+	return entries.map((entry) => entry.item)
 }
 
 /**

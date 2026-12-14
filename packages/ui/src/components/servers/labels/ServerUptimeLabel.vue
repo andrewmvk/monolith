@@ -8,7 +8,7 @@
 		<Separator v-if="!noSeparator" />
 
 		<div class="flex gap-1.5">
-			<time class="truncate text-sm font-medium" :aria-label="verboseUptime">
+			<time class="truncate text-sm font-medium tabular-nums" :aria-label="verboseUptime">
 				{{ formattedUptime }}
 			</time>
 		</div>

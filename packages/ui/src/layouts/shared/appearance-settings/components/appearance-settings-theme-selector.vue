@@ -30,14 +30,6 @@ const themeLabels = defineMessages({
 		id: 'settings.display.theme.dark',
 		defaultMessage: 'Dark',
 	},
-	oled: {
-		id: 'settings.display.theme.oled',
-		defaultMessage: 'OLED',
-	},
-	retro: {
-		id: 'settings.display.theme.retro',
-		defaultMessage: 'Retro',
-	},
 })
 
 const themeTooltips = defineMessages({
@@ -74,7 +66,7 @@ function getPreviewClass(option: T): string {
 			@click="emit('update:modelValue', option)"
 		>
 			<div class="preview" :class="getPreviewClass(option)" aria-hidden="true">
-				<div class="example-card rounded-lg border border-solid border-surface-4 bg-surface-3">
+				<div class="example-card rounded-lg bg-surface-3">
 					<div class="example-icon"></div>
 					<div class="example-text-1"></div>
 					<div class="example-text-2"></div>
@@ -119,14 +111,6 @@ function getPreviewClass(option: T): string {
 		&.dark-mode {
 			@extend .dark-mode;
 		}
-
-		&.oled-mode {
-			@extend .oled-mode;
-		}
-
-		&.retro-mode {
-			@extend .retro-mode;
-		}
 	}
 
 	.preview .example-card {
@@ -143,14 +127,14 @@ function getPreviewClass(option: T): string {
 			width: 2rem;
 			height: 2rem;
 			background-color: var(--color-button-bg);
-			border-radius: var(--radius-sm);
+			border-radius: var(--radius-xs);
 			outline: 2px solid transparent;
 		}
 
 		.example-text-1,
 		.example-text-2 {
 			height: 0.5rem;
-			border-radius: var(--radius-sm);
+			border-radius: var(--radius-xs);
 			outline: 2px solid transparent;
 		}
 

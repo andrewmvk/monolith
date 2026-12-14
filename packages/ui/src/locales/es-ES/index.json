@@ -5657,17 +5657,11 @@
   "settings.display.theme.light": {
     "defaultMessage": "Luz"
   },
-  "settings.display.theme.oled": {
-    "defaultMessage": "OLED"
-  },
   "settings.display.theme.preferred-dark-theme": {
     "defaultMessage": "Tema oscuro preferido"
   },
   "settings.display.theme.preferred-light-theme": {
     "defaultMessage": "Tema claro preferido"
-  },
-  "settings.display.theme.retro": {
-    "defaultMessage": "Retro"
   },
   "settings.display.theme.sync-across-devices": {
     "defaultMessage": "Sincronizar tema entre dispositivos"

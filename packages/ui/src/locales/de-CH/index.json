@@ -6446,17 +6446,11 @@
   "settings.display.theme.light": {
     "defaultMessage": "Hell"
   },
-  "settings.display.theme.oled": {
-    "defaultMessage": "OLED"
-  },
   "settings.display.theme.preferred-dark-theme": {
     "defaultMessage": "Bevorzugtes dunkles Design"
   },
   "settings.display.theme.preferred-light-theme": {
     "defaultMessage": "Bevorzugtes helles Design"
-  },
-  "settings.display.theme.retro": {
-    "defaultMessage": "Retro"
   },
   "settings.display.theme.sync-across-devices": {
     "defaultMessage": "Farbschema auf allen Geräten synchronisieren"

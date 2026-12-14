@@ -9,13 +9,13 @@
 			:class="[
 				triggerType
 					? 'overflow-hidden text-left'
-					: 'relative flex items-center overflow-hidden rounded-xl bg-surface-4 px-4 py-1 text-left transition-all duration-200',
+					: 'relative flex items-center overflow-hidden rounded-lg bg-surface-control px-3 py-1 text-left transition-[background-color,box-shadow] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-shadow',
 				fitContent ? 'w-auto max-w-full' : 'w-full',
 				triggerClass,
 				{
 					'z-[9999]': isOpen,
 					'cursor-not-allowed opacity-50': disabled && !triggerType,
-					'cursor-pointer hover:brightness-125 active:brightness-125': !disabled && !triggerType,
+					'cursor-pointer hover:bg-surface-control-hover': !disabled && !triggerType,
 				},
 			]"
 			:aria-expanded="isOpen"
@@ -43,7 +43,7 @@
 					<span
 						v-for="tag in visibleTags"
 						:key="String(tag.value)"
-						class="inline-flex items-center gap-1 rounded-full border border-solid border-surface-5 bg-surface-4 px-2 py-1 text-sm font-medium transition-all hover:brightness-[115%]"
+						class="inline-flex items-center gap-1 rounded-md bg-surface-5 px-2 py-1 text-sm font-medium transition-all hover:brightness-[115%]"
 						:class="triggerType ? 'text-inherit' : 'text-primary'"
 						@click.stop="removeTag(tag.value)"
 					>
@@ -57,7 +57,7 @@
 						@open="popperOverflowTags = [...overflowTags]"
 					>
 						<span
-							class="inline-flex cursor-default select-none items-center rounded-full border border-solid border-surface-5 bg-surface-4 px-2 py-1 text-sm font-medium text-secondary"
+							class="inline-flex cursor-default select-none items-center rounded-md bg-surface-5 px-2 py-1 text-sm font-medium text-secondary"
 							@click.stop
 						>
 							+{{ overflowCount }}
@@ -67,7 +67,7 @@
 								<span
 									v-for="tag in overflowTags"
 									:key="String(tag.value)"
-									class="inline-flex cursor-pointer items-center gap-1 rounded-full border border-solid border-surface-5 bg-surface-4 px-2.5 py-1 text-sm font-medium text-primary hover:brightness-[115%]"
+									class="inline-flex cursor-pointer items-center gap-1 rounded-md bg-surface-5 px-2.5 py-1 text-sm font-medium text-primary hover:brightness-[115%]"
 									@click.stop="removeTag(tag.value)"
 								>
 									{{ tag.label }}
@@ -111,10 +111,7 @@
 				<div
 					v-if="isOpen"
 					ref="dropdownRef"
-					class="fixed z-[9999] flex flex-col overflow-hidden rounded-[14px] bg-surface-4 border border-solid border-surface-5"
-					:class="[
-						openDirection === 'up' ? 'shadow-[0_-25px_50px_-12px_rgb(0,0,0,0.25)]' : 'shadow-2xl',
-					]"
+					class="fixed z-[9999] flex flex-col overflow-hidden rounded-xl border border-solid border-surface-4 bg-surface-3 shadow-[var(--shadow-floating)]"
 					:style="dropdownStyle"
 					role="listbox"
 					aria-multiselectable="true"
@@ -125,13 +122,12 @@
 					<div class="empty:hidden">
 						<div
 							v-if="searchable"
-							class="px-0 border-0 border-solid border-b border-b-surface-5 flex"
+							class="px-0 border-0 border-solid border-b border-b-surface-4 flex"
 						>
-							<Input
+							<SearchInput
 								ref="searchInputRef"
 								v-model="searchQuery"
-								:icon="SearchIcon"
-								type="text"
+								appearance="raised"
 								:placeholder="searchPlaceholder"
 								wrapper-class="grow m-2"
 								@input="handleSearchInput"
@@ -154,12 +150,12 @@
 
 						<div
 							v-if="hasFilteredOptions || shouldShowSelectAll"
-							class="flex flex-col bg-surface-4 border-0 border-solid border-b border-b-surface-5 empty:hidden"
+							class="flex flex-col border-0 border-solid border-b border-b-surface-4 empty:hidden p-1"
 						>
-							<div v-if="shouldShowSelectAll" class="sticky top-0 z-10 bg-surface-4">
+							<div v-if="shouldShowSelectAll" class="sticky top-0 z-10 bg-surface-3">
 								<span
-									class="flex w-full items-center gap-2.5 cursor-pointer px-4 py-3 text-left transition-all duration-150 text-contrast hover:brightness-[115%]"
-									:class="{ 'brightness-[115%]': focusedIndex === -2 }"
+									class="flex w-full items-center gap-2.5 cursor-pointer rounded-lg px-3 py-2 text-left transition-colors duration-150 text-contrast hover:bg-surface-4"
+									:class="{ 'bg-surface-4': focusedIndex === -2 }"
 									data-option-index="-2"
 									:data-focused="focusedIndex === -2"
 									role="option"
@@ -170,23 +166,23 @@
 								>
 									<span
 										v-if="checkboxPosition === 'left'"
-										class="w-5 h-5 rounded-md flex items-center justify-center border-[1px] border-solid shrink-0 checkbox-shadow"
+										class="w-5 h-5 rounded flex items-center justify-center border border-solid shrink-0"
 										:class="[
 											isAllSelected
-												? 'bg-brand border-button-border text-brand-inverted'
-												: 'bg-surface-2 border-surface-5',
+												? 'bg-brand border-transparent text-brand-ink'
+												: 'bg-surface-4 border-surface-5 [.dark-mode_&]:border-transparent [.dark-mode_&]:bg-surface-5',
 											isIndeterminate ? 'text-primary' : '',
 										]"
 									>
 										<MinusIcon v-if="isIndeterminate" aria-hidden="true" stroke-width="3" />
 										<CheckIcon v-else-if="isAllSelected" aria-hidden="true" stroke-width="3" />
 									</span>
-									<span class="min-w-0 flex-1 font-semibold leading-tight text-primary">
+									<span class="min-w-0 flex-1 font-medium leading-tight text-primary">
 										{{ selectAllLabel }}
 									</span>
 									<span
 										v-if="checkboxPosition === 'right'"
-										class="flex items-center justify-center shrink-0 text-brand"
+										class="flex items-center justify-center shrink-0 text-brand-strong"
 									>
 										<MinusIcon v-if="isIndeterminate" aria-hidden="true" class="size-5" />
 										<CheckIcon v-else-if="isAllSelected" aria-hidden="true" class="size-5" />
@@ -195,7 +191,7 @@
 							</div>
 						</div>
 
-						<div v-if="$slots.top" class="border-0 border-b border-solid border-b-surface-5">
+						<div v-if="$slots.top" class="border-0 border-b border-solid border-b-surface-4">
 							<slot
 								name="top"
 								:model-value="modelValue"
@@ -208,7 +204,7 @@
 						<div
 							v-if="shouldShowSelectionActions && hasFilteredOptions"
 							ref="selectionActionsRef"
-							class="flex items-center justify-between gap-3 border-0 border-b border-solid border-b-surface-5 bg-surface-4 px-4 py-2.5 text-sm"
+							class="flex items-center justify-between gap-3 border-0 border-b border-solid border-b-surface-4 px-4 py-2.5 text-sm"
 						>
 							<span class="font-semibold text-secondary">{{ selectionActionsLabel }}</span>
 							<button
@@ -232,7 +228,7 @@
 					<div
 						v-if="hasFilteredOptions"
 						ref="optionsScrollbarRef"
-						class="multi-select-options-scrollbar bg-surface-4"
+						class="multi-select-options-scrollbar py-1"
 						data-overlayscrollbars-initialize
 					>
 						<div
@@ -251,13 +247,13 @@
 									:key="getItemKey(item, index)"
 								>
 									<div
-										class="group/option-container focus-visible:outline-none"
+										class="group/option-container px-1 focus-visible:outline-none"
 										:class="shouldVirtualizeOptions ? 'absolute left-0 right-0' : undefined"
 										:style="getOptionWrapperStyle(index)"
 									>
 										<div
 											v-if="isSectionHeader(item)"
-											class="flex items-center justify-between gap-3 text-sm font-semibold text-secondary border-t border-surface-5 border-solid border-0 group-first/option-container:border-t-0"
+											class="flex items-center justify-between gap-3 text-sm font-semibold text-secondary border-t border-surface-4 border-solid border-0 group-first/option-container:border-t-0"
 											:class="[
 												item.class,
 												shouldVirtualizeOptions ? 'h-10 px-4' : 'h-10 px-4 pb-1 pt-2',
@@ -286,12 +282,14 @@
 											:aria-disabled="item.disabled || undefined"
 											:data-option-index="index"
 											:data-focused="focusedIndex === index"
-											class="flex w-full cursor-pointer items-center gap-2.5 px-4 py-3 outline-none focus-visible:outline-none text-left text-contrast transition-all duration-150 bg-surface-4 hover:brightness-[115%] focus-visible:brightness-[115%]"
+											class="flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 outline-none focus-visible:outline-none text-left text-contrast transition-colors duration-150 hover:bg-surface-4 focus-visible:bg-surface-4"
 											:class="[
 												item.class,
 												shouldVirtualizeOptions ? 'h-12' : undefined,
 												{
-													'brightness-[115%]': item.selected,
+													'bg-brand-soft hover:bg-brand-soft focus-visible:bg-brand-soft':
+														item.selected,
+													'bg-surface-4': !item.selected && focusedIndex === index,
 													'pointer-events-none cursor-not-allowed opacity-50': item.disabled,
 												},
 											]"
@@ -301,11 +299,11 @@
 										>
 											<span
 												v-if="checkboxPosition === 'left'"
-												class="checkbox-shadow flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-[1px] border-solid"
+												class="flex h-5 w-5 shrink-0 items-center justify-center rounded border border-solid"
 												:class="
 													item.selected
-														? 'border-button-border bg-brand text-brand-inverted'
-														: 'border-surface-5 bg-surface-2'
+														? 'border-transparent bg-brand text-brand-ink'
+														: 'border-surface-5 bg-surface-4 [.dark-mode_&]:border-transparent [.dark-mode_&]:bg-surface-5'
 												"
 											>
 												<CheckIcon v-if="item.selected" aria-hidden="true" stroke-width="3" />
@@ -325,8 +323,8 @@
 																class="h-5 w-5 shrink-0"
 															/>
 															<span
-																class="min-w-0 truncate font-semibold leading-tight"
-																:class="item.selected ? 'text-contrast' : 'text-primary'"
+																class="min-w-0 truncate font-medium leading-tight"
+																:class="item.selected ? 'text-brand-soft-ink' : 'text-primary'"
 															>
 																{{ item.label }}
 															</span>
@@ -342,7 +340,7 @@
 											</slot>
 											<span
 												v-if="checkboxPosition === 'right'"
-												class="flex shrink-0 items-center justify-center text-brand"
+												class="flex shrink-0 items-center justify-center text-brand-strong"
 											>
 												<CheckIcon v-if="item.selected" aria-hidden="true" class="size-5" />
 											</span>
@@ -355,7 +353,7 @@
 					<template v-else>
 						<div
 							v-if="shouldShowSelectionActions"
-							class="flex items-center justify-between gap-3 border-0 border-b border-solid border-b-surface-5 px-4 py-2.5 text-sm"
+							class="flex items-center justify-between gap-3 border-0 border-b border-solid border-b-surface-4 px-4 py-2.5 text-sm"
 						>
 							<span class="font-semibold text-secondary">{{ selectionActionsLabel }}</span>
 							<button
@@ -399,7 +397,7 @@
 <script setup lang="ts" generic="T">
 import 'overlayscrollbars/overlayscrollbars.css'
 
-import { CheckIcon, ChevronLeftIcon, MinusIcon, SearchIcon, XIcon } from '@modrinth/assets'
+import { CheckIcon, ChevronLeftIcon, MinusIcon, XIcon } from '@modrinth/assets'
 import { onClickOutside } from '@vueuse/core'
 import Fuse from 'fuse.js'
 import { OverlayScrollbars, type PartialOptions } from 'overlayscrollbars'
@@ -425,7 +423,7 @@ import type {
 	ButtonSize,
 	ButtonType,
 } from './buttons/types'
-import Input from './inputs/Input.vue'
+import SearchInput from './inputs/SearchInput.vue'
 
 export interface MultiSelectOption<T> {
 	value: T
@@ -597,7 +595,7 @@ const teleportTarget = computed(
 const optionsScrollbarRef = ref<HTMLElement>()
 const optionsContainerRef = ref<HTMLElement>()
 const selectionActionsRef = ref<HTMLElement>()
-const searchInputRef = ref<InstanceType<typeof Input>>()
+const searchInputRef = ref<InstanceType<typeof SearchInput>>()
 const rafId = ref<number | null>(null)
 const tagsContainerRef = ref<HTMLElement>()
 const optionsOverlayScrollbars = ref<OverlayScrollbarsInstance | null>(null)
@@ -1529,10 +1527,6 @@ watch(
 </script>
 
 <style scoped>
-.checkbox-shadow {
-	box-shadow: 1px 1px 2px 0 rgba(0, 0, 0, 0.08);
-}
-
 .multi-select-options-scrollbar :deep(.os-theme-modrinth) {
 	--os-size: 8px;
 	--os-padding-perpendicular: 0px;

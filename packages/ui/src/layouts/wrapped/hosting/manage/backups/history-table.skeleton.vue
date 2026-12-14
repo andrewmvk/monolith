@@ -19,7 +19,7 @@ const columns = useBackupHistoryColumns(false)
 			class="hidden @[44rem]:block"
 		/>
 		<div class="flex flex-col gap-2 @[44rem]:hidden">
-			<Skeleton v-for="n in rows" :key="n" class="h-20 w-full !rounded-2xl" />
+			<Skeleton v-for="n in rows" :key="n" class="h-20 w-full !rounded-xl" />
 		</div>
 	</div>
 </template>

@@ -11,7 +11,7 @@
 				:aria-valuenow="percent"
 				aria-valuemin="0"
 				aria-valuemax="100"
-				class="h-2.5 w-full overflow-hidden rounded-full bg-surface-2"
+				class="h-2.5 w-full overflow-hidden rounded-full bg-surface-4"
 			>
 				<div
 					class="h-full rounded-full bg-brand transition-[width] duration-200 ease-in-out"

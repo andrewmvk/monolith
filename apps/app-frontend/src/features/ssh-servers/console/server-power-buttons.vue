@@ -9,7 +9,7 @@
 		</Button>
 	</template>
 	<template v-else-if="busy === 'restart'">
-		<Button type="colored" color="orange" size="xl" disabled>
+		<Button size="xl" disabled>
 			<SpinnerIcon class="animate-spin" aria-hidden="true" />
 			{{ formatMessage(powerMessages.restarting) }}
 		</Button>
@@ -19,20 +19,14 @@
 			<PlayIcon aria-hidden="true" />
 			{{ formatMessage(messages.start) }}
 		</Button>
-		<Button
-			v-if="canRestart"
-			type="colored"
-			color="orange"
-			size="xl"
-			@click="askConfirmation('restart')"
-		>
+		<Button v-if="canRestart" size="xl" @click="askConfirmation('restart')">
 			<UpdatedIcon aria-hidden="true" />
 			{{ formatMessage(messages.restart) }}
 		</Button>
 		<Button
 			v-if="canStop || busy === 'stop'"
 			v-tooltip="formatMessage(commandsAvailable ? messages.stopTooltip : messages.stopRconTooltip)"
-			type="colored"
+			type="colored-text"
 			color="red"
 			size="xl"
 			class="group"

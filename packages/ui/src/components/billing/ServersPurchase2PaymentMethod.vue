@@ -30,7 +30,7 @@ const messages = defineMessages({
 </script>
 
 <template>
-	<h2 class="mt-0 mb-1 text-xl font-bold text-contrast">
+	<h2 class="mt-0 mb-1 font-display text-xl font-semibold text-contrast">
 		{{ formatMessage(messages.prompt) }}
 	</h2>
 	<p class="mt-0 mb-4 text-secondary">

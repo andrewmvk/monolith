@@ -9,12 +9,12 @@
 		:on-hide="closeNewGroupModal"
 	>
 		<template #title>
-			<span class="text-2xl font-semibold text-contrast">
+			<span class="font-display text-2xl font-semibold text-contrast">
 				{{ formatMessage(messages.createGroup) }}
 			</span>
 		</template>
 
-		<div class="flex flex-col gap-2.5 p-6">
+		<div class="flex flex-col gap-3 p-6">
 			<label for="new-group-name" class="font-semibold text-contrast">
 				{{ formatMessage(messages.groupName) }}
 			</label>
@@ -28,13 +28,12 @@
 			/>
 		</div>
 
-		<div class="h-px bg-divider" />
+		<div class="h-px bg-surface-4" />
 
 		<div class="flex h-[400px] flex-col gap-3 overflow-y-auto bg-surface-2 py-4">
 			<div class="px-6">
-				<Input
+				<SearchInput
 					v-model="newGroupSearch"
-					:icon="SearchIcon"
 					:placeholder="formatMessage(messages.searchInstance)"
 					class="w-full"
 				/>
@@ -50,10 +49,10 @@
 				<div
 					v-for="instance in newGroupInstances"
 					:key="instance.id"
-					class="flex items-center justify-between gap-4 px-6 py-1.5 hover:bg-surface-3"
+					class="flex items-center justify-between gap-4 px-6 py-2 hover:bg-surface-3"
 					:class="{ 'opacity-60': selectedNewGroupInstanceIds.has(instance.id) }"
 				>
-					<div class="flex min-w-0 items-center gap-2.5">
+					<div class="flex min-w-0 items-center gap-3">
 						<Avatar
 							:src="getInstanceIconUrl(instance.icon_path)"
 							:tint-by="instance.id"
@@ -103,8 +102,17 @@
 </template>
 
 <script setup lang="ts">
-import { CheckIcon, PlusIcon, SearchIcon, SpinnerIcon, XIcon } from '@modrinth/assets'
-import { Avatar, Button, defineMessages, Input, NewModal, TagItem, useVIntl } from '@modrinth/ui'
+import { CheckIcon, PlusIcon, SpinnerIcon, XIcon } from '@modrinth/assets'
+import {
+	Avatar,
+	Button,
+	defineMessages,
+	Input,
+	NewModal,
+	SearchInput,
+	TagItem,
+	useVIntl,
+} from '@modrinth/ui'
 import { computed, ref, watch } from 'vue'
 
 import { useLibrary } from '@/components/ui/library/use-library'

@@ -112,7 +112,7 @@ const messages = defineMessages({
 		@on-close="emit('onClose')"
 	>
 		<template #title>
-			<h3 class="text-base text-primary font-medium m-0">
+			<h3 class="text-base text-contrast font-semibold m-0">
 				{{ formatMessage(messages.heading, { title: heading, count: friends.length }) }}
 			</h3>
 		</template>
@@ -121,7 +121,7 @@ const messages = defineMessages({
 				<div
 					v-for="friend in friends"
 					:key="friend.username"
-					class="group grid items-center grid-cols-[1fr_auto] gap-2 hover:bg-button-bg transition-colors rounded-full mr-1 select-none"
+					class="group grid items-center grid-cols-[1fr_auto] gap-2 hover:bg-surface-3 transition-colors rounded-lg mr-1 select-none"
 					@contextmenu.prevent.stop="
 						(event) => friendOptions?.open(event, createContextMenuOptions(friend))
 					"

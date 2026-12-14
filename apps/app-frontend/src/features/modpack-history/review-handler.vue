@@ -16,7 +16,7 @@
 					<span class="min-w-0 truncate font-semibold text-contrast">{{ packName }}</span>
 					<template v-if="versionChange">
 						<BulletDivider />
-						<span class="shrink-0">{{ versionChange }}</span>
+						<span class="shrink-0 font-mono tabular-nums">{{ versionChange }}</span>
 					</template>
 				</div>
 				<p class="m-0 text-sm text-secondary">{{ formatMessage(messages.intro) }}</p>
@@ -32,7 +32,7 @@
 						:body="warning.text"
 					/>
 				</div>
-				<div v-if="groups.length > 0" class="@container flex flex-col gap-3 px-6">
+				<div v-if="groups.length > 0" class="@container flex flex-col gap-4 px-6">
 					<ChangeGroupCard
 						v-for="group in groups"
 						:key="group.id"

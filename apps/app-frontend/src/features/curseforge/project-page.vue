@@ -24,7 +24,7 @@
 
 		<div
 			v-if="installContext"
-			class="sticky top-0 z-20 -mx-6 -mt-6 rounded-tl-[--radius-xl] border-0 border-b border-solid bg-surface-1 px-6 py-4 border-surface-5"
+			class="sticky top-0 z-20 -mx-6 -mt-6 rounded-tl-[--radius-xl] border-0 border-b border-solid border-surface-4 bg-surface-1 px-6 py-4"
 		>
 			<BrowseInstallHeader :install-context="headerInstallContext" />
 		</div>

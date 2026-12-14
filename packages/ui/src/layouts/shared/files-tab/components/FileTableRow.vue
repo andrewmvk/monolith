@@ -43,7 +43,7 @@
 			/>
 			<div v-else class="pointer-events-none flex flex-col truncate">
 				<span
-					class="pointer-events-none truncate group-hover:text-contrast group-focus:text-contrast"
+					class="pointer-events-none truncate font-mono text-sm group-hover:text-contrast group-focus:text-contrast"
 				>
 					{{ name }}
 				</span>
@@ -56,19 +56,19 @@
 			</div>
 		</div>
 		<span
-			class="hidden min-w-[100px] flex-[0.5_1_0%] text-nowrap text-sm text-secondary @[640px]:block"
+			class="hidden min-w-[100px] flex-[0.5_1_0%] text-nowrap text-sm tabular-nums text-secondary @[640px]:block"
 		>
 			{{ isNew ? '' : formattedSize }}
 		</span>
 		<span
 			v-if="!hideDates"
-			class="hidden min-w-[160px] flex-[0.6_1_0%] @[900px]:ml-8 text-nowrap text-sm text-secondary @[900px]:block"
+			class="hidden min-w-[160px] flex-[0.6_1_0%] @[900px]:ml-8 text-nowrap text-sm tabular-nums text-secondary @[900px]:block"
 		>
 			{{ isNew ? '' : formattedCreationDate }}
 		</span>
 		<span
 			v-if="!hideDates"
-			class="hidden min-w-[160px] flex-[0.6_1_0%] @[900px]:ml-8 text-nowrap text-sm text-secondary @[500px]:block"
+			class="hidden min-w-[160px] flex-[0.6_1_0%] @[900px]:ml-8 text-nowrap text-sm tabular-nums text-secondary @[500px]:block"
 		>
 			{{ isNew ? '' : formattedModifiedDate }}
 		</span>
@@ -219,7 +219,7 @@ const formatBytes = useFormatBytes()
 const containerClasses = computed(() => {
 	const dropTarget = isDropTarget.value
 	return [
-		'group m-0 flex w-full items-center justify-between gap-4 overflow-hidden border-0 border-t border-solid border-surface-4 pl-3 pr-4 py-3 focus:!outline-none',
+		'group m-0 flex w-full items-center justify-between gap-4 overflow-hidden pl-3 pr-4 py-3 focus:!outline-none',
 		dropTarget
 			? '!bg-brand-highlight'
 			: props.editing || props.selected
@@ -227,7 +227,6 @@ const containerClasses = computed(() => {
 				: props.index % 2 === 0
 					? 'bg-surface-2'
 					: 'bg-surface-1.5',
-		props.isLast ? 'rounded-b-[20px]' : '',
 		props.editing
 			? 'cursor-default'
 			: isEditableFile.value || props.type === 'directory'

@@ -1,7 +1,7 @@
 <template>
 	<NewModal ref="modal" :on-hide="handleModalHide">
 		<template #title>
-			<span class="text-lg font-extrabold text-contrast">
+			<span class="font-display text-lg font-semibold text-contrast">
 				{{ formatMessage(mode === 'edit' ? messages.editSkinTitle : messages.addSkinTitle) }}
 			</span>
 		</template>
@@ -50,24 +50,10 @@
 				<section>
 					<h2 class="text-base font-semibold mb-2">{{ formatMessage(messages.capeSection) }}</h2>
 					<div class="relative w-fit max-w-full">
-						<Transition
-							enter-active-class="transition-all duration-200 ease-out"
-							enter-from-class="opacity-0 max-h-0"
-							enter-to-class="opacity-100 max-h-6"
-							leave-active-class="transition-all duration-200 ease-in"
-							leave-from-class="opacity-100 max-h-6"
-							leave-to-class="opacity-0 max-h-0"
-						>
-							<div
-								v-if="showCapeTopFade"
-								class="pointer-events-none absolute left-0 right-0 top-0 z-10 h-6 bg-gradient-to-b from-bg-raised to-transparent"
-							/>
-						</Transition>
-
 						<div
 							ref="capeListRef"
-							class="grid grid-cols-[repeat(4,max-content)] auto-rows-max gap-2 overflow-y-auto pr-1"
-							:style="{ maxHeight: capeListMaxHeight }"
+							class="scroll-mask-y grid grid-cols-[repeat(4,max-content)] auto-rows-max gap-2 overflow-y-auto pr-1"
+							:style="[{ maxHeight: capeListMaxHeight }, capeMaskStyle]"
 							@scroll="checkCapeScrollState"
 						>
 							<CapeLikeTextButton
@@ -89,20 +75,6 @@
 								@select="selectCape(cape)"
 							/>
 						</div>
-
-						<Transition
-							enter-active-class="transition-all duration-200 ease-out"
-							enter-from-class="opacity-0 max-h-0"
-							enter-to-class="opacity-100 max-h-6"
-							leave-active-class="transition-all duration-200 ease-in"
-							leave-from-class="opacity-100 max-h-6"
-							leave-to-class="opacity-0 max-h-0"
-						>
-							<div
-								v-if="showCapeBottomFade"
-								class="pointer-events-none absolute bottom-0 left-0 right-0 z-10 h-6 bg-gradient-to-t from-bg-raised to-transparent"
-							/>
-						</Transition>
 					</div>
 				</section>
 			</div>
@@ -253,8 +225,7 @@ const props = defineProps<{ capes?: Cape[]; demo?: boolean }>()
 const selectedCapeTexture = computed(() => selectedCape.value?.texture)
 const canEditTextureAndModel = computed(() => currentSkin.value?.source !== 'default')
 const {
-	showTopFade: showCapeTopFade,
-	showBottomFade: showCapeBottomFade,
+	maskStyle: capeMaskStyle,
 	checkScrollState: checkCapeScrollState,
 	forceCheck: forceCapeScrollCheck,
 } = useScrollIndicator(capeListRef)

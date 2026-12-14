@@ -13,7 +13,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { IconButton } from '#ui/components/base/buttons'
 
 import { injectI18nDebug } from '../../composables/i18n-debug'
-import Input from './inputs/Input.vue'
+import SearchInput from './inputs/SearchInput.vue'
 
 const debugContext = injectI18nDebug()
 
@@ -60,7 +60,10 @@ function highlightMatch(text: string, query: string): string {
 	const escaped = escapeHtml(text)
 	const q = escapeHtml(query)
 	const regex = new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi')
-	return escaped.replace(regex, '<mark class="bg-brand/20 text-brand rounded-sm px-0.5">$1</mark>')
+	return escaped.replace(
+		regex,
+		'<mark class="bg-brand/20 text-brand-strong rounded-sm px-0.5">$1</mark>',
+	)
 }
 
 function escapeHtml(str: string): string {
@@ -280,7 +283,7 @@ const listMaxHeight = computed(() => `${panelHeight.value - 120}px`)
 					<!-- Title group -->
 					<div class="flex items-center gap-2">
 						<div class="flex h-6 w-6 items-center justify-center rounded-md bg-brand/10">
-							<ScanEyeIcon class="h-3.5 w-3.5 text-brand" />
+							<ScanEyeIcon class="h-3.5 w-3.5 text-brand-strong" />
 						</div>
 						<span class="text-[13px] font-semibold tracking-tight text-primary">
 							i18n Inspector
@@ -346,12 +349,10 @@ const listMaxHeight = computed(() => `${panelHeight.value - 120}px`)
 					<div v-if="!minimized" class="flex flex-col overflow-hidden w-full">
 						<!-- Search -->
 						<div class="px-3 py-2.5 !w-full">
-							<Input
+							<SearchInput
 								ref="searchInputRef"
 								v-model="searchQuery"
 								placeholder="Search keys or values..."
-								clearable
-								:icon="SearchIcon"
 								size="small"
 								wrapper-class="w-full"
 							/>
@@ -451,7 +452,7 @@ const listMaxHeight = computed(() => `${panelHeight.value - 120}px`)
 								v-if="filteredEntries.length === 0"
 								class="flex flex-col items-center justify-center px-4 py-10"
 							>
-								<div class="flex h-10 w-10 items-center justify-center rounded-xl bg-surface-5/40">
+								<div class="flex h-10 w-10 items-center justify-center rounded-lg bg-surface-5/40">
 									<SearchIcon class="h-4 w-4 text-secondary/60" />
 								</div>
 								<p class="mt-3 text-[13px] font-medium text-primary">

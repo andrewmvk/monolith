@@ -24,7 +24,6 @@ import { computed, ref } from 'vue'
 import { ChatIcon } from '@/assets/icons'
 import ModalWrapper from '@/components/ui/modal/ModalWrapper.vue'
 import { handleSevereError } from '@/composables/use-error.js'
-import { trackEvent } from '@/helpers/analytics'
 import { login as login_flow, set_default_user } from '@/helpers/auth.js'
 import { install_existing_instance } from '@/helpers/install'
 import { cancel_directory_change } from '@/helpers/settings.ts'
@@ -85,7 +84,7 @@ defineExpose({
 			supportLink.value = 'https://support.modrinth.com'
 			metadata.value.instanceId = context.instanceId
 		} else if (source === 'state_init') {
-			title.value = 'Error initializing Modrinth App'
+			title.value = 'Error initializing monolith'
 			errorType.value = 'state_init'
 			supportLink.value = 'https://support.modrinth.com'
 		} else {
@@ -110,7 +109,6 @@ async function loginMinecraft() {
 			await set_default_user(loggedIn.profile.id).catch(handleError)
 		}
 
-		await trackEvent('AccountLogIn', { source: 'ErrorModal' })
 		loadingMinecraft.value = false
 		errorModal.value.hide()
 	} catch (err) {
@@ -177,9 +175,9 @@ async function copyToClipboard(text) {
 					<template v-if="metadata.network">
 						<h3>Network issues</h3>
 						<p>
-							It looks like there were issues with the Modrinth App connecting to Microsoft's
-							servers. This is often the result of a poor connection, so we recommend trying again
-							to see if it works. If issues continue to persist, follow the steps in
+							It looks like there were issues with monolith connecting to Microsoft's servers. This
+							is often the result of a poor connection, so we recommend trying again to see if it
+							works. If issues continue to persist, follow the steps in
 							<a
 								href="https://support.modrinth.com/en/articles/9038231-minecraft-sign-in-issues#h_e71a5f805f"
 							>
@@ -191,9 +189,9 @@ async function copyToClipboard(text) {
 					<template v-else-if="metadata.hostsFile">
 						<h3>Network issues</h3>
 						<p>
-							The Modrinth App tried to connect to Microsoft / Xbox / Minecraft services, but the
-							remote server rejected the connection. This may indicate that these services are
-							blocked by the hosts file. Please visit
+							monolith tried to connect to Microsoft / Xbox / Minecraft services, but the remote
+							server rejected the connection. This may indicate that these services are blocked by
+							the hosts file. Please visit
 							<a
 								href="https://support.modrinth.com/en/articles/9038231-minecraft-sign-in-issues#h_d694a29256"
 							>
@@ -230,9 +228,8 @@ async function copyToClipboard(text) {
 					<template v-if="metadata.readOnly">
 						<h3>Change directory permissions</h3>
 						<p>
-							It looks like the Modrinth App is unable to write to the directory you selected.
-							Please adjust the permissions of the directory and try again or cancel the directory
-							change.
+							It looks like monolith is unable to write to the directory you selected. Please adjust
+							the permissions of the directory and try again or cancel the directory change.
 						</p>
 					</template>
 					<template v-else-if="metadata.notEnoughSpace">
@@ -244,8 +241,8 @@ async function copyToClipboard(text) {
 					</template>
 					<template v-else>
 						<p>
-							The Modrinth App is unable to migrate to the new directory you selected. Please
-							contact support for help or cancel the directory change.
+							monolith is unable to migrate to the new directory you selected. Please contact
+							support for help or cancel the directory change.
 						</p>
 					</template>
 
@@ -260,8 +257,8 @@ async function copyToClipboard(text) {
 				</template>
 				<template v-else-if="errorType === 'state_init'">
 					<p>
-						Modrinth App failed to load correctly. This may be because of a corrupted file, or
-						because the app is missing crucial files.
+						monolith failed to load correctly. This may be because of a corrupted file, or because
+						the app is missing crucial files.
 					</p>
 					<p>You may be able to fix it through one of the following ways:</p>
 					<ul>
@@ -270,7 +267,7 @@ async function copyToClipboard(text) {
 					</ul>
 				</template>
 				<template v-else-if="errorType === 'no_loader_version'">
-					<p>The Modrinth App failed to find the loader version for this instance.</p>
+					<p>monolith failed to find the loader version for this instance.</p>
 					<p>To resolve this, you need to repair the instance. Click the button below to do so.</p>
 					<div class="cta-button">
 						<button class="btn btn-primary" :disabled="loadingRepair" @click="repairInstance">
@@ -282,7 +279,7 @@ async function copyToClipboard(text) {
 					{{ debugInfo }}
 				</template>
 				<template v-if="hasDebugInfo">
-					<div class="w-full h-[1px] bg-surface-5 mb-3"></div>
+					<div class="w-full h-[1px] bg-surface-4 mb-3"></div>
 					<p>
 						If nothing is working and you need help, visit
 						<a :href="supportLink">our support page</a>
@@ -299,14 +296,14 @@ async function copyToClipboard(text) {
 			</div>
 			<template v-if="hasDebugInfo">
 				<div class="flex flex-col gap-2">
-					<div class="w-full h-[1px] bg-surface-5"></div>
+					<div class="w-full h-[1px] bg-surface-4"></div>
 
 					<div class="overflow-clip">
 						<button
 							class="flex items-center justify-between w-full bg-transparent border-0 py-4 cursor-pointer"
 							@click="errorCollapsed = !errorCollapsed"
 						>
-							<span class="flex items-center gap-2 text-contrast font-extrabold m-0">
+							<span class="flex items-center gap-2 text-contrast font-semibold m-0">
 								<WrenchIcon class="h-4 w-4" />
 								Debug information
 							</span>
@@ -317,7 +314,7 @@ async function copyToClipboard(text) {
 						</button>
 						<Collapsible :collapsed="errorCollapsed">
 							<div
-								class="p-3 bg-surface-2 rounded-2xl text-xs grid grid-cols-[1fr_auto] max-w-full items-start"
+								class="p-3 bg-surface-3 rounded-lg text-xs grid grid-cols-[1fr_auto] max-w-full items-start"
 							>
 								<div
 									class="m-0 p-0 rounded-none bg-transparent text-sm font-mono break-words overflow-auto"
@@ -351,8 +348,7 @@ async function copyToClipboard(text) {
 	--color-orange-bg: rgba(255, 163, 71, 0.2);
 }
 
-.dark-mode,
-.oled-mode {
+.dark-mode {
 	--color-orange-bg: rgba(224, 131, 37, 0.2);
 }
 </style>

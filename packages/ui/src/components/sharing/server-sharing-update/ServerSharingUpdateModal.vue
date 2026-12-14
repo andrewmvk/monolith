@@ -39,7 +39,7 @@ const props = defineProps<{
 	siteUrl: string
 	videoSrc: string
 	posterSrc: string
-	/** Overrides the default description for server owners, which is written for the Modrinth App. */
+	/** Overrides the default description for server owners, which is written for monolith. */
 	description?: string
 }>()
 
@@ -96,7 +96,7 @@ const messages = defineMessages({
 	purchaseDescription: {
 		id: 'servers.sharing-update.purchase-description',
 		defaultMessage:
-			'Get a server and share it directly with friends. When they accept in the Modrinth App, we’ll create an instance for them that is managed by your server.',
+			'Get a server and share it directly with friends. When they accept in monolith, we’ll create an instance for them that is managed by your server.',
 	},
 	blog: {
 		id: 'servers.sharing-update.blog',
@@ -227,10 +227,10 @@ defineExpose({ show, hide })
 		:aria-label="formatMessage(messages.title)"
 		:on-hide="onHide"
 		:disable-close="!!migrationUploadProgress"
-		class="!overflow-y-auto !rounded-[20px] !bg-surface-3"
+		class="!overflow-y-auto !rounded-2xl !bg-surface-2"
 	>
 		<div v-if="stage === 'intro'" class="w-[544px] max-w-full">
-			<div class="relative aspect-video overflow-hidden rounded-t-[19px] bg-black">
+			<div class="relative aspect-video overflow-hidden bg-black">
 				<video
 					ref="video"
 					:src="videoSrc"
@@ -280,12 +280,12 @@ defineExpose({ show, hide })
 						<Button
 							size="xl"
 							:loading="videoLoading"
-							class="!bg-[rgba(52,54,60,0.7)] !px-5 !font-semibold !text-white !shadow-[inset_0_0_0_1px_rgba(66,68,74,0.7)] [&>svg]:!text-[#b0bac5]"
+							class="!bg-surface-3 !px-6 !font-medium !text-contrast !shadow-none [&>svg]:!text-secondary"
 							@click="watchVideo"
 						>
 							<PlayIcon aria-hidden="true" />
 							{{ formatMessage(videoStarted ? messages.resume : messages.watch) }}
-							<span class="text-[#b0bac5]">{{ remainingTime }}</span>
+							<span class="tabular-nums text-secondary">{{ remainingTime }}</span>
 						</Button>
 					</div>
 				</Transition>
@@ -299,7 +299,7 @@ defineExpose({ show, hide })
 						v-if="videoPlaying"
 						size="sm"
 						:aria-label="formatMessage(videoMuted ? messages.unmute : messages.mute)"
-						class="!absolute bottom-5 right-5 z-10 !size-8 !rounded-full !bg-[rgba(52,54,60,0.7)] !p-0 !text-white !shadow-[inset_0_0_0_1px_rgba(66,68,74,0.7)] [&>svg]:!text-[#b0bac5]"
+						class="!absolute bottom-4 right-4 z-10 !size-8 !rounded-full !bg-surface-3 !p-0 !text-contrast !shadow-none [&>svg]:!text-secondary"
 						@click="toggleMute"
 					>
 						<VolumeXIcon v-if="videoMuted" aria-hidden="true" />
@@ -310,24 +310,22 @@ defineExpose({ show, hide })
 					type="quiet"
 					size="sm"
 					:label="formatMessage(commonMessages.closeButton)"
-					class="!absolute right-5 top-5 z-10 !size-8 !rounded-full !p-0 hover:!bg-[rgba(52,54,60,0.7)] hover:!text-white hover:!shadow-[inset_0_0_0_1px_rgba(66,68,74,0.7)] [&>svg]:hover:!text-[#b0bac5]"
+					class="!absolute right-4 top-4 z-10 !size-8 !rounded-full !p-0 hover:!bg-surface-3 hover:!text-contrast [&>svg]:hover:!text-secondary"
 					@click="hide"
 				>
 					<XIcon aria-hidden="true" />
 				</IconButton>
 			</div>
 
-			<section
-				class="flex flex-col items-start gap-6 border-0 border-t border-solid border-surface-5 p-6"
-			>
+			<section class="flex flex-col items-start gap-6 p-6">
 				<div
-					class="flex h-8 items-center rounded-full border border-solid border-brand bg-brand-highlight px-2.5 text-sm font-medium leading-5 text-brand"
+					class="flex items-center rounded-md bg-brand-soft h-6 px-2 text-xs font-medium text-brand-soft-ink"
 				>
 					{{ formatMessage(messages.badge) }}
 				</div>
 
 				<div class="flex w-full flex-col gap-3">
-					<h2 class="m-0 text-2xl font-semibold leading-6 text-contrast">
+					<h2 class="m-0 text-2xl font-display font-semibold leading-6 text-contrast">
 						{{ formatMessage(messages.title) }}
 					</h2>
 					<p class="m-0 text-base leading-6 text-primary">
@@ -384,9 +382,7 @@ defineExpose({ show, hide })
 			</section>
 		</div>
 		<div v-else-if="stage === 'migration' && displayMigrationBinding" class="w-[544px] max-w-full">
-			<div
-				class="flex items-center justify-between gap-4 border-0 border-b border-solid border-surface-5 p-6"
-			>
+			<div class="flex items-center justify-between gap-4 p-6 pb-0">
 				<h2 class="m-0 min-w-0 text-2xl font-semibold text-contrast">
 					{{ formatMessage(serverPlayMigrationMessages.title) }}
 				</h2>
@@ -411,9 +407,7 @@ defineExpose({ show, hide })
 			/>
 		</div>
 		<div v-else-if="displayBinding" class="w-[544px] max-w-full">
-			<div
-				class="flex items-center justify-between gap-4 border-0 border-b border-solid border-surface-5 p-6"
-			>
+			<div class="flex items-center justify-between gap-4 p-6 pb-0">
 				<h2 class="m-0 min-w-0 text-2xl font-semibold text-contrast">
 					{{ displayBinding.header }}
 				</h2>

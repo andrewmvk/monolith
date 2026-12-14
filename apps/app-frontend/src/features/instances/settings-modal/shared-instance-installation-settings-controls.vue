@@ -1,6 +1,6 @@
 <template>
-	<div v-if="canUnlink" class="flex flex-col gap-2.5">
-		<span class="text-lg font-semibold text-contrast">{{
+	<div v-if="canUnlink" class="flex flex-col gap-3">
+		<span class="font-display text-lg font-semibold text-contrast">{{
 			formatMessage(messages.linkedTitle)
 		}}</span>
 		<div>
@@ -32,7 +32,7 @@
 		</div>
 		<template #actions
 			><div class="flex justify-end gap-2">
-				<Button type="outlined" class="!border" @click="unlinkModal?.hide()">
+				<Button @click="unlinkModal?.hide()">
 					<XIcon />{{ formatMessage(commonMessages.cancelButton) }} </Button
 				><Button
 					type="colored"

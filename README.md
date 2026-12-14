@@ -12,30 +12,40 @@ Only the desktop app is of interest to the fork: the Tauri shell (`apps/app`), t
 - **CurseForge as a second content source.** Browse, search and install mods, modpacks, resource packs, shaders and data packs from CurseForge next to Modrinth.
 - **Self-hosted servers over SSH.** Add your own Minecraft server and manage it with the same pages as Modrinth Hosting, without a Modrinth account: files, console, `server.properties`, content, backups, server software (Vanilla, Fabric, and the installers of Forge, NeoForge and Quilt) and modpack installation (Modrinth, CurseForge or a local file). The state of each file is kept on the server, so another computer sees the same state.
 - **Invites and updates.** Share a server with players as an invite file. An invited player joins from the file and gets a normal game instance, then receives your updates, including chosen config files. Updates go through a small Cloudflare Worker that you deploy yourself.
-- **Modpack history.** Change an installed modpack and still update it. The app keeps the original pack, lists your changes, merges new pack versions with them and undoes changes one at a time.
+- **Modpack history.** Change an installed modpack and still update it. The app keeps the original pack, lists your changes, merges new pack versions with them and undoes changes one at a time. The update review says what you changed (disabled, removed, pinned version, edited file or setting, with the values) and lets you keep your change or take the modpack's for each one.
 - **Shell mode.** Start, stop and restart a self-hosted server from the app, and open a terminal on the host.
-- **Shared UI changes.** Props, slots and providers added to the built-in components of `packages/ui`, so a later rebrand reaches every screen. Keeping the website unchanged is not a requirement.
-- **Zero-telemetry direction.** The fork adds no telemetry of its own. Some upstream reporting and the ads window are still present.
-- **Still planned:** removing the remaining telemetry and ads, and a rebrand.
+- **A new identity.** The monolith name, mark and wordmark, Rubik and Geist, a mint and dark teal palette with dark and light themes only, flatter surfaces and concentric radii, built into the shared components of `packages/ui` so it reaches every screen.
+- **Loading skeletons.** Screens that fetch data show placeholders with the shape of the final content.
+- **No telemetry.** Sentry error reporting, the analytics events, the telemetry setting, the Modrinth survey and the download metadata that the app sent to Modrinth are removed. The ads window stays on purpose: the ads support Modrinth, and the fork contributes to the Modrinth mod ecosystem through them.
 
-A guide for developers and agents is in [`FORK.md`](FORK.md).
+[`FORK.md`](FORK.md) describes each feature and how it differs from the original app in detail.
 
 ### Keeping up with upstream
 
-The fork is meant to follow newer Modrinth commits without losing its features. [`FORK.md`](FORK.md) lists where the fork touches upstream code and how to regenerate generated files.
+The fork is meant to follow newer Modrinth commits without losing its features.
 
 ### CurseForge (optional)
 
-CurseForge support is switched off unless the build knows a CurseForge proxy. The API key is not in the app: it is a secret of a small Cloudflare Worker that you deploy yourself (`cloudflare/curseforge-proxy`, steps in [`FORK.md`](FORK.md)), and the app asks that worker instead of CurseForge.
+CurseForge support is switched off unless the build knows a CurseForge proxy. The API key is not in the app: it is a secret of a small Cloudflare Worker that you deploy yourself (`cloudflare/curseforge-proxy`), and the app asks that worker instead of CurseForge.
 
-1. Get your own key from CurseForge for this app. The key goes to the worker with `wrangler secret put` and nowhere else. **Never commit the key or paste it into an issue, a log or a document.**
-2. Put the address of the worker in `packages/app-lib/.env` as `MONOLITH_CURSEFORGE_URL=<address>` and rebuild.
+1. Get your own key from CurseForge for this app. **Never commit the key or paste it into an issue, a log or a document.**
+2. `pnpm dlx wrangler login`, then set `namespace_id` of the two `[[ratelimits]]` blocks of `cloudflare/curseforge-proxy/wrangler.toml` to two different positive integers, as strings, that no other rate limit of your account uses.
+3. In `cloudflare/curseforge-proxy`: `pnpm dlx wrangler deploy`, then `pnpm dlx wrangler secret put CURSEFORGE_API_KEY` and paste the key (input is hidden).
+4. Put the printed address in `packages/app-lib/.env` as `MONOLITH_CURSEFORGE_URL=<address>` and rebuild.
+5. Check it: `curl "https://<address>/v1/categories?gameId=432&classId=6"` must answer with JSON. A `503` means the secret is missing, a `502` that CurseForge refused the key.
 
 Without the address the app builds and runs normally, and the CurseForge source is disabled with an explanation. For local development only, a debug build also accepts `CURSEFORGE_API_KEY='<your key>'` in `.env` (in single quotes, the key contains `$` characters) and then talks to CurseForge directly. Release builds ignore that variable.
 
 ### Update service (optional)
 
-Invite updates need a Cloudflare Worker that you deploy once (`cloudflare/update-worker`, steps in [`FORK.md`](FORK.md)). Put its address in `packages/app-lib/.env` as `MONOLITH_UPDATE_URL=<address>` and rebuild. Without it the app builds and runs normally, and publishing updates is switched off.
+Invite updates need a Cloudflare Worker that you deploy once (`cloudflare/update-worker`):
+
+1. `pnpm dlx wrangler login`, then `pnpm dlx wrangler kv namespace create UPDATES` and set the returned id as `id` of the `UPDATES` KV namespace in `cloudflare/update-worker/wrangler.toml`.
+2. Set `namespace_id` of the two `[[ratelimits]]` blocks to two different positive integers, as strings, that no other rate limit of your account uses.
+3. In `cloudflare/update-worker`: `pnpm dlx wrangler deploy`.
+4. Put the printed address in `packages/app-lib/.env` as `MONOLITH_UPDATE_URL=<address>` and rebuild.
+
+The worker address is public: anyone who finds it can register ids until its daily caps are used. Without the address the app builds and runs normally, and publishing updates is switched off.
 
 ## About the original project
 

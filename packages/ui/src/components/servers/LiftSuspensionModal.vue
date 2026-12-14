@@ -10,8 +10,8 @@
 				{{ formatMessage(messages.temporaryBody) }}
 			</Admonition>
 
-			<div class="flex flex-col gap-2.5">
-				<span class="text-lg font-semibold text-contrast">
+			<div class="flex flex-col gap-3">
+				<span class="font-display text-lg font-semibold text-contrast">
 					{{ formatMessage(messages.duration) }}
 				</span>
 				<Chips
@@ -23,7 +23,7 @@
 				/>
 			</div>
 
-			<div v-if="selectedDuration === 'custom'" class="flex flex-col gap-2.5">
+			<div v-if="selectedDuration === 'custom'" class="flex flex-col gap-3">
 				<label class="font-semibold text-contrast" for="lift-suspension-minutes">
 					{{ formatMessage(messages.minutes) }}
 				</label>

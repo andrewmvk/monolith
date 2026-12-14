@@ -19,7 +19,7 @@ const messages = defineMessages({
 	appDirectoryDescription: {
 		id: 'app.settings.resource-management.app-directory.description',
 		defaultMessage:
-			'Where Modrinth App stores instances and other files. Changes take effect after restarting the app.',
+			'Where monolith stores instances and other files. Changes take effect after restarting the app.',
 	},
 	selectAppDirectory: {
 		id: 'app.settings.resource-management.app-directory.select',
@@ -79,8 +79,8 @@ async function findLauncherDir() {
 <template>
 	<div class="flex flex-col gap-6">
 		<ContentStorageSettings />
-		<div class="flex flex-col gap-2.5">
-			<h2 class="m-0 text-lg font-semibold text-contrast">
+		<div class="flex flex-col gap-2">
+			<h2 class="m-0 text-base font-medium text-contrast">
 				{{ formatMessage(messages.appDirectoryTitle) }}
 			</h2>
 			<Input
@@ -101,13 +101,13 @@ async function findLauncherDir() {
 					</IconButton>
 				</template>
 			</Input>
-			<p class="m-0 leading-tight text-secondary">
+			<p class="m-0 text-sm text-secondary">
 				{{ formatMessage(messages.appDirectoryDescription) }}
 			</p>
 		</div>
 
-		<div class="flex flex-col gap-2.5">
-			<h2 class="m-0 text-lg font-semibold text-contrast mt-4">
+		<div class="flex flex-col gap-2">
+			<h2 class="m-0 text-base font-medium text-contrast">
 				{{ formatMessage(messages.maximumConcurrentDownloadsTitle) }}
 			</h2>
 			<Slider
@@ -117,13 +117,13 @@ async function findLauncherDir() {
 				:max="10"
 				:step="1"
 			/>
-			<p class="m-0 leading-tight text-secondary">
+			<p class="m-0 text-sm text-secondary">
 				{{ formatMessage(messages.maximumConcurrentDownloadsDescription) }}
 			</p>
 		</div>
 
-		<div class="flex flex-col gap-2.5">
-			<h2 class="mt-0 m-0 text-lg font-semibold text-contrast">
+		<div class="flex flex-col gap-2">
+			<h2 class="m-0 text-base font-medium text-contrast">
 				{{ formatMessage(messages.maximumConcurrentWritesTitle) }}
 			</h2>
 			<Slider
@@ -133,7 +133,7 @@ async function findLauncherDir() {
 				:max="50"
 				:step="1"
 			/>
-			<p class="m-0 leading-tight text-secondary">
+			<p class="m-0 text-sm text-secondary">
 				{{ formatMessage(messages.maximumConcurrentWritesDescription) }}
 			</p>
 		</div>

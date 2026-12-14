@@ -32,5 +32,5 @@ defineProps<{
 }>()
 
 const chipClass =
-	'flex size-[1.625rem] items-center justify-center rounded-full border border-solid border-surface-5 bg-button-bg text-secondary'
+	'flex size-[1.625rem] items-center justify-center rounded-full bg-surface-control text-secondary'
 </script>

@@ -7,7 +7,7 @@
 		<div class="flex flex-col gap-4">
 			<Table :columns="javaInstallColumns" :data="chosenInstallOptions" row-key="path">
 				<template #cell-version="{ value }">
-					<span class="font-semibold text-primary">{{ value }}</span>
+					<span class="font-mono font-medium tabular-nums text-primary">{{ value }}</span>
 				</template>
 				<template #cell-path="{ value }">
 					<span v-tooltip="value" class="block truncate font-mono text-xs">{{ value }}</span>
@@ -31,11 +31,7 @@
 				</template>
 			</Table>
 			<div class="flex justify-end">
-				<Button
-					type="outlined"
-					class="!border-surface-4 !border"
-					@click="$refs.detectJavaModal.hide()"
-				>
+				<Button type="outlined" @click="$refs.detectJavaModal.hide()">
 					<XIcon aria-hidden="true" />
 					{{ formatMessage(messages.cancel) }}
 				</Button>
@@ -49,7 +45,6 @@ import { Button, defineMessages, injectNotificationManager, Table, useVIntl } fr
 import { computed, ref } from 'vue'
 
 import ModalWrapper from '@/components/ui/modal/ModalWrapper.vue'
-import { trackEvent } from '@/helpers/analytics'
 import { find_filtered_jres } from '@/helpers/jre.js'
 
 const { handleError } = injectNotificationManager()
@@ -122,9 +117,5 @@ const emit = defineEmits(['submit'])
 function setJavaInstall(javaInstall) {
 	emit('submit', javaInstall)
 	detectJavaModal.value.hide()
-	trackEvent('JavaAutoDetect', {
-		path: javaInstall.path,
-		version: javaInstall.version,
-	})
 }
 </script>

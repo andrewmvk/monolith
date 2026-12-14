@@ -6,13 +6,13 @@ import Skeleton from '../base/Skeleton.vue'
 	<div
 		role="presentation"
 		aria-hidden="true"
-		class="flex flex-row items-center overflow-x-hidden rounded-2xl border-[1px] border-solid border-surface-4 bg-bg-raised p-4"
+		class="flex flex-row items-center overflow-x-hidden rounded-xl bg-surface-2 p-4"
 	>
-		<Skeleton class="size-16 shrink-0 !rounded-xl" />
+		<Skeleton class="size-16 shrink-0 !rounded-lg" />
 		<div class="ml-4 flex flex-col gap-1.5">
-			<div class="flex flex-row items-center gap-2.5">
+			<div class="flex flex-row items-center gap-3">
 				<Skeleton class="h-7 w-48" />
-				<Skeleton shape="pill" class="h-7 w-24" />
+				<Skeleton class="h-7 w-24" />
 			</div>
 			<div class="flex flex-row items-center gap-2">
 				<Skeleton class="h-5 w-20" />

@@ -30,34 +30,35 @@ const messages = defineMessages({
 <template>
 	<div
 		data-tauri-drag-region
-		class="app-title-bar relative z-[2] flex bg-bg-raised pl-1 [grid-area:status] [.mac-traffic-lights_&]:pl-20"
+		class="app-title-bar relative z-[2] flex bg-surface-shell [grid-area:status] [.mac-traffic-lights_&]:pl-20"
 	>
-		<div data-tauri-drag-region class="flex min-w-0 flex-1 items-center overflow-hidden p-2">
-			<TextLogo class="h-7 w-auto shrink-0 text-contrast pointer-events-none" />
-			<div data-tauri-drag-region class="ml-2 flex shrink-0 items-center gap-2">
+		<div data-tauri-drag-region class="flex min-w-0 flex-1 items-center overflow-hidden py-2">
+			<div
+				data-tauri-drag-region
+				class="flex size-10 shrink-0 items-center justify-center"
+				style="margin-inline: calc((var(--left-bar-width) - 2.5rem) / 2)"
+			>
+				<TextLogo hide-word class="pointer-events-none" />
+			</div>
+			<TextLogo hide-mark class="pointer-events-none shrink-0 text-lg" />
+			<div data-tauri-drag-region class="ml-4 flex shrink-0 items-center gap-1">
 				<IconButton
-					type="outlined"
+					type="quiet"
+					size="sm"
 					:label="formatMessage(messages.goBack)"
-					class="!h-7 !min-w-7 !w-7 !border !border-surface-4 !p-0 !opacity-100"
 					:disabled="!canNavigateBack"
 					@click="router.back()"
 				>
-					<ChevronLeftIcon
-						class="!size-4 !text-primary"
-						:class="{ 'opacity-20': !canNavigateBack }"
-					/>
+					<ChevronLeftIcon class="text-primary" :class="{ 'opacity-20': !canNavigateBack }" />
 				</IconButton>
 				<IconButton
-					type="outlined"
+					type="quiet"
+					size="sm"
 					:label="formatMessage(messages.goForward)"
-					class="!h-7 !min-w-7 !w-7 !border !border-surface-4 !p-0 !opacity-100"
 					:disabled="!canNavigateForward"
 					@click="router.forward()"
 				>
-					<ChevronRightIcon
-						class="!size-4 !text-primary"
-						:class="{ 'opacity-20': !canNavigateForward }"
-					/>
+					<ChevronRightIcon class="text-primary" :class="{ 'opacity-20': !canNavigateForward }" />
 				</IconButton>
 			</div>
 			<Breadcrumbs />

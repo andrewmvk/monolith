@@ -3,11 +3,11 @@
 		ref="dropTargetRef"
 		:class="[
 			'flex flex-col items-center justify-center border-2 text-contrast transition-colors',
-			size === 'small' ? 'p-5' : size === 'medium' ? 'p-10' : 'p-12',
+			size === 'small' ? 'p-4' : size === 'medium' ? 'p-10' : 'p-12',
 			size === 'small' ? 'gap-2' : 'gap-4',
-			size === 'small' ? 'rounded-2xl' : 'rounded-3xl',
+			size === 'small' ? 'rounded-xl' : 'rounded-2xl',
 			isProcessing ? 'border-solid cursor-default' : 'border-dashed cursor-pointer',
-			isHighlighted ? 'border-brand bg-brand-highlight' : 'border-surface-5 bg-surface-4',
+			isHighlighted ? 'border-brand bg-brand-highlight' : 'border-surface-5 bg-surface-3',
 		]"
 		:aria-busy="isProcessing || undefined"
 		:data-highlighted="isHighlighted || undefined"
@@ -19,32 +19,32 @@
 	>
 		<div
 			:class="[
-				'grid place-content-center  text-brand border-brand border-solid border bg-brand-highlight',
+				'grid place-content-center text-brand-strong bg-brand-highlight',
 				size === 'small' ? 'w-10 h-10' : 'h-14 w-14',
-				size === 'small' ? 'rounded-xl' : 'rounded-2xl',
+				'rounded-lg',
 			]"
 		>
 			<SpinnerIcon
 				v-if="isProcessing"
 				aria-hidden="true"
-				:class="['animate-spin text-brand', size === 'small' ? 'w-6 h-6' : 'w-8 h-8']"
+				:class="['animate-spin text-brand-strong', size === 'small' ? 'w-6 h-6' : 'w-8 h-8']"
 			/>
 			<FolderUpIcon
 				v-else
 				aria-hidden="true"
-				:class="['text-brand', size === 'small' ? 'w-6 h-6' : 'w-8 h-8']"
+				:class="['text-brand-strong', size === 'small' ? 'w-6 h-6' : 'w-8 h-8']"
 			/>
 		</div>
 
 		<div class="flex flex-col items-center justify-center gap-1 text-contrast text-center">
 			<div
 				v-if="primaryPrompt && !isProcessing"
-				:class="['font-medium text-pretty', isHighlighted ? 'text-brand' : 'text-contrast']"
+				:class="['font-medium text-pretty', isHighlighted ? 'text-brand-strong' : 'text-contrast']"
 			>
 				{{ primaryPrompt }}
 			</div>
 			<span
-				:class="['text-sm text-pretty', isHighlighted ? 'text-brand' : 'text-primary']"
+				:class="['text-sm text-pretty', isHighlighted ? 'text-brand-strong' : 'text-primary']"
 				role="status"
 			>
 				{{ isProcessing ? processingPrompt : secondaryPrompt }}

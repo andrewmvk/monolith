@@ -1,6 +1,6 @@
 <template>
 	<div class="flex max-h-[calc(100vh-12rem)] min-h-0 flex-col">
-		<div class="shrink-0 border-0 border-b border-solid border-surface-5 p-6">
+		<div class="shrink-0 bg-surface-3 p-6">
 			<div class="flex items-start gap-2">
 				<Combobox
 					:key="searchInputKey"
@@ -61,8 +61,12 @@
 		</div>
 
 		<div class="relative flex min-h-0 flex-col bg-surface-2">
-			<div ref="friendsScrollContainer" class="max-h-[25rem] min-h-0 overflow-y-auto px-6 py-4">
-				<div class="mb-2 text-base font-semibold text-primary">
+			<div
+				ref="friendsScrollContainer"
+				class="scroll-mask-y max-h-[25rem] min-h-0 overflow-y-auto px-6 py-4"
+				:style="maskStyle"
+			>
+				<div class="mb-2 text-base font-display font-semibold text-primary">
 					{{ friendsHeading }}
 				</div>
 				<div
@@ -89,21 +93,11 @@
 					/>
 				</div>
 			</div>
-			<div
-				v-if="showTopFade"
-				aria-hidden="true"
-				class="pointer-events-none absolute inset-x-0 top-0 z-10 h-6 bg-gradient-to-b from-surface-2 to-transparent"
-			/>
-			<div
-				v-if="showBottomFade"
-				aria-hidden="true"
-				class="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-6 bg-gradient-to-t from-surface-2 to-transparent"
-			/>
 		</div>
 
-		<div v-if="link" class="shrink-0 border-0 border-t border-solid border-surface-5 p-6">
+		<div v-if="link" class="shrink-0 bg-surface-3 p-6">
 			<div class="flex flex-col gap-2">
-				<div class="text-base font-semibold text-contrast">
+				<div class="text-base font-display font-semibold text-contrast">
 					{{ inviteLinkHeading }}
 				</div>
 				<Button
@@ -112,7 +106,7 @@
 					class="w-full !justify-between text-left"
 					@click="copyInviteLink"
 				>
-					<span class="min-w-0 truncate text-base font-semibold text-primary">
+					<span class="min-w-0 truncate text-base font-medium font-mono text-primary">
 						{{ link }}
 					</span>
 					<ClipboardCopyIcon class="size-5 shrink-0 text-secondary" aria-hidden="true" />
@@ -180,7 +174,7 @@ const emit = defineEmits<{
 const { formatMessage } = useVIntl()
 const notificationManager = injectNotificationManager(null)
 const friendsScrollContainer = ref<HTMLElement | null>(null)
-const { showTopFade, showBottomFade } = useScrollIndicator(friendsScrollContainer)
+const { maskStyle } = useScrollIndicator(friendsScrollContainer)
 const inviteLinkEditor = ref<InstanceType<typeof InvitePlayersModalInviteLinkEditor> | null>(null)
 
 const messages = defineMessages({

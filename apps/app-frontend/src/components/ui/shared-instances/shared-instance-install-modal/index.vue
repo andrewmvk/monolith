@@ -30,7 +30,7 @@
 							</template>
 						</IntlFormatted>
 					</p>
-					<ul class="m-0 list-disc pl-5">
+					<ul class="m-0 list-disc pl-6">
 						<li>
 							<IntlFormatted :message-id="messages.supportAndBugReports">
 								<template #support-link="{ children }">
@@ -106,13 +106,13 @@
 				leave-to-class="max-h-0 opacity-0"
 			>
 				<div v-if="reportMode" class="flex flex-col gap-6">
-					<div class="flex flex-col gap-2.5">
+					<div class="flex flex-col gap-3">
 						<span class="font-semibold text-contrast">
 							{{ formatMessage(messages.reportReason) }}
 						</span>
 						<Combobox v-model="reportReason" :options="reportReasonOptions" />
 					</div>
-					<div class="flex flex-col gap-2.5">
+					<div class="flex flex-col gap-3">
 						<span class="font-semibold text-contrast">
 							{{ formatMessage(messages.additionalContext) }}
 						</span>
@@ -149,7 +149,8 @@
 			<div v-if="!reportMode && showExternalFilesWarning" class="relative w-full">
 				<div
 					ref="externalFileTable"
-					class="max-h-[242px] overflow-y-auto rounded-2xl"
+					class="scroll-mask-y max-h-[242px] overflow-y-auto rounded-xl"
+					:style="tableMaskStyle"
 					@scroll="checkTableScrollState"
 				>
 					<Table
@@ -158,39 +159,12 @@
 						row-key="id"
 						virtualized
 						:virtual-row-height="48"
-						class="shadow-sm"
 					>
 						<template #cell-name="{ value }">
 							<span class="block truncate" :title="String(value)">{{ value }}</span>
 						</template>
 					</Table>
 				</div>
-				<Transition
-					enter-active-class="transition-all duration-200 ease-out"
-					enter-from-class="opacity-0 max-h-0"
-					enter-to-class="opacity-100 max-h-2"
-					leave-active-class="transition-all duration-200 ease-in"
-					leave-from-class="opacity-100 max-h-2"
-					leave-to-class="opacity-0 max-h-0"
-				>
-					<div
-						v-if="showTableTopFade"
-						class="pointer-events-none absolute left-0 right-0 top-0 z-10 h-2 bg-gradient-to-b from-bg-raised to-transparent"
-					/>
-				</Transition>
-				<Transition
-					enter-active-class="transition-all duration-200 ease-out"
-					enter-from-class="opacity-0 max-h-0"
-					enter-to-class="opacity-100 max-h-2"
-					leave-active-class="transition-all duration-200 ease-in"
-					leave-from-class="opacity-100 max-h-2"
-					leave-to-class="opacity-0 max-h-0"
-				>
-					<div
-						v-if="showTableBottomFade"
-						class="pointer-events-none absolute bottom-0 left-0 right-0 z-10 h-2 bg-gradient-to-t from-bg-raised to-transparent"
-					/>
-				</Transition>
 			</div>
 
 			<p v-if="!reportMode && showExternalFilesWarning" class="m-0 text-primary">
@@ -216,7 +190,7 @@
 						</Button>
 					</template>
 					<template v-else>
-						<Button type="outlined" class="!border" :disabled="installing" @click="handleCancel">
+						<Button type="outlined" :disabled="installing" @click="handleCancel">
 							<XIcon />{{ formatMessage(commonMessages.cancelButton) }}
 						</Button>
 						<Button type="colored" color="brand" :disabled="installing" @click="accept">
@@ -228,12 +202,7 @@
 		</div>
 		<template v-if="reportMode" #actions>
 			<div class="flex justify-end gap-2">
-				<Button
-					type="outlined"
-					class="!border"
-					:disabled="submitLoading || installing"
-					@click="handleCancel"
-				>
+				<Button type="outlined" :disabled="submitLoading || installing" @click="handleCancel">
 					<XIcon />{{ formatMessage(commonMessages.cancelButton) }}
 				</Button>
 				<Button type="colored" color="brand" :disabled="!canSubmitReport" @click="submitReport">
@@ -331,8 +300,7 @@ const queryClient = useQueryClient()
 const { addNotification, handleError } = injectNotificationManager()
 const { load } = useSharedInstancePreviewContent()
 const {
-	showTopFade: showTableTopFade,
-	showBottomFade: showTableBottomFade,
+	maskStyle: tableMaskStyle,
 	checkScrollState: checkTableScrollState,
 	forceCheck: forceCheckTableScroll,
 } = useScrollIndicator(externalFileTable)

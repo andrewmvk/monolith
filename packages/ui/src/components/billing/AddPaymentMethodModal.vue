@@ -44,7 +44,7 @@ defineExpose({
 <template>
 	<NewModal ref="modal">
 		<template #title>
-			<span class="text-lg font-extrabold text-contrast">
+			<span class="font-display text-lg font-semibold text-contrast">
 				{{ formatMessage(messages.addingPaymentMethod) }}
 			</span>
 		</template>

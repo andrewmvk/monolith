@@ -50,7 +50,7 @@ const messages = defineMessages({
 const panel = useTemplateRef('panel')
 const scrollContainer = useTemplateRef<HTMLElement>('scroll-container')
 const scrollContent = useTemplateRef<HTMLElement>('scroll-content')
-const { showTopFade, showBottomFade, checkScrollState } = useScrollIndicator(scrollContainer)
+const { maskStyle, checkScrollState } = useScrollIndicator(scrollContainer)
 useResizeObserver(scrollContent, checkScrollState)
 const sectionId = useId()
 const collapsed = ref(new Set<string>())
@@ -76,16 +76,15 @@ defineExpose({ focus: () => panel.value?.focus() })
 		role="dialog"
 		:aria-label="formatMessage(messages.tasks)"
 		tabindex="-1"
-		class="flex w-[360px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl bg-surface-3 ring-1 ring-inset ring-surface-5 outline-none"
+		class="flex w-[360px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl bg-surface-3 ring-1 ring-inset ring-surface-4 outline-none"
 	>
-		<div class="flex h-14 shrink-0 items-center gap-2 p-4 shadow-[inset_0_-1px_0_var(--surface-5)]">
-			<span class="text-base font-semibold leading-6 text-contrast">
+		<div class="flex h-12 shrink-0 items-center gap-2 px-4">
+			<span class="font-display text-base font-semibold leading-6 text-contrast">
 				{{ formatMessage(messages.tasks) }}
 			</span>
 			<span
 				v-if="activeJobs.length"
-				class="flex h-6 min-w-6 items-center justify-center rounded-full border border-solid border-brand px-1 text-sm font-semibold leading-[18px] text-brand tabular-nums"
-				style="background-color: var(--color-green-highlight)"
+				class="flex h-6 min-w-6 items-center justify-center rounded-md bg-brand-soft px-1.5 text-sm font-semibold leading-[18px] text-brand-soft-ink tabular-nums"
 			>
 				{{ formatNumber(activeJobs.length) }}
 			</span>
@@ -99,20 +98,18 @@ defineExpose({ focus: () => panel.value?.focus() })
 		</div>
 		<div class="relative min-h-0">
 			<div
-				class="pointer-events-none absolute inset-x-0 top-0 z-10 h-6 bg-gradient-to-b from-surface-3 to-transparent transition-opacity duration-200 motion-reduce:transition-none"
-				:class="showTopFade ? 'opacity-100' : 'opacity-0'"
-				aria-hidden="true"
-			/>
-			<div
 				ref="scroll-container"
-				class="min-h-0 overflow-y-auto overscroll-contain"
-				:style="{
-					maxHeight: `min(32rem, max(0px, calc(100dvh - 8rem - ${showAds ? 250 : 0}px)))`,
-				}"
+				class="scroll-mask-y min-h-0 overflow-y-auto overscroll-contain"
+				:style="[
+					{
+						maxHeight: `min(32rem, max(0px, calc(100dvh - 8rem - ${showAds ? 250 : 0}px)))`,
+					},
+					maskStyle,
+				]"
 			>
-				<div ref="scroll-content" class="flex flex-col gap-4 p-2.5">
+				<div ref="scroll-content" class="flex flex-col gap-4 p-2">
 					<template v-for="(section, index) in sections" :key="section.id">
-						<div v-if="index" class="h-px shrink-0 bg-surface-5" />
+						<div v-if="index" class="h-px shrink-0 bg-surface-4" />
 						<section class="flex flex-col">
 							<div
 								class="flex items-center gap-2"
@@ -180,11 +177,6 @@ defineExpose({ focus: () => panel.value?.focus() })
 					</p>
 				</div>
 			</div>
-			<div
-				class="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-6 bg-gradient-to-t from-surface-3 to-transparent transition-opacity duration-200 motion-reduce:transition-none"
-				:class="showBottomFade ? 'opacity-100' : 'opacity-0'"
-				aria-hidden="true"
-			/>
 		</div>
 	</div>
 </template>

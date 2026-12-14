@@ -1,7 +1,7 @@
 <template>
 	<button
 		type="button"
-		class="group bg-transparent border-none p-0 m-0 flex items-center text-left gap-3 checkbox-outer outline-offset-4 text-contrast"
+		class="group bg-transparent border-none p-0 m-0 flex items-center text-left gap-3 checkbox-outer rounded outline-none focus-visible:ring-2 focus-visible:ring-brand-shadow text-contrast"
 		:disabled="disabled"
 		:class="
 			disabled
@@ -14,11 +14,12 @@
 		@click="toggle"
 	>
 		<span
-			class="w-5 h-5 aspect-square rounded-md flex shrink-0 items-center justify-center border-[1px] border-solid"
+			class="w-5 h-5 aspect-square rounded flex shrink-0 items-center justify-center border border-solid transition-colors"
 			:class="{
-				'bg-brand border-button-border text-brand-inverted': modelValue,
-				'bg-surface-2 border-surface-5 text-primary': !modelValue,
-				'checkbox-shadow group-active:scale-95': !disabled,
+				'bg-brand border-transparent text-brand-ink': modelValue,
+				'bg-surface-4 border-surface-5 text-primary [.dark-mode_&]:border-transparent [.dark-mode_&]:bg-surface-5':
+					!modelValue,
+				'group-active:scale-95': !disabled,
 			}"
 		>
 			<MinusIcon v-if="indeterminate" aria-hidden="true" stroke-width="3" />
@@ -66,9 +67,3 @@ function toggle(event: MouseEvent) {
 	}
 }
 </script>
-
-<style lang="scss" scoped>
-.checkbox-shadow {
-	box-shadow: 1px 1px 2px 0 rgba(0, 0, 0, 0.08);
-}
-</style>

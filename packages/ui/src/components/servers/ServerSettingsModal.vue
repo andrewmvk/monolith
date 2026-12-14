@@ -253,9 +253,9 @@ defineExpose({ show, hide })
 			<div ref="saveBannerTarget" />
 		</template>
 		<template #title>
-			<span class="flex items-center gap-2 text-lg font-semibold text-primary">
+			<span class="flex items-center gap-2 font-display text-lg font-semibold text-primary">
 				{{ server.name || 'Server' }} <ChevronRightIcon />
-				<span class="font-extrabold text-contrast">{{
+				<span class="font-semibold text-contrast">{{
 					formatMessage(commonMessages.settingsLabel)
 				}}</span>
 			</span>

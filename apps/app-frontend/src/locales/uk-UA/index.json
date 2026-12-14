@@ -1421,9 +1421,6 @@
   "app.nav.switch-account": {
     "message": "Змінити обліковий запис"
   },
-  "app.nav.upgrade-to-modrinth-plus": {
-    "message": "Покращитися до Modrinth+"
-  },
   "app.nav.view-profile": {
     "message": "Переглянути профіль"
   },
@@ -2777,12 +2774,6 @@
   "app.settings.privacy.discord-rich-presence.title": {
     "message": "Discord Rich Presence"
   },
-  "app.settings.privacy.telemetry.description": {
-    "message": "Modrinth збирає анонімізовану аналітику та дані про використання для покращення зручності та адаптації сервісу. Вимкнувши цю опцію, ви відмовляєтеся від збору, і ваші дані більше не збиратимуться."
-  },
-  "app.settings.privacy.telemetry.title": {
-    "message": "Телеметрія"
-  },
   "app.settings.resource-management.always-show-copy-details.description": {
     "message": "Показувати кнопку «Копіювати деталі», коли встановлення перебуває в черзі або виконується. Вона завжди доступна для невдалих або перерваних встановлень."
   },
@@ -3355,21 +3346,6 @@
   },
   "app.skins.toggle-ears-features-on": {
     "message": "Увімкнути"
-  },
-  "app.survey.body": {
-    "message": "Не бажаєте відповісти на кілька запитань про ваш досвід користування Modrinth App?"
-  },
-  "app.survey.footer": {
-    "message": "Цей відгук надійде безпосередньо команді Modrinth і допоможе у створенні майбутніх оновлень!"
-  },
-  "app.survey.no-thanks": {
-    "message": "Ні, дякую"
-  },
-  "app.survey.take-survey": {
-    "message": "Пройти опитування"
-  },
-  "app.survey.title": {
-    "message": "Привіт, користувачу Modrinth!"
   },
   "app.sync-instances-update.choose-source.data-packs": {
     "message": "Виберіть із якого примірника копіювати ваші пакети даних. Їх буде використано лише для первинної синхронізації, опісля ви можете редагувати її з будь-якого примірника."

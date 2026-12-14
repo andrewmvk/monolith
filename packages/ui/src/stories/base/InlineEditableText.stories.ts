@@ -27,14 +27,14 @@ export const Default: Story = {}
 export const IconActivated: Story = {
 	args: {
 		activationMode: 'icon',
-		iconTextClass: '!text-brand',
+		iconTextClass: '!text-brand-strong',
 	},
 }
 
 export const CustomClasses: Story = {
 	args: {
 		buttonClass: '!rounded-lg !bg-surface-3 !px-2',
-		inputClass: '!text-brand',
+		inputClass: '!text-brand-strong',
 	},
 }
 

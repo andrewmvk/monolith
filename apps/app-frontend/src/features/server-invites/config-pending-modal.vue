@@ -22,7 +22,7 @@
 
 		<template #actions>
 			<div class="flex justify-end gap-2">
-				<Button type="outlined" class="!border" @click="modal?.hide()">
+				<Button type="outlined" @click="modal?.hide()">
 					<XIcon aria-hidden="true" />
 					{{ formatMessage(commonMessages.cancelButton) }}
 				</Button>

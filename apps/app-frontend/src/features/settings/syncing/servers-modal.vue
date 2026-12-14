@@ -6,7 +6,6 @@ import {
 	NoSignalIcon,
 	RefreshCwIcon,
 	SaveIcon,
-	SearchIcon,
 	SignalIcon,
 	TrashIcon,
 	XIcon,
@@ -21,6 +20,7 @@ import {
 	injectNotificationManager,
 	Input,
 	NewModal,
+	SearchInput,
 	Table,
 	type TableColumn,
 	TeleportOverflowMenu,
@@ -312,17 +312,11 @@ defineExpose({ show })
 			<div
 				class="flex shrink-0 flex-col gap-4 border-0 border-b border-solid border-surface-4 px-6 py-4"
 			>
-				<Input
+				<SearchInput
 					v-model="serverSearch"
-					:icon="SearchIcon"
-					type="search"
-					autocomplete="off"
-					:spellcheck="false"
 					:placeholder="formatMessage(messages.searchServers, { count: syncedServers.length })"
-					size="medium"
 					:aria-label="formatMessage(messages.searchServers, { count: syncedServers.length })"
 					:clear-label="formatMessage(commonMessages.clearButton)"
-					clearable
 				/>
 
 				<div class="flex flex-wrap items-center justify-between gap-3">
@@ -381,7 +375,7 @@ defineExpose({ show })
 									<span class="truncate font-semibold text-contrast">
 										{{ getWorldDisplayName(row) }}
 									</span>
-									<span class="truncate text-sm text-secondary">{{ row.address }}</span>
+									<span class="truncate font-mono text-sm text-secondary">{{ row.address }}</span>
 								</div>
 							</div>
 						</template>
@@ -412,7 +406,9 @@ defineExpose({ show })
 							</span>
 						</template>
 						<template #cell-version="{ row }">
-							<span class="block truncate">{{ row.version || '—' }}</span>
+							<span class="block truncate font-mono text-sm tabular-nums">{{
+								row.version || '—'
+							}}</span>
 						</template>
 						<template #cell-actions="{ row }">
 							<div class="flex justify-end">

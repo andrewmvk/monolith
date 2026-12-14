@@ -40,28 +40,23 @@
 			</div>
 
 			<section class="flex flex-col gap-4">
-				<h2 class="m-0 text-2xl font-semibold text-contrast">
+				<h2 class="m-0 font-display text-2xl font-semibold text-contrast">
 					{{ formatMessage(messages.historyTitle) }}
 				</h2>
 
 				<div class="flex flex-col gap-2 md:flex-row">
-					<Input
+					<SearchInput
 						v-model="search"
-						:icon="SearchIcon"
-						type="search"
-						size="medium"
 						wrapper-class="min-w-0 md:flex-1"
 						:placeholder="
 							formatMessage(messages.searchPlaceholder, { count: completedBackups.length })
 						"
 						:aria-label="formatMessage(messages.searchLabel)"
 						:clear-label="formatMessage(commonMessages.clearButton)"
-						clearable
 					/>
 					<div class="flex shrink-0 flex-col gap-2 md:flex-row">
 						<Button
 							v-if="settingsModal"
-							size="lg"
 							@click="settingsModal.openServerSettings({ tabId: 'backups' })"
 						>
 							<Settings2Icon aria-hidden="true" />
@@ -71,7 +66,6 @@
 							v-tooltip="createDisabledReason"
 							type="colored"
 							color="brand"
-							size="lg"
 							class="[&>[data-button]:first-child]:flex-1"
 							:options="createMenuOptions"
 							:menu-label="formatMessage(messages.moreCreateOptions)"
@@ -181,7 +175,6 @@ import {
 	IssuesIcon,
 	PlusIcon,
 	SaveIcon,
-	SearchIcon,
 	Settings2Icon,
 	TrashIcon,
 } from '@modrinth/assets'
@@ -193,7 +186,7 @@ import { Button, type ButtonMenuOption, SplitButton } from '#ui/components/base/
 import EmptyState from '#ui/components/base/EmptyState.vue'
 import ErrorInformationCard from '#ui/components/base/ErrorInformationCard.vue'
 import FloatingActionBar from '#ui/components/base/FloatingActionBar.vue'
-import Input from '#ui/components/base/inputs/Input.vue'
+import SearchInput from '#ui/components/base/inputs/SearchInput.vue'
 import ReadyTransition from '#ui/components/base/ReadyTransition.vue'
 import BackupCreateModal from '#ui/components/servers/backups/BackupCreateModal.vue'
 import BackupDeleteModal from '#ui/components/servers/backups/BackupDeleteModal.vue'

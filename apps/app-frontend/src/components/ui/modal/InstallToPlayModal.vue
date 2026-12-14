@@ -7,7 +7,7 @@
 		width="544px"
 	>
 		<div v-if="requiredContentProject" class="flex w-full flex-col gap-6">
-			<div class="flex flex-col gap-2.5">
+			<div class="flex flex-col gap-3">
 				<div class="flex items-center justify-between">
 					<span class="font-semibold text-contrast">
 						{{ formatMessage(messages.sharedInstance) }}
@@ -19,13 +19,13 @@
 					</Button>
 				</div>
 
-				<div class="flex items-center gap-3 rounded-2xl bg-surface-2 p-3">
+				<div class="flex items-center gap-3 rounded-xl bg-surface-3 p-3">
 					<Avatar
 						:src="requiredContentProject.icon_url"
 						:alt="requiredContentProject.title"
 						size="56px"
 						no-shadow
-						class="!rounded-2xl"
+						class="!rounded"
 					/>
 					<div class="flex min-w-0 flex-col gap-0.5">
 						<span class="truncate font-semibold text-contrast">
@@ -57,7 +57,8 @@
 			<div v-if="hasExternalFiles" class="relative w-full">
 				<div
 					ref="externalFileTable"
-					class="max-h-[242px] overflow-y-auto rounded-2xl"
+					class="scroll-mask-y max-h-[242px] overflow-y-auto rounded-xl"
+					:style="tableMaskStyle"
 					@scroll="checkTableScrollState"
 				>
 					<Table
@@ -66,39 +67,12 @@
 						row-key="id"
 						virtualized
 						:virtual-row-height="48"
-						class="shadow-sm"
 					>
 						<template #cell-name="{ value }">
 							<span class="block truncate" :title="String(value)">{{ value }}</span>
 						</template>
 					</Table>
 				</div>
-				<Transition
-					enter-active-class="transition-all duration-200 ease-out"
-					enter-from-class="opacity-0 max-h-0"
-					enter-to-class="opacity-100 max-h-2"
-					leave-active-class="transition-all duration-200 ease-in"
-					leave-from-class="opacity-100 max-h-2"
-					leave-to-class="opacity-0 max-h-0"
-				>
-					<div
-						v-if="showTableTopFade"
-						class="pointer-events-none absolute left-0 right-0 top-0 z-10 h-2 bg-gradient-to-b from-bg-raised to-transparent"
-					/>
-				</Transition>
-				<Transition
-					enter-active-class="transition-all duration-200 ease-out"
-					enter-from-class="opacity-0 max-h-0"
-					enter-to-class="opacity-100 max-h-2"
-					leave-active-class="transition-all duration-200 ease-in"
-					leave-from-class="opacity-100 max-h-2"
-					leave-to-class="opacity-0 max-h-0"
-				>
-					<div
-						v-if="showTableBottomFade"
-						class="pointer-events-none absolute bottom-0 left-0 right-0 z-10 h-2 bg-gradient-to-t from-bg-raised to-transparent"
-					/>
-				</Transition>
 			</div>
 
 			<p v-if="hasExternalFiles" class="m-0 text-primary">
@@ -206,8 +180,7 @@ const props = defineProps<{
 
 const { installServerProject, startInstallingServer, stopInstallingServer } = injectServerInstall()
 const {
-	showTopFade: showTableTopFade,
-	showBottomFade: showTableBottomFade,
+	maskStyle: tableMaskStyle,
 	checkScrollState: checkTableScrollState,
 	forceCheck: forceCheckTableScroll,
 } = useScrollIndicator(externalFileTable)

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { MailIcon, SearchIcon, SendIcon, UserIcon, UserPlusIcon, XIcon } from '@modrinth/assets'
+import { MailIcon, SendIcon, UserIcon, UserPlusIcon, XIcon } from '@modrinth/assets'
 import {
 	Avatar,
 	Button,
@@ -8,6 +8,7 @@ import {
 	injectNotificationManager,
 	Input,
 	IntlFormatted,
+	SearchInput,
 	useRelativeTime,
 	useVIntl,
 } from '@modrinth/ui'
@@ -227,7 +228,7 @@ const messages = defineMessages({
 								<span class="text-contrast">{{ friend.username }}</span> sent you a friend request
 							</template>
 							<template v-else>
-								You sent <span class="font-bold">{{ friend.username }}</span> a friend request
+								You sent <span class="font-semibold">{{ friend.username }}</span> a friend request
 							</template>
 						</p>
 						<p class="m-0 text-sm text-secondary">
@@ -258,7 +259,7 @@ const messages = defineMessages({
 	</ModalWrapper>
 	<ModalWrapper ref="addFriendModal" :header="formatMessage(messages.addingAFriend)">
 		<div class="min-w-[30rem]">
-			<h2 class="m-0 text-base font-medium text-primary">
+			<h2 class="m-0 text-base font-semibold text-contrast">
 				{{ formatMessage(messages.usernameTitle) }}
 			</h2>
 			<p class="m-0 mt-1 text-sm text-secondary leading-tight">
@@ -295,19 +296,14 @@ const messages = defineMessages({
 			>
 				<UserPlusIcon />
 			</IconButton>
-			<Input
+			<SearchInput
 				v-model="search"
-				:icon="SearchIcon"
-				type="text"
-				appearance="transparent"
 				:placeholder="formatMessage(messages.searchFriends)"
-				clearable
-				input-class="!text-primary !placeholder:text-primary"
-				wrapper-class="flex-1 !border-button-bg [&>span:first-child]:!text-primary [&>span:first-child]:!opacity-100"
+				wrapper-class="min-w-0 flex-1"
 				@keyup.esc="search = ''"
 			/>
 		</template>
-		<h3 v-else class="w-full text-base text-primary font-medium m-0">
+		<h3 v-else class="w-full text-base text-contrast font-semibold m-0">
 			{{ formatMessage(messages.friends) }}
 		</h3>
 		<IconButton
@@ -322,22 +318,22 @@ const messages = defineMessages({
 			<span
 				v-if="incomingRequests.length > 0"
 				aria-hidden="true"
-				class="absolute bg-brand text-brand-inverted text-[8px] top-0.5 px-1 right-0.5 min-w-3 h-3 rounded-full flex items-center justify-center font-bold"
+				class="absolute bg-brand text-brand-ink text-[8px] top-0.5 px-1 right-0.5 min-w-3 h-3 rounded-full flex items-center justify-center font-semibold"
 			>
 				{{ incomingRequests.length }}
 			</span>
 		</IconButton>
 	</div>
 	<div class="flex flex-col gap-3">
-		<h3 v-if="loading" class="text-base text-primary font-medium m-0">
+		<h3 v-if="loading" class="text-base text-contrast font-semibold m-0">
 			{{ formatMessage(messages.friends) }}
 		</h3>
 		<template v-if="loading">
 			<div v-for="n in 5" :key="n" class="flex gap-2 items-center animate-pulse">
-				<div class="min-w-9 min-h-9 bg-button-bg rounded-full"></div>
-				<div class="flex flex-col w-full">
-					<div class="h-3 bg-button-bg rounded-full w-1/2 mb-1"></div>
-					<div class="h-2.5 bg-button-bg rounded-full w-3/4"></div>
+				<div class="size-8 shrink-0 bg-surface-3 rounded-full"></div>
+				<div class="flex h-9 flex-col justify-center w-full">
+					<div class="h-3 bg-surface-3 rounded-md w-1/2 mb-1.5"></div>
+					<div class="h-2.5 bg-surface-3 rounded-md w-3/4"></div>
 				</div>
 			</div>
 		</template>
@@ -346,7 +342,7 @@ const messages = defineMessages({
 				<div v-if="!userCredentials">
 					<IntlFormatted :message-id="messages.signInToAddFriends">
 						<template #link="{ children }">
-							<span class="font-semibold text-brand cursor-pointer" @click="signIn">
+							<span class="font-semibold text-brand-strong cursor-pointer" @click="signIn">
 								<component :is="() => children" />
 							</span>
 						</template>
@@ -355,7 +351,10 @@ const messages = defineMessages({
 				<div v-else>
 					<IntlFormatted :message-id="messages.addFriendsToShare">
 						<template #link="{ children }">
-							<span class="font-semibold text-brand cursor-pointer" @click="addFriendModal.show">
+							<span
+								class="font-semibold text-brand-strong cursor-pointer"
+								@click="addFriendModal.show"
+							>
 								<component :is="() => children" />
 							</span>
 						</template>

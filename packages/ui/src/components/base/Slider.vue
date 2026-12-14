@@ -272,8 +272,8 @@ function onInput(event: Event) {
 	}
 
 	&:focus-visible ~ .slider-track .slider-thumb {
-		outline: 3px solid var(--color-focus-ring);
-		outline-offset: 3px;
+		outline: 2px solid var(--color-brand-shadow);
+		outline-offset: 2px;
 	}
 
 	&:hover,

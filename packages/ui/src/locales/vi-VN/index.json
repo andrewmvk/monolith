@@ -5864,17 +5864,11 @@
   "settings.display.theme.light": {
     "defaultMessage": "Sáng"
   },
-  "settings.display.theme.oled": {
-    "defaultMessage": "OLED"
-  },
   "settings.display.theme.preferred-dark-theme": {
     "defaultMessage": "Chủ đề tối được ưa thích"
   },
   "settings.display.theme.preferred-light-theme": {
     "defaultMessage": "Chủ đề sáng được ưa thích"
-  },
-  "settings.display.theme.retro": {
-    "defaultMessage": "Retro"
   },
   "settings.display.theme.sync-across-devices": {
     "defaultMessage": "Đồng bộ giao diện giữa các thiết bị"

@@ -3,19 +3,17 @@
 		role="radio"
 		:aria-checked="selected"
 		:aria-disabled="disabled"
-		class="px-4 py-3 text-left border-0 font-medium border-2 border-button-bg border-solid flex gap-2 transition-all cursor-pointer rounded-xl"
+		class="px-4 py-3 text-left border-0 font-medium flex gap-2 transition-all cursor-pointer rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-brand-shadow"
 		:class="
-			(selected ? 'text-contrast bg-button-bg' : 'text-primary bg-transparent') +
-			(disabled
-				? ' opacity-50'
-				: ' active:scale-[0.98] hover:bg-button-bg hover:brightness-[--hover-brightness]')
+			(selected ? 'bg-brand-soft text-brand-soft-ink' : 'bg-surface-3 text-primary') +
+			(disabled ? ' opacity-50' : ' active:scale-[0.98] hover:brightness-[--hover-brightness]')
 		"
 		:disabled="disabled"
 		@click="emit('select')"
 	>
 		<RadioButtonCheckedIcon
 			v-if="selected"
-			class="text-brand h-5 w-5 shrink-0"
+			class="text-brand-strong h-5 w-5 shrink-0"
 			aria-hidden="true"
 		/>
 		<RadioButtonIcon v-else class="h-5 w-5 shrink-0" aria-hidden="true" />

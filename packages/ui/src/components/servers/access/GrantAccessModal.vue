@@ -68,20 +68,16 @@
 						v-for="role in grantableRoles"
 						:key="role.value"
 						type="button"
-						class="group flex w-full items-center gap-3 rounded-[20px] border border-solid p-3 text-left transition-all hover:brightness-110 active:scale-[0.98]"
-						:class="
-							selectedRole === role.value
-								? 'border-brand bg-brand-highlight'
-								: 'border-transparent bg-surface-4'
-						"
+						class="group flex w-full items-center gap-3 rounded-xl p-3 text-left transition-all hover:brightness-110 active:scale-[0.98]"
+						:class="selectedRole === role.value ? 'bg-brand-soft' : 'bg-surface-3'"
 						@click="selectedRole = role.value"
 					>
 						<span
-							class="flex size-12 shrink-0 items-center justify-center rounded-2xl border border-solid"
+							class="flex size-12 shrink-0 items-center justify-center rounded-lg"
 							:class="
 								selectedRole === role.value
-									? 'border-brand bg-brand-highlight text-brand'
-									: 'border-surface-5 text-secondary'
+									? 'bg-brand-highlight text-brand-strong'
+									: 'bg-surface-4 text-secondary'
 							"
 						>
 							<component :is="role.icon" class="size-8" stroke-width="1.5" aria-hidden="true" />

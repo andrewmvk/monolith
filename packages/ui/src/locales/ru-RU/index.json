@@ -6482,17 +6482,11 @@
   "settings.display.theme.light": {
     "defaultMessage": "Светлая"
   },
-  "settings.display.theme.oled": {
-    "defaultMessage": "OLED"
-  },
   "settings.display.theme.preferred-dark-theme": {
     "defaultMessage": "Основная тёмная тема"
   },
   "settings.display.theme.preferred-light-theme": {
     "defaultMessage": "Основная светлая тема"
-  },
-  "settings.display.theme.retro": {
-    "defaultMessage": "Ретро"
   },
   "settings.display.theme.sync-across-devices": {
     "defaultMessage": "Синхронизация темы между устройствами"

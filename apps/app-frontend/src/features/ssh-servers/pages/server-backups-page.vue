@@ -16,7 +16,7 @@
 			<BackupsPageSkeleton />
 		</template>
 		<div class="flex flex-col gap-6">
-			<div class="grid gap-3 md:grid-cols-2">
+			<div class="grid gap-4 md:grid-cols-2">
 				<ServerStatCard
 					:title="formatMessage(messages.backupsTitle)"
 					:icon="SaveIcon"
@@ -32,27 +32,22 @@
 			</div>
 
 			<section class="flex flex-col gap-4">
-				<h2 class="m-0 text-2xl font-semibold text-contrast">
+				<h2 class="m-0 text-lg font-semibold text-contrast">
 					{{ formatMessage(messages.historyTitle) }}
 				</h2>
 
 				<div class="flex flex-col gap-2 md:flex-row">
-					<Input
+					<SearchInput
 						v-model="search"
-						:icon="SearchIcon"
-						type="search"
-						size="medium"
 						wrapper-class="min-w-0 md:flex-1"
 						:placeholder="formatMessage(messages.searchPlaceholder, { count: backups.length })"
 						:aria-label="formatMessage(messages.searchLabel)"
 						:clear-label="formatMessage(commonMessages.clearButton)"
-						clearable
 					/>
 					<Button
 						v-tooltip="createDisabledReason"
 						type="colored"
 						color="brand"
-						size="lg"
 						class="shrink-0"
 						:disabled="!!createDisabledReason"
 						@click="createModal?.show()"
@@ -88,7 +83,7 @@
 			:shown="selectedBackups.length > 0"
 			:aria-label="formatMessage(messages.selectedCount, { count: selectedBackups.length })"
 		>
-			<span class="px-4 py-2.5 font-semibold tabular-nums text-contrast">
+			<span class="px-4 py-2 font-semibold tabular-nums text-contrast">
 				{{ formatMessage(messages.selectedCount, { count: selectedBackups.length }) }}
 			</span>
 			<div class="mx-1 h-6 w-px bg-surface-5" />
@@ -127,14 +122,7 @@
 </template>
 
 <script setup lang="ts">
-import {
-	DatabaseBackupIcon,
-	IssuesIcon,
-	PlusIcon,
-	SaveIcon,
-	SearchIcon,
-	TrashIcon,
-} from '@modrinth/assets'
+import { DatabaseBackupIcon, IssuesIcon, PlusIcon, SaveIcon, TrashIcon } from '@modrinth/assets'
 import {
 	BackupCreateModal,
 	BackupHistoryTable,
@@ -147,8 +135,8 @@ import {
 	EmptyState,
 	ErrorInformationCard,
 	FloatingActionBar,
-	Input,
 	ReadyTransition,
+	SearchInput,
 	ServerStatCard,
 	useFormatBytes,
 	useVIntl,

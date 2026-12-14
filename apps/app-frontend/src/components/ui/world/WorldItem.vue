@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import '@/components/ui/instance-card.css'
+
 import {
 	ClipboardCopyIcon,
 	EditIcon,
@@ -125,7 +127,7 @@ const props = withDefaults(
 		gameMode: undefined,
 		managed: false,
 		showPlayButton: true,
-		cardBackground: 'raised',
+		cardBackground: 'surface-2',
 
 		instanceId: undefined,
 		instanceName: undefined,
@@ -475,12 +477,13 @@ function openContextMenu(event: MouseEvent) {
 				/>
 			</template>
 			<div
-				class="clickable-card grid grid-cols-[auto_minmax(0,3fr)_minmax(0,4fr)_auto] items-center gap-2 p-3 border border-solid border-surface-4 smart-clickable:highlight-on-hover rounded-[20px] transition-[filter] ease-out [--hover-brightness:1.25] min-h-20"
-				:class="{
-					'world-item-highlighted': highlighted,
-					'bg-bg-raised': cardBackground === 'raised',
-					'bg-surface-2': cardBackground === 'surface-2',
-				}"
+				class="instance-card instance-row-card clickable-card group/card smart-clickable:highlight-on-hover transition-[filter] ease-out [--hover-brightness:1.25]"
+				:class="[
+					{
+						'world-item-highlighted': highlighted,
+						'!bg-surface-3': cardBackground === 'raised',
+					},
+				]"
 			>
 				<Avatar
 					:src="
@@ -488,19 +491,19 @@ function openContextMenu(event: MouseEvent) {
 							? (serverStatus.favicon ?? world.icon)
 							: world.icon
 					"
-					size="48px"
+					size="5rem"
 					no-shadow
-					class="!rounded-[14px]"
+					class="instance-card-icon"
 				/>
-				<div class="flex flex-col justify-center gap-0.5 h-full">
-					<div class="flex items-center gap-1.5">
-						<div class="text-base text-contrast font-semibold truncate">
+				<div class="flex min-w-0 flex-col justify-center gap-0.5 overflow-hidden">
+					<div class="flex min-w-0 items-center gap-1.5">
+						<div class="min-w-0 font-display text-base text-contrast font-semibold truncate">
 							{{ getWorldDisplayName(world) }}
 						</div>
 						<TagItem
 							v-if="managed"
 							v-tooltip="formatMessage(messages.linkedServer)"
-							class="border !border-solid border-blue bg-highlight-blue text-xs"
+							class="shrink-0 !rounded-md !border-transparent bg-highlight-blue text-xs"
 							:style="`--_color: var(--color-blue)`"
 						>
 							<LockIcon aria-hidden="true" class="h-5 w-5" />
@@ -510,13 +513,13 @@ function openContextMenu(event: MouseEvent) {
 							v-tooltip="formatMessage(messages.syncedServer)"
 							role="img"
 							tabindex="0"
-							class="inline-flex shrink-0 cursor-help items-center justify-center rounded-full border border-solid border-brand-blue bg-highlight-blue px-2.5 py-1 text-brand-blue smart-clickable:allow-pointer-events focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-shadow"
+							class="inline-flex shrink-0 cursor-help items-center justify-center rounded-md bg-highlight-blue px-2 py-1 text-brand-blue smart-clickable:allow-pointer-events focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-shadow"
 						>
 							<Link2Icon class="size-5" aria-hidden="true" />
 						</span>
 						<div
 							v-if="world.type === 'singleplayer'"
-							class="text-sm text-secondary flex items-center gap-1 font-semibold flex-nowrap whitespace-nowrap"
+							class="text-sm text-secondary flex shrink-0 items-center gap-1 font-medium flex-nowrap whitespace-nowrap"
 						>
 							<UserIcon
 								aria-hidden="true"
@@ -527,7 +530,7 @@ function openContextMenu(event: MouseEvent) {
 						</div>
 						<div
 							v-else-if="world.type === 'server'"
-							class="text-sm text-secondary flex items-center gap-1 font-semibold flex-nowrap whitespace-nowrap"
+							class="text-sm text-secondary flex shrink-0 items-center gap-1 font-medium flex-nowrap whitespace-nowrap"
 						>
 							<template v-if="refreshing">
 								<SpinnerIcon aria-hidden="true" class="animate-spin shrink-0" />
@@ -575,11 +578,11 @@ function openContextMenu(event: MouseEvent) {
 							</template>
 						</div>
 					</div>
-					<div class="flex items-center gap-1.5 text-sm text-secondary">
+					<div class="flex min-w-0 items-center gap-1.5 text-sm text-secondary">
 						<template v-if="instanceId">
 							<router-link
 								data-no-card-click
-								class="flex items-center gap-1 truncate hover:underline text-secondary smart-clickable:allow-pointer-events"
+								class="flex min-w-0 items-center gap-1 truncate hover:underline text-secondary smart-clickable:allow-pointer-events"
 								:to="`/instance/${instanceId}`"
 							>
 								<Avatar
@@ -596,7 +599,7 @@ function openContextMenu(event: MouseEvent) {
 						</template>
 						<div
 							v-tooltip="world.last_played ? formatDateTime(world.last_played) : null"
-							class="w-fit shrink-0"
+							class="min-w-0 truncate"
 							:class="{
 								'cursor-help smart-clickable:allow-pointer-events': world.last_played,
 							}"
@@ -609,7 +612,7 @@ function openContextMenu(event: MouseEvent) {
 					</div>
 				</div>
 				<div
-					class="font-semibold flex items-center gap-1 justify-center text-center"
+					class="flex min-w-0 items-center justify-center gap-1 overflow-hidden text-center font-medium"
 					:class="world.type === 'singleplayer' && world.hardcore ? `text-red` : 'text-secondary'"
 				>
 					<template v-if="world.type === 'server'">
@@ -622,10 +625,13 @@ function openContextMenu(event: MouseEvent) {
 							class="motd-renderer font-normal font-minecraft line-clamp-2 text-secondary leading-5"
 							v-html="renderedMotd"
 						/>
-						<div v-else-if="!serverStatus" class="font-normal font-minecraft text-red leading-5">
+						<div
+							v-else-if="!serverStatus"
+							class="truncate font-normal font-minecraft text-red leading-5"
+						>
 							{{ formatMessage(messages.cantConnect) }}
 						</div>
-						<div v-else class="font-normal font-minecraft text-secondary leading-5">
+						<div v-else class="truncate font-normal font-minecraft text-secondary leading-5">
 							{{ formatMessage(messages.aMinecraftServer) }}
 						</div>
 					</template>
@@ -691,8 +697,7 @@ function openContextMenu(event: MouseEvent) {
 		animation: fade-opacity 4s ease-out;
 
 		content: '';
-		box-shadow: 0 0 8px 2px var(--color-brand);
-		border: 1.5px solid var(--color-brand);
+		box-shadow: inset 0 0 0 2px var(--color-brand);
 		opacity: 0;
 	}
 }

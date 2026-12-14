@@ -6,7 +6,7 @@
 				v-tooltip="formatMessage(messages.previousPage)"
 				:href="linkFunction(page - 1)"
 				type="quiet"
-				class="!w-9 !px-0 !rounded-full"
+				class="!w-9 !px-0"
 				@click.prevent="switchPage(page - 1)"
 			>
 				<ChevronLeftIcon aria-hidden="true" />
@@ -16,6 +16,7 @@
 				v-tooltip="formatMessage(messages.previousPage)"
 				:label="formatMessage(messages.previousPage)"
 				type="quiet"
+				:circular="false"
 				@click="switchPage(page - 1)"
 			>
 				<ChevronLeftIcon aria-hidden="true" />
@@ -63,10 +64,9 @@
 					v-if="linkFunction"
 					:href="linkFunction(item)"
 					type="quiet"
-					:color="page === item ? 'brand' : undefined"
-					:interaction="page === item ? 'filled' : undefined"
+					:interaction="page === item ? 'none' : undefined"
 					:aria-current="page === item ? 'page' : undefined"
-					:class="['!min-w-9 !rounded-full', page === item ? '!bg-brand-highlight' : '']"
+					:class="['!min-w-9', page === item ? '!bg-brand-soft !text-brand-soft-ink' : '']"
 					@click.prevent="page !== item ? switchPage(item) : null"
 				>
 					{{ item }}
@@ -74,10 +74,9 @@
 				<Button
 					v-else
 					type="quiet"
-					:color="page === item ? 'brand' : undefined"
-					:interaction="page === item ? 'filled' : undefined"
+					:interaction="page === item ? 'none' : undefined"
 					:aria-current="page === item ? 'page' : undefined"
-					:class="['!min-w-9 !rounded-full', page === item ? '!bg-brand-highlight' : '']"
+					:class="['!min-w-9', page === item ? '!bg-brand-soft !text-brand-soft-ink' : '']"
 					@click="page !== item ? switchPage(item) : null"
 				>
 					{{ item }}
@@ -91,7 +90,7 @@
 				v-tooltip="formatMessage(messages.nextPage)"
 				:href="linkFunction(page + 1)"
 				type="quiet"
-				class="!w-9 !px-0 !rounded-full"
+				class="!w-9 !px-0"
 				@click.prevent="switchPage(page + 1)"
 			>
 				<ChevronRightIcon aria-hidden="true" />
@@ -101,6 +100,7 @@
 				v-tooltip="formatMessage(messages.nextPage)"
 				:label="formatMessage(messages.nextPage)"
 				type="quiet"
+				:circular="false"
 				@click="switchPage(page + 1)"
 			>
 				<ChevronRightIcon aria-hidden="true" />

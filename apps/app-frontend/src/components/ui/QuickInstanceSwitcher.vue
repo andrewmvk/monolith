@@ -21,7 +21,6 @@ import {
 } from '@/composables/use-quick-instance-limit.ts'
 import { useHiddenInstances } from '@/features/library/hidden-instances/use-hidden-instances'
 import { injectServerInvites } from '@/features/server-invites/context'
-import { trackEvent } from '@/helpers/analytics'
 import { getInstanceIconUrl, kill, run } from '@/helpers/instance'
 import { get_all } from '@/helpers/process'
 import { showInstanceInFolder } from '@/helpers/utils'
@@ -237,24 +236,11 @@ async function checkProcesses() {
 
 async function playInstance(instance) {
 	if (instance.quarantined || instance.install_stage !== 'installed') return
-	await serverInvites
-		.playInstance(instance.id, () => run(instance.id))
-		.finally(() => {
-			trackEvent('InstanceStart', {
-				loader: instance.loader,
-				game_version: instance.game_version,
-				source: 'QuickInstanceSwitcher',
-			})
-		})
+	await serverInvites.playInstance(instance.id, () => run(instance.id)).finally(() => {})
 }
 
 async function stopInstance(instance) {
 	await kill(instance.id).catch(handleError)
-	trackEvent('InstanceStop', {
-		loader: instance.loader,
-		game_version: instance.game_version,
-		source: 'QuickInstanceSwitcher',
-	})
 }
 
 function openContextMenu(event, instance) {
@@ -301,7 +287,7 @@ function openContextMenu(event, instance) {
 				v-if="recentInstances.length > 0"
 				class="top-divider shrink-0 flex items-center justify-center overflow-hidden"
 			>
-				<div class="h-px w-8 bg-surface-5 shrink-0"></div>
+				<div class="h-px w-8 bg-surface-4 shrink-0"></div>
 			</div>
 		</Transition>
 		<div :aria-label="formatMessage(messages.title)">
@@ -354,8 +340,8 @@ function openContextMenu(event, instance) {
 					showOverdrag
 						? 'bg-red'
 						: canDrag
-							? 'bg-surface-5 group-hover:bg-secondary group-focus-visible:bg-secondary'
-							: 'bg-surface-5'
+							? 'bg-surface-4 group-hover:bg-secondary group-focus-visible:bg-secondary'
+							: 'bg-surface-4'
 				"
 			></div>
 		</div>

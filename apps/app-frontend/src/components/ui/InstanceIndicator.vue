@@ -37,7 +37,7 @@ const instanceLink = computed(() => {
 </script>
 
 <template>
-	<div class="flex justify-between items-center border-0 border-b border-solid border-divider pb-4">
+	<div class="flex justify-between items-center pb-4">
 		<router-link :to="instanceLink" tabindex="-1" class="flex flex-col gap-4 text-primary">
 			<span class="flex items-center gap-2">
 				<Avatar
@@ -47,10 +47,10 @@ const instanceLink = computed(() => {
 					pad-transparent-corners
 				/>
 				<span class="flex flex-col gap-2">
-					<span class="font-extrabold bold text-contrast">
+					<span class="font-display font-semibold text-contrast">
 						{{ instance.name }}
 					</span>
-					<span class="text-secondary flex items-center gap-2 font-semibold">
+					<span class="text-secondary flex items-center gap-2 font-medium">
 						<GameIcon class="h-5 w-5 text-secondary" />
 						<FormattedTag :tag="instance.loader" enforce-type="loader" />
 						{{ instance.game_version }}

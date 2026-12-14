@@ -31,17 +31,12 @@ const highlighted = computed(() => props.selected ?? props.isEquipped)
 		@click="emit('select')"
 	>
 		<span
-			:class="
-				highlighted
-					? `bg-brand highlighted-outer-glow`
-					: `bg-button-bg brightness-95 group-hover:brightness-100`
-			"
+			:class="highlighted ? `bg-brand` : `bg-surface-3 brightness-95 group-hover:brightness-100`"
 			class="relative block p-[3px] rounded-lg border-0 group-active:scale-95 transition-all"
 		>
 			<span
-				class="block magical-cape-transform rounded-[5px]"
+				class="block magical-cape-transform rounded"
 				:class="{
-					'highlighted-inner-shadow': highlighted,
 					'brightness-[0.3] contrast-[0.8]': faded,
 				}"
 			>
@@ -87,19 +82,5 @@ const highlighted = computed(() => props.selected ?? props.isEquipped)
 	// scale the image up a little bit to avoid edges from the surrounding texture due to rounding
 	scale: 1.01;
 	transform-origin: calc(10 / 2 / 64 * 100%) calc(16 / 2 / 32 * 100%);
-}
-
-.highlighted-inner-shadow::before {
-	content: '';
-	position: absolute;
-	inset: 0;
-	box-shadow: inset 0 0 4px 4px rgba(0, 0, 0, 0.4);
-	z-index: 2;
-}
-
-@supports (background-color: color-mix(in srgb, transparent, transparent)) {
-	.highlighted-glow::before {
-		box-shadow: inset 0 0 2px 4px color-mix(in srgb, var(--color-brand), transparent 10%);
-	}
 }
 </style>

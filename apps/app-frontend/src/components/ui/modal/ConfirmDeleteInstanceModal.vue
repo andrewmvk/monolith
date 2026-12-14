@@ -10,34 +10,22 @@
 					{{ formatMessage(messages.instancesLabel, { count: instances.length }) }}
 				</span>
 				<div class="relative">
-					<Transition
-						enter-active-class="transition-all duration-200 ease-out"
-						enter-from-class="opacity-0 max-h-0"
-						enter-to-class="opacity-100 max-h-2"
-						leave-active-class="transition-all duration-200 ease-in"
-						leave-from-class="opacity-100 max-h-2"
-						leave-to-class="opacity-0 max-h-0"
-					>
-						<div
-							v-if="showTopFade"
-							class="pointer-events-none absolute left-0 right-0 top-0 z-10 h-2 bg-gradient-to-b from-bg-raised to-transparent"
-						/>
-					</Transition>
 					<div
 						ref="instanceListRef"
-						class="flex max-h-[240px] flex-col gap-2 overflow-y-auto"
+						class="scroll-mask-y flex max-h-[240px] flex-col gap-2 overflow-y-auto"
+						:style="maskStyle"
 						@scroll="checkScrollState"
 					>
 						<div
 							v-for="instance in instances"
 							:key="instance.id"
-							class="flex min-w-0 items-center gap-2.5 rounded-[20px] border border-solid border-transparent bg-surface-2 p-3"
+							class="flex min-w-0 items-center gap-3 rounded-lg bg-surface-3 p-3"
 						>
 							<Avatar
 								:src="getInstanceIconUrl(instance.icon_path)"
 								:tint-by="instance.id"
 								size="40px"
-								class="!rounded-xl"
+								class="!rounded"
 								no-shadow
 								pad-transparent-corners
 							/>
@@ -51,19 +39,6 @@
 							</div>
 						</div>
 					</div>
-					<Transition
-						enter-active-class="transition-all duration-200 ease-out"
-						enter-from-class="opacity-0 max-h-0"
-						enter-to-class="opacity-100 max-h-2"
-						leave-active-class="transition-all duration-200 ease-in"
-						leave-from-class="opacity-100 max-h-2"
-						leave-to-class="opacity-0 max-h-0"
-					>
-						<div
-							v-if="showBottomFade"
-							class="pointer-events-none absolute bottom-0 left-0 right-0 z-10 h-2 bg-gradient-to-t from-bg-raised to-transparent"
-						/>
-					</Transition>
 				</div>
 			</div>
 		</div>
@@ -152,8 +127,7 @@ const emit = defineEmits<{
 
 const modal = ref<InstanceType<typeof NewModal>>()
 const instanceListRef = ref<HTMLElement | null>(null)
-const { showTopFade, showBottomFade, checkScrollState, forceCheck } =
-	useScrollIndicator(instanceListRef)
+const { maskStyle, checkScrollState, forceCheck } = useScrollIndicator(instanceListRef)
 const modalHeader = computed(() =>
 	count.value === 1
 		? formatMessage(messages.header)

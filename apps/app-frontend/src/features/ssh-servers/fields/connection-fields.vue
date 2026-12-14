@@ -1,15 +1,10 @@
 <template>
 	<div class="flex flex-col gap-6">
 		<div class="flex flex-col gap-2">
-			<span v-if="framed" class="text-lg font-semibold text-contrast">
+			<span v-if="framed" class="font-display text-lg font-semibold text-contrast">
 				{{ formatMessage(messages.sftpHeading) }}
 			</span>
-			<div
-				class="flex flex-col gap-6"
-				:class="
-					framed ? 'rounded-2xl border border-solid border-surface-5 bg-surface-3 p-4' : undefined
-				"
-			>
+			<div class="flex flex-col gap-6" :class="framed ? 'rounded-xl bg-surface-3 p-4' : undefined">
 				<div class="grid grid-cols-[minmax(0,1fr)_7rem] gap-3">
 					<FormField
 						id="ssh-server-host"
@@ -51,8 +46,8 @@
 					<Input v-model="form.username.value" v-bind="input" name="username" autocomplete="off" />
 				</FormField>
 
-				<div class="flex flex-col gap-2.5">
-					<span class="text-lg font-semibold text-contrast">{{
+				<div class="flex flex-col gap-2">
+					<span class="text-base font-medium text-contrast">{{
 						formatMessage(messages.authLabel)
 					}}</span>
 					<SegmentedControl
@@ -139,18 +134,21 @@
 			</div>
 		</div>
 
-		<div class="flex flex-col gap-2.5">
+		<div class="flex flex-col gap-2">
 			<div class="flex flex-wrap items-center justify-between gap-2">
 				<div class="flex min-w-0 flex-col">
-					<span class="text-lg font-semibold text-contrast">{{
+					<span class="font-display text-lg font-semibold text-contrast">{{
 						formatMessage(messages.hostKeyLabel)
 					}}</span>
-					<span v-if="form.trustedFingerprint.value" class="break-all">
+					<span
+						v-if="form.trustedFingerprint.value"
+						class="break-all font-mono text-sm text-secondary"
+					>
 						{{
 							formatMessage(messages.hostKeyTrusted, { fingerprint: form.trustedFingerprint.value })
 						}}
 					</span>
-					<span v-else>{{ formatMessage(messages.hostKeyNotTrusted) }}</span>
+					<span v-else class="text-secondary">{{ formatMessage(messages.hostKeyNotTrusted) }}</span>
 				</div>
 				<Button
 					:loading="form.testing.value"

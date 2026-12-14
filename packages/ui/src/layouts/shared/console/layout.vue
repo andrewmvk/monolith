@@ -23,19 +23,11 @@
 
 		<div v-if="!hostActive" class="flex shrink-0 flex-col gap-2">
 			<div class="flex items-center gap-2">
-				<Input
-					v-model="searchQuery"
-					:icon="SearchIcon"
-					placeholder="Search logs"
-					wrapper-class="flex-1"
-					size="medium"
-					clearable
-				/>
+				<SearchInput v-model="searchQuery" placeholder="Search logs" wrapper-class="flex-1" />
 				<div v-if="ctx.logSources?.value && ctx.activeLogSourceIndex" class="w-[220px]">
 					<Combobox
 						:model-value="ctx.activeLogSourceIndex.value"
 						:options="logSourceOptions"
-						trigger-size="lg"
 						@update:model-value="(v) => (ctx.activeLogSourceIndex!.value = v)"
 					/>
 				</div>
@@ -108,7 +100,7 @@
 </template>
 
 <script setup lang="ts">
-import { SearchIcon, TrashIcon, XIcon } from '@modrinth/assets'
+import { TrashIcon, XIcon } from '@modrinth/assets'
 import type { Terminal } from '@xterm/xterm'
 import { computed, isRef, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
@@ -118,7 +110,7 @@ import { Button } from '#ui/components/base/buttons'
 import type { CollapsibleAdmonitionItem } from '#ui/components/base/CollapsibleAdmonition.vue'
 import CollapsibleAdmonition from '#ui/components/base/CollapsibleAdmonition.vue'
 import Combobox from '#ui/components/base/Combobox.vue'
-import Input from '#ui/components/base/inputs/Input.vue'
+import SearchInput from '#ui/components/base/inputs/SearchInput.vue'
 import NewModal from '#ui/components/modal/NewModal.vue'
 import ShareModal from '#ui/components/modal/ShareModal.vue'
 import { useModalStack } from '#ui/composables/modal-stack'

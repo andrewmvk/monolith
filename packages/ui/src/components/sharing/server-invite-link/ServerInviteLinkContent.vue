@@ -28,7 +28,7 @@
 				<SpinnerIcon v-if="loading" class="size-5 shrink-0 animate-spin" />
 				<CheckIcon
 					v-else-if="recentlyCopied"
-					class="size-5 shrink-0 text-brand"
+					class="size-5 shrink-0 text-brand-strong"
 					aria-hidden="true"
 				/>
 				<ClipboardCopyIcon v-else class="size-5 shrink-0 text-secondary" aria-hidden="true" />

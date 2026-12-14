@@ -49,7 +49,7 @@ const chartOptions = ref({
 	chart: {
 		id: props.title,
 		fontFamily:
-			'Inter, -apple-system, BlinkMacSystemFont, Segoe UI, Oxygen, Ubuntu, Roboto, Cantarell, Fira Sans, Droid Sans, Helvetica Neue, sans-serif',
+			'var(--font-standard), -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif',
 		foreColor: 'var(--color-base)',
 		toolbar: {
 			show: false,
@@ -170,10 +170,10 @@ const chartOptions = ref({
 	display: flex;
 	flex-direction: column;
 	gap: var(--gap-xs);
-	border: 1px solid var(--color-divider);
-	border-radius: var(--radius-md);
-	background-color: var(--color-raised-bg);
-	box-shadow: var(--shadow-card);
+	border: none;
+	border-radius: var(--radius-lg);
+	background-color: var(--surface-2);
+	box-shadow: none;
 	color: var(--color-base);
 	font-size: var(--font-size-nm);
 	width: 100%;
@@ -181,6 +181,8 @@ const chartOptions = ref({
 
 	.value {
 		margin: 0;
+		font-family: var(--font-display);
+		font-variant-numeric: tabular-nums;
 	}
 }
 
@@ -197,11 +199,12 @@ svg {
 :deep(.apexcharts-menu),
 :deep(.apexcharts-tooltip),
 :deep(.apexcharts-yaxistooltip) {
-	background: var(--color-raised-bg) !important;
-	border-radius: var(--radius-sm) !important;
-	border: 1px solid var(--color-divider) !important;
+	background: var(--surface-3) !important;
+	border-radius: var(--radius-md) !important;
+	border: 1px solid var(--surface-4) !important;
 	box-shadow: var(--shadow-floating) !important;
 	font-size: var(--font-size-nm) !important;
+	font-variant-numeric: tabular-nums;
 }
 
 :deep(.apexcharts-graphical) {
@@ -271,7 +274,7 @@ svg {
 
 :deep(.apexcharts-grid-borders) {
 	line {
-		stroke: var(--color-button-bg) !important;
+		stroke: var(--surface-4) !important;
 	}
 }
 

@@ -62,7 +62,7 @@ const messages = defineMessages({
 	},
 	minimizeLauncherDescription: {
 		id: 'app.appearance-settings.minimize-launcher.description',
-		defaultMessage: 'Minimize Modrinth App when Minecraft starts.',
+		defaultMessage: 'Minimize monolith when Minecraft starts.',
 	},
 	refocusOnGameCloseTitle: {
 		id: 'app.behavior-settings.refocus-on-game-close.title',
@@ -70,7 +70,7 @@ const messages = defineMessages({
 	},
 	refocusOnGameCloseDescription: {
 		id: 'app.behavior-settings.refocus-on-game-close.description',
-		defaultMessage: 'Bring Modrinth App to the foreground when Minecraft exits.',
+		defaultMessage: 'Bring monolith to the foreground when Minecraft exits.',
 	},
 	defaultLandingPageHome: {
 		id: 'app.appearance-settings.default-landing-page.home',
@@ -239,13 +239,13 @@ onBeforeUnmount(() => {
 })
 </script>
 <template>
-	<section class="border-0 border-b border-solid border-divider pb-6">
+	<section class="border-0 border-b border-solid border-surface-4 pb-6">
 		<div class="flex items-center justify-between gap-4">
 			<div>
-				<h2 id="sync-behavior-across-devices-label" class="m-0 text-lg font-semibold text-contrast">
+				<h2 id="sync-behavior-across-devices-label" class="m-0 text-base font-medium text-contrast">
 					{{ formatMessage(messages.syncAcrossDevicesTitle) }}
 				</h2>
-				<p class="m-0 mt-1 text-secondary">
+				<p class="m-0 mt-1 text-sm text-secondary">
 					{{ formatMessage(messages.syncAcrossDevicesDescription) }}
 				</p>
 			</div>
@@ -267,16 +267,16 @@ onBeforeUnmount(() => {
 	</section>
 
 	<section class="mt-6">
-		<h2 class="m-0 text-xl font-semibold text-contrast">
+		<h2 class="m-0 text-lg font-semibold text-contrast">
 			{{ formatMessage(messages.startupAndNavigationTitle) }}
 		</h2>
 		<div class="mt-4 flex flex-col gap-6">
 			<div class="flex items-center justify-between gap-4">
 				<div>
-					<h3 class="m-0 text-lg font-semibold text-contrast">
+					<h3 class="m-0 text-base font-medium text-contrast">
 						{{ formatMessage(messages.minimizeLauncherTitle) }}
 					</h3>
-					<p class="m-0 mt-1">
+					<p class="m-0 mt-1 text-sm text-secondary">
 						{{ formatMessage(messages.minimizeLauncherDescription) }}
 					</p>
 				</div>
@@ -285,10 +285,10 @@ onBeforeUnmount(() => {
 
 			<div class="flex items-center justify-between gap-4">
 				<div>
-					<h3 id="refocus-on-game-close-label" class="m-0 text-lg font-semibold text-contrast">
+					<h3 id="refocus-on-game-close-label" class="m-0 text-base font-medium text-contrast">
 						{{ formatMessage(messages.refocusOnGameCloseTitle) }}
 					</h3>
-					<p id="refocus-on-game-close-description" class="m-0 mt-1">
+					<p id="refocus-on-game-close-description" class="m-0 mt-1 text-sm text-secondary">
 						{{ formatMessage(messages.refocusOnGameCloseDescription) }}
 					</p>
 				</div>
@@ -302,64 +302,72 @@ onBeforeUnmount(() => {
 
 			<div class="flex items-center justify-between gap-4">
 				<div>
-					<h3 class="m-0 text-lg font-semibold text-contrast">
+					<h3 class="m-0 text-base font-medium text-contrast">
 						{{ formatMessage(messages.toggleSidebarTitle) }}
 					</h3>
-					<p class="m-0 mt-1">{{ formatMessage(messages.toggleSidebarDescription) }}</p>
+					<p class="m-0 mt-1 text-sm text-secondary">
+						{{ formatMessage(messages.toggleSidebarDescription) }}
+					</p>
 				</div>
 				<Toggle id="toggle-sidebar" v-model="current.hideRightSidebar" />
 			</div>
 		</div>
 	</section>
 
-	<section class="mt-8 border-0 border-t border-solid border-divider pt-6">
-		<h2 class="m-0 text-xl font-semibold text-contrast">
+	<section class="mt-8 border-0 border-t border-solid border-surface-4 pt-6">
+		<h2 class="m-0 text-lg font-semibold text-contrast">
 			{{ formatMessage(messages.contentTitle) }}
 		</h2>
 		<div class="mt-4 flex flex-col gap-6">
 			<div class="flex items-center justify-between gap-4">
 				<div>
-					<h3 class="m-0 text-lg font-semibold text-contrast">
+					<h3 class="m-0 text-base font-medium text-contrast">
 						{{ formatMessage(messages.compactModeTitle) }}
 					</h3>
-					<p class="m-0 mt-1">{{ formatMessage(messages.compactModeDescription) }}</p>
+					<p class="m-0 mt-1 text-sm text-secondary">
+						{{ formatMessage(messages.compactModeDescription) }}
+					</p>
 				</div>
 				<Toggle id="compact-mode" v-model="current.compactInstanceCards" />
 			</div>
 
 			<div class="flex items-center justify-between gap-4">
 				<div>
-					<h3 class="m-0 text-lg font-semibold text-contrast">
+					<h3 class="m-0 text-base font-medium text-contrast">
 						{{ formatMessage(messages.showPlayTimeTitle) }}
 					</h3>
-					<p class="m-0 mt-1">{{ formatMessage(messages.showPlayTimeDescription) }}</p>
+					<p class="m-0 mt-1 text-sm text-secondary">
+						{{ formatMessage(messages.showPlayTimeDescription) }}
+					</p>
 				</div>
 				<Toggle id="show-play-time" v-model="current.showPlayTime" />
 			</div>
 
 			<div class="flex items-center justify-between gap-4">
 				<div>
-					<h3 class="m-0 text-lg font-semibold text-contrast">
+					<h3 class="m-0 text-base font-medium text-contrast">
 						{{ formatMessage(messages.hideNametagTitle) }}
 					</h3>
-					<p class="m-0 mt-1">{{ formatMessage(messages.hideNametagDescription) }}</p>
+					<p class="m-0 mt-1 text-sm text-secondary">
+						{{ formatMessage(messages.hideNametagDescription) }}
+					</p>
 				</div>
 				<Toggle id="hide-nametag-skins-page" v-model="current.hideNametag" />
 			</div>
 		</div>
 	</section>
 
-	<section class="mt-8 border-0 border-t border-solid border-divider pt-6">
-		<h2 class="m-0 text-xl font-semibold text-contrast">
+	<section class="mt-8 border-0 border-t border-solid border-surface-4 pt-6">
+		<h2 class="m-0 text-lg font-semibold text-contrast">
 			{{ formatMessage(messages.confirmationsTitle) }}
 		</h2>
 		<div class="mt-4 flex flex-col gap-6">
 			<div class="flex items-center justify-between gap-4">
 				<div>
-					<h3 class="m-0 text-lg font-semibold text-contrast">
+					<h3 class="m-0 text-base font-medium text-contrast">
 						{{ formatMessage(messages.unknownPackWarningTitle) }}
 					</h3>
-					<p class="m-0 mt-1">
+					<p class="m-0 mt-1 text-sm text-secondary">
 						{{ formatMessage(messages.unknownPackWarningDescription) }}
 					</p>
 				</div>
@@ -371,10 +379,10 @@ onBeforeUnmount(() => {
 
 			<div class="flex items-center justify-between gap-4">
 				<div>
-					<h3 class="m-0 text-lg font-semibold text-contrast">
+					<h3 class="m-0 text-base font-medium text-contrast">
 						{{ formatMessage(messages.skipNonEssentialWarningsTitle) }}
 					</h3>
-					<p class="m-0 mt-1">
+					<p class="m-0 mt-1 text-sm text-secondary">
 						{{ formatMessage(messages.skipNonEssentialWarningsDescription) }}
 					</p>
 				</div>

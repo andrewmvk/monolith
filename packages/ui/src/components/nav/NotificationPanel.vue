@@ -17,46 +17,37 @@
 				@mouseleave="setNotificationTimer(item)"
 			>
 				<div
-					class="flex w-full gap-2 overflow-hidden rounded-lg bg-bg-raised border border-solid border-surface-5"
+					class="flex w-full gap-2 rounded-xl bg-surface-3 shadow-[var(--shadow-floating)]"
 					:class="item.containerClass"
 				>
-					<div
-						class="w-2"
-						:class="{
-							'bg-red': item.type === 'error',
-							'bg-orange': item.type === 'warning',
-							'bg-green': item.type === 'success',
-							'bg-blue': !item.type || item.type === 'info',
-							'bg-transparent': item.type === 'neutral',
-						}"
-					></div>
-					<div
-						class="grid w-full grid-cols-[auto_1fr_auto] items-center gap-x-2 gap-y-1 py-2 pl-1 pr-3"
-					>
+					<div class="grid w-full grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-1 p-3">
 						<div
 							v-if="!item.noIcon"
-							class="flex items-center"
+							class="flex size-8 items-center justify-center rounded-lg"
 							:class="{
-								'text-red': item.type === 'error',
-								'text-orange': item.type === 'warning',
-								'text-green': item.type === 'success',
-								'text-blue': !item.type || item.type === 'info',
-								'text-contrast': item.type === 'neutral',
+								'bg-bg-red text-red': item.type === 'error',
+								'bg-bg-orange text-orange': item.type === 'warning',
+								'bg-bg-green text-green': item.type === 'success',
+								'bg-bg-blue text-blue': !item.type || item.type === 'info',
+								'bg-surface-4 text-contrast': item.type === 'neutral',
 							}"
 						>
-							<IssuesIcon v-if="item.type === 'warning'" class="h-6 w-6" />
-							<CheckCircleIcon v-else-if="item.type === 'success'" class="h-6 w-6" />
-							<XCircleIcon v-else-if="item.type === 'error'" class="h-6 w-6" />
-							<InfoIcon v-else class="h-6 w-6" />
+							<IssuesIcon v-if="item.type === 'warning'" class="h-5 w-5" />
+							<CheckCircleIcon v-else-if="item.type === 'success'" class="h-5 w-5" />
+							<XCircleIcon v-else-if="item.type === 'error'" class="h-5 w-5" />
+							<InfoIcon v-else class="h-5 w-5" />
 						</div>
 						<div
-							class="m-0 text-wrap font-bold text-contrast"
+							class="m-0 text-wrap font-display font-semibold text-contrast"
 							:class="{ 'col-span-2': item.noIcon }"
 						>
 							{{ item.title }}
 						</div>
 						<div class="flex items-center gap-1">
-							<div v-if="item.count && item.count > 1" class="text-xs font-bold text-contrast">
+							<div
+								v-if="item.count && item.count > 1"
+								class="text-xs font-medium tabular-nums text-contrast"
+							>
 								x{{ item.count }}
 							</div>
 							<IconButton
@@ -258,7 +249,6 @@ withDefaults(
 
 	.vue-notification-wrapper {
 		width: 100%;
-		overflow: hidden;
 		margin-bottom: 10px;
 
 		&:last-child {

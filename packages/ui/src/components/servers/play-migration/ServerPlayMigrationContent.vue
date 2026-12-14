@@ -4,14 +4,14 @@
 			{{ formatMessage(messages.description) }}
 		</p>
 		<div class="flex flex-col gap-3">
-			<h3 class="m-0 text-lg font-semibold text-contrast">
+			<h3 class="m-0 font-display text-lg font-semibold text-contrast">
 				{{ formatMessage(messages.whatWillHappen) }}
 			</h3>
 			<ol class="m-0 flex list-none flex-col p-0">
 				<li v-for="(item, index) in steps" :key="item.key" class="flex gap-3">
 					<div class="flex shrink-0 flex-col items-center">
 						<div
-							class="flex size-10 items-center justify-center rounded-full border border-solid border-surface-5 bg-surface-4 text-secondary"
+							class="flex size-10 items-center justify-center rounded-lg bg-surface-4 text-secondary"
 						>
 							<component :is="item.icon" class="size-6" aria-hidden="true" />
 						</div>

@@ -205,11 +205,7 @@ defineExpose({ confirmChange, confirmDelete, confirmDesync })
 				{{ formatMessage(description, { count: syncedItems.length }) }}
 			</Admonition>
 			<div v-if="mode === 'desync'" class="flex max-h-[212px] flex-col gap-2 overflow-y-auto">
-				<div
-					v-for="item in items"
-					:key="item.id"
-					class="rounded-xl border border-solid border-surface-4 bg-surface-2 p-4"
-				>
+				<div v-for="item in items" :key="item.id" class="rounded-xl bg-surface-3 p-4">
 					<ContentCardItem
 						:project="
 							item.project ?? {

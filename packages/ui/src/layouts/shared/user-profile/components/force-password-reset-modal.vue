@@ -11,8 +11,11 @@
 				{{ formatMessage(messages.admonitionBody, { username: user.username }) }}
 			</Admonition>
 
-			<div class="flex flex-col gap-2.5">
-				<label class="text-lg font-semibold text-contrast" for="force-password-reset-email">
+			<div class="flex flex-col gap-3">
+				<label
+					class="font-display text-lg font-semibold text-contrast"
+					for="force-password-reset-email"
+				>
 					{{ formatMessage(messages.emailLabel) }}
 				</label>
 				<Input

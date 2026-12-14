@@ -1,5 +1,5 @@
 <template>
-	<div class="flex flex-col gap-2.5">
+	<div class="flex flex-col gap-3">
 		<div class="flex items-center justify-between">
 			<span class="font-semibold text-contrast">{{
 				heading ?? formatMessage(messages.sharedInstance)
@@ -9,14 +9,14 @@
 				{{ formatMessage(messages.viewContents) }}
 			</Button>
 		</div>
-		<div class="flex items-center gap-3 rounded-2xl bg-surface-2 p-3">
+		<div class="flex items-center gap-3 rounded-xl bg-surface-3 p-3">
 			<Avatar
 				:src="preview.iconUrl"
 				cache-icon
 				:alt="preview.name"
 				size="56px"
 				no-shadow
-				class="!rounded-2xl"
+				class="!rounded"
 				pad-transparent-corners
 			/>
 			<div class="flex min-w-0 flex-col gap-0.5">

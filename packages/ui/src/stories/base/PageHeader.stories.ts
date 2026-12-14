@@ -192,7 +192,7 @@ export const CreatorHeader: Story = {
 				</template>
 
 				<template #badges>
-					<PageHeaderBadgeItem :icon="AffiliateIcon" class="!border-brand-highlight !bg-brand-highlight !text-brand">
+					<PageHeaderBadgeItem :icon="AffiliateIcon" class="!border-brand-highlight !bg-brand-highlight !text-brand-strong">
 						Affiliate
 					</PageHeaderBadgeItem>
 				</template>

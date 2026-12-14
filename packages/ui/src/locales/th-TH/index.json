@@ -782,9 +782,6 @@
   "settings.display.theme.light": {
     "defaultMessage": "สว่าง"
   },
-  "settings.display.theme.oled": {
-    "defaultMessage": "OLED"
-  },
   "settings.display.theme.title": {
     "defaultMessage": "ธีมสี"
   },
@@ -810,4 +807,3 @@
     "defaultMessage": "ผู้รับ Shader กลุ่มแรก"
   }
 }
-

@@ -67,11 +67,11 @@ const title = computed(() =>
 
 <template>
 	<section
-		class="@container overflow-hidden rounded-[20px] border border-solid border-surface-4 shadow-[0_1px_1px_rgba(0,0,0,0.12)]"
+		class="@container overflow-hidden rounded-xl bg-surface-2"
 		:aria-busy="disabled || undefined"
 	>
 		<div
-			class="flex min-h-[94px] flex-wrap items-center justify-between gap-4 bg-surface-3 px-[18px] py-4"
+			class="flex min-h-[94px] flex-wrap items-center justify-between gap-4 bg-surface-3 px-4 py-4"
 		>
 			<div class="flex min-w-[min(22rem,100%)] flex-[999_1_0%] items-center gap-4 pl-0.5">
 				<AutoLink
@@ -87,10 +87,11 @@ const title = computed(() =>
 						size="4rem"
 						:tint-by="data.manager.name"
 						no-shadow
+						class="!rounded-lg"
 					/>
 				</AutoLink>
 				<div class="flex min-w-0 flex-1 flex-col gap-1.5">
-					<h2 class="m-0 text-xl font-semibold text-contrast">{{ title }}</h2>
+					<h2 class="m-0 font-display text-xl font-semibold text-contrast">{{ title }}</h2>
 					<ManagedContentCardSummary :summary="data.summary" :installing="data.installing" />
 				</div>
 			</div>

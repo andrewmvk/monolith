@@ -12,7 +12,7 @@
 			/>
 
 			<div class="flex flex-col gap-2" :class="fillConsole ? 'flex-1' : 'min-h-[700px]'">
-				<span class="shrink-0 text-2xl font-semibold text-contrast">Console</span>
+				<span class="shrink-0 font-display text-2xl font-semibold text-contrast">Console</span>
 
 				<ConsolePageLayout :min-log-height="fillConsole ? '28rem' : undefined" />
 			</div>
@@ -20,7 +20,7 @@
 
 		<div
 			v-if="isWsAuthIncorrect"
-			class="absolute inset-0 flex flex-col items-center justify-center bg-bg"
+			class="absolute inset-0 flex flex-col items-center justify-center bg-surface-1"
 		>
 			<h2>Could not connect to the server.</h2>
 			<p>

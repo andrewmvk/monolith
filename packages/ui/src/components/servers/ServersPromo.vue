@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ModrinthIcon, RightArrowIcon, XIcon } from '@modrinth/assets'
+import { RightArrowIcon, XIcon } from '@modrinth/assets'
 
 import { ButtonLink, IconButton } from '#ui/components/base/buttons'
 
@@ -18,19 +18,11 @@ withDefaults(
 )
 </script>
 <template>
-	<div
-		class="brand-gradient-bg card-shadow bg-bg relative p-4 border-[1px] border-solid border-brand rounded-2xl grid grid-cols-[1fr_auto] overflow-hidden"
-	>
-		<ModrinthIcon
-			class="absolute -top-12 -right-12 size-48 text-brand-highlight opacity-25"
-			fill="none"
-			stroke="var(--color-brand)"
-			stroke-width="4"
-		/>
+	<div class="relative grid grid-cols-[1fr_auto] overflow-hidden rounded-xl bg-surface-2 p-4">
 		<div class="flex flex-col gap-2">
-			<span class="text-lg leading-tight font-extrabold text-contrast"
+			<span class="font-display text-lg leading-tight font-semibold text-contrast"
 				>Want to play with <br />
-				<span class="text-brand">your friends?</span></span
+				<span class="text-brand-strong">your friends?</span></span
 			>
 			<span class="text-sm font-medium">Create a server with Modrinth in just a few clicks.</span>
 		</div>
@@ -43,7 +35,7 @@ withDefaults(
 			<IconButton
 				v-if="closable"
 				v-tooltip="`Don't show again`"
-				class="!size-6"
+				class="!size-6 !rounded"
 				size="xs"
 				:label="`Don't show again`"
 				@click="emit('close')"
@@ -53,13 +45,3 @@ withDefaults(
 		</div>
 	</div>
 </template>
-<style scoped>
-.brand-gradient-bg {
-	background-image: linear-gradient(
-		to top right,
-		var(--color-brand-highlight) -80%,
-		var(--color-bg)
-	);
-	--color-button-bg: var(--brand-gradient-button);
-}
-</style>

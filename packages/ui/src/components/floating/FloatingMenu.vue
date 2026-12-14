@@ -252,7 +252,9 @@ defineExpose({ show, hide: close })
 					<div
 						:class="[
 							'relative overflow-visible',
-							bare ? undefined : 'v-popper__inner text-sm font-medium text-contrast',
+							bare
+								? undefined
+								: 'v-popper__inner !border-surface-4 !shadow-[var(--shadow-floating)] text-sm font-medium text-contrast',
 							panelClass,
 						]"
 					>
@@ -262,7 +264,7 @@ defineExpose({ show, hide: close })
 						<div
 							v-if="arrow"
 							ref="arrowEl"
-							class="tooltip-arrow pointer-events-none absolute z-10 size-2 border-b border-r border-0 border-solid border-surface-5 bg-surface-3"
+							class="tooltip-arrow pointer-events-none absolute z-10 size-2 border-b border-r border-0 border-solid border-surface-4 bg-surface-3"
 							:style="arrowStyles"
 						/>
 					</div>

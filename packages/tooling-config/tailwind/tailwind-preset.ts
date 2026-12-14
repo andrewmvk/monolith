@@ -4,6 +4,27 @@ import type { Config } from 'tailwindcss'
 const config: Config = {
 	theme: {
 		extend: {
+			fontFamily: {
+				sans: ['var(--font-standard)'],
+				display: ['var(--font-display)'],
+				mono: ['var(--mono-font)'],
+			},
+			fontWeight: {
+				bold: '600',
+				extrabold: '600',
+				black: '600',
+			},
+			borderRadius: {
+				none: '0',
+				sm: '0.25rem',
+				DEFAULT: '0.25rem',
+				md: '0.375rem',
+				lg: '0.5rem',
+				xl: '0.75rem',
+				'2xl': '1rem',
+				'3xl': '1.25rem',
+				full: '9999px',
+			},
 			colors: {
 				surface: {
 					1: 'var(--surface-1)',
@@ -13,6 +34,10 @@ const config: Config = {
 					3: 'var(--surface-3)',
 					4: 'var(--surface-4)',
 					5: 'var(--surface-5)',
+					shell: 'var(--surface-shell)',
+					control: 'var(--surface-control)',
+					'control-hover': 'var(--surface-control-hover)',
+					'control-active': 'var(--surface-control-active)',
 				},
 
 				/// TODO: Clean up these aliases within codebase to use default, primary, tertiary.
@@ -25,6 +50,34 @@ const config: Config = {
 				// text-tertiary
 				secondary: 'var(--color-text-tertiary)',
 
+				mint: {
+					DEFAULT: 'var(--color-mint-500)',
+					50: 'var(--color-mint-50)',
+					100: 'var(--color-mint-100)',
+					200: 'var(--color-mint-200)',
+					300: 'var(--color-mint-300)',
+					400: 'var(--color-mint-400)',
+					500: 'var(--color-mint-500)',
+					600: 'var(--color-mint-600)',
+					700: 'var(--color-mint-700)',
+					800: 'var(--color-mint-800)',
+					900: 'var(--color-mint-900)',
+					950: 'var(--color-mint-950)',
+				},
+				teal: {
+					DEFAULT: 'var(--color-teal-900)',
+					50: 'var(--color-teal-50)',
+					100: 'var(--color-teal-100)',
+					200: 'var(--color-teal-200)',
+					300: 'var(--color-teal-300)',
+					400: 'var(--color-teal-400)',
+					500: 'var(--color-teal-500)',
+					600: 'var(--color-teal-600)',
+					700: 'var(--color-teal-700)',
+					800: 'var(--color-teal-800)',
+					900: 'var(--color-teal-900)',
+					950: 'var(--color-teal-950)',
+				},
 				red: {
 					DEFAULT: 'var(--color-red)',
 					50: 'var(--color-red-50)',
@@ -165,6 +218,14 @@ const config: Config = {
 					highlight: 'var(--color-brand-highlight)',
 					shadow: 'var(--color-brand-shadow)',
 					inverted: 'var(--color-accent-contrast)',
+					strong: 'var(--color-brand-strong)',
+					ink: 'var(--color-brand-ink)',
+					soft: 'var(--color-brand-soft)',
+					'soft-ink': 'var(--color-brand-soft-ink)',
+					secondary: 'var(--color-secondary-fill)',
+					'secondary-ink': 'var(--color-secondary-ink)',
+					'secondary-soft': 'var(--color-secondary-soft)',
+					'secondary-soft-ink': 'var(--color-secondary-soft-ink)',
 				},
 				tabUnderlineHovered: 'var(--tab-underline-hovered)',
 				button: {

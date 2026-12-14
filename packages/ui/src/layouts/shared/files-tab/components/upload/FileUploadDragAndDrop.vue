@@ -10,12 +10,12 @@
 		<div
 			v-if="showOverlay"
 			:class="[
-				'absolute inset-0 flex items-center justify-center rounded-2xl bg-black/60 text-contrast shadow',
+				'absolute inset-0 flex items-center justify-center rounded-xl bg-black/60 text-contrast',
 				props.overlayClass,
 			]"
 		>
 			<div class="text-center">
-				<UploadIcon class="mx-auto h-16 w-16 shadow-2xl" />
+				<UploadIcon class="mx-auto h-16 w-16" />
 				<p class="mt-2 text-xl">
 					{{
 						formatMessage(messages.dropToUpload, {

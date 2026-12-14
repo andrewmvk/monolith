@@ -6164,17 +6164,11 @@
   "settings.display.theme.light": {
     "defaultMessage": "Jasny"
   },
-  "settings.display.theme.oled": {
-    "defaultMessage": "OLED"
-  },
   "settings.display.theme.preferred-dark-theme": {
     "defaultMessage": "Preferowany ciemny motyw"
   },
   "settings.display.theme.preferred-light-theme": {
     "defaultMessage": "Preferowany jasny motyw"
-  },
-  "settings.display.theme.retro": {
-    "defaultMessage": "Retro"
   },
   "settings.display.theme.sync-across-devices": {
     "defaultMessage": "Synchronizuj motyw między urządzeniami"

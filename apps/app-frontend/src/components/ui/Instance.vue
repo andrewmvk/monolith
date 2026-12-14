@@ -1,4 +1,6 @@
 <script setup>
+import '@/components/ui/instance-card.css'
+
 import {
 	DownloadIcon,
 	GameIcon,
@@ -21,7 +23,6 @@ import { useRouter } from 'vue-router'
 
 import { useAppEvent } from '@/composables/use-app-event'
 import { injectServerInvites } from '@/features/server-invites/context'
-import { trackEvent } from '@/helpers/analytics'
 import { install_existing_instance, install_pack_to_existing_instance } from '@/helpers/install'
 import { getInstanceIconUrl, kill, run } from '@/helpers/instance'
 import { get_by_instance_id } from '@/helpers/process'
@@ -82,33 +83,21 @@ const checkProcess = async () => {
 	playing.value = runningProcesses.length > 0
 }
 
-const play = async (e, context) => {
+const play = async (e, _context) => {
 	e?.stopPropagation()
 	if (props.instance.quarantined || installing.value || modLoading.value) return
 	loading.value = true
 	await serverInvites
 		.playInstance(props.instance.id, () => run(props.instance.id))
-		.finally(() => {
-			trackEvent('InstanceStart', {
-				loader: props.instance.loader,
-				game_version: props.instance.game_version,
-				source: context,
-			})
-		})
+		.finally(() => {})
 	loading.value = false
 }
 
-const stop = async (e, context) => {
+const stop = async (e, _context) => {
 	e?.stopPropagation()
 	playing.value = false
 
 	await kill(props.instance.id).catch(handleError)
-
-	trackEvent('InstanceStop', {
-		loader: props.instance.loader,
-		game_version: props.instance.game_version,
-		source: context,
-	})
 }
 
 const repair = async (e) => {
@@ -171,21 +160,37 @@ onMounted(() => {
 <template>
 	<template v-if="compact">
 		<div
-			class="card-shadow grid grid-cols-[auto_1fr_auto] bg-bg-raised rounded-xl p-3 pl-4 gap-2 cursor-pointer hover:brightness-90 transition-all"
+			class="instance-card group/card flex h-20 cursor-pointer items-stretch transition-colors hover:bg-surface-3"
 			@click="seeInstance"
 			@mouseenter="checkProcess"
 		>
 			<Avatar
-				size="48px"
+				size="5rem"
 				:src="getInstanceIconUrl(instance.icon_path)"
 				:tint-by="instance.id"
 				:alt="formatMessage(messages.instanceIcon)"
-				pad-transparent-corners
+				no-shadow
+				class="instance-card-icon"
 			/>
-			<div class="h-full flex items-center font-bold text-contrast leading-normal">
-				<span class="line-clamp-2">{{ instance.name }}</span>
+			<div class="flex min-w-0 flex-1 flex-col justify-center gap-1 px-3">
+				<span class="truncate font-display font-semibold leading-5 text-contrast">
+					{{ instance.name }}
+				</span>
+				<div class="flex min-w-0 items-center gap-1 font-medium text-secondary">
+					<TimerIcon class="shrink-0" />
+					<span class="truncate text-sm">
+						<template v-if="instance.last_played">
+							{{
+								formatMessage(messages.played, {
+									relativeTime: formatRelativeTime(dayjs(instance.last_played).toISOString()),
+								})
+							}}
+						</template>
+						<template v-else>{{ formatMessage(messages.neverPlayed) }}</template>
+					</span>
+				</div>
 			</div>
-			<div class="flex items-center">
+			<div class="flex items-center pr-3">
 				<IconButton
 					v-if="playing"
 					v-tooltip="formatMessage(messages.stop)"
@@ -218,35 +223,25 @@ onMounted(() => {
 					<PlayIcon class="translate-x-[1px]" />
 				</IconButton>
 			</div>
-			<div class="flex items-center col-span-3 gap-1 text-secondary font-semibold">
-				<TimerIcon />
-				<span class="text-sm">
-					<template v-if="instance.last_played">
-						{{
-							formatMessage(messages.played, {
-								relativeTime: formatRelativeTime(dayjs(instance.last_played).toISOString()),
-							})
-						}}
-					</template>
-					<template v-else>{{ formatMessage(messages.neverPlayed) }}</template>
-				</span>
-			</div>
 		</div>
 	</template>
 	<div v-else>
 		<div
-			class="button-base bg-bg-raised p-4 rounded-xl flex gap-3 group"
+			class="instance-card button-base group/card group flex h-20 items-stretch"
 			@click="seeInstance"
 			@mouseenter="checkProcess"
 		>
-			<div class="relative flex items-center justify-center">
+			<div class="relative size-20 shrink-0 overflow-hidden">
 				<Avatar
-					size="48px"
+					size="5rem"
 					:src="getInstanceIconUrl(instance.icon_path)"
 					:tint-by="instance.id"
 					:alt="formatMessage(messages.instanceIcon)"
-					:class="`transition-all ${modLoading || installing ? `brightness-[0.25] scale-[0.85]` : `group-hover:brightness-75`}`"
-					pad-transparent-corners
+					no-shadow
+					:class="[
+						'instance-card-icon transition-[filter]',
+						modLoading || installing ? 'brightness-[0.25]' : 'group-hover:brightness-75',
+					]"
 				/>
 				<div class="absolute inset-0 flex items-center justify-center">
 					<IconButton
@@ -257,7 +252,7 @@ onMounted(() => {
 						size="xl"
 						:label="formatMessage(messages.stop)"
 						:class="{ 'scale-100 opacity-100': playing }"
-						class="transition-all scale-75 origin-bottom opacity-0 card-shadow"
+						class="transition-all scale-75 origin-bottom opacity-0"
 						@click="(e) => stop(e, 'InstanceCard')"
 						@mouseenter="checkProcess"
 					>
@@ -276,7 +271,7 @@ onMounted(() => {
 						color="brand"
 						size="xl"
 						:label="formatMessage(messages.repair)"
-						class="transition-all scale-75 group-hover:scale-100 group-focus-within:scale-100 origin-bottom opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 card-shadow"
+						class="transition-all scale-75 group-hover:scale-100 group-focus-within:scale-100 origin-bottom opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
 						@click="(e) => repair(e)"
 					>
 						<DownloadIcon />
@@ -288,7 +283,7 @@ onMounted(() => {
 						color="brand"
 						size="xl"
 						:label="formatMessage(messages.play)"
-						class="transition-all scale-75 group-hover:scale-100 group-focus-within:scale-100 origin-bottom opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 card-shadow"
+						class="transition-all scale-75 group-hover:scale-100 group-focus-within:scale-100 origin-bottom opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
 						@click="(e) => play(e, 'InstanceCard')"
 						@mouseenter="checkProcess"
 					>
@@ -296,13 +291,13 @@ onMounted(() => {
 					</IconButton>
 				</div>
 			</div>
-			<div class="flex flex-col gap-1">
-				<p class="m-0 text-md font-bold text-contrast leading-tight line-clamp-1">
+			<div class="flex min-w-0 flex-1 flex-col justify-center gap-1 px-3">
+				<p class="m-0 truncate text-base font-display font-semibold text-contrast leading-5">
 					{{ instance.name }}
 				</p>
-				<div class="flex items-center col-span-3 gap-1 text-secondary font-semibold mt-auto">
+				<div class="flex min-w-0 items-center gap-1 text-secondary font-medium">
 					<GameIcon class="shrink-0" />
-					<span class="text-sm capitalize">
+					<span class="truncate text-sm capitalize">
 						{{ instance.loader }} {{ instance.game_version }}
 					</span>
 				</div>
