@@ -3272,9 +3272,6 @@
   "minecraft-account.select-account": {
     "message": "アカウントを選択"
   },
-  "minecraft-account.sign-in": {
-    "message": "Minecraftにサインイン"
-  },
   "minecraft-required.description": {
     "message": "Minecraftを起動してプレイするには、Minecraftを所有しているMicrosoftアカウントが必要です。"
   },
@@ -3328,18 +3325,6 @@
   },
   "modal.modrinth-account-required.waiting-for-browser": {
     "message": "ブラウザからの確認を待っています…"
-  },
-  "onboarding-checklist.create-instance": {
-    "message": "最初のインスタンスを作成"
-  },
-  "onboarding-checklist.login-minecraft": {
-    "message": "Minecraftにサインイン"
-  },
-  "onboarding-checklist.login-modrinth": {
-    "message": "Modrinthへサインイン"
-  },
-  "onboarding-checklist.title": {
-    "message": "はじめる"
   },
   "search.filter.locked.instance": {
     "message": "インスタンスによる条件"

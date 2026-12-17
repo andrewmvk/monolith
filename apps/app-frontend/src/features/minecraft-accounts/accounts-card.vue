@@ -4,10 +4,15 @@
 		class="flex flex-col gap-3 bg-button-bg border border-solid border-surface-5 rounded-xl p-3 mt-2"
 	>
 		<span>{{ formatMessage(messages.notSignedIn) }}</span>
-		<Button type="colored" color="brand" :disabled="loginDisabled" @click="login()">
-			<LogInIcon v-if="!loginDisabled" />
+		<Button
+			type="colored"
+			color="brand"
+			:disabled="loginDisabled"
+			@click="addAccountModal?.show($event)"
+		>
+			<PlusIcon v-if="!loginDisabled" />
 			<SpinnerIcon v-else class="animate-spin" />
-			{{ formatMessage(messages.signInToMinecraft) }}
+			{{ formatMessage(messages.addAccount) }}
 		</Button>
 	</div>
 	<Accordion
@@ -30,7 +35,11 @@
 					<span class="truncate w-full text-left">{{
 						selectedAccount ? selectedAccount.profile.name : formatMessage(messages.selectAccount)
 					}}</span>
-					<span class="text-secondary text-xs">{{ formatMessage(messages.minecraftAccount) }}</span>
+					<span class="text-secondary text-xs">{{
+						selectedAccount?.account_type === 'offline'
+							? formatMessage(messages.offlineAccount)
+							: formatMessage(messages.minecraftAccount)
+					}}</span>
 				</div>
 			</div>
 		</template>
@@ -57,6 +66,13 @@
 						>
 							{{ account.profile.name }}
 						</p>
+						<TagCategoryWifiOffIcon
+							v-if="account.account_type === 'offline'"
+							v-tooltip="formatMessage(messages.offlineAccount)"
+							class="w-4 h-4 text-secondary shrink-0"
+							role="img"
+							:aria-label="formatMessage(messages.offlineAccount)"
+						/>
 					</button>
 					<IconButton
 						v-tooltip="formatMessage(messages.removeAccount)"
@@ -72,10 +88,9 @@
 			</template>
 			<div class="flex flex-col gap-2 px-2 pt-2">
 				<Button
-					v-if="accounts.length > 0"
 					class="w-full !bg-button-bg !text-primary ![box-shadow:var(--shadow-button)]"
 					:disabled="loginDisabled"
-					@click="login()"
+					@click="addAccountModal?.show($event)"
 				>
 					<PlusIcon />
 					{{ formatMessage(messages.addAccount) }}
@@ -83,15 +98,17 @@
 			</div>
 		</div>
 	</Accordion>
+	<AddAccountModal ref="addAccountModal" @choose="onAccountTypeChosen" />
+	<OfflineAccountModal ref="offlineAccountModal" @created="onOfflineAccountCreated" />
 </template>
 
 <script setup lang="ts">
 import {
-	LogInIcon,
 	PlusIcon,
 	RadioButtonCheckedIcon,
 	RadioButtonIcon,
 	SpinnerIcon,
+	TagCategoryWifiOffIcon,
 	TrashIcon,
 } from '@modrinth/assets'
 import {
@@ -106,6 +123,7 @@ import {
 import type { Ref } from 'vue'
 import { computed, onUnmounted, ref } from 'vue'
 
+import steveSkinUrl from '@/assets/skins/steve.png'
 import { useAppEvent } from '@/composables/use-app-event'
 import { handleSevereError } from '@/composables/use-error.js'
 import { trackEvent } from '@/helpers/analytics'
@@ -116,9 +134,16 @@ import {
 	set_default_user,
 	users,
 } from '@/helpers/auth'
-import { getPlayerHeadUrl } from '@/helpers/rendering/player-head'
+import { generatePlayerHeadBlob, getPlayerHeadUrl } from '@/helpers/rendering/player-head'
 import type { Skin } from '@/helpers/skins'
 import { get_available_skins } from '@/helpers/skins'
+import type {
+	MinecraftAccountType,
+	MinecraftCredentials,
+} from '@/platform/app-lib/minecraft-accounts/types'
+
+import AddAccountModal from './add-account-modal.vue'
+import OfflineAccountModal from './offline-account-modal.vue'
 
 const { formatMessage } = useVIntl()
 const { handleError } = injectNotificationManager()
@@ -127,17 +152,25 @@ const emit = defineEmits<{
 	change: []
 }>()
 
-type MinecraftCredential = {
-	profile: {
-		id: string
-		name: string
-	}
-}
+type MinecraftCredential = Pick<MinecraftCredentials, 'account_type' | 'profile'>
+
+const addAccountModal = ref<InstanceType<typeof AddAccountModal>>()
+const offlineAccountModal = ref<InstanceType<typeof OfflineAccountModal>>()
+const offlineAvatarUrl = ref<string>()
+
+generatePlayerHeadBlob(steveSkinUrl)
+	.then((blob) => {
+		offlineAvatarUrl.value = URL.createObjectURL(blob)
+	})
+	.catch((error) => console.warn('Failed to render the offline account avatar:', error))
 
 const accounts: Ref<MinecraftCredential[]> = ref([])
 const loginDisabled = ref(false)
 const defaultUser = ref<string | undefined>()
 const equippedSkin = ref<Skin | null>(null)
+const selectedAccount = computed(() =>
+	accounts.value.find((account) => account.profile.id === defaultUser.value),
+)
 const equippedHeadUrl = ref<string>()
 let headRequest = 0
 
@@ -152,6 +185,7 @@ async function updateHeadUrl(skin: Skin | null) {
 }
 
 onUnmounted(() => {
+	if (offlineAvatarUrl.value) URL.revokeObjectURL(offlineAvatarUrl.value)
 	headRequest++
 	if (equippedHeadUrl.value) URL.revokeObjectURL(equippedHeadUrl.value)
 })
@@ -161,6 +195,12 @@ async function refreshValues() {
 	const userList = await users().catch(handleError)
 	accounts.value = Array.isArray(userList) ? [...userList] : []
 	accounts.value.sort((a, b) => (a.profile?.name ?? '').localeCompare(b.profile?.name ?? ''))
+
+	if (selectedAccount.value?.account_type === 'offline') {
+		equippedSkin.value = null
+		void updateHeadUrl(null)
+		return
+	}
 
 	try {
 		const skins = await get_available_skins()
@@ -191,17 +231,15 @@ defineExpose({
 	refreshValues,
 	setEquippedSkin,
 	setLoginDisabled,
-	login,
 	loginDisabled,
 })
 
 await refreshValues()
 
-const selectedAccount = computed(() =>
-	accounts.value.find((account) => account.profile.id === defaultUser.value),
-)
-
 const avatarUrl = computed(() => {
+	if (selectedAccount.value?.account_type === 'offline') {
+		return offlineAvatarUrl.value
+	}
 	if (equippedSkin.value?.texture_key) {
 		const cachedUrl = equippedHeadUrl.value
 		if (cachedUrl) {
@@ -216,6 +254,9 @@ const avatarUrl = computed(() => {
 })
 
 function getAccountAvatarUrl(account: MinecraftCredential) {
+	if (account.account_type === 'offline') {
+		return offlineAvatarUrl.value
+	}
 	if (
 		account.profile.id === selectedAccount.value?.profile?.id &&
 		equippedSkin.value?.texture_key
@@ -233,6 +274,19 @@ async function setAccount(account: MinecraftCredential) {
 	await set_default_user(account.profile.id).catch(handleError)
 	await refreshValues()
 	emit('change')
+}
+
+async function onOfflineAccountCreated() {
+	await refreshValues()
+	emit('change')
+}
+
+function onAccountTypeChosen(accountType: MinecraftAccountType) {
+	if (accountType === 'offline') {
+		offlineAccountModal.value?.show()
+	} else {
+		void login()
+	}
 }
 
 async function login() {
@@ -285,9 +339,9 @@ const messages = defineMessages({
 		id: 'minecraft-account.label',
 		defaultMessage: 'Minecraft account',
 	},
-	signInToMinecraft: {
-		id: 'minecraft-account.sign-in',
-		defaultMessage: 'Sign in to Minecraft',
+	offlineAccount: {
+		id: 'minecraft-account.offline-account',
+		defaultMessage: 'Offline account',
 	},
 })
 </script>

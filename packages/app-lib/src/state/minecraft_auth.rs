@@ -7,6 +7,7 @@ use chrono::{DateTime, Duration, TimeZone, Utc};
 use dashmap::DashMap;
 use futures::TryStreamExt;
 use heck::ToTitleCase;
+use md5::Md5;
 use p256::ecdsa::signature::Signer;
 use p256::ecdsa::{Signature, SigningKey, VerifyingKey};
 use p256::elliptic_curve::Generate;
@@ -240,6 +241,7 @@ pub async fn login_finish(
     minecraft_entitlements(&minecraft_token.access_token).await?;
 
     let mut credentials = Credentials {
+        account_type: AccountType::Microsoft,
         offline_profile: MinecraftProfile::default(),
         access_token: minecraft_token.access_token,
         refresh_token: oauth_token.value.refresh_token,
@@ -268,8 +270,98 @@ pub async fn login_finish(
     Ok(credentials)
 }
 
+#[derive(
+    Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default,
+)]
+#[serde(rename_all = "lowercase")]
+pub enum AccountType {
+    #[default]
+    Microsoft,
+    Offline,
+}
+
+impl AccountType {
+    fn as_db_str(self) -> &'static str {
+        match self {
+            Self::Microsoft => "microsoft",
+            Self::Offline => "offline",
+        }
+    }
+
+    fn from_db_str(value: &str) -> Self {
+        match value {
+            "offline" => Self::Offline,
+            _ => Self::Microsoft,
+        }
+    }
+}
+
+/// Placeholder session token for offline accounts. Mojang rejects it, which
+/// keeps the game offline.
+const OFFLINE_LAUNCH_ACCESS_TOKEN: &str = "0";
+
+pub const OFFLINE_USERNAME_MIN_LEN: usize = 3;
+pub const OFFLINE_USERNAME_MAX_LEN: usize = 16;
+
+/// Trims `name` and checks it is 3 to 16 ASCII letters, digits or underscores.
+pub fn validate_offline_username(name: &str) -> crate::Result<String> {
+    let name = name.trim();
+    let valid_length = (OFFLINE_USERNAME_MIN_LEN..=OFFLINE_USERNAME_MAX_LEN)
+        .contains(&name.chars().count());
+    let valid_characters = name
+        .chars()
+        .all(|character| character.is_ascii_alphanumeric() || character == '_');
+
+    if !valid_length || !valid_characters {
+        return Err(ErrorKind::InvalidOfflineUsername.into());
+    }
+
+    Ok(name.to_owned())
+}
+
+/// The UUID vanilla servers assign to an unauthenticated player, equal to
+/// Java's `UUID.nameUUIDFromBytes` over `OfflinePlayer:<name>`.
+pub fn offline_uuid(username: &str) -> Uuid {
+    let mut bytes = [0u8; 16];
+    bytes.copy_from_slice(
+        Md5::digest(format!("OfflinePlayer:{username}")).as_slice(),
+    );
+    bytes[6] = (bytes[6] & 0x0f) | 0x30;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    Uuid::from_bytes(bytes)
+}
+
+/// Creates or reuses the offline account for `name` and makes it active. Its
+/// UUID is derived from the name, so the same name maps to the same row.
+#[tracing::instrument(skip(exec))]
+pub async fn login_offline(
+    name: &str,
+    exec: impl sqlx::Executor<'_, Database = sqlx::Sqlite> + Copy,
+) -> crate::Result<Credentials> {
+    let name = validate_offline_username(name)?;
+    let uuid = offline_uuid(&name);
+
+    let credentials = Credentials {
+        account_type: AccountType::Offline,
+        offline_profile: MinecraftProfile {
+            id: uuid,
+            name,
+            ..MinecraftProfile::default()
+        },
+        access_token: String::new(),
+        refresh_token: String::new(),
+        expires: DateTime::<Utc>::UNIX_EPOCH,
+        active: true,
+    };
+    credentials.upsert(exec).await?;
+
+    Ok(credentials)
+}
+
 #[derive(Deserialize, Debug)]
 pub struct Credentials {
+    #[serde(default)]
+    pub account_type: AccountType,
     /// The offline profile of the user these credentials are for.
     ///
     /// Such a profile can only be relied upon to have a proper player UUID, which is
@@ -342,6 +434,10 @@ impl Credentials {
         &mut self,
         exec: impl sqlx::Executor<'_, Database = sqlx::Sqlite> + Copy,
     ) -> crate::Result<()> {
+        if self.account_type == AccountType::Offline {
+            return Ok(());
+        }
+
         // Use a margin of 5 minutes to give e.g. Minecraft and potentially
         // other operations that depend on a fresh token 5 minutes to complete
         // from now, and deal with some classes of clock skew
@@ -386,6 +482,18 @@ impl Credentials {
         Ok(())
     }
 
+    pub fn launch_access_token(&self) -> &str {
+        match self.account_type {
+            AccountType::Microsoft => &self.access_token,
+            AccountType::Offline => OFFLINE_LAUNCH_ACCESS_TOKEN,
+        }
+    }
+
+    /// Whether this account can use Mojang services such as skins and capes.
+    pub fn is_online(&self) -> bool {
+        self.account_type == AccountType::Microsoft
+    }
+
     /// Returns online profile data when the cached copy is still recent enough.
     #[tracing::instrument(skip(self))]
     pub async fn online_profile(&self) -> Option<Arc<MinecraftProfile>> {
@@ -422,6 +530,10 @@ impl Credentials {
         &self,
         cache_intent: OnlineProfileCacheIntent,
     ) -> Option<Arc<MinecraftProfile>> {
+        if !self.is_online() {
+            return None;
+        }
+
         let max_age = cache_intent.max_age();
         let stale_profile = {
             let mut profile_cache = PROFILE_CACHE.lock().await;
@@ -588,7 +700,7 @@ impl Credentials {
         let res = sqlx::query!(
             "
             SELECT
-                uuid, active, username, access_token, refresh_token, expires
+                uuid, active, username, access_token, refresh_token, expires, account_type
             FROM minecraft_users
             WHERE active = TRUE
             "
@@ -599,6 +711,7 @@ impl Credentials {
         Ok(match res {
             Some(x) => {
                 let mut credentials = Self {
+                    account_type: AccountType::from_db_str(&x.account_type),
                     offline_profile: MinecraftProfile {
                         id: Uuid::parse_str(&x.uuid).unwrap_or_default(),
                         name: x.username,
@@ -625,7 +738,7 @@ impl Credentials {
         let res = sqlx::query!(
             "
             SELECT
-                uuid, active, username, access_token, refresh_token, expires
+                uuid, active, username, access_token, refresh_token, expires, account_type
             FROM minecraft_users
             "
         )
@@ -633,6 +746,7 @@ impl Credentials {
         .try_fold(DashMap::new(), |acc, x| {
             let uuid = Uuid::parse_str(&x.uuid).unwrap_or_default();
             let mut credentials = Self {
+                account_type: AccountType::from_db_str(&x.account_type),
                 offline_profile: MinecraftProfile {
                     id: uuid,
                     name: x.username,
@@ -666,6 +780,7 @@ impl Credentials {
         let profile = self.maybe_online_profile().await;
         let expires = self.expires.timestamp();
         let uuid = profile.id.as_hyphenated().to_string();
+        let account_type = self.account_type.as_db_str();
 
         if self.active {
             sqlx::query!(
@@ -680,14 +795,15 @@ impl Credentials {
 
         sqlx::query!(
             "
-            INSERT INTO minecraft_users (uuid, active, username, access_token, refresh_token, expires)
-            VALUES ($1, $2, $3, $4, $5, $6)
+            INSERT INTO minecraft_users (uuid, active, username, access_token, refresh_token, expires, account_type)
+            VALUES ($1, $2, $3, $4, $5, $6, $7)
             ON CONFLICT (uuid) DO UPDATE SET
                 active = $2,
                 username = $3,
                 access_token = $4,
                 refresh_token = $5,
-                expires = $6
+                expires = $6,
+                account_type = $7
             ",
             uuid,
             self.active,
@@ -695,6 +811,7 @@ impl Credentials {
             self.access_token,
             self.refresh_token,
             expires,
+            account_type,
         )
             .execute(exec)
             .await?;
@@ -751,7 +868,8 @@ impl Serialize for Credentials {
                 ),
         };
 
-        let mut ser = serializer.serialize_struct("Credentials", 5)?;
+        let mut ser = serializer.serialize_struct("Credentials", 6)?;
+        ser.serialize_field("account_type", &self.account_type)?;
         ser.serialize_field("profile", &*profile)?;
         ser.serialize_field("access_token", &self.access_token)?;
         ser.serialize_field("refresh_token", &self.refresh_token)?;
@@ -1704,4 +1822,54 @@ fn generate_oauth_challenge() -> String {
 
     let bytes: Vec<u8> = (0..64).map(|_| rng.random::<u8>()).collect();
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+#[cfg(test)]
+mod offline_account_tests {
+    use super::*;
+
+    #[test]
+    fn offline_uuid_matches_published_vanilla_vector() {
+        assert_eq!(
+            offline_uuid("boolean_coercion").to_string(),
+            "db62bdfb-eddc-3acc-a14e-c703aba52549"
+        );
+    }
+
+    #[test]
+    fn offline_uuid_matches_known_notch_uuid() {
+        assert_eq!(
+            offline_uuid("Notch").to_string(),
+            "b50ad385-829d-3141-a216-7e7d7539ba7f"
+        );
+    }
+
+    #[test]
+    fn offline_uuid_is_case_sensitive_version_3() {
+        assert_ne!(offline_uuid("Notch"), offline_uuid("notch"));
+        assert_eq!(offline_uuid("Notch").get_version_num(), 3);
+    }
+
+    #[test]
+    fn offline_username_validation() {
+        assert_eq!(validate_offline_username("  Steve_1 ").unwrap(), "Steve_1");
+        assert!(validate_offline_username("abc").is_ok());
+        assert!(validate_offline_username("abcdefghijklmnop").is_ok());
+
+        for invalid in [
+            "",
+            "   ",
+            "ab",
+            "abcdefghijklmnopq",
+            "has space",
+            "dash-name",
+            "ünicode",
+            "emoji\u{1F600}x",
+        ] {
+            assert!(
+                validate_offline_username(invalid).is_err(),
+                "{invalid:?} should be rejected"
+            );
+        }
+    }
 }

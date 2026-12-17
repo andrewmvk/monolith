@@ -43,6 +43,15 @@
 					{{ formatMessage(messages.signIn) }}
 				</Button>
 			</div>
+			<Button
+				class="w-full"
+				type="outlined"
+				:disabled="loadingSignIn"
+				@click="offlineAccountModal?.show($event)"
+			>
+				<UserIcon aria-hidden="true" />
+				{{ formatMessage(messages.useOfflineAccount) }}
+			</Button>
 			<p class="m-0 text-center text-sm text-secondary">
 				{{ formatMessage(messages.dontHaveAccount) }}
 				<a
@@ -54,16 +63,18 @@
 			</p>
 		</div>
 	</NewModal>
+	<OfflineAccountModal ref="offlineAccountModal" @created="onOfflineAccountCreated" />
 </template>
 
 <script setup lang="ts">
-import { MessagesSquareIcon, SpinnerIcon } from '@modrinth/assets'
+import { MessagesSquareIcon, SpinnerIcon, UserIcon } from '@modrinth/assets'
 import { Button, ButtonLink, defineMessages, NewModal, useVIntl } from '@modrinth/ui'
 import { ref } from 'vue'
 
 import steveImage from '@/assets/steve-look-up-left.webp'
 import { handleSevereError } from '@/composables/use-error.js'
 import { injectMinecraftAccounts } from '@/features/minecraft-accounts/context'
+import OfflineAccountModal from '@/features/minecraft-accounts/offline-account-modal.vue'
 import { trackEvent } from '@/helpers/analytics'
 import { login as loginFlow, set_default_user } from '@/helpers/auth.js'
 
@@ -77,12 +88,11 @@ const messages = defineMessages({
 	},
 	descriptionHeader: {
 		id: 'minecraft-required.description-header',
-		defaultMessage: 'Sign in to a Microsoft account',
+		defaultMessage: 'An account is required',
 	},
 	description: {
 		id: 'minecraft-required.description',
-		defaultMessage:
-			'You need a Microsoft account that owns Minecraft before you can launch and play.',
+		defaultMessage: 'You need an account before you can launch and play.',
 	},
 	getSupport: {
 		id: 'minecraft-required.get-support',
@@ -100,9 +110,14 @@ const messages = defineMessages({
 		id: 'minecraft-required.get-minecraft',
 		defaultMessage: 'Get Minecraft',
 	},
+	useOfflineAccount: {
+		id: 'minecraft-required.use-offline-account',
+		defaultMessage: 'Use an offline account',
+	},
 })
 
 const modal = ref<InstanceType<typeof NewModal>>()
+const offlineAccountModal = ref<InstanceType<typeof OfflineAccountModal>>()
 const loadingSignIn = ref(false)
 
 function show() {
@@ -124,6 +139,15 @@ async function signIn() {
 		handleSevereError(error)
 	} finally {
 		loadingSignIn.value = false
+	}
+}
+
+async function onOfflineAccountCreated() {
+	try {
+		await minecraftAccounts.value?.refreshValues()
+		modal.value?.hide()
+	} catch (error) {
+		handleSevereError(error)
 	}
 }
 

@@ -10,6 +10,7 @@ import {
 	WindowsIcon,
 } from '@modrinth/assets'
 import {
+	Admonition,
 	Button,
 	commonMessages,
 	ConfirmModal,
@@ -53,6 +54,7 @@ import {
 	set_custom_skin_order,
 } from '@/helpers/skins.ts'
 import { hasPride26Badge } from '@/helpers/user-campaigns.ts'
+import type { MinecraftCredentials } from '@/platform/app-lib/minecraft-accounts/types'
 import { useRootBreadcrumb } from '@/shared/breadcrumbs'
 import { appMessages } from '@/utils/app-messages'
 
@@ -211,6 +213,14 @@ const messages = defineMessages({
 		id: 'app.skins.sign-in.button',
 		defaultMessage: 'Sign in to Microsoft',
 	},
+	offlineAccountTitle: {
+		id: 'app.skins.offline-account.title',
+		defaultMessage: 'Skins are not available for offline accounts',
+	},
+	offlineAccountDescription: {
+		id: 'app.skins.offline-account.description',
+		defaultMessage: 'Switch to a Microsoft account to change your skin and cape.',
+	},
 })
 
 const editSkinModal = useTemplateRef('editSkinModal')
@@ -229,10 +239,11 @@ const capes = ref<Cape[]>([])
 const offline = ref(!navigator.onLine)
 
 const minecraftAccounts = injectMinecraftAccounts()
-const currentUser = ref(undefined)
+const currentUser = ref<MinecraftCredentials | undefined>(undefined)
 const currentUserId = ref<string | undefined>(undefined)
 
 const username = computed(() => currentUser.value?.profile?.name ?? undefined)
+const isOfflineAccount = computed(() => currentUser.value?.account_type === 'offline')
 const selectedSkin = ref<Skin | null>(null)
 const isApplyingSkin = ref(false)
 const earsFeaturesEnabled = ref(true)
@@ -274,6 +285,7 @@ const authServerQuery = useQuery({
 		await check_reachable()
 		return true
 	},
+	enabled: () => !isOfflineAccount.value,
 	refetchInterval: 5 * 60 * 1000,
 	retry: false,
 	refetchOnWindowFocus: false,
@@ -390,6 +402,8 @@ async function deleteSkin() {
 }
 
 async function loadCapes() {
+	if (isOfflineAccount.value) return
+
 	try {
 		capes.value = (await get_available_capes()) ?? []
 	} catch (error) {
@@ -400,6 +414,8 @@ async function loadCapes() {
 }
 
 async function loadSkins() {
+	if (isOfflineAccount.value) return
+
 	try {
 		const loadedSkins = (await get_available_skins()) ?? []
 		const loadedEquippedSkin = loadedSkins.find((s) => s.is_equipped)
@@ -1060,7 +1076,9 @@ function onOffline() {
 
 function onOnline() {
 	offline.value = false
-	void authServerQuery.refetch()
+	if (!isOfflineAccount.value) {
+		void authServerQuery.refetch()
+	}
 }
 
 async function checkUserChanges() {
@@ -1079,8 +1097,8 @@ async function checkUserChanges() {
 	}
 }
 
-await Promise.all([loadCapes(), loadCurrentUser()])
-await loadSkins()
+await loadCurrentUser()
+await Promise.all([loadCapes(), loadSkins()])
 </script>
 
 <template>
@@ -1106,7 +1124,18 @@ await loadSkins()
 		@proceed="deleteSkin"
 	/>
 
-	<div class="skin-layout box-border grow p-4" :class="{ 'pb-40': !currentUser }">
+	<div v-if="isOfflineAccount" class="box-border grow p-4">
+		<h1 class="m-0 mb-4 text-2xl font-bold">
+			{{ formatMessage(appMessages.skinSelectorLabel) }}
+		</h1>
+		<Admonition
+			class="max-w-5xl"
+			type="info"
+			:header="formatMessage(messages.offlineAccountTitle)"
+			:body="formatMessage(messages.offlineAccountDescription)"
+		/>
+	</div>
+	<div v-else class="skin-layout box-border grow p-4" :class="{ 'pb-40': !currentUser }">
 		<div class="sticky top-6 self-start p-2 pt-0">
 			<h1 class="m-0 text-2xl font-bold flex items-center gap-2">
 				{{ formatMessage(appMessages.skinSelectorLabel) }}

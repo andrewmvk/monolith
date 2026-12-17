@@ -14,6 +14,7 @@ fn main() {
                     .commands(&[
                         "check_reachable",
                         "login",
+                        "offline_login",
                         "remove_user",
                         "get_default_user",
                         "set_default_user",
@@ -139,17 +140,6 @@ fn main() {
                         "set_active",
                         "remove_account",
                         "cancel_modrinth_login",
-                    ])
-                    .default_permission(
-                        DefaultPermissionRule::AllowAllCommands,
-                    ),
-            )
-            .plugin(
-                "onboarding-checklist",
-                InlinedPlugin::new()
-                    .commands(&[
-                        "get_onboarding_checklist",
-                        "skip_create_instance_onboarding",
                     ])
                     .default_permission(
                         DefaultPermissionRule::AllowAllCommands,

@@ -4064,9 +4064,6 @@
   "minecraft-account.select-account": {
     "message": "Chọn tài khoản"
   },
-  "minecraft-account.sign-in": {
-    "message": "Đăng nhập Minecraft"
-  },
   "minecraft-required.description": {
     "message": "Bạn cần tài khoản Microsoft sở hữu Minecraft trước khi có thể khởi chạy và chơi."
   },
@@ -4120,18 +4117,6 @@
   },
   "modal.modrinth-account-required.waiting-for-browser": {
     "message": "Đang chờ xác nhận từ trình duyệt..."
-  },
-  "onboarding-checklist.create-instance": {
-    "message": "Tạo bản cài đặt đầu tiên"
-  },
-  "onboarding-checklist.login-minecraft": {
-    "message": "Đăng nhập Minecraft"
-  },
-  "onboarding-checklist.login-modrinth": {
-    "message": "Đăng nhập Modrinth"
-  },
-  "onboarding-checklist.title": {
-    "message": "Bắt đầu"
   },
   "search.filter.locked.instance": {
     "message": "Do bản cài đặt cung cấp"

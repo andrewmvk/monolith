@@ -3767,9 +3767,6 @@
   "minecraft-account.select-account": {
     "message": "Välj konto"
   },
-  "minecraft-account.sign-in": {
-    "message": "Logga in till Minecraft"
-  },
   "minecraft-required.description": {
     "message": "Du behöver ett Microsoft-konto som äger Minecraft innan du kan köra och spela."
   },
@@ -3823,18 +3820,6 @@
   },
   "modal.modrinth-account-required.waiting-for-browser": {
     "message": "Väntar på bekräftelse från webbläsaren..."
-  },
-  "onboarding-checklist.create-instance": {
-    "message": "Skapa först en instans"
-  },
-  "onboarding-checklist.login-minecraft": {
-    "message": "Logga på Minecraft"
-  },
-  "onboarding-checklist.login-modrinth": {
-    "message": "Logga in på Modrinth"
-  },
-  "onboarding-checklist.title": {
-    "message": "Kom igång"
   },
   "search.filter.locked.instance": {
     "message": "Tillhandahållet av instansen"

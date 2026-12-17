@@ -4166,9 +4166,6 @@
   "minecraft-account.select-account": {
     "message": "Seleccionar cuenta"
   },
-  "minecraft-account.sign-in": {
-    "message": "Inicia sesión en Minecraft"
-  },
   "minecraft-required.description": {
     "message": "Necesitas una cuenta de Microsoft con Minecraft comprado para poder iniciar el juego."
   },
@@ -4222,18 +4219,6 @@
   },
   "modal.modrinth-account-required.waiting-for-browser": {
     "message": "Esperando la confirmación del navegador..."
-  },
-  "onboarding-checklist.create-instance": {
-    "message": "Crear una primera instancia"
-  },
-  "onboarding-checklist.login-minecraft": {
-    "message": "Inicia sesión en Minecraft"
-  },
-  "onboarding-checklist.login-modrinth": {
-    "message": "Inicia sesión en Modrinth"
-  },
-  "onboarding-checklist.title": {
-    "message": "Empezar"
   },
   "search.filter.locked.instance": {
     "message": "Proporcionado por la instancia"

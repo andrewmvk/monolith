@@ -211,8 +211,6 @@ export function decodeAppEvent(payload: ArrayBuffer): AppEvent {
 				return { type: event.tag, payload: normalizeInstancePayload(event.value) }
 			case 'instance_groups_changed':
 				return { type: event.tag, payload: wireObject(event.value) }
-			case 'onboarding_checklist':
-				return { type: event.tag, payload: wireObject(event.value) }
 			case 'install_job':
 				return { type: event.tag, payload: normalizeInstallJob(event.value) }
 			case 'command':

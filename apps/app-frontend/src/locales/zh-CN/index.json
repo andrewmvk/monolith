@@ -4166,9 +4166,6 @@
   "minecraft-account.select-account": {
     "message": "选择账户"
   },
-  "minecraft-account.sign-in": {
-    "message": "登录 Minecraft"
-  },
   "minecraft-required.description": {
     "message": "你需要先登录拥有 Minecraft 的 Microsoft 账户，然后才能启动游戏。"
   },
@@ -4222,18 +4219,6 @@
   },
   "modal.modrinth-account-required.waiting-for-browser": {
     "message": "等待浏览器确认……"
-  },
-  "onboarding-checklist.create-instance": {
-    "message": "创建第一个实例"
-  },
-  "onboarding-checklist.login-minecraft": {
-    "message": "登录 Minecraft 账号"
-  },
-  "onboarding-checklist.login-modrinth": {
-    "message": "登录 Modrinth 账号"
-  },
-  "onboarding-checklist.title": {
-    "message": "新手引导"
   },
   "search.filter.locked.instance": {
     "message": "由该实例提供"

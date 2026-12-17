@@ -4139,9 +4139,6 @@
   "minecraft-account.select-account": {
     "message": "اختيار الحساب"
   },
-  "minecraft-account.sign-in": {
-    "message": "سجل دخولك لـ ماينكرافت"
-  },
   "minecraft-required.description": {
     "message": "تحتاج إلى حساب مايكروسوفت يمتلك ماين كرافت قبل أن تتمكن من التشغيل واللعب."
   },
@@ -4195,18 +4192,6 @@
   },
   "modal.modrinth-account-required.waiting-for-browser": {
     "message": "في انتظار تأكيد المتصفح..."
-  },
-  "onboarding-checklist.create-instance": {
-    "message": "انشء اول مثيل"
-  },
-  "onboarding-checklist.login-minecraft": {
-    "message": "تسجيل الدخول إلى ماين كرافت"
-  },
-  "onboarding-checklist.login-modrinth": {
-    "message": "تسجيل الدخول إلى Modrinth"
-  },
-  "onboarding-checklist.title": {
-    "message": "ابدأ ألان"
   },
   "search.filter.locked.instance": {
     "message": "مقدَّم من النسخة"

@@ -4166,9 +4166,6 @@
   "minecraft-account.select-account": {
     "message": "Fiók kiválasztása"
   },
-  "minecraft-account.sign-in": {
-    "message": "Bejelentkezés a Minecraftba"
-  },
   "minecraft-required.description": {
     "message": "A játék indítása és használata előtt rendelkezned kell egy Microsoft-fiókkal, amelyhez Minecraft tartozik."
   },
@@ -4222,18 +4219,6 @@
   },
   "modal.modrinth-account-required.waiting-for-browser": {
     "message": "Várakozás a böngésző megerősítésére..."
-  },
-  "onboarding-checklist.create-instance": {
-    "message": "Első példány létrehozása"
-  },
-  "onboarding-checklist.login-minecraft": {
-    "message": "Bejelentkezés a Minecraftba"
-  },
-  "onboarding-checklist.login-modrinth": {
-    "message": "Jelentkezz be a Modrinthba"
-  },
-  "onboarding-checklist.title": {
-    "message": "Első lépések"
   },
   "search.filter.locked.instance": {
     "message": "Pédány által megadva"

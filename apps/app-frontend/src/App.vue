@@ -379,15 +379,9 @@ const {
 	setModpackAlreadyInstalledModal,
 	handleModpackDuplicateCreateAnyway,
 	handleModpackDuplicateGoToInstance,
-	onboardingChecklist,
 	tags,
-} = setupProviders(
-	tauriApiClient,
-	notificationManager,
-	popupNotificationManager,
-	appEvents,
-	(iconPath) =>
-		creationGeneratedIcon.value?.path === iconPath ? creationGeneratedIcon.value.config : null,
+} = setupProviders(tauriApiClient, notificationManager, popupNotificationManager, (iconPath) =>
+	creationGeneratedIcon.value?.path === iconPath ? creationGeneratedIcon.value.config : null,
 )
 
 async function randomizeCreationIcon() {
@@ -700,7 +694,6 @@ function handleAdsConsentRequired(required) {
 
 async function setupApp() {
 	tags.initialize()
-	await traceStartupStep('Initialize onboarding checklist', () => onboardingChecklist.initialize())
 
 	const {
 		native_decorations,
@@ -2241,8 +2234,6 @@ provideAppUpdateDownloadProgress(appUpdateDownload)
 			:show-ad="showAd"
 			:visible="sidebarVisible"
 			:request-sign-in="() => requestSignIn()"
-			@create-instance="installationModal?.show()"
-			@login-modrinth="signIn"
 		/>
 	</div>
 	<I18nDebugPanel />

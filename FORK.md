@@ -1,0 +1,81 @@
+# Monolith: fork guide
+
+Monolith is an unofficial, personal, non-commercial fork of the Modrinth desktop app (upstream: `Modrinth/code`). Only the desktop app matters: `apps/app` (Tauri shell, crate `theseus_gui`), `apps/app-frontend` (Vue), `packages/app-lib` (crate `theseus`) and the shared packages it uses (`packages/ui`, `packages/api-client`, `packages/modrinth-content-management`). The website, Labrinth and the docs site are untouched and must keep working.
+
+This file is a jump start for developers and agents: what the fork adds, where it lives and how to work on it. The code is the source of truth for behavior. [`README.md`](README.md) is the short product overview.
+
+## Stack
+
+The fork is a stack of branches on top of `main`. Each branch holds one feature and builds on the branches above it in this table.
+
+| #   | Branch                 | Adds                                          | Start reading at                                                                                   |
+| --- | ---------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| 1   | `feat/offline-account` | Offline account, no Getting started checklist | `packages/app-lib/src/api/minecraft_auth.rs`, `apps/app-frontend/src/features/minecraft-accounts/` |
+
+## Layout
+
+New code sits next to upstream code. Upstream files are touched only to register new modules or to add optional hooks.
+
+```
+packages/app-lib/src/        curseforge/ ssh/ invite/ modpack_history/        new modules
+packages/app-lib/src/api/    ssh_*.rs  ssh_content/  server_invite.rs  curseforge_content.rs  pack_history*
+packages/app-lib/src/state/  ssh_*.rs  server_invites.rs  modpack_history.rs
+packages/app-lib/migrations/ one migration per feature branch
+apps/app/src/api/            Tauri commands of the new modules
+apps/app-frontend/src/       features/<feature>/   platform/app-lib/<module>/ (invoke wrappers)
+packages/ui/                 optional props, slots and providers
+cloudflare/update-worker/    update service (Cloudflare Worker, no dependencies)
+```
+
+## Rules
+
+1. Self-hosted servers have their own routes and pages. They provide the same provider contracts (`files-tab`, `console`, `content-tab`, `server-settings`, `installation-settings`) as the Modrinth Hosting pages. The Archon types in `packages/api-client` are not changed.
+2. Reuse the original Modrinth UI. Shared layouts in `packages/ui` get optional hooks. Do not copy components.
+3. Every addition to `packages/ui` is optional and has a default that keeps the website's behavior.
+4. Fork features work without a Modrinth or Microsoft account.
+5. Secrets stay out of the repo, logs and errors. SSH credentials and publishing keys are encrypted at rest. The CurseForge key is a build-time variable.
+6. Add no telemetry. Skip existing reporting for fork data (invite instances, offline accounts).
+7. Never edit a migration that is already applied on a user's database after release. Before release, each feature branch keeps exactly one migration.
+
+## Build and check
+
+| Task                    | Command                                                                                                     |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Run the app             | `pnpm app:dev` (needs `packages/app-lib/.env`, see the README)                                              |
+| Frontend lint and types | `pnpm prepr:frontend:app`, `pnpm prepr:frontend:lib`                                                        |
+| Rust lint               | `cargo clippy -p theseus -p theseus_gui --all-targets` (after `pnpm --filter @modrinth/app-frontend build`) |
+| Rust tests              | `cargo test -p theseus --lib`                                                                               |
+
+Toolchain: Rust `1.95.0` (`rust-toolchain.toml`), `pnpm@12.11.2`.
+
+## Generated files
+
+Never write these by hand. Run the command.
+
+| Files                                            | Command                                                                                                               | When                           |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| `packages/app-lib/.sqlx/*`                       | in `packages/app-lib`: set `DATABASE_URL` to a scratch SQLite file, `cargo sqlx database setup`, `cargo sqlx prepare` | A query or a migration changed |
+| `Cargo.lock`                                     | cargo                                                                                                                 | A dependency changed           |
+| `apps/app-frontend/src/locales/en-US/index.json` | `pnpm intl:extract` in `apps/app-frontend`                                                                            | A UI string changed            |
+| `packages/ui/src/locales/en-US/index.json`       | `pnpm intl:extract` in `packages/ui`                                                                                  | A UI string changed            |
+| `apps/app-frontend/src/generated/app-events/*`   | `cargo run -p theseus --features export-ts --bin export_app_events`                                                   | The app event types changed    |
+
+The Tauri command lists in `apps/app/build.rs` and `apps/app/capabilities/plugins.json` are maintained by hand. The Tauri build writes `apps/app/gen/schemas`.
+
+## Build variables
+
+Both are optional, live in `packages/app-lib/.env` (gitignored) and are read by `packages/app-lib/build.rs` without `$` expansion. Adding a variable is a user step. Touch `.env` if cargo does not notice an edit.
+
+| Variable | Feature | Without it |
+| -------- | ------- | ---------- |
+
+## Keeping up with upstream
+
+The merge base with `main` is `c54f243e8ae1ee1015c680b0dbc24319d3278a03`. There is no `upstream` remote: add one for `Modrinth/code` before merging. Conflicts happen in the files that register things. After a merge, regenerate the generated files above.
+
+| Where                                                                                                        | What the fork adds                                 |
+| ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- |
+| `apps/app/src/main.rs`, `apps/app/src/api/mod.rs`, `apps/app/build.rs`, `apps/app/capabilities/plugins.json` | Plugin and command registration                    |
+| `packages/app-lib/src/lib.rs`, `src/api/mod.rs`, `src/state/mod.rs`, `src/error.rs`                          | Module registration, new state, new error variants |
+| `apps/app-frontend/src/routes.js`, `App.vue`, `locales/en-US/index.json`                                     | Routes, global components, strings                 |
+| `packages/ui/src/layouts/shared/*`                                                                           | Optional hooks for the server pages                |

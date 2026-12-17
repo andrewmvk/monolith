@@ -4166,9 +4166,6 @@
   "minecraft-account.select-account": {
     "message": "Selecteer account"
   },
-  "minecraft-account.sign-in": {
-    "message": "Meld je aan bij Minecraft"
-  },
   "minecraft-required.description": {
     "message": "Je hebt een Microsoft-account nodig waarop Minecraft is geregistreerd voordat je het spel kunt starten en spelen."
   },
@@ -4222,18 +4219,6 @@
   },
   "modal.modrinth-account-required.waiting-for-browser": {
     "message": "Wachten op bevestiging van de browser..."
-  },
-  "onboarding-checklist.create-instance": {
-    "message": "Nieuwe instantie aanmaken"
-  },
-  "onboarding-checklist.login-minecraft": {
-    "message": "Meld je aan bij Minecraft"
-  },
-  "onboarding-checklist.login-modrinth": {
-    "message": "Bij Modrinth aanmelden"
-  },
-  "onboarding-checklist.title": {
-    "message": "Aan de slag"
   },
   "search.filter.locked.instance": {
     "message": "Aangeboden door de instantie"

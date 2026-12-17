@@ -4142,9 +4142,6 @@
   "minecraft-account.select-account": {
     "message": "Выберите аккаунт"
   },
-  "minecraft-account.sign-in": {
-    "message": "Войти в Minecraft"
-  },
   "minecraft-required.description": {
     "message": "Для запуска и игры требуется аккаунт Microsoft с приобретённым Minecraft."
   },
@@ -4198,18 +4195,6 @@
   },
   "modal.modrinth-account-required.waiting-for-browser": {
     "message": "Ожидание подтверждения браузера..."
-  },
-  "onboarding-checklist.create-instance": {
-    "message": "Создайте сборку"
-  },
-  "onboarding-checklist.login-minecraft": {
-    "message": "Войдите в Minecraft"
-  },
-  "onboarding-checklist.login-modrinth": {
-    "message": "Войдите в Modrinth"
-  },
-  "onboarding-checklist.title": {
-    "message": "Начало работы"
   },
   "search.filter.locked.instance": {
     "message": "Управляется сборкой"
