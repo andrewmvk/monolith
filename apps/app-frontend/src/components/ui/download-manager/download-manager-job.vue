@@ -94,7 +94,7 @@ const instanceLink = computed(() =>
 
 <template>
 	<div
-		class="flex flex-col gap-2.5 rounded-xl p-1.5"
+		class="flex flex-col gap-3 rounded-lg p-2"
 		:class="{ 'hover:bg-surface-4 focus-within:bg-surface-4': complete }"
 		:aria-busy="job.busy || undefined"
 	>
@@ -105,19 +105,13 @@ const instanceLink = computed(() =>
 				:aria-label="
 					instanceLink ? `${formatMessage(messages.openInstance)}: ${job.title}` : undefined
 				"
-				class="flex min-w-0 flex-1 items-center gap-2 rounded-lg text-inherit no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+				class="flex min-w-0 flex-1 items-center gap-2 rounded text-inherit no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
 				@click="instanceLink && $emit('open')"
 			>
-				<Avatar
-					v-if="displayIcon"
-					:src="displayIcon"
-					size="36px"
-					no-shadow
-					class="!rounded-xl border border-solid border-surface-5"
-				/>
+				<Avatar v-if="displayIcon" :src="displayIcon" size="36px" no-shadow class="!rounded" />
 				<div
 					v-else
-					class="flex size-9 shrink-0 items-center justify-center rounded-xl border border-solid border-surface-5 bg-purple/10"
+					class="flex size-9 shrink-0 items-center justify-center rounded bg-highlight-purple"
 				>
 					<component
 						:is="
@@ -137,7 +131,7 @@ const instanceLink = computed(() =>
 					<span
 						ref="title"
 						v-tooltip="truncatedTooltip(titleRef, job.title)"
-						class="truncate text-base font-semibold leading-5 text-contrast"
+						class="truncate font-display text-base font-semibold leading-5 text-contrast"
 					>
 						{{ job.title }}
 					</span>

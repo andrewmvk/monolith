@@ -1,11 +1,11 @@
 <template>
 	<div
-		class="flex w-full flex-col bg-surface-2 overflow-hidden rounded-[20px] border border-solid border-surface-4"
+		class="flex w-full flex-col overflow-hidden rounded-xl bg-surface-2 font-mono"
 		:class="minLogHeight ? 'min-h-min' : 'h-full min-h-0'"
 	>
 		<div
 			ref="wrapperRef"
-			class="relative mb-2 mt-1 min-h-0 flex-1 overflow-hidden"
+			class="relative my-4 min-h-0 flex-1 overflow-hidden"
 			:style="{ minHeight: minLogHeight }"
 		>
 			<div ref="containerRef" class="absolute inset-0" />
@@ -17,16 +17,17 @@
 				/>
 			</Transition>
 			<div v-if="!isAtBottom" class="absolute bottom-4 right-4 z-10">
-				<IconButton size="xl" label="Scroll to bottom" class="!shadow-2xl" @click="scrollToBottom">
+				<IconButton
+					size="xl"
+					label="Scroll to bottom"
+					class="!shadow-[var(--shadow-floating)]"
+					@click="scrollToBottom"
+				>
 					<ChevronDownIcon />
 				</IconButton>
 			</div>
 		</div>
-		<div
-			v-if="showInput"
-			ref="inputRef"
-			class="shrink-0 border-t border-solid border-b-0 border-x-0 border-surface-4 bg-surface-3 p-4"
-		>
+		<div v-if="showInput" ref="inputRef" class="shrink-0 bg-surface-3 p-4">
 			<Input
 				v-model="commandInput"
 				v-tooltip="disableInput ? disableInputTooltip : undefined"
@@ -184,7 +185,7 @@ function snapToRows() {
 		return
 	}
 	const inputH = inputRef.value?.offsetHeight ?? 0
-	const borderW = 2
+	const borderW = 0
 	snappedHeight.value = screen.offsetHeight + getWrapperMargins() + inputH + borderW
 }
 
@@ -291,6 +292,7 @@ defineExpose({
 
 .xterm {
 	height: 100% !important;
+	padding: 0 1rem !important;
 }
 
 .xterm-viewport {
@@ -299,8 +301,6 @@ defineExpose({
 
 .xterm .xterm-screen {
 	width: 100%;
-	margin-left: 8px;
-	margin-right: auto;
 }
 
 .xterm .xterm-rows {
@@ -314,9 +314,9 @@ defineExpose({
 
 .xterm .xterm-decoration-container > div {
 	box-sizing: content-box !important;
-	margin-left: -12px !important;
-	padding-left: 12px !important;
-	padding-right: 12px !important;
+	margin-left: -1rem !important;
+	padding-left: 1rem !important;
+	padding-right: 1rem !important;
 }
 
 .xterm-scrollable-element > .scrollbar.vertical {

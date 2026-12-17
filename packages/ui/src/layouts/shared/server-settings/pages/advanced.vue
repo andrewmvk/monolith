@@ -15,7 +15,7 @@
 				<!-- SFTP section -->
 				<div class="flex flex-col gap-2">
 					<div class="flex flex-col items-center justify-between gap-2 sm:flex-row">
-						<span class="text-lg font-semibold text-contrast">SFTP</span>
+						<span class="font-display text-lg font-semibold text-contrast">SFTP</span>
 						<div class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
 							<Button
 								v-tooltip="sftpRollTooltip"
@@ -43,10 +43,10 @@
 					</div>
 
 					<div
-						class="flex flex-col gap-2.5 rounded-2xl border border-solid border-surface-5 p-4"
+						class="flex flex-col gap-3 rounded-xl p-4"
 						:class="isApp ? 'bg-surface-3' : 'bg-surface-2'"
 					>
-						<span class="text-lg font-semibold text-contrast">Server Address</span>
+						<span class="font-display text-lg font-semibold text-contrast">Server Address</span>
 						<Button
 							v-tooltip="sftpCopyTooltip('Copy SFTP server address')"
 							native-type="button"
@@ -62,7 +62,7 @@
 						</Button>
 						<div class="flex flex-col gap-2 sm:mt-0 sm:flex-row">
 							<div class="flex w-full flex-col justify-center gap-2">
-								<span class="text-lg font-semibold text-contrast">Username</span>
+								<span class="font-display text-lg font-semibold text-contrast">Username</span>
 								<Button
 									v-tooltip="sftpCopyTooltip('Copy SFTP username')"
 									native-type="button"
@@ -78,7 +78,7 @@
 								</Button>
 							</div>
 							<div class="flex w-full flex-col justify-center gap-2">
-								<span class="text-lg font-semibold text-contrast">Password</span>
+								<span class="font-display text-lg font-semibold text-contrast">Password</span>
 								<div class="flex items-center gap-1.5">
 									<Button
 										v-tooltip="sftpCopyTooltip('Copy SFTP password')"
@@ -114,10 +114,10 @@
 				</div>
 
 				<!-- Startup command section -->
-				<div class="flex flex-col gap-2.5">
+				<div class="flex flex-col gap-3">
 					<div class="flex h-10 flex-col items-end justify-between gap-4 sm:flex-row">
 						<label for="startup-command-field" class="mb-0.5 flex flex-col gap-2">
-							<span class="text-lg font-semibold text-contrast">Startup command</span>
+							<span class="font-display text-lg font-semibold text-contrast">Startup command</span>
 						</label>
 						<Button
 							v-if="startupCommand !== defaultStartupCommand"
@@ -146,7 +146,7 @@
 						/>
 						<div
 							v-if="isStartupLoading"
-							class="bg-bg/50 absolute inset-0 flex items-center justify-center rounded-xl"
+							class="bg-bg/50 absolute inset-0 flex items-center justify-center rounded-lg"
 						>
 							<SpinnerIcon class="h-6 w-6 animate-spin text-secondary" />
 						</div>
@@ -155,9 +155,9 @@
 				</div>
 
 				<!-- Java version section -->
-				<div class="flex flex-col gap-2.5">
+				<div class="flex flex-col gap-3">
 					<div class="flex flex-col gap-2">
-						<span class="text-lg font-semibold text-contrast">Java version</span>
+						<span class="font-display text-lg font-semibold text-contrast">Java version</span>
 					</div>
 					<div class="relative max-w-xs">
 						<Combobox
@@ -184,7 +184,7 @@
 						</Combobox>
 						<div
 							v-if="isStartupLoading"
-							class="bg-bg/50 absolute inset-0 flex items-center justify-center rounded-xl"
+							class="bg-bg/50 absolute inset-0 flex items-center justify-center rounded-lg"
 						>
 							<SpinnerIcon class="h-5 w-5 animate-spin text-secondary" />
 						</div>
@@ -193,9 +193,9 @@
 				</div>
 
 				<!-- Java runtime section -->
-				<div class="flex flex-col gap-2.5">
+				<div class="flex flex-col gap-3">
 					<div class="flex flex-col gap-2">
-						<span class="text-lg font-semibold text-contrast">Java runtime</span>
+						<span class="font-display text-lg font-semibold text-contrast">Java runtime</span>
 					</div>
 					<div class="relative max-w-xs">
 						<Combobox
@@ -210,7 +210,7 @@
 						/>
 						<div
 							v-if="isStartupLoading"
-							class="bg-bg/50 absolute inset-0 flex items-center justify-center rounded-xl"
+							class="bg-bg/50 absolute inset-0 flex items-center justify-center rounded-lg"
 						>
 							<SpinnerIcon class="h-5 w-5 animate-spin text-secondary" />
 						</div>

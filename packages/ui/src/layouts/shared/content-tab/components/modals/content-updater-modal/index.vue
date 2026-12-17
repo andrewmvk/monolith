@@ -8,23 +8,28 @@
 	>
 		<template #title>
 			<Avatar v-if="projectIconUrl" :src="projectIconUrl" size="3rem" :tint-by="projectName" />
-			<span class="text-lg font-extrabold text-contrast">{{ header ?? defaultHeader }}</span>
+			<span class="font-display text-lg font-semibold text-contrast">{{
+				header ?? defaultHeader
+			}}</span>
 		</template>
 		<div
-			class="flex h-[min(550px,calc(95vh-10rem))] border-solid border-transparent border-[1px] border-b-surface-4"
+			class="flex h-[min(550px,calc(95vh-10rem))] border-0 border-b border-solid border-surface-4"
 		>
-			<div class="w-[300px] flex flex-col relative bg-surface-3">
+			<div class="w-[300px] flex flex-col relative bg-surface-2">
 				<div class="p-4 pb-2">
-					<Input
+					<SearchInput
 						v-model="searchQuery"
-						:icon="SearchIcon"
-						type="text"
+						appearance="raised"
 						:placeholder="formatMessage(messages.searchVersionPlaceholder)"
 						wrapper-class="w-full"
 					/>
 				</div>
 
-				<div class="flex-1 overflow-y-auto px-4" :class="isModpack ? 'pb-4' : 'pb-16'">
+				<div
+					ref="versionListScroll"
+					class="scroll-mask-y min-h-0 flex-1 overflow-y-auto px-4 pb-4"
+					:style="versionListMaskStyle"
+				>
 					<div v-if="loading" class="flex flex-col items-center justify-center h-full gap-2">
 						<SpinnerIcon class="h-8 w-8 animate-spin text-secondary" />
 						<span class="text-sm text-secondary">{{
@@ -38,11 +43,11 @@
 								:key="version.id"
 								role="option"
 								:aria-selected="selectedVersion?.id === version.id"
-								class="flex items-center h-10 px-4 py-2.5 rounded-xl border-none cursor-pointer transition-colors"
+								class="flex items-center h-10 px-4 py-2 rounded-lg border-none cursor-pointer transition-colors"
 								:class="[
 									selectedVersion?.id === version.id
-										? 'bg-brand-highlight'
-										: 'bg-transparent hover:bg-button-bg',
+										? 'bg-brand-soft'
+										: 'bg-transparent hover:bg-surface-4',
 								]"
 								@mouseenter="handleVersionMouseEnter(version)"
 								@mouseleave="handleVersionMouseLeave"
@@ -58,17 +63,17 @@
 										/>
 										<span
 											v-tooltip="version.version_number"
-											class="font-semibold text-contrast truncate"
+											class="font-mono font-semibold text-contrast truncate"
 										>
 											{{ version.version_number }}
 										</span>
 									</div>
 									<span
 										v-if="shouldShowBadge(version)"
-										class="rounded-full text-sm font-medium flex items-center flex-shrink-0 border border-solid"
+										class="rounded-md text-sm font-medium flex items-center flex-shrink-0"
 										:class="[
 											getBadgeClasses(version),
-											shouldShowIncompatibleBadge(version) ? 'p-1' : 'px-2.5 py-0.5',
+											shouldShowIncompatibleBadge(version) ? 'p-1' : 'px-2 py-0.5',
 										]"
 									>
 										<CircleAlertIcon
@@ -92,9 +97,9 @@
 
 				<div
 					v-if="!isModpack && !incompatibilityWarningMode"
-					class="absolute bottom-0 left-0 right-0 pointer-events-none flex flex-col items-center justify-end bg-gradient-to-b from-transparent to-bg-raised to-70% pb-3 h-24"
+					class="flex shrink-0 flex-col items-center justify-end px-4 pb-3 pt-1"
 				>
-					<div class="pointer-events-auto">
+					<div>
 						<Button
 							type="quiet"
 							class="flex items-center gap-1.5"
@@ -117,19 +122,17 @@
 				</div>
 			</div>
 
-			<div class="w-px bg-divider" />
-
 			<div class="flex-1 flex flex-col min-w-0 min-h-0 relative bg-surface-1" aria-live="polite">
 				<div v-if="selectedVersion" class="flex-1 flex flex-col min-w-0 min-h-0 relative">
-					<div class="bg-bg p-4">
+					<div class="bg-surface-1 p-4">
 						<div class="flex flex-col gap-1.5">
 							<div class="flex items-center justify-between">
 								<div class="flex items-center gap-2">
-									<span class="font-semibold text-xl text-contrast">
+									<span class="font-semibold font-display text-xl text-contrast">
 										{{ selectedVersion.version_number }}
 									</span>
 									<span
-										class="px-2.5 py-0.5 rounded-full text-sm font-medium flex items-center flex-shrink-0 border border-solid"
+										class="px-2 py-0.5 rounded-md text-sm font-medium flex items-center flex-shrink-0"
 										:class="getVersionTypeBadgeClasses(selectedVersion)"
 									>
 										{{ capitalizeString(selectedVersion.version_type) }}
@@ -140,13 +143,13 @@
 								</span>
 							</div>
 							<div class="flex items-center gap-2">
-								<div class="flex items-center gap-2 rounded-xl">
+								<div class="flex items-center gap-2">
 									<FileTextIcon class="h-6 w-6 text-primary" />
 									<span class="font-medium text-primary">{{
 										formatMessage(commonMessages.changelogLabel)
 									}}</span>
 								</div>
-								<span class="w-1.5 h-1.5 rounded-full bg-divider" />
+								<span class="w-1.5 h-1.5 rounded-full bg-surface-5" />
 								<span class="font-medium text-primary">
 									{{ formatLoaderGameVersion(selectedVersion) }}
 								</span>
@@ -154,9 +157,13 @@
 						</div>
 					</div>
 
-					<div class="h-px bg-divider" />
+					<div class="h-px bg-surface-4" />
 
-					<div class="flex-1 min-h-0 bg-bg p-4 overflow-y-auto">
+					<div
+						ref="changelogScroll"
+						class="scroll-mask-y flex-1 min-h-0 bg-surface-1 p-4 overflow-y-auto"
+						:style="changelogMaskStyle"
+					>
 						<div
 							v-if="loadingChangelog"
 							class="flex flex-col items-center justify-center h-full gap-2"
@@ -175,27 +182,21 @@
 							{{ formatMessage(messages.noChangelog) }}
 						</div>
 					</div>
-
-					<div
-						class="absolute bottom-0 left-0 right-0 h-14 bg-gradient-to-t from-bg to-transparent pointer-events-none"
-					/>
 				</div>
 				<div
 					v-else-if="loading || loadingChangelog || props.versions.length > 0"
-					class="flex-1 flex flex-col items-center justify-center h-full gap-2 text-secondary bg-bg"
+					class="flex-1 flex flex-col items-center justify-center h-full gap-2 text-secondary bg-surface-1"
 				>
 					<SpinnerIcon class="h-6 w-6 animate-spin" />
 					<span class="text-sm">{{ formatMessage(messages.loadingChangelog) }}</span>
 				</div>
-				<div v-else class="flex-1 flex items-center justify-center text-secondary bg-bg">
+				<div v-else class="flex-1 flex items-center justify-center text-secondary bg-surface-1">
 					{{ formatMessage(messages.selectVersionPrompt) }}
 				</div>
 			</div>
 		</div>
 
-		<div
-			class="w-full flex flex-row items-center gap-4 p-4 border-solid border-x-0 border-b-0 border-t border-surface-4"
-		>
+		<div class="w-full flex flex-row items-center gap-4 p-4 bg-surface-1">
 			<div
 				v-if="showUpdateWarning"
 				class="flex flex-row items-center gap-2 max-w-[55%] flex-1 text-orange mr-auto"
@@ -276,7 +277,6 @@ import {
 	EyeIcon,
 	EyeOffIcon,
 	FileTextIcon,
-	SearchIcon,
 	SpinnerIcon,
 	TriangleAlertIcon,
 	XIcon,
@@ -292,12 +292,13 @@ import { computed, ref, toRef } from 'vue'
 
 import Avatar from '#ui/components/base/Avatar.vue'
 import { Button } from '#ui/components/base/buttons'
-import Input from '#ui/components/base/inputs/Input.vue'
+import SearchInput from '#ui/components/base/inputs/SearchInput.vue'
 import ConfirmModal from '#ui/components/modal/ConfirmModal.vue'
 import NewModal from '#ui/components/modal/NewModal.vue'
 import VersionChannelIndicator from '#ui/components/version/VersionChannelIndicator.vue'
 import { useDebugLogger } from '#ui/composables/debug-logger'
 import { defineMessages, useVIntl } from '#ui/composables/i18n'
+import { useScrollIndicator } from '#ui/composables/scroll-indicator'
 import { injectTags } from '#ui/providers'
 import { commonMessages } from '#ui/utils/common-messages'
 import {
@@ -478,6 +479,10 @@ const emit = defineEmits<{
 const modal = ref<InstanceType<typeof NewModal>>()
 const incompatibleUpdateModal = ref<InstanceType<typeof ConfirmModal>>()
 const searchQuery = ref('')
+const versionListScroll = ref<HTMLElement | null>(null)
+const { maskStyle: versionListMaskStyle } = useScrollIndicator(versionListScroll)
+const changelogScroll = ref<HTMLElement | null>(null)
+const { maskStyle: changelogMaskStyle } = useScrollIndicator(changelogScroll, { fadeSize: 40 })
 const hideIncompatibleState = ref(true)
 const switchMode = ref(false)
 const pendingIncompatibleUpdate = ref<{
@@ -556,36 +561,36 @@ function getBadgeLabel(version: Labrinth.Versions.v2.Version): string {
 function getBadgeClasses(version: Labrinth.Versions.v2.Version): string {
 	// Current badge
 	if (version.id === props.currentVersionId) {
-		return 'bg-surface-4 border-surface-5 text-primary'
+		return 'bg-surface-4 text-primary'
 	}
 
 	if (shouldShowIncompatibleBadge(version)) {
-		return 'bg-highlight-orange border-brand-orange text-brand-orange'
+		return 'bg-highlight-orange text-brand-orange'
 	}
 
 	// Version type badges
 	switch (version.version_type) {
 		case 'release':
-			return 'bg-highlight-green border-green text-green'
+			return 'bg-highlight-green text-green'
 		case 'beta':
-			return 'bg-highlight-orange border-brand-orange text-brand-orange'
+			return 'bg-highlight-orange text-brand-orange'
 		case 'alpha':
-			return 'bg-highlight-red border-brand-red text-brand-red'
+			return 'bg-highlight-red text-brand-red'
 		default:
-			return 'bg-surface-4 border-surface-5 text-primary'
+			return 'bg-surface-4 text-primary'
 	}
 }
 
 function getVersionTypeBadgeClasses(version: Labrinth.Versions.v2.Version): string {
 	switch (version.version_type) {
 		case 'release':
-			return 'bg-highlight-green border-green text-green'
+			return 'bg-highlight-green text-green'
 		case 'beta':
-			return 'bg-highlight-orange border-brand-orange text-brand-orange'
+			return 'bg-highlight-orange text-brand-orange'
 		case 'alpha':
-			return 'bg-highlight-red border-brand-red text-brand-red'
+			return 'bg-highlight-red text-brand-red'
 		default:
-			return 'bg-surface-4 border-surface-5 text-primary'
+			return 'bg-surface-4 text-primary'
 	}
 }
 

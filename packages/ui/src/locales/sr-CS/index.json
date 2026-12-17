@@ -5390,17 +5390,11 @@
   "settings.display.theme.light": {
     "defaultMessage": "Svetlo"
   },
-  "settings.display.theme.oled": {
-    "defaultMessage": "OLED"
-  },
   "settings.display.theme.preferred-dark-theme": {
     "defaultMessage": "Preferirana tamna tema"
   },
   "settings.display.theme.preferred-light-theme": {
     "defaultMessage": "Preferirana svetla tema"
-  },
-  "settings.display.theme.retro": {
-    "defaultMessage": "Retro"
   },
   "settings.display.theme.system": {
     "defaultMessage": "Sinhronizuj sa sistemom"

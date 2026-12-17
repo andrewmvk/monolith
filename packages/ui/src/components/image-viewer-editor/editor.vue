@@ -465,7 +465,7 @@ defineExpose({ markSaved })
 	</template>
 	<div
 		v-else
-		class="absolute bottom-6 left-1/2 z-10 flex max-w-[calc(100%_-_3rem)] -translate-x-1/2 items-center gap-2 rounded-[20px] border border-solid border-white/10 bg-surface-3 p-2 shadow-[0_1rem_3rem_rgb(0_0_0_/_32%)]"
+		class="absolute bottom-6 left-1/2 z-10 flex max-w-[calc(100%_-_3rem)] -translate-x-1/2 items-center gap-2 rounded-xl border border-solid border-surface-4 bg-surface-3 p-1 shadow-[var(--shadow-floating)]"
 		@click.stop
 	>
 		<div v-if="count > 1" class="flex items-center gap-2">
@@ -483,7 +483,7 @@ defineExpose({ markSaved })
 				<RightArrowIcon aria-hidden="true" />
 			</IconButton>
 		</div>
-		<div v-if="count > 1" class="h-6 w-px bg-white/10" />
+		<div v-if="count > 1" class="h-6 w-px bg-surface-4" />
 		<div class="flex items-center gap-2">
 			<IconButton
 				v-tooltip="formatMessage(messages.zoomOut)"
@@ -512,7 +512,7 @@ defineExpose({ markSaved })
 				<ZoomInIcon aria-hidden="true" />
 			</IconButton>
 		</div>
-		<div class="h-6 w-px bg-white/10" />
+		<div class="h-6 w-px bg-surface-4" />
 		<IconButton
 			v-if="canEdit"
 			v-tooltip="formatMessage(messages.edit)"
@@ -525,7 +525,7 @@ defineExpose({ markSaved })
 		<div class="flex items-center gap-2">
 			<slot name="actions" :metadata="imageMetadata" />
 		</div>
-		<div class="h-6 w-px bg-white/10" />
+		<div class="h-6 w-px bg-surface-4" />
 		<IconButton :label="formatMessage(messages.close)" type="quiet" @click="emit('close')">
 			<XIcon aria-hidden="true" />
 		</IconButton>

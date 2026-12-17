@@ -1,8 +1,8 @@
 <template>
 	<NewModal ref="modal" header="Edit user" :closable="!isSaving">
 		<div class="flex w-[28rem] flex-col gap-4">
-			<div class="flex flex-col gap-2.5">
-				<span class="text-lg font-semibold text-contrast">Profile picture</span>
+			<div class="flex flex-col gap-3">
+				<span class="font-display text-lg font-semibold text-contrast">Profile picture</span>
 				<div class="flex items-center gap-4">
 					<Avatar
 						:src="displayedAvatarUrl"
@@ -45,8 +45,8 @@
 				</div>
 			</div>
 
-			<div class="flex flex-col gap-2.5">
-				<label class="text-lg font-semibold text-contrast" for="admin-edit-username">
+			<div class="flex flex-col gap-3">
+				<label class="font-display text-lg font-semibold text-contrast" for="admin-edit-username">
 					{{ formatMessage(commonMessages.usernameLabel) }}
 				</label>
 				<div class="flex items-center gap-2">
@@ -67,8 +67,10 @@
 				</div>
 			</div>
 
-			<div class="flex flex-col gap-2.5">
-				<label class="text-lg font-semibold text-contrast" for="admin-edit-bio">Bio</label>
+			<div class="flex flex-col gap-3">
+				<label class="font-display text-lg font-semibold text-contrast" for="admin-edit-bio"
+					>Bio</label
+				>
 				<Textarea
 					id="admin-edit-bio"
 					v-model="form.bio"
@@ -80,8 +82,8 @@
 				</div>
 			</div>
 
-			<div class="flex flex-col gap-2.5">
-				<span class="text-lg font-semibold text-contrast">Role</span>
+			<div class="flex flex-col gap-3">
+				<span class="font-display text-lg font-semibold text-contrast">Role</span>
 				<Combobox
 					v-model="form.role"
 					:options="roleOptions"

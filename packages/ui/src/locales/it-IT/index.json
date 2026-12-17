@@ -6560,17 +6560,11 @@
   "settings.display.theme.light": {
     "defaultMessage": "Chiaro"
   },
-  "settings.display.theme.oled": {
-    "defaultMessage": "OLED"
-  },
   "settings.display.theme.preferred-dark-theme": {
     "defaultMessage": "Tema scuro preferito"
   },
   "settings.display.theme.preferred-light-theme": {
     "defaultMessage": "Tema chiaro preferito"
-  },
-  "settings.display.theme.retro": {
-    "defaultMessage": "Retrò"
   },
   "settings.display.theme.sync-across-devices": {
     "defaultMessage": "Sincronizza tra i dispositivi"

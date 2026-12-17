@@ -1,19 +1,14 @@
 <template>
 	<NewModal ref="modal" no-padding scrollable max-width="560px" width="560px" :on-hide="handleHide">
 		<template #title>
-			<span class="text-2xl font-semibold text-contrast">
+			<span class="font-display text-2xl font-semibold text-contrast">
 				{{ formatMessage(messages.header) }}
 			</span>
 		</template>
 
-		<div
-			v-if="projectInfo"
-			class="flex items-center gap-2.5 rounded-[20px] bg-surface-2 mx-6 mt-6 p-3"
-		>
+		<div v-if="projectInfo" class="flex items-center gap-3 rounded-xl bg-surface-2 mx-6 mt-6 p-3">
 			<AutoLink :to="projectInfo.link" class="shrink-0">
-				<div
-					class="size-14 shrink-0 overflow-hidden rounded-2xl border border-solid border-surface-5"
-				>
+				<div class="size-14 shrink-0 overflow-hidden rounded-lg">
 					<Avatar
 						v-if="projectInfo.iconUrl"
 						:src="projectInfo.iconUrl"
@@ -45,7 +40,7 @@
 			</div>
 		</div>
 
-		<div class="flex flex-col gap-2.5 p-6">
+		<div class="flex flex-col gap-3 p-6">
 			<span class="font-semibold text-contrast">
 				{{ formatMessage(messages.instanceType) }}
 			</span>
@@ -58,7 +53,7 @@
 			/>
 		</div>
 
-		<div class="h-px bg-divider" />
+		<div class="h-px bg-surface-4" />
 
 		<!-- Existing instance tab -->
 		<div
@@ -67,9 +62,8 @@
 			style="height: 400px; overflow-y: auto"
 		>
 			<div class="flex items-start gap-3 px-6">
-				<Input
+				<SearchInput
 					v-model="searchFilter"
-					:icon="SearchIcon"
 					:placeholder="formatMessage(messages.searchPlaceholder)"
 					class="flex-1"
 				/>
@@ -106,7 +100,7 @@
 				>
 					<button
 						v-tooltip="!inst.compatible ? formatMessage(messages.incompatibleTooltip) : undefined"
-						class="flex min-w-0 cursor-pointer items-center gap-2.5 overflow-hidden border-0 bg-transparent p-0 text-left"
+						class="flex min-w-0 cursor-pointer items-center gap-3 overflow-hidden border-0 bg-transparent p-0 text-left"
 						@click="emit('navigate', inst)"
 					>
 						<Avatar
@@ -148,13 +142,14 @@
 
 		<!-- New instance tab -->
 		<div v-else class="flex flex-col gap-6 p-6">
-			<div class="flex items-center gap-2.5">
+			<div class="flex items-center gap-3">
 				<div class="group relative size-[7.75rem] shrink-0">
 					<Avatar
 						:src="iconPreviewUrl ?? undefined"
 						size="100%"
 						no-shadow
 						pad-transparent-corners
+						class="!rounded-xl"
 					/>
 					<div
 						v-if="iconPreviewUrl"
@@ -193,14 +188,14 @@
 				</div>
 			</div>
 
-			<div class="flex flex-col gap-2.5">
+			<div class="flex flex-col gap-3">
 				<span class="font-semibold text-contrast">
 					{{ formatMessage(messages.nameLabel) }}
 				</span>
 				<Input v-model="instanceName" :placeholder="formatMessage(messages.namePlaceholder)" />
 			</div>
 
-			<div class="flex flex-col gap-2.5">
+			<div class="flex flex-col gap-3">
 				<span class="font-semibold text-contrast">
 					{{ formatMessage(messages.loaderLabel) }}
 				</span>
@@ -212,7 +207,7 @@
 				/>
 			</div>
 
-			<div class="flex flex-col gap-2.5">
+			<div class="flex flex-col gap-3">
 				<span class="font-semibold text-contrast">
 					{{ formatMessage(commonMessages.gameVersionLabel) }}
 				</span>
@@ -243,7 +238,7 @@
 		</div>
 
 		<template #actions>
-			<div v-if="tab === 'existing'" class="flex items-center justify-between pt-5 pb-1 px-4">
+			<div v-if="tab === 'existing'" class="flex items-center justify-between pt-4 pb-1 px-4">
 				<div class="flex items-center gap-1.5">
 					<BoxIcon class="size-5" />
 					<span>
@@ -284,7 +279,6 @@ import {
 	EyeOffIcon,
 	PaletteIcon,
 	RefreshCwIcon,
-	SearchIcon,
 	SpinnerIcon,
 	TriangleAlertIcon,
 	UploadIcon,
@@ -298,6 +292,7 @@ import { Button, IconButton } from '#ui/components/base/buttons'
 import Chips from '#ui/components/base/Chips.vue'
 import Combobox, { type ComboboxOption } from '#ui/components/base/Combobox.vue'
 import Input from '#ui/components/base/inputs/Input.vue'
+import SearchInput from '#ui/components/base/inputs/SearchInput.vue'
 import LoadingIndicator from '#ui/components/base/LoadingIndicator.vue'
 import NewModal from '#ui/components/modal/NewModal.vue'
 import { defineMessages, useVIntl } from '#ui/composables/i18n'

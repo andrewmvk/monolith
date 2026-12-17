@@ -1,4 +1,4 @@
-import { nextTick, onUnmounted, type Ref, ref, watchEffect } from 'vue'
+import { computed, type ComputedRef, nextTick, onUnmounted, type Ref, ref, watchEffect } from 'vue'
 
 import { useDebugLogger } from './debug-logger'
 
@@ -7,11 +7,19 @@ export interface ScrollIndicatorOptions {
 	debounceMs?: number
 	tolerance?: number
 	debug?: boolean
+	fadeSize?: number
+}
+
+export interface ScrollMaskStyle {
+	'--fade-top': string
+	'--fade-bottom': string
 }
 
 export interface ScrollIndicator {
 	showTopFade: Ref<boolean>
 	showBottomFade: Ref<boolean>
+	/** Bind to the scroll container together with `scroll-mask-y`, `scroll-mask-top` or `scroll-mask-bottom`. */
+	maskStyle: ComputedRef<ScrollMaskStyle>
 	checkScrollState: () => void
 	forceCheck: () => void
 }
@@ -20,10 +28,21 @@ export function useScrollIndicator(
 	containerRef: Ref<HTMLElement | null>,
 	options: ScrollIndicatorOptions = {},
 ): ScrollIndicator {
-	const { watchContent = true, debounceMs = 0, tolerance = 1, debug = false } = options
+	const {
+		watchContent = true,
+		debounceMs = 0,
+		tolerance = 1,
+		debug = false,
+		fadeSize = 28,
+	} = options
 
 	const showTopFade = ref(false)
 	const showBottomFade = ref(false)
+
+	const maskStyle = computed<ScrollMaskStyle>(() => ({
+		'--fade-top': showTopFade.value ? `${fadeSize}px` : '0px',
+		'--fade-bottom': showBottomFade.value ? `${fadeSize}px` : '0px',
+	}))
 
 	let resizeObserver: ResizeObserver | null = null
 	let mutationObserver: MutationObserver | null = null
@@ -175,6 +194,7 @@ export function useScrollIndicator(
 	return {
 		showTopFade,
 		showBottomFade,
+		maskStyle,
 		checkScrollState,
 		forceCheck,
 	}

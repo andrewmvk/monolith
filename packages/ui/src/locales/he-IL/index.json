@@ -1154,17 +1154,11 @@
   "settings.display.theme.light": {
     "defaultMessage": "בהיר"
   },
-  "settings.display.theme.oled": {
-    "defaultMessage": "OLED"
-  },
   "settings.display.theme.preferred-dark-theme": {
     "defaultMessage": "ערכת צבעים כהה מועדפת"
   },
   "settings.display.theme.preferred-light-theme": {
     "defaultMessage": "ערכת צבעים בהירה מועדפת"
-  },
-  "settings.display.theme.retro": {
-    "defaultMessage": "רטרו"
   },
   "settings.display.theme.system": {
     "defaultMessage": "סנכרן עם המערכת"

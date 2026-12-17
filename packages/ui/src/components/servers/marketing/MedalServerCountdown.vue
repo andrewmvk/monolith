@@ -1,6 +1,6 @@
 <template>
 	<div
-		class="medal-promotion relative flex w-full flex-row items-center justify-between rounded-2xl p-4 shadow-xl"
+		class="medal-promotion relative flex w-full flex-row items-center justify-between rounded-xl p-4"
 	>
 		<MedalBackgroundImage />
 
@@ -17,13 +17,14 @@
 					v-if="expiryDate"
 					class="flex items-center gap-2 whitespace-nowrap font-semibold text-contrast"
 				>
-					<ClockIcon class="clock-glow text-medal-orange size-5 shrink-0" />
+					<ClockIcon class="text-medal-orange size-5 shrink-0" />
 					<span class="w-full text-wrap text-lg">
 						Your <span class="text-medal-orange">Medal</span>-powered Modrinth Server will expire in
-						<span class="text-medal-orange font-bold">{{ timeLeftCountdown.days }}</span> days
-						<span class="text-medal-orange font-bold">{{ timeLeftCountdown.hours }}</span> hours
-						<span class="text-medal-orange font-bold">{{ timeLeftCountdown.minutes }}</span> minutes
-						<span class="text-medal-orange font-bold">{{ timeLeftCountdown.seconds }}</span>
+						<span class="text-medal-orange font-semibold">{{ timeLeftCountdown.days }}</span> days
+						<span class="text-medal-orange font-semibold">{{ timeLeftCountdown.hours }}</span> hours
+						<span class="text-medal-orange font-semibold">{{ timeLeftCountdown.minutes }}</span>
+						minutes
+						<span class="text-medal-orange font-semibold">{{ timeLeftCountdown.seconds }}</span>
 						seconds.
 					</span>
 				</div>
@@ -155,11 +156,6 @@ onUnmounted(() => {
 	background-color: var(--medal-promotion-bg);
 	border-radius: inherit;
 	color: var(--medal-promotion-text-orange);
-}
-
-.clock-glow {
-	filter: drop-shadow(0 0 72px var(--color-orange)) drop-shadow(0 0 36px var(--color-orange))
-		drop-shadow(0 0 18px var(--color-orange));
 }
 
 .text-medal-orange {

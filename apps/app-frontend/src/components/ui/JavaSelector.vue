@@ -104,7 +104,6 @@ import { ref, watch } from 'vue'
 
 import JavaDetectionModal from '@/components/ui/JavaDetectionModal.vue'
 import useJavaTest from '@/composables/useJavaTest'
-import { trackEvent } from '@/helpers/analytics'
 import { auto_install_java, find_filtered_jres, get_jre } from '@/helpers/jre.js'
 
 const { handleError } = injectNotificationManager()
@@ -221,10 +220,6 @@ async function handleJavaFileInput() {
 			}
 		}
 
-		trackEvent('JavaManualSelect', {
-			version: props.version,
-		})
-
 		emit('update:modelValue', result)
 	}
 }
@@ -254,11 +249,6 @@ async function reinstallJava() {
 			architecture: 'x86',
 		}
 	}
-
-	trackEvent('JavaReInstall', {
-		path: path,
-		version: props.version,
-	})
 
 	emit('update:modelValue', result)
 	installingJava.value = false

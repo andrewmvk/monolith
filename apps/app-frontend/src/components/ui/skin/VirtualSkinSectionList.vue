@@ -385,7 +385,7 @@ defineExpose({ getAddSkinButtonElement })
 						class="size-6 shrink-0 text-primary transition-transform duration-300"
 						:class="{ 'rotate-180': open }"
 					/>
-					<span class="min-w-0 text-xl font-semibold leading-7 text-primary">
+					<span class="min-w-0 font-display text-xl font-semibold leading-7 text-primary">
 						{{ section.title }}
 					</span>
 					<Tooltip v-if="section.infoTooltip" theme="dismissable-prompt" placement="top">
@@ -425,7 +425,7 @@ defineExpose({ getAddSkinButtonElement })
 					<template #header>
 						<SkinLikeTextButton
 							ref="addSkinButton"
-							class="aspect-[31/40] w-full min-w-0 box-border rounded-[20px]"
+							class="aspect-[31/40] w-full min-w-0 box-border rounded-xl"
 							dropzone
 							:disabled="readOnly"
 							:drag-active="!readOnly && isAddSkinButtonDragActive"
@@ -446,10 +446,10 @@ defineExpose({ getAddSkinButtonElement })
 					<template #item="{ element: skin }">
 						<div
 							:key="savedSkinKey(skin)"
-							class="relative aspect-[31/40] w-full min-w-0 box-border rounded-[20px]"
+							class="relative aspect-[31/40] w-full min-w-0 box-border rounded-xl"
 						>
 							<BakedSkinButton
-								class="h-full w-full min-w-0 box-border rounded-[20px]"
+								class="h-full w-full min-w-0 box-border rounded-xl"
 								:skin="skin"
 								:capes="capes"
 								:selected="isSkinSelected(skin)"
@@ -488,10 +488,10 @@ defineExpose({ getAddSkinButtonElement })
 						<div
 							v-for="skin in fixedSavedSkins"
 							:key="savedSkinKey(skin)"
-							class="relative aspect-[31/40] w-full min-w-0 box-border rounded-[20px]"
+							class="relative aspect-[31/40] w-full min-w-0 box-border rounded-xl"
 						>
 							<BakedSkinButton
-								class="h-full w-full min-w-0 box-border rounded-[20px]"
+								class="h-full w-full min-w-0 box-border rounded-xl"
 								:skin="skin"
 								:capes="capes"
 								:selected="isSkinSelected(skin)"
@@ -534,7 +534,7 @@ defineExpose({ getAddSkinButtonElement })
 					<BakedSkinButton
 						v-for="skin in section.skins"
 						:key="skinKey(skin, section.key)"
-						class="aspect-[31/40] w-full min-w-0 box-border rounded-[20px]"
+						class="aspect-[31/40] w-full min-w-0 box-border rounded-xl"
 						:skin="skin"
 						:capes="capes"
 						:selected="isSkinSelected(skin)"

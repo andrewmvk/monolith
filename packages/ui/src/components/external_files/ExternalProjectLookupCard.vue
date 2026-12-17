@@ -43,12 +43,10 @@ async function copyProjectLink() {
 </script>
 
 <template>
-	<div
-		class="bg-surface-3 p-4 rounded-2xl flex flex-col gap-3 border border-solid border-surface-4"
-	>
+	<div class="bg-surface-2 p-4 rounded-xl flex flex-col gap-3">
 		<div class="flex gap-4 justify-between">
 			<div class="flex flex-col gap-2">
-				<span class="text-contrast font-semibold">{{ title }}</span>
+				<span class="text-contrast font-display font-semibold">{{ title }}</span>
 				<div v-if="!!link" class="flex gap-2 items-center">
 					<a
 						class="flex items-center gap-2 font-medium hover:underline focus:underline w-fit text-blue"
@@ -90,17 +88,15 @@ async function copyProjectLink() {
 			<div class="font-medium">Notes:</div>
 			<div>{{ notes ?? 'N/A' }}</div>
 		</div>
-		<div
-			class="bg-surface-2 p-4 rounded-2xl flex flex-col gap-3 border border-solid border-surface-4"
-		>
-			<span class="text-contrast font-semibold">Files</span>
+		<div class="flex flex-col gap-2">
+			<span class="text-contrast font-display font-semibold">Files</span>
 			<span v-if="!(files?.length > 0)" class="text-secondary">
 				No files available for external project.
 			</span>
 			<div v-else class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2">
 				<FloatingMenu v-for="file in files" :key="file.sha1" trigger="hover" placement="top">
 					<div
-						class="line-clamp-1 truncate px-2 py-1 flex gap-2 rounded-xl items-center border-solid border-2 border-surface-5 text-sm font-medium text-secondary"
+						class="line-clamp-1 truncate px-2 py-1 flex gap-2 rounded-lg items-center bg-surface-3 font-mono text-sm font-medium text-secondary"
 					>
 						<FileIcon class="shrink-0 size-4" /> {{ file.name ?? file.sha1 }}
 					</div>
@@ -120,7 +116,7 @@ async function copyProjectLink() {
 				</FloatingMenu>
 			</div>
 		</div>
-		<div v-if="last_updated" class="pt-4 border-t-[1px] border-solid border-surface-5">
+		<div v-if="last_updated" class="pt-4 border-t border-solid border-surface-4">
 			{{ lastEditedText }}
 		</div>
 	</div>

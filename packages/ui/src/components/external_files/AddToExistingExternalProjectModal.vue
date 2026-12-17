@@ -4,7 +4,7 @@ import { PlusIcon, SearchIcon, SpinnerIcon, XIcon } from '@modrinth/assets'
 import { useMutation } from '@tanstack/vue-query'
 import { computed, ref, useTemplateRef } from 'vue'
 
-import { Accordion, Input, NewModal } from '#ui/components'
+import { Accordion, NewModal, SearchInput } from '#ui/components'
 import { Button } from '#ui/components/base/buttons'
 
 import { injectModrinthClient, injectNotificationManager } from '../../providers'
@@ -45,7 +45,7 @@ const { addNotification } = injectNotificationManager()
 const modalRef = useTemplateRef<InstanceType<typeof NewModal>>('modalRef')
 const searchAccordionRef = useTemplateRef<InstanceType<typeof Accordion>>('searchAccordionRef')
 const filesAccordionRef = useTemplateRef<InstanceType<typeof Accordion>>('filesAccordionRef')
-const searchInputRef = useTemplateRef<InstanceType<typeof Input>>('searchInputRef')
+const searchInputRef = useTemplateRef<InstanceType<typeof SearchInput>>('searchInputRef')
 
 const query = ref('')
 const isLoading = ref(false)
@@ -193,18 +193,16 @@ defineExpose({ show, hide })
 		:disable-close="addFilesMutation.isPending.value"
 	>
 		<div class="flex flex-col gap-4 w-[650px]">
-			<div
-				class="rounded-xl bg-surface-3 border border-solid border-surface-5 p-3 flex flex-col gap-1 shrink-0"
-			>
-				<span class="font-semibold text-contrast">{{ groupPreviewTitle }}</span>
+			<div class="rounded-xl bg-surface-3 p-3 flex flex-col gap-1 shrink-0">
+				<span class="font-display font-semibold text-contrast">{{ groupPreviewTitle }}</span>
 				<span v-if="attributionKindLabel" class="text-secondary text-sm">{{
 					attributionKindLabel
 				}}</span>
 			</div>
 			<Accordion
 				ref="searchAccordionRef"
-				class="w-full bg-surface-4 border border-solid border-surface-5 rounded-2xl overflow-clip"
-				button-class="p-4 w-full border-b border-solid border-b-surface-5 bg-surface-2 -mb-px hover:brightness-[--hover-brightness] group"
+				class="w-full bg-surface-3 rounded-xl overflow-clip"
+				button-class="p-4 w-full bg-surface-3 hover:brightness-[--hover-brightness] group"
 				open-by-default
 				@on-open="handleSearchPanelOpen"
 			>
@@ -213,19 +211,12 @@ defineExpose({ show, hide })
 						Select an external project
 					</span>
 				</template>
-				<div class="flex flex-col bg-surface-4 min-h-0">
-					<form
-						class="flex flex-wrap gap-2 shrink-0 p-4 bg-surface-3 border-0 border-b border-solid border-surface-5"
-						@submit.prevent="executeSearch"
-					>
-						<Input
+				<div class="flex flex-col min-h-0">
+					<form class="flex flex-wrap gap-2 shrink-0 p-4" @submit.prevent="executeSearch">
+						<SearchInput
 							ref="searchInputRef"
 							v-model="query"
-							:icon="SearchIcon"
-							type="text"
-							autocomplete="off"
 							placeholder="Search external projects..."
-							clearable
 							wrapper-class="flex-1 min-w-[12rem]"
 							:disabled="addFilesMutation.isPending.value"
 						/>
@@ -292,8 +283,8 @@ defineExpose({ show, hide })
 			<Accordion
 				v-if="hasMultipleFiles"
 				ref="filesAccordionRef"
-				class="w-full bg-surface-4 border border-solid border-surface-5 rounded-2xl overflow-clip"
-				button-class="p-4 w-full border-b border-solid border-b-surface-5 bg-surface-2 -mb-px hover:brightness-[--hover-brightness] group"
+				class="w-full bg-surface-3 rounded-xl overflow-clip"
+				button-class="p-4 w-full bg-surface-3 hover:brightness-[--hover-brightness] group"
 				@on-open="handleFilesPanelOpen"
 			>
 				<template #title>

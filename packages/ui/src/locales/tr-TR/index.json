@@ -5723,17 +5723,11 @@
   "settings.display.theme.light": {
     "defaultMessage": "Aydınlık"
   },
-  "settings.display.theme.oled": {
-    "defaultMessage": "OLED"
-  },
   "settings.display.theme.preferred-dark-theme": {
     "defaultMessage": "Tercih edilen karanlık tema"
   },
   "settings.display.theme.preferred-light-theme": {
     "defaultMessage": "Tercih edilen aydınlık tema"
-  },
-  "settings.display.theme.retro": {
-    "defaultMessage": "Retro"
   },
   "settings.display.theme.sync-across-devices": {
     "defaultMessage": "Temayı cihazlar arasında senkronize et"

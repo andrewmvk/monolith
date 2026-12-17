@@ -122,10 +122,6 @@ function close() {
 <style>
 .download-manager-popper {
 	border-radius: 1rem;
-	box-shadow:
-		0 2px 4px rgba(0, 0, 0, 0.04),
-		0 5px 8px rgba(0, 0, 0, 0.04),
-		0 10px 18px rgba(0, 0, 0, 0.03),
-		0 24px 48px rgba(0, 0, 0, 0.03);
+	box-shadow: var(--shadow-floating);
 }
 </style>

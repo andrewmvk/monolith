@@ -1,7 +1,7 @@
 <template>
 	<div v-if="instance" :class="{ 'flex h-full flex-col': isFixedRender }">
 		<div
-			:class="['p-6 pr-2 pb-4', { 'shrink-0': isFixedRender }]"
+			:class="['px-6 pt-6 pb-4', { 'shrink-0': isFixedRender }]"
 			@contextmenu.prevent.stop="(event) => handleRightClick(event)"
 		>
 			<ExportModal v-if="!instance.quarantined" ref="exportModal" :instance="instance" />
@@ -151,7 +151,6 @@ import { useHiddenInstances } from '@/features/library/hidden-instances/use-hidd
 import { injectServerInvites } from '@/features/server-invites/context'
 import { serverInviteLinkQueryOptions } from '@/features/server-invites/queries'
 import { serverStatusQueryOptions, serverStatusRefetchInterval } from '@/features/servers/queries'
-import { trackEvent } from '@/helpers/analytics'
 import { toError } from '@/helpers/errors'
 import {
 	getSharedInstanceUnavailableReason,
@@ -667,11 +666,6 @@ const launchInstance = async (context: string, address?: string) => {
 	loading.value = false
 
 	if (!instance.value) return
-	trackEvent('InstanceStart', {
-		loader: instance.value.loader,
-		game_version: instance.value.game_version,
-		source: context,
-	})
 }
 
 async function handleSharedInstanceUnavailable(
@@ -816,19 +810,13 @@ const startInstance = async (
 	await launchInstance(context, address)
 }
 
-const stopInstance = async (context: string) => {
+const stopInstance = async (_context: string) => {
 	const currentInstance = instance.value
 	if (!currentInstance) return
 	stopping.value = true
 	await kill(currentInstance.id).catch((error) => handleError(toError(error)))
 	stopping.value = false
 	queryClient.setQueryData(instanceKeys.processes(currentInstance.id), [])
-
-	trackEvent('InstanceStop', {
-		loader: currentInstance.loader,
-		game_version: currentInstance.game_version,
-		source: context,
-	})
 }
 
 const handlePlayServer = async () => {
@@ -941,10 +929,6 @@ async function deleteSelectedInstance() {
 	selectedInstanceToDelete.value = null
 	if (!selectedInstance) return
 
-	trackEvent('InstanceRemove', {
-		loader: selectedInstance.loader,
-		game_version: selectedInstance.game_version,
-	})
 	await router.push({ path: '/' })
 	await remove(selectedInstance.id).catch((error) => handleError(toError(error)))
 }

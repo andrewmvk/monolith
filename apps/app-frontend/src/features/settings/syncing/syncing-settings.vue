@@ -591,10 +591,10 @@ onScopeDispose(clearBaseSource)
 						class="flex items-center justify-between gap-6"
 					>
 						<div class="flex min-w-0 flex-col gap-1">
-							<h2 class="m-0 text-lg font-semibold text-contrast">
+							<h2 class="m-0 text-base font-medium text-contrast">
 								{{ formatMessage(messages[row.title]) }}
 							</h2>
-							<p v-if="row.description" class="m-0 text-secondary">
+							<p v-if="row.description" class="m-0 text-sm text-secondary">
 								{{ formatMessage(messages[row.description]) }}
 							</p>
 						</div>

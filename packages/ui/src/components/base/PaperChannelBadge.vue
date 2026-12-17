@@ -1,14 +1,14 @@
 <template>
 	<span
 		v-if="channel === 'ALPHA'"
-		class="rounded-full bg-bg-red px-2 text-sm font-bold text-red"
+		class="rounded-md bg-bg-red h-6 px-2 text-xs font-medium text-red"
 		:class="{ 'shrink-0': affix }"
 	>
 		{{ formatMessage(commonMessages.alpha) }}
 	</span>
 	<span
 		v-else-if="channel === 'BETA'"
-		class="rounded-full bg-bg-orange px-2 text-sm font-bold text-orange"
+		class="rounded-md bg-bg-orange h-6 px-2 text-xs font-medium text-orange"
 		:class="{ 'shrink-0': affix }"
 	>
 		{{ formatMessage(commonMessages.beta) }}

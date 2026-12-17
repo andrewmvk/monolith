@@ -20,24 +20,49 @@ export function getCssVar(name: string, fallback: string): string {
 	return value || fallback
 }
 
+let colorProbe: CanvasRenderingContext2D | null | undefined
+
+/**
+ * Converts any CSS color the browser understands (oklch, color-mix) to hex so terminals that only
+ * parse sRGB notations can use the design tokens.
+ */
+function toHexColor(value: string): string {
+	if (typeof document === 'undefined' || value.startsWith('#')) return value
+	if (colorProbe === undefined) {
+		colorProbe = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+	}
+	if (!colorProbe) return value
+	colorProbe.clearRect(0, 0, 1, 1)
+	colorProbe.fillStyle = '#000'
+	colorProbe.fillStyle = value
+	colorProbe.fillRect(0, 0, 1, 1)
+	const [r, g, b, a] = colorProbe.getImageData(0, 0, 1, 1).data
+	const hex = (n: number) => n.toString(16).padStart(2, '0')
+	return `#${hex(r)}${hex(g)}${hex(b)}${a < 255 ? hex(a) : ''}`
+}
+
+export function getColorVar(name: string, fallback: string): string {
+	return toHexColor(getCssVar(name, fallback))
+}
+
 function buildTerminalTheme() {
-	const surface2 = getCssVar('--surface-2', '#1d1f23')
-	const surface5 = getCssVar('--surface-5', '#42444a')
-	const textDefault = getCssVar('--color-text-default', '#b0bac5')
-	const textTertiary = getCssVar('--color-text-tertiary', '#96a2b0')
-	const textPrimary = getCssVar('--color-text-primary', '#ffffff')
-	const red = getCssVar('--color-red', '#ff496e')
-	const orange = getCssVar('--color-orange', '#ffa347')
-	const green = getCssVar('--color-green', '#1bd96a')
-	const blue = getCssVar('--color-blue', '#4a9eff')
-	const purple = getCssVar('--color-purple', '#bc3fbc')
+	const surface2 = getColorVar('--surface-2', '#1d1f23')
+	const surface5 = getColorVar('--surface-5', '#42444a')
+	const textDefault = getColorVar('--color-text-default', '#b0bac5')
+	const textTertiary = getColorVar('--color-text-tertiary', '#96a2b0')
+	const textPrimary = getColorVar('--color-text-primary', '#ffffff')
+	const red = getColorVar('--color-red', '#ff496e')
+	const orange = getColorVar('--color-orange', '#ffa347')
+	const green = getColorVar('--color-green', '#1bd96a')
+	const blue = getColorVar('--color-blue', '#4a9eff')
+	const purple = getColorVar('--color-purple', '#bc3fbc')
 
 	return {
 		background: surface2,
 		foreground: textDefault,
 		cursor: textDefault,
 		cursorAccent: surface2,
-		selectionBackground: 'rgba(128, 128, 128, 0.3)',
+		selectionBackground: '#7f7f7f4d',
 		black: surface2,
 		red,
 		green,
@@ -194,7 +219,7 @@ export function useTerminal(options: UseTerminalOptions): UseTerminalReturn {
 		const term = new Terminal({
 			scrollback: options.scrollback ?? Infinity,
 			smoothScrollDuration: 125,
-			fontFamily: 'monospace',
+			fontFamily: getCssVar('--mono-font', 'monospace'),
 			fontSize: 14,
 			lineHeight: 1.5,
 			allowProposedApi: true,

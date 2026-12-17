@@ -39,8 +39,8 @@
 			text-decoration-color,
 			caret-color,
 			column-rule-color 125ms ease-in-out,
-			transform 0.25s cubic-bezier(0.15, 1.4, 0.64, 0.96),
-			opacity 0.25s cubic-bezier(0.15, 1.4, 0.64, 0.96),
+			transform 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+			opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1),
 			bottom 0.25s ease-in-out !important;
 		transition-delay: 0s !important;
 	}
@@ -73,6 +73,18 @@
 	transform-origin: var(--floating-expand-origin, top);
 }
 
+.button-menu-panel {
+	@apply fixed isolate z-[9999] select-none rounded-xl bg-surface-3 shadow-[var(--shadow-floating)] ring-1 ring-surface-4;
+}
+
+.button-menu-item {
+	@apply z-10 flex min-h-8 w-full cursor-pointer items-center gap-2 whitespace-nowrap rounded-lg border-0 bg-transparent px-2 py-1.5 text-left text-sm font-medium leading-5 text-contrast no-underline;
+	@apply hover:bg-surface-4 focus-visible:bg-surface-4 focus-visible:outline-none;
+	@apply [&[aria-current=true]]:bg-brand-soft [&[aria-current=true]]:text-brand-soft-ink;
+	@apply disabled:cursor-not-allowed disabled:opacity-50 [&[aria-disabled=true]]:cursor-not-allowed [&[aria-disabled=true]]:opacity-50;
+	@apply [&>svg]:size-[18px] [&>svg]:shrink-0 [&>svg]:text-primary;
+}
+
 .button-menu-item[data-tone]:not([data-hover-filled-only]),
 .button-menu-item[data-tone]:not([data-hover-filled-only]) svg {
 	color: var(--button-menu-item-tone);
@@ -103,7 +115,94 @@
 	background-color: var(--button-menu-trailing-color, var(--color-secondary));
 }
 
+@property --fade-top {
+	syntax: '<length>';
+	inherits: false;
+	initial-value: 0px;
+}
+
+@property --fade-bottom {
+	syntax: '<length>';
+	inherits: false;
+	initial-value: 0px;
+}
+
+@property --fade-left {
+	syntax: '<length>';
+	inherits: false;
+	initial-value: 0px;
+}
+
+@property --fade-right {
+	syntax: '<length>';
+	inherits: false;
+	initial-value: 0px;
+}
+
 @layer utilities {
+	/**
+	 * Fades the edges of a scroll container out with a mask, so content literally dissolves
+	 * instead of being covered by a colored overlay. Set `--fade-top` / `--fade-bottom`
+	 * (or `--fade-left` / `--fade-right`) to `0px` or the fade size; the gradients are
+	 * animatable. Drive them with `useScrollIndicator(...).maskStyle`.
+	 */
+	.scroll-mask-y {
+		-webkit-mask-image: linear-gradient(
+			to bottom,
+			transparent 0,
+			#000 var(--fade-top, 0px),
+			#000 calc(100% - var(--fade-bottom, 0px)),
+			transparent 100%
+		);
+		mask-image: linear-gradient(
+			to bottom,
+			transparent 0,
+			#000 var(--fade-top, 0px),
+			#000 calc(100% - var(--fade-bottom, 0px)),
+			transparent 100%
+		);
+		transition:
+			--fade-top 0.2s ease-out,
+			--fade-bottom 0.2s ease-out;
+	}
+	.scroll-mask-top {
+		-webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--fade-top, 0px));
+		mask-image: linear-gradient(to bottom, transparent 0, #000 var(--fade-top, 0px));
+		transition: --fade-top 0.2s ease-out;
+	}
+	.scroll-mask-bottom {
+		-webkit-mask-image: linear-gradient(to top, transparent 0, #000 var(--fade-bottom, 0px));
+		mask-image: linear-gradient(to top, transparent 0, #000 var(--fade-bottom, 0px));
+		transition: --fade-bottom 0.2s ease-out;
+	}
+	.scroll-mask-x {
+		-webkit-mask-image: linear-gradient(
+			to right,
+			transparent 0,
+			#000 var(--fade-left, 0px),
+			#000 calc(100% - var(--fade-right, 0px)),
+			transparent 100%
+		);
+		mask-image: linear-gradient(
+			to right,
+			transparent 0,
+			#000 var(--fade-left, 0px),
+			#000 calc(100% - var(--fade-right, 0px)),
+			transparent 100%
+		);
+		transition:
+			--fade-left 0.2s ease-out,
+			--fade-right 0.2s ease-out;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.scroll-mask-y,
+		.scroll-mask-top,
+		.scroll-mask-bottom,
+		.scroll-mask-x {
+			transition: none;
+		}
+	}
+
 	.heading-xl {
 		@apply m-0 text-xl font-semibold leading-none text-contrast;
 	}

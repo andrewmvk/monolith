@@ -81,7 +81,7 @@
 				>
 					<div class="flex min-w-0 items-center gap-2">
 						<div
-							class="overflow-hidden text-ellipsis font-medium text-contrast"
+							class="overflow-hidden text-ellipsis font-mono font-medium text-contrast"
 							:class="versionLink ? 'version-row-name' : ''"
 						>
 							{{ version.version_number }}
@@ -112,7 +112,7 @@
 				<div
 					v-for="(file, fileIdx) in version.files"
 					:key="`file-tag-${fileIdx}`"
-					:class="`flex items-center gap-1 text-wrap rounded-full bg-button-bg px-2 py-0.5 text-xs font-medium ${file.primary || fileIdx === 0 ? 'text-contrast' : 'text-primary'}`"
+					:class="`flex items-center gap-1 text-wrap rounded-md bg-surface-control h-6 px-2 font-mono text-xs font-medium ${file.primary || fileIdx === 0 ? 'text-contrast' : 'text-primary'}`"
 				>
 					<StarIcon v-if="file.primary || fileIdx === 0" class="shrink-0" />
 					{{ file.filename }} - {{ formatBytes(file.size) }}
@@ -165,7 +165,7 @@
 		<template #cell-platforms="{ row: version }">
 			<div class="flex min-w-0 w-full max-w-[12rem] flex-wrap gap-1">
 				<template v-if="version.noModLoader">
-					<TagItem class="w-fit max-w-full truncate border !border-solid border-surface-5">
+					<TagItem class="w-fit max-w-full truncate">
 						<span class="min-w-0 truncate">No mod loader</span>
 					</TagItem>
 				</template>
@@ -233,7 +233,7 @@
 		<template #cell-published="{ row: version }">
 			<div
 				v-tooltip="formatDateTime(version.date_published)"
-				class="flex items-center gap-1 text-nowrap font-medium w-max cursor-default"
+				class="flex items-center gap-1 text-nowrap font-medium tabular-nums w-max cursor-default"
 				data-no-row-click
 			>
 				{{ formatRelativeTime(new Date(version.date_published)) }}
@@ -243,7 +243,7 @@
 		<template #cell-downloads="{ row: version }">
 			<div
 				v-tooltip="`${version.downloads} downloads`"
-				class="flex items-center gap-1 font-medium w-max text-nowrap cursor-default"
+				class="flex items-center gap-1 font-medium tabular-nums w-max text-nowrap cursor-default"
 				data-no-row-click
 			>
 				{{ formatCompactNumber(version.downloads) }}
@@ -261,13 +261,10 @@
 	</Table>
 
 	<!-- MOBILE VERSIONS TABLE/LIST -->
-	<div
-		v-if="versions.length > 0"
-		class="flex flex-col gap-4 rounded-2xl bg-bg-raised p-5 sm:hidden"
-	>
+	<div v-if="versions.length > 0" class="flex flex-col gap-4 rounded-xl bg-surface-2 p-4 sm:hidden">
 		<template v-for="(version, index) in currentVersions" :key="version.id ?? index">
 			<div
-				class="h-px w-[calc(100%+2.5rem)] bg-surface-5 -ml-5"
+				class="h-px w-[calc(100%+2rem)] bg-surface-4 -ml-4"
 				:class="{
 					hidden: index === 0,
 				}"
@@ -276,12 +273,12 @@
 				<template v-if="versionLink" #clickable>
 					<AutoLink
 						:to="versionLink(version)"
-						class="rounded-xl outline-none no-click-animation custom-focus-indicator"
+						class="rounded-lg outline-none no-click-animation custom-focus-indicator"
 						:title="`${version.version_number} - ${version.name}`"
 					></AutoLink>
 				</template>
 				<div
-					class="flex flex-col justify-center gap-1.5 rounded-xl transition-colors smart-clickable:outline-on-focus"
+					class="flex flex-col justify-center gap-1.5 rounded-lg transition-colors smart-clickable:outline-on-focus"
 					:class="{
 						'cursor-pointer': !!versionLink,
 					}"
@@ -298,7 +295,9 @@
 								/>
 							</div>
 
-							<div class="overflow-hidden text-ellipsis font-medium text-base text-contrast">
+							<div
+								class="overflow-hidden text-ellipsis font-mono font-medium text-base text-contrast"
+							>
 								{{ version.version_number }}
 							</div>
 							<div
@@ -363,7 +362,7 @@
 								</template>
 							</FloatingMenu>
 							<template v-if="version.noModLoader">
-								<TagItem class="border !border-solid border-surface-5"> No mod loader </TagItem>
+								<TagItem> No mod loader </TagItem>
 							</template>
 							<template v-else>
 								<TagItem
@@ -416,11 +415,11 @@
 							</template>
 						</div>
 						<div class="flex flex-row justify-start gap-3">
-							<div class="flex cursor-help items-center gap-1 text-nowrap font-medium">
+							<div class="flex cursor-help items-center gap-1 text-nowrap font-medium tabular-nums">
 								<CalendarIcon />
 								{{ formatRelativeTime(new Date(version.date_published)) }}
 							</div>
-							<div class="flex items-center gap-1 font-medium">
+							<div class="flex items-center gap-1 font-medium tabular-nums">
 								<DownloadIcon />
 								{{ formatCompactNumber(version.downloads) }}
 							</div>
@@ -433,7 +432,7 @@
 						<div
 							v-for="(file, fileIdx) in version.files"
 							:key="`file-tag-${fileIdx}`"
-							:class="`flex items-center gap-1 text-wrap rounded-full bg-button-bg px-2 py-0.5 text-xs font-medium ${file.primary || fileIdx === 0 ? 'bg-brand-highlight text-contrast' : 'text-primary'}`"
+							:class="`flex items-center gap-1 text-wrap rounded-md h-6 px-2 font-mono text-xs font-medium ${file.primary || fileIdx === 0 ? 'bg-brand-highlight text-contrast' : 'bg-surface-control text-primary'}`"
 						>
 							<StarIcon v-if="file.primary || fileIdx === 0" class="shrink-0" />
 							{{ file.filename }} - {{ formatBytes(file.size) }}

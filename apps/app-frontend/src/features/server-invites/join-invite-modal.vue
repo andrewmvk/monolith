@@ -24,8 +24,8 @@
 				</span>
 			</div>
 
-			<div class="max-h-[280px] overflow-y-auto rounded-2xl">
-				<Table :columns="columns" :data="rows" row-key="id" class="shadow-sm">
+			<div class="max-h-[280px] overflow-y-auto rounded-xl">
+				<Table :columns="columns" :data="rows" row-key="id">
 					<template #cell-name="{ value }">
 						<span class="block truncate" :title="String(value)">{{ value }}</span>
 					</template>

@@ -35,7 +35,7 @@
 				v-if="!isTerminal && op.cancellable !== false"
 				v-tooltip="!canWriteFiles ? permissionDeniedMessage : undefined"
 				type="outlined"
-				class="!border !text-blue [&>svg]:!text-blue !shadow-[inset_0_0_0_1px_var(--color-blue)]"
+				color="blue"
 				native-type="button"
 				:disabled="!canWriteFiles"
 				@click="cancelOperation"

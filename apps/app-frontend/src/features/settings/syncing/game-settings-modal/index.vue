@@ -7,7 +7,6 @@ import {
 	MonitorIcon,
 	RefreshCwIcon,
 	SaveIcon,
-	SearchIcon,
 	SettingsIcon,
 	ShirtIcon,
 	TagCategoryAudioIcon,
@@ -22,7 +21,7 @@ import {
 	ConfirmLeaveModal,
 	defineMessages,
 	FloatingActionBar,
-	Input,
+	SearchInput,
 	TabbedModal,
 	type TabbedModalTab,
 	useVIntl,
@@ -365,11 +364,8 @@ defineExpose({ show, hide })
 	>
 		<template #sidebar-header>
 			<div class="pb-4">
-				<Input
+				<SearchInput
 					v-model="search"
-					:icon="SearchIcon"
-					type="search"
-					autocomplete="off"
 					:placeholder="formatMessage(messages.search)"
 					:aria-label="formatMessage(messages.search)"
 					wrapper-class="w-full shrink-0"
@@ -414,7 +410,7 @@ defineExpose({ show, hide })
 					<div
 						v-for="row in 5"
 						:key="row"
-						class="h-20 animate-pulse rounded-xl bg-surface-3"
+						class="h-[54px] animate-pulse rounded-lg bg-surface-3"
 						aria-hidden="true"
 					/>
 				</div>

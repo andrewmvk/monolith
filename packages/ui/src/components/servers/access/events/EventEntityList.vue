@@ -24,30 +24,17 @@
 		>
 			<button
 				type="button"
-				class="inline-flex min-w-0 cursor-help items-center rounded-full border border-solid border-surface-5 bg-surface-4 px-1.5 py-1 leading-none text-xs text-secondary"
+				class="inline-flex min-w-0 cursor-help items-center rounded-md bg-surface-control h-6 px-2 text-xs text-secondary"
 				:aria-label="hiddenTooltip"
 			>
 				{{ formatMessage(messages.hiddenCount, { count: hiddenCount }) }}
 			</button>
 			<template #popper>
 				<div class="relative max-w-[22rem] -mr-4">
-					<Transition
-						enter-active-class="transition-all duration-200 ease-out"
-						enter-from-class="opacity-0 max-h-0"
-						enter-to-class="opacity-100 max-h-3"
-						leave-active-class="transition-all duration-200 ease-in"
-						leave-from-class="opacity-100 max-h-3"
-						leave-to-class="opacity-0 max-h-0"
-					>
-						<div
-							v-if="showTopFade"
-							class="pointer-events-none absolute left-0 right-0 top-0 z-10 h-3 bg-gradient-to-b from-bg-raised to-transparent"
-						/>
-					</Transition>
 					<div
 						ref="hiddenEntitiesScrollContainer"
-						class="flex flex-col gap-2 overflow-y-auto overscroll-contain py-0.5"
-						:style="{ maxHeight: hiddenEntitiesMaxHeight }"
+						class="scroll-mask-y flex flex-col gap-2 overflow-y-auto overscroll-contain py-0.5"
+						:style="[{ maxHeight: hiddenEntitiesMaxHeight }, maskStyle]"
 						@scroll="checkScrollState"
 					>
 						<EventEntityLink
@@ -59,19 +46,6 @@
 							stack-secondary
 						/>
 					</div>
-					<Transition
-						enter-active-class="transition-all duration-200 ease-out"
-						enter-from-class="opacity-0 max-h-0"
-						enter-to-class="opacity-100 max-h-3"
-						leave-active-class="transition-all duration-200 ease-in"
-						leave-from-class="opacity-100 max-h-3"
-						leave-to-class="opacity-0 max-h-0"
-					>
-						<div
-							v-if="showBottomFade"
-							class="pointer-events-none absolute bottom-0 left-0 right-0 z-10 h-3 bg-gradient-to-t from-bg-raised to-transparent"
-						/>
-					</Transition>
 				</div>
 			</template>
 		</Tooltip>
@@ -104,9 +78,9 @@ const props = withDefaults(
 
 const { formatMessage, locale } = useVIntl()
 const hiddenEntitiesScrollContainer = ref<HTMLElement | null>(null)
-const { showTopFade, showBottomFade, checkScrollState } = useScrollIndicator(
-	hiddenEntitiesScrollContainer,
-)
+const { maskStyle, checkScrollState } = useScrollIndicator(hiddenEntitiesScrollContainer, {
+	fadeSize: 16,
+})
 
 const TOOLTIP_VISIBLE_ROWS = 8
 const TOOLTIP_ENTITY_HEIGHT_REM = 1.75

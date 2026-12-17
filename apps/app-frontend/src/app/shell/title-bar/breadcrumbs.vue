@@ -2,7 +2,7 @@
 	<div
 		ref="outerRef"
 		data-tauri-drag-region
-		class="min-w-0 overflow-hidden pl-4"
+		class="min-w-0 overflow-hidden pl-3"
 		:class="{
 			'[mask-image:linear-gradient(to_right,transparent,black_12px,black_calc(100%_-_12px),transparent)]':
 				isOverflowing,
@@ -14,7 +14,7 @@
 		<div
 			ref="innerRef"
 			data-tauri-drag-region
-			class="flex w-fit items-center gap-2 pr-4"
+			class="flex w-fit items-center gap-1 pr-4"
 			:class="{ 'breadcrumbs-scroll': isAnimating }"
 			@animationiteration="onAnimationIteration"
 		>
@@ -54,7 +54,7 @@
 				<ChevronRightIcon
 					v-if="index < breadcrumbs.length - 1"
 					data-tauri-drag-region
-					class="size-5 shrink-0 text-primary"
+					class="size-4 shrink-0 text-secondary"
 				/>
 			</template>
 		</div>

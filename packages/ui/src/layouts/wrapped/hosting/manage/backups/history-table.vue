@@ -49,7 +49,7 @@
 				</span>
 				<span
 					v-else-if="backup.automated"
-					class="inline-flex h-7 items-center rounded-full border border-solid border-blue bg-highlight-blue px-2.5 text-sm font-semibold text-blue"
+					class="inline-flex h-6 items-center rounded-md bg-highlight-blue px-2 text-xs font-semibold text-blue"
 				>
 					{{ formatMessage(messages.autoBadge) }}
 				</span>
@@ -76,7 +76,7 @@
 			</template>
 
 			<template #row-below="{ row: backup }">
-				<pre class="m-2 overflow-x-auto rounded-xl bg-surface-3 p-2 text-xs">{{ backup }}</pre>
+				<pre class="m-2 overflow-x-auto rounded bg-surface-3 p-2 text-xs">{{ backup }}</pre>
 			</template>
 
 			<template #empty-state>
@@ -90,7 +90,7 @@
 			<div
 				v-for="backup in rows"
 				:key="backup.id"
-				class="flex min-w-0 flex-col gap-3 rounded-2xl border border-solid border-surface-4 bg-surface-2 p-4"
+				class="flex min-w-0 flex-col gap-3 rounded-xl bg-surface-2 p-4"
 				:class="rowClass(backup)"
 			>
 				<div class="flex min-w-0 items-center gap-3">
@@ -164,14 +164,14 @@
 						</TeleportOverflowMenu>
 					</div>
 				</div>
-				<pre v-if="showDebugInfo" class="m-0 overflow-x-auto rounded-xl bg-surface-3 p-2 text-xs">{{
+				<pre v-if="showDebugInfo" class="m-0 overflow-x-auto rounded-lg bg-surface-3 p-2 text-xs">{{
 					backup
 				}}</pre>
 			</div>
 		</div>
 		<div
 			v-else
-			class="flex h-40 items-center justify-center rounded-2xl border border-solid border-surface-4 text-secondary @[44rem]:hidden"
+			class="flex h-40 items-center justify-center rounded-xl bg-surface-2 text-secondary @[44rem]:hidden"
 		>
 			{{ formatMessage(messages.noResults) }}
 		</div>
@@ -191,7 +191,7 @@ import {
 } from '@modrinth/assets'
 import { computed, ref } from 'vue'
 
-import type { SortDirection, TableColumn } from '#ui/components/base'
+import type { SortDirection } from '#ui/components/base'
 import Avatar from '#ui/components/base/Avatar.vue'
 import BulletDivider from '#ui/components/base/BulletDivider.vue'
 import type { ButtonMenuOption } from '#ui/components/base/buttons'
@@ -203,6 +203,8 @@ import { useFormatDateTime } from '#ui/composables/format-date-time'
 import { useRelativeTime } from '#ui/composables/how-ago'
 import { defineMessages, useVIntl } from '#ui/composables/i18n'
 import { commonMessages } from '#ui/utils/common-messages'
+
+import { useBackupHistoryColumns } from './history-columns'
 
 type Backup = Archon.BackupsQueue.v1.BackupQueueBackup
 
@@ -243,22 +245,6 @@ const formatRelativeTime = useRelativeTime()
 const formatDateTime = useFormatDateTime({ dateStyle: 'long', timeStyle: 'short' })
 
 const messages = defineMessages({
-	nameColumn: {
-		id: 'servers.backups.history.column.name',
-		defaultMessage: 'Name',
-	},
-	createdColumn: {
-		id: 'servers.backups.history.column.created',
-		defaultMessage: 'Created',
-	},
-	createdByColumn: {
-		id: 'servers.backups.history.column.created-by',
-		defaultMessage: 'Created by',
-	},
-	sizeColumn: {
-		id: 'servers.backups.history.column.size',
-		defaultMessage: 'Size',
-	},
 	autoBadge: {
 		id: 'servers.backups.history.auto-badge',
 		defaultMessage: 'Auto',
@@ -289,34 +275,7 @@ const messages = defineMessages({
 	},
 })
 
-const columns = computed<TableColumn<'name' | 'created' | 'createdBy' | 'actions'>[]>(() => [
-	{
-		key: 'name',
-		label: formatMessage(messages.nameColumn),
-		enableSorting: true,
-		cellClass: 'pr-4',
-	},
-	{
-		key: 'created',
-		label: formatMessage(messages.createdColumn),
-		width: 'max(8rem, 20%)',
-		enableSorting: true,
-		defaultSortDirection: 'desc',
-		cellClass: 'pr-4',
-	},
-	{
-		key: 'createdBy',
-		label: formatMessage(props.sizes ? messages.sizeColumn : messages.createdByColumn),
-		width: 'max(10rem, 22%)',
-		cellClass: 'pr-4',
-	},
-	{
-		key: 'actions',
-		label: formatMessage(commonMessages.actionsLabel),
-		width: '10.5rem',
-		align: 'right',
-	},
-])
+const columns = useBackupHistoryColumns(() => !!props.sizes)
 
 const sortColumn = ref<string | undefined>('created')
 const sortDirection = ref<SortDirection>('desc')

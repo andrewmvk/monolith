@@ -1,5 +1,5 @@
 <template>
-	<div class="flex gap-1 text-sm font-medium">
+	<div class="flex gap-1 text-sm font-medium tabular-nums">
 		<!-- indicator icon -->
 
 		{{ currentPlayers }} / {{ maxPlayers }} Players

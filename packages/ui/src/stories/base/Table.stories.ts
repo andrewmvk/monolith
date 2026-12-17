@@ -319,7 +319,7 @@ export const WithCustomCellSlots: StoryObj = {
 					<div class="font-semibold">{{ value }}</div>
 				</template>
 				<template #cell-email="{ value }">
-					<a :href="'mailto:' + value" class="text-brand hover:underline">{{ value }}</a>
+					<a :href="'mailto:' + value" class="text-brand-strong hover:underline">{{ value }}</a>
 				</template>
 				<template #cell-status="{ value }">
 					<div class="flex justify-center">
@@ -348,7 +348,7 @@ export const WithCustomHeaderSlots: StoryObj = {
 		template: /* html */ `
 			<Table :columns="columns" :data="data">
 				<template #header-name="{ column }">
-					<span class="text-brand font-bold uppercase">{{ column.label }} ✨</span>
+					<span class="text-brand-strong font-bold uppercase">{{ column.label }} ✨</span>
 				</template>
 				<template #header-status="{ column }">
 					<span class="flex items-center gap-1">
@@ -545,7 +545,7 @@ export const FullFeatured: StoryObj = {
 						<span class="font-semibold">{{ value }}</span>
 					</template>
 					<template #cell-email="{ value }">
-						<a :href="'mailto:' + value" class="text-brand hover:underline">{{ value }}</a>
+						<a :href="'mailto:' + value" class="text-brand-strong hover:underline">{{ value }}</a>
 					</template>
 					<template #cell-status="{ value }">
 						<div class="flex justify-center">

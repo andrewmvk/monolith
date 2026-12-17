@@ -13,11 +13,11 @@
 			@download="share(server)"
 		/>
 
-		<section class="flex flex-col gap-3">
-			<h1 class="m-0 text-2xl font-semibold text-contrast">
+		<section class="flex flex-col gap-4">
+			<h1 class="m-0 font-display text-lg font-semibold text-contrast">
 				{{ formatMessage(messages.updatesTitle) }}
 			</h1>
-			<div class="grid gap-3 md:grid-cols-3">
+			<div class="grid gap-4 md:grid-cols-3">
 				<ServerStatCard
 					:title="formatMessage(messages.publishedTitle)"
 					:icon="UploadIcon"

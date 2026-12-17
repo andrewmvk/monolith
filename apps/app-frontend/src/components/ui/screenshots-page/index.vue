@@ -1492,7 +1492,7 @@ onBeforeUnmount(() => {
 		:class="{ 'justify-center': screenshots.length === 0 && !groupIdPendingNameEdit }"
 	>
 		<template v-if="screenshots.length > 0 || groupIdPendingNameEdit">
-			<h1 v-if="showHeading" class="m-0 text-2xl font-bold text-contrast">
+			<h1 v-if="showHeading" class="m-0 font-display text-2xl font-semibold text-contrast">
 				{{ formatMessage(messages.heading) }}
 			</h1>
 
@@ -1652,10 +1652,10 @@ onBeforeUnmount(() => {
 		hide-when-modal-open
 	>
 		<div class="flex items-center gap-0.5">
-			<span class="px-4 py-2.5 text-base font-semibold tabular-nums text-contrast">
+			<span class="px-4 py-2 text-base font-semibold tabular-nums text-contrast">
 				{{ formatMessage(messages.selectedCount, { count: selectedKeys.size }) }}
 			</span>
-			<div class="mx-1 h-6 w-px bg-surface-5" />
+			<div class="mx-1 h-6 w-px bg-surface-4" />
 			<Button
 				v-tooltip="formatMessage(commonMessages.clearButton)"
 				type="quiet"
@@ -1695,7 +1695,7 @@ onBeforeUnmount(() => {
 				<FileArchiveIcon />
 				<span class="bar-label">{{ formatMessage(messages.exportZip) }}</span>
 			</Button>
-			<div class="mx-1 h-6 w-px bg-surface-5" />
+			<div class="mx-1 h-6 w-px bg-surface-4" />
 			<Button
 				v-tooltip="formatMessage(commonMessages.deleteLabel)"
 				type="quiet"

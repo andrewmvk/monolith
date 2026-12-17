@@ -62,10 +62,10 @@ const messages = defineMessages({
 		<template v-if="settings">
 			<div class="flex items-center justify-between gap-4">
 				<div class="flex flex-col gap-1">
-					<h2 class="m-0 text-lg font-semibold text-contrast">
+					<h2 class="m-0 text-base font-medium text-contrast">
 						{{ formatMessage(messages.fullscreenTitle) }}
 					</h2>
-					<p class="m-0 leading-tight">
+					<p class="m-0 text-sm text-secondary">
 						{{ formatMessage(messages.fullscreenDescription) }}
 					</p>
 				</div>
@@ -77,10 +77,10 @@ const messages = defineMessages({
 			</div>
 			<div class="flex items-center justify-between gap-4">
 				<div class="flex flex-col gap-1">
-					<h2 class="m-0 text-lg font-semibold text-contrast">
+					<h2 class="m-0 text-base font-medium text-contrast">
 						{{ formatMessage(messages.widthTitle) }}
 					</h2>
-					<p class="m-0 leading-tight">
+					<p class="m-0 text-sm text-secondary">
 						{{ formatMessage(messages.widthDescription) }}
 					</p>
 				</div>
@@ -96,10 +96,10 @@ const messages = defineMessages({
 			</div>
 			<div class="flex items-center justify-between gap-4">
 				<div class="flex flex-col gap-1">
-					<h2 class="m-0 text-lg font-semibold text-contrast">
+					<h2 class="m-0 text-base font-medium text-contrast">
 						{{ formatMessage(messages.heightTitle) }}
 					</h2>
-					<p class="m-0 leading-tight">
+					<p class="m-0 text-sm text-secondary">
 						{{ formatMessage(messages.heightDescription) }}
 					</p>
 				</div>

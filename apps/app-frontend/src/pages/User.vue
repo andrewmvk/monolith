@@ -13,8 +13,8 @@
 				<template v-if="project.minecraft_server == null && serverContext">
 					<Button
 						v-if="project.project_types.includes('modpack')"
-						type="outlined"
-						class="!text-brand [&>svg]:!text-brand !shadow-[inset_0_0_0_1px_var(--color-brand)]"
+						type="colored-text"
+						color="brand"
 						@click.stop="router.push(`/project/${project.id}`)"
 					>
 						<DownloadIcon />
@@ -22,8 +22,8 @@
 					</Button>
 					<Button
 						v-else-if="getServerContentType(project)"
-						type="outlined"
-						class="!text-brand [&>svg]:!text-brand !shadow-[inset_0_0_0_1px_var(--color-brand)]"
+						type="colored-text"
+						color="brand"
 						:disabled="
 							isProjectInstalling(project.id) ||
 							serverInstallContent.serverContentProjectIds.value.has(project.id)
@@ -51,8 +51,8 @@
 				</template>
 				<Button
 					v-else-if="project.minecraft_server == null"
-					type="outlined"
-					class="!text-brand [&>svg]:!text-brand !shadow-[inset_0_0_0_1px_var(--color-brand)]"
+					type="colored-text"
+					color="brand"
 					:disabled="isProjectInstalling(project.id)"
 					@click.stop="installProject(project)"
 				>

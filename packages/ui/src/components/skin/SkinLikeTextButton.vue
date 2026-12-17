@@ -55,7 +55,7 @@ defineExpose({ getRootElement })
 	<div
 		ref="root"
 		v-tooltip="tooltip ?? undefined"
-		class="group relative flex flex-col items-center justify-center overflow-hidden rounded-[20px] border border-dashed transition-[background,border-color,box-shadow] duration-200 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand"
+		class="group relative flex flex-col items-center justify-center overflow-hidden rounded-xl border border-dashed transition-[background,border-color,box-shadow] duration-200 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand"
 		:class="[
 			isHighlighted
 				? 'border-brand bg-brand-highlight'
@@ -80,13 +80,13 @@ defineExpose({ getRootElement })
 
 		<div
 			class="pointer-events-none relative z-10 flex h-full w-full flex-col items-center justify-center gap-4 px-3 text-center"
-			:class="dragActive ? 'text-brand' : 'text-contrast'"
+			:class="dragActive ? 'text-brand-strong' : 'text-contrast'"
 		>
 			<div v-if="$slots.icon" class="size-8">
 				<slot name="icon" />
 			</div>
 			<div class="flex flex-col items-center gap-0.5 whitespace-nowrap">
-				<span class="text-base font-semibold leading-6">
+				<span class="text-base font-display font-semibold leading-6">
 					<slot />
 				</span>
 				<span v-if="$slots.subtitle" class="text-sm font-medium leading-5 text-primary">

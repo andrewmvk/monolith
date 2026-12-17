@@ -441,10 +441,10 @@ onBeforeUnmount(() => {
 })
 
 const placeholderClasses: Record<StackedAdmonitionType, string> = {
-	info: 'border-brand-blue bg-bg-blue',
-	warning: 'border-brand-orange bg-bg-orange',
-	critical: 'border-brand-red bg-bg-red',
-	success: 'border-brand-green bg-bg-green',
+	info: 'border-highlight-blue bg-bg-blue',
+	warning: 'border-highlight-orange bg-bg-orange',
+	critical: 'border-highlight-red bg-bg-red',
+	success: 'border-highlight-green bg-bg-green',
 }
 
 const messages = defineMessages({
@@ -539,7 +539,7 @@ const messages = defineMessages({
 						v-for="(item, index) in items"
 						:key="item.id"
 						as="div"
-						class="absolute inset-x-0 top-0 rounded-2xl bg-bg will-change-transform"
+						class="absolute inset-x-0 top-0 rounded-xl bg-surface-1 will-change-transform"
 						:initial="false"
 						:animate="cardPosition(index)"
 						:exit="{ opacity: 0, scale: 0.9, transition: exitTransition }"
@@ -568,7 +568,7 @@ const messages = defineMessages({
 								<Motion
 									as="div"
 									:class="[
-										'absolute inset-0 rounded-2xl border border-solid',
+										'absolute inset-0 rounded-xl border border-solid',
 										placeholderClasses[item.type],
 									]"
 									:initial="false"

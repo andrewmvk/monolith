@@ -49,7 +49,7 @@ const handleSearchContent = async () => {
 					action: handleAddContentFromFile,
 				},
 			]"
-			class="!w-auto !px-2.5 !rounded-xl"
+			class="!w-auto !px-2"
 		>
 			<DropdownIcon />
 			<template #from_file>

@@ -12,7 +12,7 @@
 .title {
 	position: absolute;
 	z-index: 1;
-	font-weight: bold;
+	font-weight: 600;
 	color: var(--color-contrast);
 
 	&::after {
@@ -44,9 +44,8 @@
 	opacity: 0.25;
 	position: relative;
 	overflow: hidden;
-	background-color: var(--color-raised-bg);
+	background-color: var(--surface-3);
 	animation: pop 4s ease-in-out infinite;
-	border: 1px solid transparent;
 
 	&::before {
 		content: '';
@@ -55,7 +54,7 @@
 		background-image: linear-gradient(
 			-45deg,
 			transparent 30%,
-			rgba(196, 217, 237, 0.075) 50%,
+			color-mix(in oklab, var(--surface-5) 45%, transparent) 50%,
 			transparent 70%
 		);
 		animation: shimmer 4s ease-in-out infinite;
@@ -89,15 +88,12 @@
 @keyframes pop {
 	from {
 		opacity: 0.25;
-		border-color: transparent;
 	}
 	50% {
 		opacity: 0.5;
-		border-color: var(--color-button-bg);
 	}
 	to {
 		opacity: 0.25;
-		border-color: transparent;
 	}
 }
 

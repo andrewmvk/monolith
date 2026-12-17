@@ -1,7 +1,7 @@
 <template>
 	<nav
 		ref="scrollContainer"
-		class="card-shadow relative flex w-fit overflow-x-auto rounded-full bg-bg-raised p-1 text-sm font-bold"
+		class="relative flex w-fit overflow-x-auto rounded-xl bg-surface-3 p-1 text-sm font-medium"
 	>
 		<Button
 			v-for="(option, index) in options"
@@ -9,9 +9,9 @@
 			ref="optionButtons"
 			type="quiet"
 			interaction="none"
-			class="z-[1] !h-auto !gap-2 !rounded-full !px-4 !py-2"
+			class="z-[1] !h-auto !gap-2 !rounded-lg !px-3 !py-1.5"
 			:class="{
-				'!text-brand': modelValue === option,
+				'!text-brand-soft-ink': modelValue === option,
 				'!text-primary': modelValue !== option,
 			}"
 			@click="setOption(option)"
@@ -19,7 +19,7 @@
 			<slot :option="option" :selected="modelValue === option" />
 		</Button>
 		<div
-			class="navtabs-transition pointer-events-none absolute h-[calc(100%-0.5rem)] overflow-hidden rounded-full bg-button-bgSelected p-1"
+			class="navtabs-transition pointer-events-none absolute h-[calc(100%-0.5rem)] overflow-hidden rounded-lg bg-brand-soft p-1"
 			:style="{
 				left: sliderLeftPx,
 				top: sliderTopPx,
@@ -124,9 +124,5 @@ onMounted(() => {
 	transition:
 		all 150ms cubic-bezier(0.4, 0, 0.2, 1),
 		opacity 250ms cubic-bezier(0.5, 0, 0.2, 1) 50ms;
-}
-
-.card-shadow {
-	box-shadow: var(--shadow-card);
 }
 </style>

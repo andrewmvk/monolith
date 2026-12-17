@@ -1,20 +1,19 @@
 <script setup lang="ts">
 import type { Labrinth } from '@modrinth/api-client'
-import { RotateCounterClockwiseIcon, SearchIcon } from '@modrinth/assets'
-import { computed, ref, toValue } from 'vue'
+import { RotateCounterClockwiseIcon } from '@modrinth/assets'
+import { computed, toValue } from 'vue'
 
 import Admonition from '#ui/components/base/Admonition.vue'
 import { Button, IconButton } from '#ui/components/base/buttons'
 import Combobox, { type ComboboxOption } from '#ui/components/base/Combobox.vue'
-import Input from '#ui/components/base/inputs/Input.vue'
-import LoadingIndicator from '#ui/components/base/LoadingIndicator.vue'
+import SearchInput from '#ui/components/base/inputs/SearchInput.vue'
 import NavTabs from '#ui/components/base/NavTabs.vue'
 import Pagination from '#ui/components/base/Pagination.vue'
+import ProjectCardSkeleton from '#ui/components/project/card/ProjectCard.Skeleton.vue'
 import ProjectCard from '#ui/components/project/card/ProjectCard.vue'
 import ProjectCardList from '#ui/components/project/ProjectCardList.vue'
 import SearchFilterControl from '#ui/components/search/SearchFilterControl.vue'
 import { defineMessages, useVIntl } from '#ui/composables/i18n'
-import { useStickyObserver } from '#ui/composables/sticky-observer'
 import { commonMessages, formatProjectTypeSentence } from '#ui/utils/common-messages'
 import type { FilterValue, SortType } from '#ui/utils/search'
 
@@ -29,12 +28,10 @@ import type { CardAction } from './types'
 
 const ctx = injectBrowseManager()
 const { formatMessage } = useVIntl()
+/** Enough placeholders to fill the first screen without rendering a whole page of them. */
+const skeletonCount = computed(() => Math.max(3, Math.min(ctx.maxResults.value, 8)))
+
 const lockedMessages = computed(() => toValue(ctx.lockedFilterMessages))
-const stickyInstallHeaderRef = ref<HTMLElement | null>(null)
-const { isStuck: isInstallHeaderStuck } = useStickyObserver(
-	stickyInstallHeaderRef,
-	'BrowseInstallHeader',
-)
 
 const { filterType: serverEnvironmentFilterType, selection: serverEnvironmentSelection } =
 	useServerEnvironmentFilter(ctx)
@@ -121,7 +118,8 @@ function cardActionClass(action: CardAction) {
 	if (action.type !== 'outlined' || !action.color || action.color === 'standard') return undefined
 
 	return {
-		brand: '!text-brand [&>svg]:!text-brand !shadow-[inset_0_0_0_1px_var(--color-brand)]',
+		brand:
+			'!text-brand-strong [&>svg]:!text-brand-strong !shadow-[inset_0_0_0_1px_var(--color-brand)]',
 		red: '!text-red [&>svg]:!text-red !shadow-[inset_0_0_0_1px_var(--color-red)]',
 		green: '!text-green [&>svg]:!text-green !shadow-[inset_0_0_0_1px_var(--color-green)]',
 	}[action.color]
@@ -157,11 +155,7 @@ function getProjectCardTags(result: Labrinth.Search.v3.ResultSearchProject, disp
 
 <template>
 	<template v-if="ctx.installContext?.value && ctx.variant !== 'web'">
-		<div
-			ref="stickyInstallHeaderRef"
-			class="sticky top-0 z-20 -mx-6 -mt-6 mb-4 rounded-tl-[--radius-xl] border-0 border-b border-solid bg-surface-1 px-6 py-4 border-surface-5"
-			:class="[isInstallHeaderStuck ? 'border-t' : '']"
-		>
+		<div class="sticky top-0 z-20 -mx-6 -mt-6 mb-4 rounded-tl-[--radius-xl] bg-surface-1 px-6 py-4">
 			<BrowseInstallHeader />
 		</div>
 	</template>
@@ -174,19 +168,14 @@ function getProjectCardTags(result: Labrinth.Search.v3.ResultSearchProject, disp
 		animate-collapse
 	/>
 
-	<Input
+	<SearchInput
 		v-model="ctx.query.value"
-		:icon="SearchIcon"
-		type="text"
-		autocomplete="off"
 		:placeholder="
 			formatMessage(messages.searchPlaceholder, {
 				projectType: formatProjectTypeSentence(formatMessage, ctx.projectType.value, 2),
 			})
 		"
-		clearable
 		wrapper-class="w-full"
-		size="large"
 		@clear="ctx.clearSearch()"
 	/>
 
@@ -296,9 +285,20 @@ function getProjectCardTags(result: Labrinth.Search.v3.ResultSearchProject, disp
 	/>
 
 	<div class="search mt-1 [overflow-anchor:none]">
-		<section v-if="ctx.loading.value" class="offline">
-			<component :is="ctx.loadingComponent ?? LoadingIndicator" />
+		<section v-if="ctx.loadingComponent && ctx.loading.value" class="offline">
+			<component :is="ctx.loadingComponent" />
 		</section>
+		<ProjectCardList
+			v-else-if="ctx.resultsPending.value"
+			:layout="ctx.effectiveLayout.value"
+			aria-busy="true"
+		>
+			<ProjectCardSkeleton
+				v-for="n in skeletonCount"
+				:key="n"
+				:layout="ctx.effectiveLayout.value === 'list' ? 'list' : 'grid'"
+			/>
+		</ProjectCardList>
 		<section v-else-if="ctx.offline?.value && ctx.totalHits.value === 0" class="offline">
 			{{ formatMessage(messages.offline) }}
 		</section>

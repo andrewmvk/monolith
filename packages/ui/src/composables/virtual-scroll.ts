@@ -63,7 +63,11 @@ export function useScrollViewport(options: ScrollViewportOptions = {}) {
 		const listEl = listContainer.value
 		if (!listEl) return
 
-		const container = findScrollableAncestor(listEl)
+		const current = scrollContainer.value
+		const container =
+			current instanceof HTMLElement && current.contains(listEl)
+				? current
+				: findScrollableAncestor(listEl)
 		scrollContainer.value = container
 		scrollTop.value = getScrollTop(container)
 		viewportHeight.value = getViewportHeight(container)
@@ -158,29 +162,34 @@ export function useVirtualScroll<T>(items: Ref<T[]>, options: VirtualScrollOptio
 
 	const totalHeight = computed(() => items.value.length * resolvedItemHeight.value)
 
-	const visibleRange = computed(() => {
+	const firstVisibleIndex = computed(() =>
+		Math.floor(relativeScrollTop.value / resolvedItemHeight.value),
+	)
+
+	/**
+	 * The range keeps its identity until a boundary moves, so scrolling inside the same range does
+	 * not invalidate `visibleItems` or re-render the rows.
+	 */
+	const visibleRange = computed((previous?: { start: number; end: number }) => {
+		let next: { start: number; end: number }
 		if (enabled && !enabled.value) {
-			return { start: 0, end: items.value.length }
+			next = { start: 0, end: items.value.length }
+		} else if (!listContainer.value || !scrollContainer.value) {
+			next = { start: 0, end: Math.min(items.value.length, initialItemCount) }
+		} else {
+			const visibleCount = Math.ceil(viewportHeight.value / resolvedItemHeight.value)
+			const rangeSize = visibleCount + bufferSize * 2
+
+			const rangeStart = Math.min(
+				Math.max(0, firstVisibleIndex.value - bufferSize),
+				Math.max(0, items.value.length - rangeSize),
+			)
+			next = {
+				start: rangeStart,
+				end: Math.min(items.value.length, rangeStart + rangeSize),
+			}
 		}
-
-		if (!listContainer.value || !scrollContainer.value) {
-			return { start: 0, end: Math.min(items.value.length, initialItemCount) }
-		}
-
-		const start = Math.floor(relativeScrollTop.value / resolvedItemHeight.value)
-		const visibleCount = Math.ceil(viewportHeight.value / resolvedItemHeight.value)
-		const rangeSize = visibleCount + bufferSize * 2
-
-		const rangeStart = Math.min(
-			Math.max(0, start - bufferSize),
-			Math.max(0, items.value.length - rangeSize),
-		)
-		const rangeEnd = Math.min(items.value.length, rangeStart + rangeSize)
-
-		return {
-			start: rangeStart,
-			end: rangeEnd,
-		}
+		return previous && previous.start === next.start && previous.end === next.end ? previous : next
 	})
 
 	const visibleTop = computed(() =>

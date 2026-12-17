@@ -2,8 +2,8 @@
 	<div class="flex flex-col gap-6">
 		<DetailsFields />
 
-		<div class="flex flex-col gap-2.5">
-			<h2 class="m-0 text-lg font-semibold text-contrast">
+		<div class="flex flex-col gap-2">
+			<h2 class="m-0 text-base font-medium text-contrast">
 				{{ formatMessage(messages.deleteButton) }}
 			</h2>
 			<Button
@@ -17,7 +17,7 @@
 				<TrashIcon v-else aria-hidden="true" />
 				{{ formatMessage(messages.deleteButton) }}
 			</Button>
-			<p class="m-0">{{ formatMessage(messages.deleteDescription) }}</p>
+			<p class="m-0 text-sm text-secondary">{{ formatMessage(messages.deleteDescription) }}</p>
 		</div>
 	</div>
 	<ConfirmModal

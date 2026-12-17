@@ -15,7 +15,7 @@
 				v-if="instance.quarantined"
 				:icon="LockIcon"
 				aria-label="Locked instance information"
-				class="!border-orange !bg-highlight-orange !text-orange"
+				class="!border-transparent !bg-bg-orange !text-orange"
 			>
 				Locked
 			</PageHeaderBadgeItem>
@@ -23,7 +23,7 @@
 				v-else
 				:tooltip="sharedInstanceTooltip"
 				aria-label="Shared instance information"
-				class="!border-blue !bg-highlight-blue !text-blue"
+				class="!border-transparent !bg-bg-blue !text-blue"
 			>
 				Shared
 				<UnknownIcon class="block size-4 shrink-0 text-current" aria-hidden="true" />
@@ -158,6 +158,7 @@
 
 				<IconButton
 					v-tooltip="formatMessage(messages.instanceSettings)"
+					type="quiet"
 					size="xl"
 					:label="formatMessage(messages.instanceSettings)"
 					native-type="button"

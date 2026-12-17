@@ -1388,9 +1388,6 @@
   "app.nav.switch-account": {
     "message": "アカウントの切り替え"
   },
-  "app.nav.upgrade-to-modrinth-plus": {
-    "message": "Modrinth+にアップグレード"
-  },
   "app.nav.view-profile": {
     "message": "プロフィールを表示"
   },
@@ -2276,12 +2273,6 @@
   "app.settings.privacy.discord-rich-presence.title": {
     "message": "Discord Rich Presence"
   },
-  "app.settings.privacy.telemetry.description": {
-    "message": "Modrinthはユーザー体験の向上および最適化のために、匿名化されたアナリティクスと利用データを収集しています。このオプションをオフにすることで無効化（オプトアウト）され、以降データの収集は行われません。"
-  },
-  "app.settings.privacy.telemetry.title": {
-    "message": "テレメトリ"
-  },
   "app.settings.resource-management.always-show-copy-details.description": {
     "message": "インストールの保留中または実行中に「詳細をコピー」アクションを表示します。失敗または中断されたインストールでは常に利用可能です。"
   },
@@ -2587,21 +2578,6 @@
   },
   "app.skins.toggle-ears-features-on": {
     "message": "オンに切り替え"
-  },
-  "app.survey.body": {
-    "message": "Modrinth App の使用感についての簡単なアンケートにご協力いただけますか？"
-  },
-  "app.survey.footer": {
-    "message": "このフィードバックはModrinthチームに直接届けられ、今後のアップデートの改善に役立てられます！"
-  },
-  "app.survey.no-thanks": {
-    "message": "結構です"
-  },
-  "app.survey.take-survey": {
-    "message": "アンケートに回答"
-  },
-  "app.survey.title": {
-    "message": "Modrinthユーザーのみなさん、こんにちは！"
   },
   "app.update-popup.body.download-complete": {
     "message": "Modrinth App v{version} のダウンロードが完了しました。今すぐ更新するには再読み込みするか、Modrinth Appを閉じる際に自動更新されます。"

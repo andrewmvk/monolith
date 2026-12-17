@@ -22,11 +22,11 @@ withDefaults(
 
 <template>
 	<button
-		class="flex items-center w-full gap-2 border-none p-3 text-primary rounded-xl transition-all duration-200 hover:bg-button-bg hover:brightness-[--hover-brightness] active:scale-[0.98] hover:cursor-pointer"
-		:class="selected ? 'bg-button-bg' : 'bg-transparent'"
+		class="flex items-center w-full gap-2 border-none p-3 text-primary rounded-lg transition-all duration-200 hover:bg-surface-4 hover:brightness-[--hover-brightness] active:scale-[0.98] hover:cursor-pointer"
+		:class="selected ? 'bg-surface-3' : 'bg-transparent'"
 		@click="emit('select')"
 	>
-		<RadioButtonCheckedIcon v-if="selected" class="size-6 text-brand" />
+		<RadioButtonCheckedIcon v-if="selected" class="size-6 text-brand-strong" />
 		<RadioButtonIcon v-else class="size-6 text-secondary" />
 
 		<template v-if="item === undefined">

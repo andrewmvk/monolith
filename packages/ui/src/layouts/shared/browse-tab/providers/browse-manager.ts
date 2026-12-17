@@ -38,6 +38,7 @@ export interface BrowseManagerContext {
 	effectiveCurrentSortType: Ref<SortType>
 	loading: Ref<boolean>
 	refreshing: Ref<boolean>
+	resultsPending: Ref<boolean>
 	projectHits: ShallowRef<BrowseSearchResponse['projectHits']>
 	serverHits: ShallowRef<BrowseSearchResponse['serverHits']>
 	totalHits: Ref<number>

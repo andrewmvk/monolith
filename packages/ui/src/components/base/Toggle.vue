@@ -5,10 +5,10 @@
 		:role="indeterminate ? 'checkbox' : 'switch'"
 		:aria-checked="indeterminate ? 'mixed' : modelValue"
 		:disabled="disabled"
-		class="group inline-flex shrink-0 touch-manipulation items-center rounded-full m-0 p-1 transition-[background-color,border-color,opacity] duration-200 cursor-pointer border border-solid border-surface-5"
+		class="group inline-flex shrink-0 touch-manipulation items-center rounded-full m-0 p-1 transition-[background-color,border-color,opacity] duration-200 cursor-pointer border-none outline-none focus-visible:ring-2 focus-visible:ring-brand-shadow"
 		:class="[
 			small ? 'h-5 !w-[40px]' : 'h-6 !w-[48px]',
-			indeterminate || modelValue ? 'bg-brand' : 'bg-button-bg',
+			indeterminate || modelValue ? 'bg-brand' : 'bg-surface-5',
 			disabled ? 'opacity-50 cursor-not-allowed' : '',
 		]"
 		@click="toggle"
@@ -18,15 +18,15 @@
 			:class="[
 				indeterminate
 					? small
-						? 'h-0.5 w-2.5 translate-x-[11px] bg-black/90'
-						: 'h-0.5 w-3 translate-x-[14px] bg-black/90'
+						? 'h-0.5 w-2.5 translate-x-[11px] bg-brand-ink'
+						: 'h-0.5 w-3 translate-x-[14px] bg-brand-ink'
 					: modelValue
 						? small
-							? 'h-3 w-3 translate-x-[20px] bg-black/90'
-							: 'h-4 w-4 translate-x-[24px] bg-black/90'
+							? 'h-3 w-3 translate-x-[20px] bg-brand-ink'
+							: 'h-4 w-4 translate-x-[24px] bg-brand-ink'
 						: small
-							? 'h-3 w-3 bg-gray'
-							: 'h-4 w-4 bg-gray',
+							? 'h-3 w-3 bg-surface-4 [.dark-mode_&]:bg-secondary'
+							: 'h-4 w-4 bg-surface-4 [.dark-mode_&]:bg-secondary',
 				disabled
 					? ''
 					: indeterminate

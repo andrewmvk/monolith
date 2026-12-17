@@ -2,7 +2,9 @@
 	<NewModal ref="modal" :header="formatMessage(messages.title)" width="420px" max-width="420px">
 		<div class="flex flex-col gap-6">
 			<div class="flex flex-col gap-2">
-				<span class="font-semibold text-contrast">{{ formatMessage(messages.expiryLabel) }}</span>
+				<span class="font-display font-semibold text-contrast">{{
+					formatMessage(messages.expiryLabel)
+				}}</span>
 				<Combobox
 					:model-value="selectedExpiryPreset"
 					:options="expiryDropdownOptions"
@@ -17,7 +19,7 @@
 					<template #dropdown-footer>
 						<div
 							v-if="customExpiryOpen"
-							class="flex flex-col rounded-2xl border border-solid border-surface-5 bg-surface-3 p-1"
+							class="flex flex-col rounded-xl border border-solid border-surface-4 bg-surface-3 p-1"
 						>
 							<DatePicker
 								v-model="customExpiry"
@@ -48,7 +50,7 @@
 						<button
 							v-else
 							type="button"
-							class="flex w-full cursor-pointer items-center border-0 border-t border-solid border-surface-5 bg-transparent px-4 py-3 text-left text-base font-semibold leading-tight text-primary transition-colors hover:bg-surface-5"
+							class="flex w-full cursor-pointer items-center border-0 border-t border-solid border-surface-4 bg-transparent px-4 py-3 text-left text-base font-medium leading-tight text-primary transition-colors hover:bg-surface-4"
 							@click.stop="openCustomExpiry"
 						>
 							{{ formatMessage(messages.customExpiry) }}
@@ -57,7 +59,9 @@
 				</Combobox>
 			</div>
 			<div class="flex flex-col gap-2">
-				<span class="font-semibold text-contrast">{{ formatMessage(messages.maxUsesLabel) }}</span>
+				<span class="font-display font-semibold text-contrast">{{
+					formatMessage(messages.maxUsesLabel)
+				}}</span>
 				<Input
 					v-model="maxUses"
 					type="number"

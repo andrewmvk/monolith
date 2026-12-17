@@ -2,12 +2,12 @@
 	<div class="overlay"></div>
 	<img
 		src="https://cdn.modrinth.com/medal-banner-background.webp"
-		class="background-pattern dark-pattern shadow-xl"
+		class="background-pattern dark-pattern"
 		alt=""
 	/>
 	<img
 		src="https://cdn.modrinth.com/medal-banner-background-light.webp"
-		class="background-pattern light-pattern shadow-xl"
+		class="background-pattern light-pattern"
 		alt=""
 	/>
 </template>

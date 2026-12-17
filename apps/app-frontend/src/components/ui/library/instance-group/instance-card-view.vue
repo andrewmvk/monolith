@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import '@/components/ui/instance-card.css'
+
 import { Avatar, truncatedTooltip } from '@modrinth/ui'
 import { computed, ref } from 'vue'
 
@@ -27,7 +29,7 @@ const appSettings = useAppSettings()
 const compactMode = computed(() => appSettings.compactInstanceCards)
 const thumbnail = useImageThumbnail(
 	localIcon,
-	() => (compactMode.value ? 96 : 384),
+	() => (compactMode.value ? 128 : 384),
 	() => ('modified' in props.instance ? String(props.instance.modified) : ''),
 )
 const iconSrc = computed(() =>
@@ -40,25 +42,22 @@ const versionRef = ref<HTMLElement | null>(null)
 
 <template>
 	<div
-		class="relative flex w-full min-w-0 select-none overflow-clip border border-solid bg-surface-3 text-left transition-[background-color,border-color,filter]"
-		:class="{
-			'flex-row items-center justify-start gap-2.5 rounded-xl p-2.5': compactMode,
-			'flex-col items-start justify-end gap-3 rounded-[20px] p-3': !compactMode,
-			'[border-color:color-mix(in_srgb,var(--color-text-primary)_40%,transparent)] brightness-110':
-				selected,
-			'border-surface-4': !selected,
-		}"
+		class="instance-card flex w-full min-w-0 select-none text-left transition-[background-color,box-shadow]"
+		:class="[
+			compactMode ? 'h-16 flex-row items-stretch' : 'h-full flex-col',
+			{ '!bg-surface-3': selected },
+		]"
 	>
 		<div
-			class="relative flex shrink-0 items-center max-w-full overflow-clip"
+			class="relative shrink-0 overflow-hidden"
 			:class="[
-				compactMode ? 'size-10 rounded-lg' : 'aspect-square min-w-full rounded-2xl',
+				compactMode ? 'aspect-square h-full' : 'aspect-square w-full',
 				{ 'bg-surface-1': dimmed },
 			]"
 		>
 			<Avatar
-				class="pointer-events-none outline-none"
-				:class="[compactMode ? '!rounded-lg' : '!rounded-2xl', { 'opacity-25': dimmed }]"
+				class="instance-card-icon pointer-events-none"
+				:class="{ 'opacity-25': dimmed }"
 				size="100%"
 				:src="iconSrc"
 				cache-icon
@@ -66,7 +65,6 @@ const versionRef = ref<HTMLElement | null>(null)
 				:tint-by="instance.id"
 				alt=""
 				no-shadow
-				pad-transparent-corners
 			/>
 			<slot name="icon-overlay" :compact="compactMode" />
 			<slot name="loading" :compact="compactMode" />
@@ -78,24 +76,28 @@ const versionRef = ref<HTMLElement | null>(null)
 			</div>
 		</div>
 		<div
-			class="flex min-w-0 w-full flex-col items-start justify-center gap-1 px-0.5"
-			:class="{ 'pr-10': compactMode }"
+			class="flex min-w-0 flex-1 flex-col justify-center gap-1 overflow-hidden"
+			:class="compactMode ? 'pl-3 pr-10' : 'p-3'"
 		>
 			<p
 				ref="nameRef"
 				v-tooltip="truncatedTooltip(nameRef, instance.name)"
-				class="m-0 w-full truncate text-base font-semibold leading-5 text-contrast"
+				class="m-0 w-full truncate font-display text-base font-semibold leading-5 text-contrast"
 			>
 				{{ instance.name }}
 			</p>
 			<p
 				ref="versionRef"
 				v-tooltip="truncatedTooltip(versionRef, `${instance.loader} ${instance.game_version}`)"
-				class="m-0 w-full truncate text-sm font-medium capitalize leading-[18px] text-primary"
+				class="m-0 w-full truncate text-sm font-medium capitalize leading-5 text-secondary"
 			>
 				{{ instance.loader }} {{ instance.game_version }}
 			</p>
 		</div>
+		<div
+			v-if="selected"
+			class="pointer-events-none absolute inset-0 z-[3] rounded-xl ring-2 ring-inset ring-brand"
+		/>
 		<slot name="overlay" :compact="compactMode" />
 	</div>
 </template>

@@ -38,7 +38,7 @@ const color = computed(() => {
 div {
 	width: 100%;
 	height: 60rem;
-	background: linear-gradient(to bottom, var(--_color), transparent);
-	opacity: 0.075;
+	background: linear-gradient(to bottom, var(--color-mint-500), transparent);
+	opacity: 0.05;
 }
 </style>

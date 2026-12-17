@@ -1,0 +1,166 @@
+name: Monolith release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, without the v (for example 0.1.0 or 0.1.0-beta.1)
+        type: string
+        required: true
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  VERSION: ${{ inputs.version }}
+  TAG: v${{ inputs.version }}
+  GH_TOKEN: ${{ github.token }}
+  SQLX_OFFLINE: true
+  CARGO_TERM_COLOR: always
+  pnpm_config_color: always
+
+jobs:
+  prepare:
+    name: Create draft release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the version
+        run: |
+          if ! echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
+            echo "::error::'$VERSION' is not a version like 1.2.3 or 1.2.3-beta.1"
+            exit 1
+          fi
+
+      - name: Create draft release
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::error::Release $TAG already exists"
+            exit 1
+          fi
+
+          prerelease=()
+          if [[ "$VERSION" == *-* ]]; then
+            prerelease=(--prerelease)
+          fi
+
+          gh release create "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Monolith $VERSION" \
+            --generate-notes \
+            --draft \
+            "${prerelease[@]}"
+
+  build:
+    name: Build (${{ matrix.name }})
+    needs: prepare
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux
+            runner: ubuntu-latest
+            rust-targets: ''
+            tauri-args: ''
+          - name: Windows
+            runner: windows-latest
+            rust-targets: ''
+            tauri-args: --bundles nsis
+          - name: macOS
+            runner: macos-latest
+            rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
+            tauri-args: --target universal-apple-darwin --bundles dmg
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Set up Rust
+        uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1.17.0
+        with:
+          rustflags: ''
+          target: ${{ matrix.rust-targets }}
+
+      - name: Set up Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Set up Java
+        uses: actions/setup-java@03ad4de0992f5dab5e18fcb136590ce7c4a0ac95 # v5.6.0
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Set the app version
+        run: |
+          node -e '
+            const fs = require("fs")
+            for (const file of ["apps/app/Cargo.toml", "packages/app-lib/Cargo.toml"]) {
+              const text = fs.readFileSync(file, "utf8")
+              const next = text.replace(/^version = "[^"]*"/m, `version = "${process.env.VERSION}"`)
+              fs.writeFileSync(file, next)
+            }
+          '
+          npm pkg set version="$VERSION" --prefix apps/app-frontend
+
+      - name: Write the build environment
+        env:
+          MONOLITH_CURSEFORGE_URL: ${{ vars.MONOLITH_CURSEFORGE_URL }}
+          MONOLITH_UPDATE_URL: ${{ vars.MONOLITH_UPDATE_URL }}
+        run: |
+          cp packages/app-lib/.env.prod packages/app-lib/.env
+          echo >> packages/app-lib/.env
+          if [ -n "$MONOLITH_CURSEFORGE_URL" ]; then
+            echo "MONOLITH_CURSEFORGE_URL=$MONOLITH_CURSEFORGE_URL" >> packages/app-lib/.env
+          fi
+          if [ -n "$MONOLITH_UPDATE_URL" ]; then
+            echo "MONOLITH_UPDATE_URL=$MONOLITH_UPDATE_URL" >> packages/app-lib/.env
+          fi
+
+      - name: Install dependencies
+        run: pnpm install
+
+      - name: Build the app
+        run: pnpm --filter=@modrinth/app run tauri build ${{ matrix.tauri-args }}
+
+      - name: Upload installers to the draft release
+        run: |
+          find target -type f -path '*/release/bundle/*' \
+            \( -name '*.exe' -o -name '*.dmg' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \) \
+            -print0 | xargs -0 gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber
+
+  publish:
+    name: Publish release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish the draft release
+        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+
+  cleanup:
+    name: Delete the draft when a build fails
+    needs: [prepare, build]
+    if: ${{ always() && needs.prepare.result == 'success' && contains(fromJSON('["failure", "cancelled"]'), needs.build.result) }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete the draft release
+        run: gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true

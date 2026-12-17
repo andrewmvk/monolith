@@ -40,7 +40,7 @@ export const AllStates: StoryObj = {
 				<PreviewSelectButton :checked="true">
 					<template #preview>
 						<div class="w-16 h-16 bg-brand-highlight rounded-lg flex items-center justify-center border border-brand">
-							<span class="text-brand">B</span>
+							<span class="text-brand-strong">B</span>
 						</div>
 					</template>
 					Checked

@@ -1,10 +1,8 @@
 <template>
-	<section
-		class="flex flex-col gap-4 rounded-[20px] border border-solid border-surface-4 bg-surface-3 p-5"
-	>
+	<section class="flex flex-col gap-4 rounded-xl bg-surface-2 p-4">
 		<div class="flex flex-col gap-8 md:flex-row md:items-center">
 			<div class="flex min-w-0 flex-1 flex-col gap-0.5">
-				<h2 class="m-0 text-xl font-semibold text-contrast">
+				<h2 class="m-0 font-display text-xl font-semibold text-contrast">
 					{{ playTitle ?? formatMessage(messages.playWithAppTitle) }}
 				</h2>
 				<p class="m-0 text-base leading-6 text-primary">
@@ -23,7 +21,7 @@
 		<div class="flex flex-col gap-3">
 			<div class="h-px w-full bg-surface-4"></div>
 			<div class="flex flex-col gap-0.5">
-				<h2 class="m-0 text-xl font-semibold text-contrast">
+				<h2 class="m-0 font-display text-xl font-semibold text-contrast">
 					{{ launcherTitle ?? formatMessage(messages.differentLauncherTitle) }}
 				</h2>
 				<p class="m-0 text-base leading-6 text-primary">
@@ -48,8 +46,10 @@
 					:aria-label="formatMessage(copied ? messages.copiedAddress : messages.copyAddress)"
 					@click="copyAddress"
 				>
-					<span class="min-w-0 truncate text-base font-semibold text-primary">{{ address }}</span>
-					<CheckIcon v-if="copied" class="size-5 shrink-0 text-brand" aria-hidden="true" />
+					<span class="min-w-0 truncate font-mono text-base font-semibold text-primary">{{
+						address
+					}}</span>
+					<CheckIcon v-if="copied" class="size-5 shrink-0 text-brand-strong" aria-hidden="true" />
 					<ClipboardCopyIcon v-else class="size-5 shrink-0 text-secondary" aria-hidden="true" />
 				</Button>
 			</div>
@@ -88,12 +88,12 @@ const copied = ref(false)
 const messages = defineMessages({
 	playWithAppTitle: {
 		id: 'servers.play.card.app.title',
-		defaultMessage: 'Play with Modrinth App',
+		defaultMessage: 'Play with monolith',
 	},
 	playWithAppDescription: {
 		id: 'servers.play.card.app.description',
 		defaultMessage:
-			'The easiest way to play is with the Modrinth App, which automatically installs all the required content for you and the players on your server.',
+			'The easiest way to play is with monolith, which automatically installs all the required content for you and the players on your server.',
 	},
 	playServerButton: {
 		id: 'servers.play.card.app.play-button',

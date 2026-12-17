@@ -165,16 +165,16 @@ function selectCustom() {
 </script>
 
 <template>
-	<div class="flex flex-col items-center gap-2 mb-5 pb-1.5 !mt-0">
+	<div class="flex flex-col items-center gap-2 mb-6 pb-1.5 !mt-0">
 		<OptionGroup
 			v-slot="{ option }"
 			v-model="selectedInterval"
-			class="!bg-button-bg !shadow-none"
+			class="!bg-surface-3 !shadow-none"
 			:options="availableBillingIntervals"
 		>
 			<template v-if="option === 'monthly'">Monthly</template>
 			<span v-else-if="option === 'quarterly'">
-				Quarterly <span class="text-brand">(Save 16%)</span>
+				Quarterly <span class="text-brand-strong">(Save 16%)</span>
 			</span>
 		</OptionGroup>
 		<div class="text-sm text-secondary text-center">
@@ -189,7 +189,7 @@ function selectCustom() {
 		leave-from-class="opacity-100 max-h-20"
 		leave-to-class="opacity-0 max-h-0"
 	>
-		<div v-if="isSameAsExistingPlan" class="text-orange mb-5 text-center" role="alert">
+		<div v-if="isSameAsExistingPlan" class="text-orange mb-6 text-center" role="alert">
 			Your server is already on this plan, choose a different plan.
 		</div>
 	</Transition>
@@ -197,14 +197,14 @@ function selectCustom() {
 		<!-- Small -->
 		<div
 			v-if="plansByRam.small && smallPrice"
-			class="flex flex-col gap-4 rounded-2xl bg-surface-2 border-2 border-solid border-transparent p-5 h-full"
+			class="flex flex-col gap-4 rounded-xl bg-surface-2 p-4 h-full"
 		>
 			<div>
-				<div class="text-3xl font-semibold text-contrast leading-none">
+				<div class="font-display text-3xl font-semibold leading-none text-contrast">
 					{{ formatMessage(messages.smallTitle) }}
 				</div>
 				<div class="mt-1">
-					<span class="text-2xl font-bold text-contrast">
+					<span class="font-display text-2xl font-semibold text-contrast">
 						{{ formatPrice(smallPrice, currency, true) }}
 					</span>
 					<span class="text-sm">
@@ -221,7 +221,7 @@ function selectCustom() {
 			<div class="w-full">
 				<Button
 					type="colored"
-					color="blue"
+					color="teal"
 					class="w-full"
 					:disabled="existingPlan?.id === plansByRam.small.id"
 					@click="selectPlan(plansByRam.small!)"
@@ -243,27 +243,19 @@ function selectCustom() {
 
 		<!-- Medium (Most Popular) -->
 		<div v-if="plansByRam.medium && mediumPrice" class="flex flex-col items-center relative h-full">
-			<div
-				class="z-10 -mb-3.5 rounded-full text-sm font-medium text-brand whitespace-nowrap absolute -top-3 right-4 bg-surface-3"
-			>
-				<div class="bg-brand-highlight border border-solid border-brand px-2.5 py-0.5 rounded-full">
+			<div class="absolute -top-3 right-4 z-10 -mb-3.5 whitespace-nowrap text-xs font-medium">
+				<div class="rounded-md bg-brand px-2 py-0.5 text-brand-ink">
 					{{ formatMessage(messages.mostPopular) }}
 				</div>
 			</div>
 
-			<div
-				class="w-full flex flex-col gap-4 rounded-2xl bg-brand-inverted border-brand-highlight border border-solid p-5 h-full"
-				:style="{
-					backgroundImage:
-						'radial-gradient(86.12% 101.64% at 95.97% 94.07%, rgba(27, 217, 106, 0.23) 0%, rgba(14, 115, 56, 0.2) 100%)',
-				}"
-			>
+			<div class="flex h-full w-full flex-col gap-4 rounded-xl bg-brand-soft p-4">
 				<div>
-					<div class="text-3xl font-semibold text-contrast leading-none">
+					<div class="font-display text-3xl font-semibold leading-none text-contrast">
 						{{ formatMessage(messages.mediumTitle) }}
 					</div>
 					<div class="mt-1">
-						<span class="text-2xl font-bold text-contrast">
+						<span class="font-display text-2xl font-semibold text-contrast">
 							{{ formatPrice(mediumPrice, currency, true) }}
 						</span>
 						<span class="text-sm">
@@ -306,14 +298,14 @@ function selectCustom() {
 		<!-- Large -->
 		<div
 			v-if="plansByRam.large && largePrice"
-			class="flex flex-col gap-4 rounded-2xl bg-surface-2 border-2 border-solid border-transparent p-5 h-full"
+			class="flex flex-col gap-4 rounded-xl bg-surface-2 p-4 h-full"
 		>
 			<div>
-				<div class="text-3xl font-semibold text-contrast leading-none">
+				<div class="font-display text-3xl font-semibold leading-none text-contrast">
 					{{ formatMessage(messages.largeTitle) }}
 				</div>
 				<div class="mt-1">
-					<span class="text-2xl font-bold text-contrast">
+					<span class="font-display text-2xl font-semibold text-contrast">
 						{{ formatPrice(largePrice, currency, true) }}
 					</span>
 					<span class="text-sm">
@@ -330,7 +322,7 @@ function selectCustom() {
 			<div class="w-full">
 				<Button
 					type="colored"
-					color="purple"
+					color="teal"
 					class="w-full"
 					:disabled="existingPlan?.id === plansByRam.large.id"
 					@click="selectPlan(plansByRam.large!)"
@@ -354,10 +346,10 @@ function selectCustom() {
 	<!-- Custom plan banner -->
 	<div
 		v-if="customStartingPrice"
-		class="mt-4 flex items-center justify-between gap-4 rounded-2xl bg-surface-2 border-2 border-solid border-transparent p-5"
+		class="mt-4 flex items-center justify-between gap-4 rounded-xl bg-surface-2 p-4"
 	>
 		<div class="flex flex-col gap-1">
-			<div class="text-2xl font-semibold text-contrast">
+			<div class="font-display text-2xl font-semibold text-contrast">
 				{{ formatMessage(messages.customHeading) }}
 			</div>
 			<div class="text-sm text-secondary">

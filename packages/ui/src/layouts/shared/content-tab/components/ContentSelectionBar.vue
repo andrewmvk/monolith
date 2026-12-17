@@ -200,7 +200,7 @@ const bulkProgressMessage = computed(() => {
 					v-for="(item, index) in visibleItems"
 					:key="resolveItemId(item)"
 					v-tooltip="item.project?.title ?? item.file_name"
-					class="absolute top-0 flex h-8 w-8 items-center justify-center overflow-hidden rounded-lg border-[1.5px] border-solid border-surface-3 bg-surface-4"
+					class="absolute top-0 flex h-8 w-8 items-center justify-center overflow-hidden rounded border-[1.5px] border-solid border-surface-3 bg-surface-4"
 					:style="{ left: `${index * iconStackOffset}px`, zIndex: visibleItems.length - index }"
 				>
 					<Avatar
@@ -214,7 +214,7 @@ const bulkProgressMessage = computed(() => {
 				</div>
 				<div
 					v-if="overflowCount > 0"
-					class="absolute top-0 flex h-8 w-8 items-center justify-center rounded-lg border-[1.5px] border-solid border-surface-3 bg-surface-4 text-xs font-bold text-contrast"
+					class="absolute top-0 flex h-8 w-8 items-center justify-center rounded border-[1.5px] border-solid border-surface-3 bg-surface-4 text-xs font-semibold text-contrast"
 					:style="{ left: `${visibleItems.length * iconStackOffset}px`, zIndex: 0 }"
 				>
 					+{{ overflowCount }}
@@ -296,7 +296,6 @@ const bulkProgressMessage = computed(() => {
 				:aria-valuenow="bulkWaiting ? undefined : bulkProgress"
 				:aria-valuemin="0"
 				:aria-valuemax="bulkTotal"
-				style="box-shadow: 0px -2px 4px 0px color-mix(in srgb, var(--color-brand) 10%, transparent)"
 			/>
 		</div>
 	</FloatingActionBar>

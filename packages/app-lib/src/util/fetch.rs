@@ -26,8 +26,6 @@ use tokio::sync::Semaphore;
 use tokio::{fs::File, io::AsyncReadExt, io::AsyncWriteExt};
 use tracing::{debug, info, warn};
 
-pub const DOWNLOAD_META_HEADER: &str = "modrinth-download-meta";
-
 #[derive(Debug, derive_more::Display, Clone, Copy, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[display(rename_all = "snake_case")]
@@ -44,12 +42,6 @@ pub struct DownloadMeta {
     pub game_version: String,
     pub loader: String,
     pub dependent_on: Option<String>,
-}
-
-impl DownloadMeta {
-    pub fn to_header_value(&self) -> String {
-        serde_json::to_string(self).unwrap_or_default()
-    }
 }
 
 #[derive(Debug)]
@@ -921,7 +913,7 @@ async fn fetch_advanced_with_target(
     json_body: Option<serde_json::Value>,
     bytes_body: Option<Bytes>,
     header: Option<(&str, &str)>,
-    download_meta: Option<&DownloadMeta>,
+    _download_meta: Option<&DownloadMeta>,
     loading_bar: Option<(&LoadingBarId, f64)>,
     uri_path: Option<&'static str>,
     semaphore: &FetchSemaphore,
@@ -950,9 +942,6 @@ async fn fetch_advanced_with_target(
     } else {
         None
     };
-
-    let download_meta_header = download_meta
-        .map(|m| (DOWNLOAD_META_HEADER.to_string(), m.to_header_value()));
 
     for attempt in 1..=(FETCH_ATTEMPTS + 1) {
         if let Some(fence_key) = fence_key
@@ -1019,11 +1008,6 @@ async fn fetch_advanced_with_target(
 
         if let Some(ref creds) = creds {
             req = req.header("Authorization", &creds.session);
-        }
-
-        if let Some((name, value)) = &download_meta_header {
-            tracing::debug!("Sending download analytics: {value}");
-            req = req.header(name.as_str(), value.as_str());
         }
 
         let result = crate::install::control::download_step(async {

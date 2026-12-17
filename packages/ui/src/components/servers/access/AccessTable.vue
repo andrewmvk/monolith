@@ -33,7 +33,7 @@
 		<template #cell-joined="{ row: member }">
 			<span
 				v-if="member.pending"
-				class="inline-flex h-7 items-center rounded-full border border-surface-4 border-solid bg-surface-4 px-2.5 py-1 text-sm font-semibold text-secondary"
+				class="inline-flex h-7 items-center rounded-md bg-surface-control px-2.5 py-1 text-sm font-semibold text-secondary"
 			>
 				{{ formatMessage(messages.pendingLabel) }}
 			</span>
@@ -46,7 +46,7 @@
 		<template #cell-role="{ row: member }">
 			<span
 				v-if="member.isOwner"
-				class="inline-flex h-7 items-center rounded-full border border-solid px-2.5 py-1 text-sm font-semibold leading-none"
+				class="inline-flex h-7 items-center rounded-md px-2.5 py-1 text-sm font-semibold leading-none"
 				:class="roleClasses(member.role)"
 			>
 				{{ formatRole(member.role) }}
@@ -57,8 +57,8 @@
 					:options="roleComboboxOptions"
 					:display-value="formatRole(member.role)"
 					:disabled="!canManageUsers"
-					:trigger-class="`${roleTriggerClass(member.role)} !inline-flex !w-auto !h-7 !min-h-0 !rounded-full !border !border-solid !px-2.5 !py-1 gap-1 !text-sm !font-semibold !leading-5`"
-					dropdown-class="!rounded-[24px] !bg-surface-3"
+					:trigger-class="`${roleTriggerClass(member.role)} !inline-flex !w-auto !h-7 !min-h-0 !rounded-md !px-2.5 !py-1 gap-1 !text-sm !font-semibold !leading-5`"
+					dropdown-class="!rounded-xl !bg-surface-3"
 					dropdown-min-width="18rem"
 					force-direction="down"
 					@update:model-value="(role) => handleUpdateRole(member, role)"
@@ -100,10 +100,7 @@
 		</template>
 	</Table>
 
-	<div
-		v-if="members.length > 0"
-		class="overflow-hidden rounded-2xl border border-solid border-surface-4 sm:hidden"
-	>
+	<div v-if="members.length > 0" class="overflow-hidden rounded-xl bg-surface-2 sm:hidden">
 		<div
 			class="grid min-h-14 grid-cols-[minmax(0,1.35fr)_minmax(6rem,0.8fr)_7.75rem_4rem] bg-surface-3"
 		>
@@ -174,7 +171,7 @@
 			<div class="min-w-0 py-3 pr-2 text-secondary">
 				<span
 					v-if="member.pending"
-					class="inline-flex h-7 max-w-full items-center rounded-full border border-surface-4 border-solid bg-surface-4 px-2.5 py-1 text-sm font-semibold text-secondary"
+					class="inline-flex h-7 max-w-full items-center rounded-md bg-surface-control px-2.5 py-1 text-sm font-semibold text-secondary"
 				>
 					{{ formatMessage(messages.pendingLabel) }}
 				</span>
@@ -190,7 +187,7 @@
 			<div class="min-w-0 py-3 pr-2">
 				<span
 					v-if="member.isOwner"
-					class="inline-flex h-7 max-w-full items-center truncate rounded-full border border-solid px-2.5 py-1 text-sm font-semibold leading-none"
+					class="inline-flex h-7 max-w-full items-center truncate rounded-md px-2.5 py-1 text-sm font-semibold leading-none"
 					:class="roleClasses(member.role)"
 				>
 					{{ formatRole(member.role) }}
@@ -203,9 +200,9 @@
 						:disabled="!canManageUsers"
 						:trigger-class="
 							roleTriggerClass(member.role) +
-							` !inline-flex !w-auto !max-w-full !h-7 !min-h-0 !rounded-full !border !border-solid !px-2.5 !py-1 gap-1 !text-sm !font-semibold !leading-5`
+							` !inline-flex !w-auto !max-w-full !h-7 !min-h-0 !rounded-md !px-2.5 !py-1 gap-1 !text-sm !font-semibold !leading-5`
 						"
-						dropdown-class="!rounded-[24px] !bg-surface-3"
+						dropdown-class="!rounded-xl !bg-surface-3"
 						dropdown-min-width="18rem"
 						force-direction="down"
 						@update:model-value="(role) => handleUpdateRole(member, role)"
@@ -250,7 +247,7 @@
 		</div>
 	</div>
 
-	<div v-else class="overflow-hidden rounded-2xl border border-solid border-surface-4">
+	<div v-else class="overflow-hidden rounded-xl bg-surface-2">
 		<div
 			class="grid min-h-14 grid-cols-[3.75rem_minmax(0,1fr)_7.25rem_2.75rem] bg-surface-3 sm:h-14 sm:grid-cols-[32%_28%_28%_12%]"
 		>
@@ -512,11 +509,11 @@ function sortIcon(column: AccessTableSortableColumn): Component | null {
 function roleClasses(role: ServerAccessRole): string {
 	switch (role) {
 		case 'owner':
-			return 'border-orange !bg-highlight-orange !text-orange'
+			return '!bg-highlight-orange !text-orange'
 		case 'editor':
-			return 'border-green !bg-highlight-green !text-green'
+			return '!bg-highlight-green !text-green'
 		case 'viewer':
-			return 'border-blue !bg-highlight-blue !text-blue'
+			return '!bg-highlight-blue !text-blue'
 	}
 }
 

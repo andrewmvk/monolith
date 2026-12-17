@@ -1,7 +1,10 @@
 <template>
 	<button
 		v-if="action"
-		:class="[baseClass, 'transition-transform active:scale-[0.95] cursor-pointer hover:underline']"
+		:class="[
+			baseClass,
+			'transition-[transform,filter] active:scale-[0.95] cursor-pointer hover:brightness-[var(--hover-brightness)]',
+		]"
 		@click="action"
 	>
 		<slot />
@@ -16,5 +19,16 @@ defineProps<{
 }>()
 
 const baseClass =
-	'bg-[--_bg-color,var(--color-button-bg)] text-nowrap border-[--_bg-color,var(--surface-5)] border-[1px] border-solid px-2 py-1 leading-none rounded-full font-normal text-sm inline-flex items-center gap-1 text-[--_color,var(--color-secondary)] [&>svg]:shrink-0 [&>svg]:h-4 [&>svg]:w-4'
+	'tag-item text-nowrap h-6 px-2 rounded-md font-medium text-xs inline-flex items-center gap-1 [&>svg]:shrink-0 [&>svg]:h-4 [&>svg]:w-4'
 </script>
+
+<style scoped>
+.tag-item {
+	background-color: var(--_bg-color, var(--surface-control));
+	background-image: linear-gradient(
+		color-mix(in oklab, var(--_color) 14%, transparent),
+		color-mix(in oklab, var(--_color) 14%, transparent)
+	);
+	color: var(--_color, var(--color-secondary));
+}
+</style>

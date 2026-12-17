@@ -1,20 +1,16 @@
 <template>
 	<div class="flex flex-col gap-4">
 		<div class="flex flex-col gap-2 md:flex-row">
-			<Input
+			<SearchInput
 				v-model="memberSearch"
-				:icon="SearchIcon"
 				:placeholder="formatMessage(messages.searchUsersPlaceholder, { count: members.length })"
 				wrapper-class="min-w-0 flex-1"
-				size="medium"
-				clearable
 			/>
 			<div class="flex shrink-0 items-center gap-2 flex-wrap md:flex-nowrap">
 				<Combobox
 					v-model="roleFilter"
 					:options="roleFilterOptions"
 					:display-value="selectedRoleFilterLabel"
-					trigger-size="lg"
 					trigger-class="min-w-[225px]"
 				>
 					<template #prefix>
@@ -25,7 +21,6 @@
 					v-tooltip="manageUsersActionTooltip"
 					type="colored"
 					color="brand"
-					size="lg"
 					class="w-full md:w-fit"
 					:disabled="!canManageUsers"
 					@click="grantAccessModal?.show($event)"
@@ -49,7 +44,7 @@
 		/>
 
 		<div class="flex flex-col gap-4">
-			<span class="m-0 text-2xl font-semibold text-contrast">
+			<span class="m-0 font-display text-2xl font-semibold text-contrast">
 				{{ formatMessage(messages.activityLogTitle) }}
 			</span>
 			<AuditLogTable
@@ -111,14 +106,14 @@
 
 <script setup lang="ts">
 import type { Archon, Labrinth } from '@modrinth/api-client'
-import { FilterIcon, SearchIcon, UserPlusIcon } from '@modrinth/assets'
+import { FilterIcon, UserPlusIcon } from '@modrinth/assets'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, ref, watch } from 'vue'
 
 import { Button } from '#ui/components/base/buttons'
 import Combobox, { type ComboboxOption } from '#ui/components/base/Combobox.vue'
 import DropdownFilterBar from '#ui/components/base/DropdownFilterBar.vue'
-import Input from '#ui/components/base/inputs/Input.vue'
+import SearchInput from '#ui/components/base/inputs/SearchInput.vue'
 import {
 	AccessTable,
 	apiPermissionsToAccessRole,

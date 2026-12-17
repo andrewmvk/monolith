@@ -1,11 +1,6 @@
 <template>
-	<section
-		:aria-label="label"
-		class="overflow-hidden rounded-2xl border border-solid border-surface-5 bg-surface-2"
-	>
-		<header
-			class="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 border-0 border-b border-solid border-surface-5 bg-surface-3 px-4 py-2"
-		>
+	<section :aria-label="label" class="overflow-hidden rounded-xl">
+		<header class="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 bg-surface-3 px-4 py-2">
 			<component
 				:is="groupIcons[group.id]"
 				class="size-4 shrink-0 text-secondary"
@@ -37,14 +32,14 @@
 				/>
 			</div>
 		</header>
-		<ul role="list" class="m-0 flex list-none flex-col p-0">
+		<ul role="list" class="m-0 flex list-none flex-col divide-y divide-surface-3 bg-surface-1 p-0">
 			<li
 				v-for="row in group.rows"
 				:key="row.id"
 				:aria-label="
 					formatMessage(messages.rowLabel, { change: changeLabel(row), name: rowName(row) })
 				"
-				class="isolate flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 border-0 border-t border-solid border-surface-4 px-4 py-2 first:border-t-0"
+				class="isolate flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2"
 				:style="row.external ? externalStyle : undefined"
 			>
 				<component
@@ -97,7 +92,7 @@
 				<span
 					v-if="row.version"
 					v-tooltip="row.version"
-					class="min-w-0 max-w-[45%] shrink truncate text-right text-xs tabular-nums text-primary"
+					class="min-w-0 max-w-[45%] shrink truncate text-right font-mono text-xs tabular-nums text-primary"
 				>
 					{{ row.version }}
 				</span>

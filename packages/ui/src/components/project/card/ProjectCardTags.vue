@@ -55,10 +55,11 @@ const overflowTags = computed(() => [
 		:key="'visible-tag-' + tag"
 		hide-non-loader-icon
 		:tag="tag"
+		class="project-card-tag"
 	/>
 	<TagsOverflow
 		v-if="overflowTags"
 		:tags="overflowTags"
-		class="smart-clickable:allow-pointer-events"
+		class="project-card-tag smart-clickable:allow-pointer-events"
 	/>
 </template>

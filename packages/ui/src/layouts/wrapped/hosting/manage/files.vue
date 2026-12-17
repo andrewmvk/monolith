@@ -22,6 +22,7 @@ import {
 } from '#ui/providers'
 import { commonMessages } from '#ui/utils/common-messages'
 
+import FilePageSkeleton from '../../../shared/files-tab/FilePage.Skeleton.vue'
 import FilePageLayout from '../../../shared/files-tab/layout.vue'
 import { provideFileManager } from '../../../shared/files-tab/providers/file-manager'
 import type { EditingFile, FileItem } from '../../../shared/files-tab/types'
@@ -623,6 +624,9 @@ provideFileManager({
 
 <template>
 	<ReadyTransition :pending="filesReadyPending">
+		<template #skeleton>
+			<FilePageSkeleton />
+		</template>
 		<FilePageLayout
 			:show-debug-info="props.showDebugInfo"
 			:show-refresh-button="props.showRefreshButton"

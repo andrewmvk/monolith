@@ -606,12 +606,12 @@ const messages = defineMessages({
 
 		<template v-else>
 			<!-- Installation Info (linked state) -->
-			<div v-if="ctx.isLinked.value" class="flex flex-col gap-2.5">
-				<span class="text-lg font-semibold text-contrast">
+			<div v-if="ctx.isLinked.value" class="flex flex-col gap-3">
+				<span class="font-display text-lg font-semibold text-contrast">
 					{{ formatMessage(commonMessages.installationInfoTitle) }}
 				</span>
 				<div
-					class="flex flex-col gap-2.5 rounded-[20px] border border-solid border-surface-5 p-4"
+					class="flex flex-col gap-3 rounded-xl p-4"
 					:class="ctx.isApp ? 'bg-surface-3' : 'bg-surface-2'"
 				>
 					<div
@@ -621,10 +621,7 @@ const messages = defineMessages({
 					>
 						<span class="text-primary">{{ row.label }}</span>
 						<span v-if="row.value" class="font-semibold text-contrast">{{ row.value }}</span>
-						<span
-							v-else
-							class="inline-block h-3 w-16 animate-pulse rounded bg-button-border"
-						></span>
+						<span v-else class="inline-block h-3 w-16 animate-pulse rounded bg-surface-5"></span>
 					</div>
 				</div>
 			</div>
@@ -632,13 +629,13 @@ const messages = defineMessages({
 			<!-- LINKED -->
 			<template v-if="ctx.isLinked.value">
 				<!-- Installed Modpack -->
-				<div v-if="ctx.modpack.value" class="flex flex-col gap-2.5">
-					<span class="text-lg font-semibold text-contrast">
+				<div v-if="ctx.modpack.value" class="flex flex-col gap-3">
+					<span class="font-display text-lg font-semibold text-contrast">
 						{{ formatMessage(commonMessages.installedModpackTitle) }}
 					</span>
 					<div
 						v-if="ctx.modpack.value"
-						class="flex items-center gap-2.5 rounded-[20px] border border-solid border-surface-5 p-3"
+						class="flex items-center gap-3 rounded-xl p-3"
 						:class="ctx.isApp ? 'bg-surface-3' : 'bg-surface-2'"
 					>
 						<AutoLink
@@ -653,6 +650,7 @@ const messages = defineMessages({
 								size="3.5rem"
 								no-shadow
 								raised
+								class="!rounded-lg"
 							/>
 						</AutoLink>
 						<div class="flex min-w-0 flex-col gap-1">
@@ -743,8 +741,8 @@ const messages = defineMessages({
 				</div>
 
 				<!-- Unlink -->
-				<div v-if="!isManagedModpack" class="flex flex-col gap-2.5">
-					<span class="text-lg font-semibold text-contrast">
+				<div v-if="!isManagedModpack" class="flex flex-col gap-3">
+					<span class="font-display text-lg font-semibold text-contrast">
 						{{
 							formatMessage(messages.linkedInstanceTitle, {
 								projectType: formatMessage(
@@ -782,8 +780,8 @@ const messages = defineMessages({
 				</div>
 
 				<!-- Reinstall -->
-				<div v-if="showModpackVersionActions || isLocalFile" class="flex flex-col gap-2.5">
-					<span class="text-lg font-semibold text-contrast">
+				<div v-if="showModpackVersionActions || isLocalFile" class="flex flex-col gap-3">
+					<span class="font-display text-lg font-semibold text-contrast">
 						{{ formatMessage(messages.reinstallModpackTitle) }}
 					</span>
 					<div>
@@ -815,8 +813,8 @@ const messages = defineMessages({
 				</div>
 
 				<!-- Repair (hidden for local file modpacks — reinstall covers this) -->
-				<div v-if="!isLocalFile" class="flex flex-col gap-2.5">
-					<span class="text-lg font-semibold text-contrast">
+				<div v-if="!isLocalFile" class="flex flex-col gap-3">
+					<span class="font-display text-lg font-semibold text-contrast">
 						{{
 							formatMessage(
 								ctx.isServer ? messages.repairServerTitle : messages.repairInstanceTitle,
@@ -853,12 +851,12 @@ const messages = defineMessages({
 			<!-- NOT LINKED -->
 			<template v-else>
 				<!-- Edit form -->
-				<div v-if="form.isEditing.value" class="flex flex-col gap-2.5">
-					<span class="text-lg font-semibold text-contrast">
+				<div v-if="form.isEditing.value" class="flex flex-col gap-3">
+					<span class="font-display text-lg font-semibold text-contrast">
 						{{ formatMessage(messages.editInstallationTitle) }}
 					</span>
-					<div class="flex flex-col gap-3 rounded-[20px] border border-solid border-surface-5 p-4">
-						<div class="flex flex-col gap-2.5">
+					<div class="flex flex-col gap-3 rounded-xl bg-surface-2 p-4">
+						<div class="flex flex-col gap-3">
 							<span class="font-semibold text-contrast">
 								{{ formatMessage(commonMessages.platformLabel) }}
 							</span>
@@ -873,7 +871,7 @@ const messages = defineMessages({
 							/>
 						</div>
 
-						<div class="flex flex-col gap-2.5">
+						<div class="flex flex-col gap-3">
 							<span class="font-semibold text-contrast">
 								{{ formatMessage(commonMessages.gameVersionLabel) }}
 							</span>
@@ -915,7 +913,7 @@ const messages = defineMessages({
 
 						<div
 							v-if="form.hasLoaderVersion.value && !ctx.hideLoaderVersion"
-							class="flex flex-col gap-2.5"
+							class="flex flex-col gap-3"
 						>
 							<span class="font-semibold text-contrast">
 								{{
@@ -1014,12 +1012,12 @@ const messages = defineMessages({
 				</div>
 
 				<!-- Non-editing: installation info + warning + edit button -->
-				<div v-if="!form.isEditing.value" class="flex flex-col gap-2.5">
-					<span class="text-lg font-semibold text-contrast">
+				<div v-if="!form.isEditing.value" class="flex flex-col gap-3">
+					<span class="font-display text-lg font-semibold text-contrast">
 						{{ formatMessage(commonMessages.installationInfoTitle) }}
 					</span>
 					<div
-						class="flex flex-col gap-2.5 rounded-[20px] border border-solid border-surface-5 p-4"
+						class="flex flex-col gap-3 rounded-xl p-4"
 						:class="ctx.isApp ? 'bg-surface-3' : 'bg-surface-2'"
 					>
 						<div
@@ -1053,8 +1051,8 @@ const messages = defineMessages({
 				</div>
 
 				<!-- Repair section -->
-				<div v-if="ctx.currentPlatform.value !== 'vanilla'" class="flex flex-col gap-2.5">
-					<span class="text-lg font-semibold text-contrast">
+				<div v-if="ctx.currentPlatform.value !== 'vanilla'" class="flex flex-col gap-3">
+					<span class="font-display text-lg font-semibold text-contrast">
 						{{
 							formatMessage(
 								ctx.isServer ? messages.repairServerTitle : messages.repairInstanceTitle,

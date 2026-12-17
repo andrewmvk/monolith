@@ -16,7 +16,7 @@
 			<Button
 				v-tooltip="retryDisabled ? retryDisabledTooltip : undefined"
 				type="outlined"
-				class="!border !text-red [&>svg]:!text-red !shadow-[inset_0_0_0_1px_var(--color-red)]"
+				color="red"
 				native-type="button"
 				:disabled="retryDisabled"
 				@click="emit('retry')"

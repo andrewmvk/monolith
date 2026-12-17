@@ -1,10 +1,7 @@
 <template>
 	<div>
 		<div class="flex items-center gap-4">
-			<div
-				class="h-4 w-4 rounded-full border-2 border-solid border-button-border"
-				:class="recent || first ? 'bg-brand' : 'bg-button-bg'"
-			/>
+			<div class="h-4 w-4 rounded-full" :class="recent || first ? 'bg-brand' : 'bg-surface-5'" />
 			<div class="flex flex-wrap items-center gap-2">
 				<AutoLink
 					:to="
@@ -12,12 +9,12 @@
 					"
 					:class="{ 'hover:underline': hasLink }"
 				>
-					<h2 class="flex items-center gap-2 m-0 text-xl font-extrabold text-contrast">
+					<h2 class="flex items-center gap-2 m-0 text-xl font-display font-semibold text-contrast">
 						<template v-if="showType">
 							{{ formatMessage(messages[entry.product]) }}
 							<div class="w-2 h-2 rounded-full bg-secondary" />
 						</template>
-						<span :class="{ 'text-primary font-bold': showType }">
+						<span :class="{ 'text-primary font-semibold': showType }">
 							{{ versionName }}
 						</span>
 					</h2>
@@ -35,7 +32,7 @@
 				</div>
 			</div>
 		</div>
-		<div class="ml-8 mt-3 rounded-2xl bg-bg-raised px-4 py-3">
+		<div class="ml-8 mt-3 rounded-xl bg-surface-2 p-4">
 			<div class="changelog-body" v-html="renderHighlightedString(entry.body)" />
 		</div>
 	</div>
@@ -143,7 +140,8 @@ const messages = defineMessages({
 	}
 
 	code {
-		background-color: var(--color-bg);
+		background-color: var(--surface-3);
+		font-family: var(--mono-font);
 		font-size: var(--font-size-sm);
 		padding: 0.125rem 0.25rem;
 		border-radius: 4px;

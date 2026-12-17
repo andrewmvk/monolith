@@ -52,7 +52,7 @@
 		</div>
 
 		<div v-else class="flex w-full flex-col gap-6 p-6">
-			<div class="flex flex-col gap-2.5 px-3">
+			<div class="flex flex-col gap-3 px-3">
 				<div class="flex flex-col gap-2">
 					<h2 class="m-0 text-xl font-semibold leading-7 text-contrast">
 						{{ formatMessage(messages.continueInBrowserHeading) }}

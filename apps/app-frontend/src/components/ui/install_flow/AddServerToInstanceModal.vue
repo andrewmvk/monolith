@@ -1,19 +1,18 @@
 <script setup>
-import { CheckIcon, PlusIcon, SearchIcon } from '@modrinth/assets'
+import { CheckIcon, PlusIcon } from '@modrinth/assets'
 import {
 	Admonition,
 	Avatar,
 	Button,
 	defineMessages,
 	injectNotificationManager,
-	Input,
+	SearchInput,
 	useVIntl,
 } from '@modrinth/ui'
 import { useQueryClient } from '@tanstack/vue-query'
 import { computed, ref } from 'vue'
 
 import ModalWrapper from '@/components/ui/modal/ModalWrapper.vue'
-import { trackEvent } from '@/helpers/analytics'
 import { getInstanceIconUrl, list } from '@/helpers/instance'
 import { add_server_to_instance, get_instance_worlds } from '@/helpers/worlds.ts'
 import { instanceKeys } from '@/pages/instance/query-options'
@@ -75,8 +74,6 @@ defineExpose({
 
 		instances.value = instanceValues
 		modal.value.show()
-
-		trackEvent('AddServerToInstanceStart', { source: 'AddServerToInstanceModal' })
 	},
 })
 
@@ -86,12 +83,6 @@ async function addServer(instance) {
 		await add_server_to_instance(instance.id, serverName.value, serverAddress.value, 'prompt')
 		instance.added = true
 		await queryClient.invalidateQueries({ queryKey: instanceKeys.worlds(instance.id) })
-
-		trackEvent('AddServerToInstance', {
-			server_name: serverName.value,
-			instance_name: instance.name,
-			source: 'AddServerToInstanceModal',
-		})
 	} catch (err) {
 		handleError(err)
 	}
@@ -103,18 +94,15 @@ async function addServer(instance) {
 	<ModalWrapper ref="modal" :header="formatMessage(messages.title)">
 		<div class="flex flex-col gap-4 min-w-[350px]">
 			<Admonition type="warning" :body="formatMessage(messages.compatibilityWarning)" />
-			<Input
+			<SearchInput
 				v-model="searchFilter"
-				:icon="SearchIcon"
-				type="search"
 				:placeholder="formatMessage(messages.searchPlaceholder)"
-				autocomplete="off"
 			/>
-			<div class="max-h-[21rem] overflow-y-auto">
+			<div class="flex max-h-[21rem] flex-col gap-1 overflow-y-auto">
 				<div
 					v-for="instance in shownInstances"
 					:key="instance.id"
-					class="flex w-full items-center justify-between gap-2 bg-bg-raised text-icon shadow-none"
+					class="flex w-full items-center justify-between gap-2 rounded-lg text-icon hover:bg-surface-3"
 				>
 					<router-link
 						class="btn btn-transparent p-2 text-left"
@@ -123,7 +111,7 @@ async function addServer(instance) {
 					>
 						<Avatar
 							:src="getInstanceIconUrl(instance.icon_path)"
-							class="mr-2 [--size:2rem]"
+							class="mr-2 !rounded [--size:2rem]"
 							pad-transparent-corners
 						/>
 						{{ instance.name }}

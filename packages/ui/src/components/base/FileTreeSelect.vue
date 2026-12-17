@@ -1,9 +1,6 @@
 <template>
 	<div class="flex w-full min-w-0 flex-col gap-2">
-		<div
-			class="flex w-full min-w-0 flex-col overflow-clip"
-			:class="{ 'rounded-[20px] border border-solid border-surface-4 shadow-sm': !flush }"
-		>
+		<div class="flex w-full min-w-0 flex-col overflow-clip" :class="{ 'rounded-xl': !flush }">
 			<div
 				class="flex w-full min-w-0 select-none flex-row items-center justify-between bg-surface-3 p-3 font-medium"
 			>
@@ -79,7 +76,7 @@
 				v-if="!isHomePath"
 				role="button"
 				tabindex="0"
-				class="group flex w-full min-w-0 cursor-pointer select-none items-center gap-2.5 border-0 border-t border-solid border-surface-4 bg-surface-2 p-3 text-left hover:bg-surface-2.5 focus:!outline-none"
+				class="group flex w-full min-w-0 cursor-pointer select-none items-center gap-2.5 bg-surface-2 p-3 text-left hover:bg-surface-2.5 focus:!outline-none"
 				@click="navigateTo(parentPath)"
 				@keydown="(event) => event.key === 'Enter' && navigateTo(parentPath)"
 			>
@@ -111,7 +108,7 @@
 				v-tooltip="entry.disabled ? entry.disabledTooltip : undefined"
 				role="button"
 				tabindex="0"
-				class="group flex w-full min-w-0 select-none items-center gap-2.5 border-0 border-t border-solid border-surface-4 p-3 text-left first:border-t-0 focus:!outline-none"
+				class="group flex w-full min-w-0 select-none items-center gap-2.5 p-3 text-left focus:!outline-none"
 				:class="[
 					getRowBackgroundClass(i + (isHomePath ? 0 : 1)),
 					entry.disabled && entry.type === 'file'
@@ -167,7 +164,7 @@
 			<div
 				v-for="row in fillerRowCount"
 				:key="`filler:${row}`"
-				class="flex w-full min-w-0 select-none items-center gap-2.5 border-0 border-t border-solid border-surface-4 p-3 text-left"
+				class="flex w-full min-w-0 select-none items-center gap-2.5 p-3 text-left"
 				:class="getRowBackgroundClass(visibleRowCount + row - 1)"
 				aria-hidden="true"
 			>

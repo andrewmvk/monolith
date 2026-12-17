@@ -75,7 +75,7 @@ label {
 	flex-direction: unset;
 	max-height: unset;
 	&:focus-within {
-		outline: 0.25rem solid var(--color-focus-ring);
+		outline: 2px solid var(--color-brand-shadow);
 	}
 
 	svg {
@@ -94,9 +94,9 @@ label {
 		justify-content: center;
 		align-items: center;
 		grid-gap: 0.5rem;
-		background-color: var(--color-button-bg);
-		border-radius: var(--radius-sm);
-		border: dashed 2px var(--color-secondary);
+		background-color: var(--surface-3);
+		border-radius: var(--radius-md);
+		border: dashed 2px var(--surface-5);
 		cursor: pointer;
 		color: var(--color-contrast);
 	}

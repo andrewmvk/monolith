@@ -105,7 +105,7 @@ withDefaults(
 .environment {
 	display: flex;
 	color: var(--color-text) !important;
-	font-weight: bold;
+	font-weight: 500;
 	font-size: 1rem;
 	align-items: center;
 	svg {

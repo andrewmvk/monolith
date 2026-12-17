@@ -1,7 +1,7 @@
 <template>
 	<div class="mx-auto flex w-fit max-w-[500px] shrink-0 flex-col items-start gap-4">
 		<div class="flex flex-col gap-2 w-full">
-			<h2 class="m-0 text-2xl font-semibold text-contrast">
+			<h2 class="m-0 font-display text-2xl font-semibold text-contrast">
 				{{ formatMessage(messages.welcomeTitle) }}
 			</h2>
 			<p class="m-0 text-base text-secondary">
@@ -14,13 +14,11 @@
 				{{ formatMessage(messages.setupStepsHeading) }}
 			</span>
 
-			<div class="rounded-[20px] border border-solid border-surface-5 bg-surface-3 p-5">
+			<div class="rounded-xl bg-surface-2 p-4">
 				<div class="flex flex-col">
 					<div v-for="(step, i) in steps" :key="i" class="flex gap-3">
 						<div class="flex w-10 shrink-0 flex-col items-center">
-							<div
-								class="flex size-10 items-center justify-center rounded-full border border-solid border-surface-5 bg-surface-4"
-							>
+							<div class="flex size-10 items-center justify-center rounded-lg bg-surface-3">
 								<component :is="step.icon" class="size-6" />
 							</div>
 							<div
@@ -122,7 +120,7 @@ const messages = defineMessages({
 	inviteFriendsDescription: {
 		id: 'servers.setup.onboarding.step.invite-friends.description',
 		defaultMessage:
-			'Invite friends to your server with a link and let them join in one click from the Modrinth App.',
+			'Invite friends to your server with a link and let them join in one click from monolith.',
 	},
 })
 

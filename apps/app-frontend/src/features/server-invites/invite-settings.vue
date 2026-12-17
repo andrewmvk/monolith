@@ -78,7 +78,6 @@ async function setAutomatic(value: boolean) {
 		<div>
 			<Button
 				type="outlined"
-				class="!border"
 				:disabled="!link?.service_id || checking"
 				@click="serverInvites.checkForUpdate(instance.id)"
 			>
@@ -89,10 +88,12 @@ async function setAutomatic(value: boolean) {
 		</div>
 		<div class="flex items-center justify-between gap-6">
 			<div class="flex flex-col gap-1">
-				<h2 class="m-0 text-lg font-semibold text-contrast">
+				<h2 class="m-0 text-base font-medium text-contrast">
 					{{ formatMessage(messages.automatic) }}
 				</h2>
-				<span class="text-secondary">{{ formatMessage(messages.automaticDescription) }}</span>
+				<span class="text-sm text-secondary">{{
+					formatMessage(messages.automaticDescription)
+				}}</span>
 			</div>
 			<Toggle
 				id="invite-auto-update"
@@ -102,11 +103,11 @@ async function setAutomatic(value: boolean) {
 			/>
 		</div>
 		<div v-if="link && link.config_pending.length > 0" class="flex flex-col gap-2">
-			<h2 class="m-0 text-lg font-semibold text-contrast">
+			<h2 class="m-0 text-base font-medium text-contrast">
 				{{ formatMessage(messages.pendingTitle) }}
 			</h2>
-			<span class="text-secondary">{{ formatMessage(messages.pendingDescription) }}</span>
-			<ul class="m-0 max-h-40 list-none overflow-y-auto p-0 text-primary">
+			<span class="text-sm text-secondary">{{ formatMessage(messages.pendingDescription) }}</span>
+			<ul class="m-0 max-h-40 list-none overflow-y-auto p-0 font-mono text-sm text-primary">
 				<li v-for="path in link.config_pending" :key="path" class="break-all py-0.5">
 					{{ path }}
 				</li>

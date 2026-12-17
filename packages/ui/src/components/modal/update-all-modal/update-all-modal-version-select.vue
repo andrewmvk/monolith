@@ -51,7 +51,7 @@ function channelFor(versionId: string) {
 			:disabled="disabled"
 			:animate-dropdown="false"
 			trigger-size="sm"
-			trigger-class="!gap-1.5 !rounded-xl !px-3 !font-medium"
+			trigger-class="!gap-1.5 !rounded-lg !px-3 !font-medium"
 			:dropdown-min-width="240"
 			@update:model-value="emit('select', $event)"
 		>

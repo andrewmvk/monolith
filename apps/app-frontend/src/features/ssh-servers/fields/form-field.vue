@@ -1,9 +1,9 @@
 <template>
-	<div class="flex flex-col gap-2.5">
-		<label :for="id" class="m-0 text-lg font-semibold text-contrast">{{ label }}</label>
+	<div class="flex flex-col gap-2">
+		<label :for="id" class="m-0 text-base font-medium text-contrast">{{ label }}</label>
 		<slot :input="inputProps" />
 		<p v-if="error" :id="`${id}-error`" class="m-0 text-red">{{ error }}</p>
-		<p v-if="help" :id="`${id}-help`" class="m-0">{{ help }}</p>
+		<p v-if="help" :id="`${id}-help`" class="m-0 text-sm text-secondary">{{ help }}</p>
 	</div>
 </template>
 

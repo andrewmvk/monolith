@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Labrinth } from '@modrinth/api-client'
-import { DownloadIcon, ExternalIcon, FileIcon, SearchIcon } from '@modrinth/assets'
+import { DownloadIcon, ExternalIcon, FileIcon } from '@modrinth/assets'
 import {
 	capitalizeString,
 	formatVersionsForDisplay,
@@ -25,7 +25,7 @@ import {
 
 import AutoLink from '../base/AutoLink.vue'
 import Avatar from '../base/Avatar.vue'
-import Input from '../base/inputs/Input.vue'
+import SearchInput from '../base/inputs/SearchInput.vue'
 import Table from '../base/Table.vue'
 import TagItem from '../base/TagItem.vue'
 import TagTagItem from '../base/TagTagItem.vue'
@@ -332,7 +332,7 @@ const authorLink = computed(() =>
 		<div class="flex flex-wrap gap-4 justify-between items-center">
 			<div class="flex flex-col gap-1.5">
 				<div class="flex flex-wrap gap-2 items-center">
-					<h2 class="m-0 leading-tight font-semibold">{{ versionNumber }}</h2>
+					<h2 class="m-0 font-mono leading-tight font-semibold">{{ versionNumber }}</h2>
 					<div>
 						<VersionChannelTag :channel="version.version_type" />
 					</div>
@@ -388,14 +388,14 @@ const authorLink = computed(() =>
 		</div>
 		<hr class="w-full border-none h-[1px] bg-surface-4 m-0" />
 		<section id="compatibility">
-			<h3 class="mt-0 mb-2 text-lg font-semibold">{{ formatMessage(messages.compatibility) }}</h3>
+			<h3 class="mt-0 mb-2 text-lg font-display font-semibold">
+				{{ formatMessage(messages.compatibility) }}
+			</h3>
 			<div
-				class="grid gap-3 md:gap-4 bg-surface-3 border border-solid border-surface-4 p-4 rounded-2xl md:p-0 md:border-0 md:bg-transparent"
+				class="grid gap-3 md:gap-4 bg-surface-2 p-4 rounded-xl md:p-0 md:bg-transparent"
 				:class="version.environment ? 'md:grid-cols-3' : 'md:grid-cols-2'"
 			>
-				<div
-					class="md:bg-surface-3 md:border md:border-solid md:border-surface-4 md:p-4 md:rounded-2xl"
-				>
+				<div class="md:bg-surface-2 md:p-4 md:rounded-xl">
 					{{ formatMessage(projectCompatibilityMessages.minecraftJava) }}
 					<div class="flex gap-1 flex-wrap mt-2">
 						<TagItem
@@ -405,9 +405,7 @@ const authorLink = computed(() =>
 						>
 					</div>
 				</div>
-				<div
-					class="md:bg-surface-3 md:border md:border-solid md:border-surface-4 md:p-4 md:rounded-2xl"
-				>
+				<div class="md:bg-surface-2 md:p-4 md:rounded-xl">
 					{{
 						formatMessage(projectCompatibilityMessages.platformsPlural, {
 							count: platforms?.length ?? 0,
@@ -415,7 +413,7 @@ const authorLink = computed(() =>
 					}}
 					<div class="flex gap-1 flex-wrap mt-2">
 						<template v-if="isModpack && noModpackLoader">
-							<TagItem class="border !border-solid border-surface-5 hover:no-underline">
+							<TagItem class="hover:no-underline">
 								{{ formatMessage(messages.noModpackLoader) }}
 							</TagItem>
 						</template>
@@ -428,10 +426,7 @@ const authorLink = computed(() =>
 						</template>
 					</div>
 				</div>
-				<div
-					v-if="version.environment"
-					class="md:bg-surface-3 md:border md:border-solid md:border-surface-4 md:p-4 md:rounded-2xl"
-				>
+				<div v-if="version.environment" class="md:bg-surface-2 md:p-4 md:rounded-xl">
 					{{ formatMessage(projectCompatibilityMessages.environments) }}
 					<div class="flex gap-1 flex-wrap mt-2">
 						<EnvironmentTags :environment="version.environment" />
@@ -440,7 +435,9 @@ const authorLink = computed(() =>
 			</div>
 		</section>
 		<section v-if="requiredContent.length > 0" id="dependencies">
-			<h3 class="mt-0 mb-2 text-lg font-semibold">{{ formatMessage(messages.required) }}</h3>
+			<h3 class="mt-0 mb-2 text-lg font-display font-semibold">
+				{{ formatMessage(messages.required) }}
+			</h3>
 			<div class="grid md:grid-cols-2 gap-4">
 				<VersionDependencyItem
 					v-for="depContext in requiredContent"
@@ -448,15 +445,17 @@ const authorLink = computed(() =>
 					:context="depContext"
 					:dependency-link="dependencyLinkCreator(depContext)"
 					target="_blank"
-					class="bg-surface-3 border border-solid border-surface-4 p-4 rounded-2xl"
+					class="bg-surface-2 p-4 rounded-xl"
 				>
 					<slot name="dependencyActions" :dependency="depContext" />
 				</VersionDependencyItem>
 			</div>
 		</section>
 		<section id="changes">
-			<h3 class="mt-0 mb-2 text-lg font-semibold">{{ formatMessage(messages.changes) }}</h3>
-			<div class="p-4 bg-surface-3 rounded-2xl border-solid border border-surface-4">
+			<h3 class="mt-0 mb-2 text-lg font-display font-semibold">
+				{{ formatMessage(messages.changes) }}
+			</h3>
+			<div class="p-4 bg-surface-2 rounded-xl">
 				<div
 					v-if="version.changelog"
 					class="markdown-body"
@@ -466,7 +465,9 @@ const authorLink = computed(() =>
 			</div>
 		</section>
 		<section v-if="optionalContent.length > 0" id="optional-dependencies">
-			<h3 class="mt-0 mb-2 text-lg font-semibold">{{ formatMessage(messages.optionalDeps) }}</h3>
+			<h3 class="mt-0 mb-2 text-lg font-display font-semibold">
+				{{ formatMessage(messages.optionalDeps) }}
+			</h3>
 			<div class="grid md:grid-cols-2 gap-4">
 				<VersionDependencyItem
 					v-for="depContext in optionalContent"
@@ -474,14 +475,14 @@ const authorLink = computed(() =>
 					:context="depContext"
 					:dependency-link="dependencyLinkCreator(depContext)"
 					target="_blank"
-					class="bg-surface-3 border border-solid border-surface-4 p-4 rounded-2xl"
+					class="bg-surface-2 p-4 rounded-xl"
 				>
 					<slot name="dependencyActions" :dependency="depContext" />
 				</VersionDependencyItem>
 			</div>
 		</section>
 		<section v-if="incompatibleContent.length > 0" id="known-incompatibilities">
-			<h3 class="mt-0 mb-2 text-lg font-semibold">
+			<h3 class="mt-0 mb-2 text-lg font-display font-semibold">
 				{{ formatMessage(messages.knownIncompatibilities) }}
 			</h3>
 			<div class="grid md:grid-cols-2 gap-4">
@@ -491,12 +492,12 @@ const authorLink = computed(() =>
 					:context="depContext"
 					:dependency-link="dependencyLinkCreator(depContext)"
 					target="_blank"
-					class="bg-surface-3 border border-solid border-surface-4 p-4 rounded-2xl"
+					class="bg-surface-2 p-4 rounded-xl"
 				/>
 			</div>
 		</section>
 		<section v-if="embeddedDependencies.length > 0" id="content">
-			<h3 class="mt-0 mb-2 text-lg font-semibold">
+			<h3 class="mt-0 mb-2 text-lg font-display font-semibold">
 				{{
 					formatMessage(
 						version.loaders.includes('mrpack') ? messages.content : messages.includedContent,
@@ -505,12 +506,10 @@ const authorLink = computed(() =>
 			</h3>
 			<Table :columns="contentTableColumns" :data="includedContent" row-key="id">
 				<template #header-actions>
-					<Input
+					<SearchInput
 						v-model="contentSearchQuery"
-						:icon="SearchIcon"
 						:placeholder="formatMessage(messages.searchContent)"
 						:disabled="includedContentLoading"
-						clearable
 						wrapper-class="w-full sm:w-64"
 					/>
 				</template>
@@ -529,7 +528,7 @@ const authorLink = computed(() =>
 				<template #cell-name="{ row }">
 					<div
 						v-if="isIncludedContentLoadingRow(row)"
-						class="h-4 max-w-[12rem] rounded-lg bg-surface-3 animate-pulse"
+						class="h-4 max-w-[12rem] rounded-md bg-surface-3 animate-pulse"
 					/>
 					<AutoLink
 						v-else
@@ -545,7 +544,7 @@ const authorLink = computed(() =>
 				<template #cell-version="{ row }">
 					<div
 						v-if="isIncludedContentLoadingRow(row)"
-						class="h-4 w-16 rounded-lg bg-surface-3 animate-pulse"
+						class="h-4 w-16 rounded-md bg-surface-3 animate-pulse"
 					/>
 					<AutoLink
 						v-else
@@ -555,18 +554,18 @@ const authorLink = computed(() =>
 						link-class="hover:underline hover:text-contrast"
 						target="_blank"
 					>
-						{{ row.version ?? '—' }}
+						<span class="font-mono tabular-nums">{{ row.version ?? '—' }}</span>
 					</AutoLink>
 				</template>
 			</Table>
 		</section>
 		<section v-if="supplementaryResources?.length > 0" id="supplementary-resources">
-			<h3 class="mt-0 mb-2 text-lg font-semibold">
+			<h3 class="mt-0 mb-2 text-lg font-display font-semibold">
 				{{ formatMessage(messages.supplementaryResources) }}
 			</h3>
 			<Table :columns="supplementaryResourcesTableColumns" :data="supplementaryResources">
 				<template #cell-file="{ row }">
-					{{ row.file.filename }}
+					<span class="font-mono">{{ row.file.filename }}</span>
 				</template>
 				<template #cell-type="{ row }">
 					{{
@@ -578,7 +577,7 @@ const authorLink = computed(() =>
 					}}
 				</template>
 				<template #cell-size="{ row }">
-					{{ formatBytes(row.file.size) }}
+					<span class="tabular-nums">{{ formatBytes(row.file.size) }}</span>
 				</template>
 				<template #cell-actions="{ row }">
 					<div class="flex items-center justify-end gap-2">

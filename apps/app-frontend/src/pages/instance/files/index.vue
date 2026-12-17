@@ -4,6 +4,7 @@ import {
 	commonMessages,
 	defineMessages,
 	FilePageLayout,
+	FilePageSkeleton,
 	injectNotificationManager,
 	provideFileManager,
 	ReadyTransition,
@@ -339,6 +340,9 @@ provideFileManager({
 
 <template>
 	<ReadyTransition :pending="firstPaintPending">
+		<template #skeleton>
+			<FilePageSkeleton />
+		</template>
 		<div>
 			<FilePageLayout :show-refresh-button="true" />
 		</div>

@@ -2,7 +2,7 @@
 	<Transition name="find">
 		<div
 			v-if="isFindOpen && !isEditingImage"
-			class="absolute right-3 top-3 z-10 flex flex-col gap-1 rounded-2xl border border-solid border-surface-5 bg-surface-3 p-1.5 shadow-lg"
+			class="absolute right-3 top-3 z-10 flex flex-col gap-1 rounded-xl border border-solid border-surface-4 bg-surface-3 p-1 shadow-[var(--shadow-floating)]"
 			@keydown.escape.stop="close"
 		>
 			<!-- Find row -->
@@ -23,12 +23,10 @@
 					@keydown.enter.exact.prevent.stop="emit('findNext')"
 					@keydown.shift.enter.prevent.stop="emit('findPrevious')"
 				>
-					<Input
+					<SearchInput
 						ref="findInputRef"
 						:model-value="findQuery"
-						type="search"
-						size="small"
-						autocomplete="off"
+						appearance="raised"
 						:placeholder="formatMessage(messages.findInFile)"
 						wrapper-class="w-44"
 						@update:model-value="emit('update:findQuery', $event as string)"
@@ -82,8 +80,7 @@
 					<Input
 						ref="replaceInputRef"
 						v-model="replaceQuery"
-						type="search"
-						size="small"
+						appearance="raised"
 						autocomplete="off"
 						:disabled="props.readonly"
 						:placeholder="formatMessage(messages.replaceInFile)"
@@ -92,7 +89,7 @@
 				</div>
 				<Button
 					type="outlined"
-					class="!h-8 whitespace-nowrap px-2 text-sm disabled:opacity-50"
+					class="whitespace-nowrap disabled:opacity-50"
 					:disabled="props.readonly || findMatchCount === 0"
 					@click="emit('replace', replaceQuery)"
 				>
@@ -100,7 +97,7 @@
 				</Button>
 				<Button
 					type="outlined"
-					class="!h-8 whitespace-nowrap px-2 text-sm disabled:opacity-50"
+					class="whitespace-nowrap disabled:opacity-50"
 					:disabled="props.readonly || findMatchCount === 0"
 					@click="emit('replaceAll', replaceQuery)"
 				>
@@ -117,6 +114,7 @@ import { nextTick, ref, watch } from 'vue'
 
 import { Button, IconButton } from '#ui/components/base/buttons'
 import Input from '#ui/components/base/inputs/Input.vue'
+import SearchInput from '#ui/components/base/inputs/SearchInput.vue'
 import { defineMessages, useVIntl } from '#ui/composables/i18n'
 import { commonMessages } from '#ui/utils/common-messages'
 

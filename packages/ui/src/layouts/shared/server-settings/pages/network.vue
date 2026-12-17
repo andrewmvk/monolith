@@ -15,7 +15,7 @@
 							:disabled="!canUseAdvancedSettings"
 							placeholder="e.g. Secondary allocation"
 						/>
-						<div class="mb-1 mt-4 flex justify-end gap-2.5">
+						<div class="mb-1 mt-4 flex justify-end gap-3">
 							<Button @click="editAllocationModal?.hide()">Cancel</Button>
 							<Button
 								v-tooltip="advancedActionTooltip"
@@ -45,7 +45,7 @@
 				v-if="allocationsError"
 				class="flex w-full flex-col items-center justify-center gap-4 p-4"
 			>
-				<div class="flex max-w-lg flex-col items-center rounded-3xl bg-bg-raised p-6 shadow-xl">
+				<div class="flex max-w-lg flex-col items-center rounded-2xl bg-surface-2 p-6">
 					<div class="flex flex-col items-center text-center">
 						<div class="flex flex-col items-center gap-4">
 							<div class="grid place-content-center rounded-full bg-bg-orange p-4">
@@ -73,8 +73,8 @@
 			<div v-else-if="data" class="flex h-full w-full flex-col justify-between gap-4">
 				<div class="flex h-full flex-col gap-6">
 					<!-- Allocations section -->
-					<div class="flex flex-col gap-2.5">
-						<span class="text-lg font-semibold text-contrast">Allocations</span>
+					<div class="flex flex-col gap-3">
+						<span class="font-display text-lg font-semibold text-contrast">Allocations</span>
 
 						<div class="flex w-full flex-col items-center justify-start gap-2 sm:flex-row">
 							<Input
@@ -104,7 +104,7 @@
 								<span v-else class="font-semibold">{{ row.name }}</span>
 							</template>
 							<template #cell-port="{ row }">
-								<span class="font-medium">{{ row.port }}</span>
+								<span class="font-mono font-medium tabular-nums">{{ row.port }}</span>
 							</template>
 							<template #cell-actions="{ row }">
 								<div class="flex items-center justify-end gap-2">
@@ -130,7 +130,7 @@
 											type="outlined"
 											:label="advancedActionTooltip"
 											:disabled="!canUseAdvancedSettings"
-											class="!text-red [&>svg]:!text-red !shadow-[inset_0_0_0_1px_var(--color-red)]"
+											color="red"
 											@click="showConfirmDeleteModal(row.port)"
 										>
 											<TrashIcon />
@@ -146,9 +146,9 @@
 					</div>
 
 					<!-- DNS records section -->
-					<div class="flex flex-col gap-2.5">
+					<div class="flex flex-col gap-3">
 						<label for="user-domain" class="flex flex-col gap-2">
-							<span class="text-lg font-semibold text-contrast">DNS records</span>
+							<span class="font-display text-lg font-semibold text-contrast">DNS records</span>
 						</label>
 						<div class="flex w-full flex-col items-center justify-start gap-2 sm:flex-row">
 							<Input
@@ -173,14 +173,14 @@
 							<template #cell-type="{ row }">
 								<TagItem
 									v-if="row.type === 'SRV'"
-									class="border !border-solid border-purple bg-highlight-purple !font-medium"
+									class="bg-highlight-purple !font-medium"
 									:style="`--_color: var(--color-purple)`"
 								>
 									{{ row.type }}
 								</TagItem>
 								<TagItem
 									v-else
-									class="border !border-solid border-blue bg-highlight-blue !font-medium"
+									class="bg-highlight-blue !font-medium"
 									:style="`--_color: var(--color-blue)`"
 								>
 									{{ row.type }}
@@ -188,7 +188,7 @@
 							</template>
 							<template #cell-name="{ row }">
 								<span
-									class="block cursor-pointer truncate pr-8 font-semibold"
+									class="block cursor-pointer truncate pr-8 font-mono font-medium"
 									@click="copyText(row.name)"
 								>
 									{{ row.name }}
@@ -196,7 +196,7 @@
 							</template>
 							<template #cell-content="{ row }">
 								<span
-									class="block cursor-pointer truncate pr-8 font-semibold"
+									class="block cursor-pointer truncate pr-8 font-mono font-medium"
 									@click="copyText(row.content)"
 								>
 									{{ row.content }}

@@ -4,18 +4,18 @@
 			v-if="ctx.setupType.value === 'modpack' && ctx.modpackFile.value"
 			class="flex flex-col gap-2"
 		>
-			<span class="font-semibold text-contrast">{{ formatMessage(messages.mrpackFileLabel) }}</span>
+			<span class="font-medium text-contrast">{{ formatMessage(messages.mrpackFileLabel) }}</span>
 			<ArchiveInput :model-value="ctx.modpackFile.value" disabled />
 		</div>
 		<template v-else-if="ctx.setupType.value === 'curseforge'">
 			<div v-if="ctx.curseforgeModpackFile.value" class="flex flex-col gap-2">
-				<span class="font-semibold text-contrast">
+				<span class="font-medium text-contrast">
 					{{ formatMessage(curseforgeMessages.selectedFileLabel) }}
 				</span>
 				<ArchiveInput :model-value="ctx.curseforgeModpackFile.value" disabled />
 			</div>
 			<div v-if="ctx.curseforgeServerPackFile.value" class="flex flex-col gap-2">
-				<span class="font-semibold text-contrast">
+				<span class="font-medium text-contrast">
 					<IntlFormatted :message-id="curseforgeMessages.serverPackLabel">
 						<template #optional="{ children }">
 							<span class="text-primary"><component :is="() => children" /></span>

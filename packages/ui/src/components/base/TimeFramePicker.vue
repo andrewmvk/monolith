@@ -12,7 +12,7 @@
 		:outside-click-ignore="timeframeDropdownOutsideClickIgnore"
 		:dropdown-class="
 			activeTimeframePanel === 'custom_range'
-				? 'bg-transparent border-0 -mt-1 pb-2 shadow-none'
+				? '!border-0 !bg-transparent !shadow-none -mt-1 pb-2'
 				: ''
 		"
 		@update:model-value="handleTimeframeModelUpdate"
@@ -26,7 +26,7 @@
 		<template #dropdown-footer>
 			<template v-if="activeTimeframePanel === 'custom_range'">
 				<div
-					class="flex flex-col gap-0 rounded-2xl border border-solid border-surface-5 bg-surface-3 p-0 pt-1"
+					class="flex flex-col gap-0 rounded-xl border border-solid border-surface-4 bg-surface-3 p-0 pt-1 shadow-[var(--shadow-floating)]"
 				>
 					<DatePicker
 						v-if="!isMobileCustomRangePicker"
@@ -122,27 +122,24 @@
 					</div>
 				</div>
 			</template>
-			<div
-				v-else
-				class="flex flex-col border-0 border-t border-solid border-surface-5 bg-surface-4"
-			>
+			<div v-else class="flex flex-col border-0 border-t border-solid border-surface-4">
 				<div
 					class="px-3 py-2"
-					:class="draftSelectedTimeframeMode === 'last' ? 'bg-highlight-green' : ''"
+					:class="draftSelectedTimeframeMode === 'last' ? 'bg-brand-soft' : ''"
 				>
 					<div class="flex items-center gap-2.5 py-0.5 transition-colors">
 						<span
 							class="shrink-0 text-sm font-semibold"
-							:class="draftSelectedTimeframeMode === 'last' ? 'text-green' : 'text-primary'"
+							:class="
+								draftSelectedTimeframeMode === 'last' ? 'text-brand-soft-ink' : 'text-primary'
+							"
 						>
 							{{ formatMessage(messages.lastTimeframePrefix) }}
 						</span>
-						<div
-							class="flex h-8 shrink-0 items-center overflow-hidden rounded-lg border border-solid border-surface-5 bg-surface-3"
-						>
+						<div class="flex h-8 shrink-0 items-center overflow-hidden rounded-lg bg-surface-4">
 							<button
 								type="button"
-								class="flex h-8 w-8 touch-manipulation cursor-pointer items-center justify-center border-0 border-r border-solid border-surface-5 bg-transparent p-0 text-secondary transition-colors hover:text-contrast"
+								class="flex h-8 w-8 touch-manipulation cursor-pointer items-center justify-center border-0 bg-transparent p-0 text-secondary transition-colors hover:text-contrast"
 								:aria-label="formatMessage(messages.decreaseAmount)"
 								@click.stop="decrementAmount"
 							>
@@ -153,7 +150,7 @@
 								type="number"
 								min="1"
 								step="1"
-								class="h-8 w-12 touch-manipulation border-0 bg-transparent px-1 text-center text-sm font-semibold text-primary outline-none ring-0 focus:outline-none focus-visible:shadow-none max-sm:text-base"
+								class="h-8 w-12 touch-manipulation border-0 bg-transparent px-1 text-center text-sm font-medium tabular-nums text-primary outline-none ring-0 focus:outline-none focus-visible:shadow-none max-sm:text-base"
 								:aria-label="formatMessage(messages.timeframeAmount)"
 								@focus="activateLastTimeframe"
 								@input="handleAmountInput"
@@ -162,7 +159,7 @@
 							/>
 							<button
 								type="button"
-								class="flex h-8 w-8 touch-manipulation cursor-pointer items-center justify-center border-0 border-l border-solid border-surface-5 bg-transparent p-0 text-secondary transition-colors hover:text-contrast"
+								class="flex h-8 w-8 touch-manipulation cursor-pointer items-center justify-center border-0 bg-transparent p-0 text-secondary transition-colors hover:text-contrast"
 								:aria-label="formatMessage(messages.increaseAmount)"
 								@click.stop="incrementAmount"
 							>
@@ -171,7 +168,7 @@
 						</div>
 						<select
 							v-model="draftSelectedLastTimeframeUnit"
-							class="h-8 touch-manipulation rounded-lg border border-solid border-surface-5 bg-surface-3 px-2 text-sm font-semibold text-primary outline-none transition-[box-shadow,color] focus:text-contrast focus:ring-4 focus:ring-brand-shadow"
+							class="h-8 touch-manipulation rounded-lg border-0 bg-surface-4 px-2 text-sm font-medium text-primary outline-none transition-[box-shadow,color] focus:text-contrast focus:ring-2 focus:ring-brand-shadow"
 							:aria-label="formatMessage(messages.timeframeUnit)"
 							@change="handleLastTimeframeUnitChange"
 						>
@@ -187,7 +184,7 @@
 				</div>
 				<button
 					type="button"
-					class="flex cursor-pointer items-center border-0 border-t border-solid border-surface-5 bg-transparent px-3 py-3 text-left text-sm font-semibold text-primary transition-colors hover:bg-surface-5"
+					class="flex cursor-pointer items-center border-0 border-t border-solid border-surface-4 bg-transparent px-3 py-3 text-left text-sm font-medium text-primary transition-colors hover:bg-surface-4"
 					@click.stop="switchDraftToCustomDateRange"
 				>
 					{{ formatMessage(messages.customRange) }}

@@ -6023,17 +6023,11 @@
   "settings.display.theme.light": {
     "defaultMessage": "Clair"
   },
-  "settings.display.theme.oled": {
-    "defaultMessage": "OLED"
-  },
   "settings.display.theme.preferred-dark-theme": {
     "defaultMessage": "Thème sombre préféré"
   },
   "settings.display.theme.preferred-light-theme": {
     "defaultMessage": "Thème clair préféré"
-  },
-  "settings.display.theme.retro": {
-    "defaultMessage": "Rétro"
   },
   "settings.display.theme.sync-across-devices": {
     "defaultMessage": "Synchroniser le thème avec tous les appareils"

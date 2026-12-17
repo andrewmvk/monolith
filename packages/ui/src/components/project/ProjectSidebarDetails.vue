@@ -13,7 +13,7 @@
 					size="32px"
 					no-shadow
 				/>
-				<span class="text-lg font-extrabold text-contrast">
+				<span class="text-lg font-display font-semibold text-contrast">
 					{{ project.license.name ? project.license.name : formatMessage(messages.licenseTitle) }}
 				</span>
 			</template>

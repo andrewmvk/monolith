@@ -162,9 +162,9 @@ defineExpose({ show, hide })
 		width="928px"
 	>
 		<template #title>
-			<span class="flex items-center gap-2 text-lg font-semibold text-primary">
+			<span class="flex items-center gap-2 font-display text-lg font-semibold text-primary">
 				{{ server.name }} <ChevronRightIcon />
-				<span class="font-extrabold text-contrast">{{
+				<span class="font-semibold text-contrast">{{
 					formatMessage(commonMessages.settingsLabel)
 				}}</span>
 			</span>

@@ -1,6 +1,6 @@
 <template>
 	<div
-		class="notification-toast relative overflow-hidden rounded-[20px] border border-solid border-surface-5 bg-surface-3 p-4 shadow-[0px_4px_8px_0px_rgba(0,0,0,0.1),0px_1px_3px_0px_rgba(0,0,0,0.2)]"
+		class="notification-toast relative overflow-hidden rounded-xl bg-surface-3 p-4 shadow-[var(--shadow-floating)]"
 	>
 		<div v-if="isInviteNotification" class="flex w-full items-start gap-3">
 			<Avatar
@@ -14,7 +14,7 @@
 			/>
 			<div class="flex min-w-0 flex-1 flex-col gap-2.5">
 				<div class="flex w-full items-start gap-1">
-					<p class="m-0 min-w-0 flex-1 break-words text-lg font-normal leading-6 text-contrast/85">
+					<p class="m-0 min-w-0 flex-1 break-words text-lg font-normal leading-6 text-primary">
 						<IntlFormatted
 							:message-id="
 								type === 'friend-request'
@@ -114,13 +114,13 @@
 				no-shadow
 				raised
 				:tint-by="entityLabel"
-				class="!rounded-xl border border-solid border-surface-5"
+				class="!rounded-lg border border-solid border-surface-5"
 			/>
 			<div class="notification-toast-main-grid min-w-0 flex-1 text-base leading-5">
 				<p
 					ref="titleRef"
 					v-tooltip="truncatedTooltip(titleRef, entityLabel)"
-					class="col-start-1 col-end-3 row-start-1 m-0 min-w-0 truncate pr-9 text-lg font-semibold leading-6 text-contrast"
+					class="col-start-1 col-end-3 row-start-1 m-0 min-w-0 truncate pr-9 text-lg font-display font-semibold leading-6 text-contrast"
 				>
 					{{ entityLabel }}
 				</p>
@@ -143,7 +143,7 @@
 					<p
 						ref="statusRef"
 						v-tooltip="truncatedTooltip(statusRef, statusLine)"
-						class="m-0 min-w-0 flex-1 font-normal leading-tight text-contrast/85"
+						class="m-0 min-w-0 flex-1 font-normal leading-tight text-primary"
 						:class="wrapText ? 'whitespace-normal break-words' : 'truncate'"
 					>
 						{{ statusLine }}

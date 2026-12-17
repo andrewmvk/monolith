@@ -147,7 +147,7 @@ const onHide = () => {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	background-color: var(--color-raised-bg);
+	background-color: var(--surface-3);
 }
 
 .mod-card {
@@ -192,6 +192,6 @@ const onHide = () => {
 }
 
 .table {
-	border: 1px solid var(--color-bg);
+	border: 1px solid var(--surface-2);
 }
 </style>

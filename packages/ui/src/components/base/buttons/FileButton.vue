@@ -88,7 +88,7 @@ function handleDrop(event: DragEvent) {
 		:size="props.size"
 		:interaction="props.interaction"
 		:aria-disabled="props.disabled || undefined"
-		class="focus-within:outline-none focus-within:ring-4 focus-within:ring-brand-shadow"
+		class="focus-within:outline-none focus-within:ring-2 focus-within:ring-brand-shadow"
 		@drop.prevent="handleDrop"
 		@dragover.prevent
 	>

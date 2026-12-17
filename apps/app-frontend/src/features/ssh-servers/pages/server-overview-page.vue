@@ -10,7 +10,7 @@
 		/>
 		<div
 			v-else
-			class="flex flex-col items-center gap-3 md:flex-row"
+			class="flex flex-col items-center gap-4 md:flex-row"
 			style="font-variant-numeric: tabular-nums"
 		>
 			<ServerStatCard
@@ -27,7 +27,9 @@
 			/>
 			<ServerStatCard :title="formatMessage(messages.versionTitle)" :icon="VersionIcon">
 				<template #value>
-					<span class="line-clamp-2 break-words text-2xl font-bold leading-tight">
+					<span
+						class="line-clamp-2 break-words font-mono text-2xl font-semibold leading-tight tabular-nums"
+					>
 						{{ onlineText(status?.version) }}
 					</span>
 				</template>
@@ -35,7 +37,7 @@
 		</div>
 
 		<div class="flex flex-1 flex-col">
-			<span class="shrink-0 text-2xl font-semibold text-contrast">
+			<span class="shrink-0 font-display text-lg font-semibold text-contrast">
 				{{ formatMessage(showTerminal ? messages.terminalTitle : messages.consoleTitle) }}
 			</span>
 

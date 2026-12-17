@@ -3059,17 +3059,11 @@
   "settings.display.theme.light": {
     "defaultMessage": "Luminos"
   },
-  "settings.display.theme.oled": {
-    "defaultMessage": "OLED"
-  },
   "settings.display.theme.preferred-dark-theme": {
     "defaultMessage": "Temă întunecată preferată"
   },
   "settings.display.theme.preferred-light-theme": {
     "defaultMessage": "Tema luminoasă preferată"
-  },
-  "settings.display.theme.retro": {
-    "defaultMessage": "Retro"
   },
   "settings.display.theme.system": {
     "defaultMessage": "Sincronizează cu sistemul"

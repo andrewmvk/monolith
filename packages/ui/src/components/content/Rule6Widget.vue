@@ -1,8 +1,5 @@
 <template>
-	<div
-		id="rule-6"
-		class="rounded-2xl border border-solid border-surface-4 bg-surface-3 markdown-body p-4"
-	>
+	<div id="rule-6" class="rounded-xl bg-surface-2 markdown-body p-4">
 		<nuxt-link to="/legal/rules#generative-ai" target="_blank">
 			<h2 class="!mt-0">6. Usage of Generative "AI"</h2>
 		</nuxt-link>
@@ -43,14 +40,14 @@
 </template>
 <style scoped>
 .markdown-body h2 {
-	@apply mb-3 mt-5 pb-1 pt-0 text-xl font-semibold text-contrast;
+	@apply mb-3 mt-6 pb-1 pt-0 text-xl font-display font-semibold text-contrast;
 }
 .markdown-body h3 {
-	@apply mb-1 mt-5 p-0 text-lg font-semibold text-contrast;
+	@apply mb-1 mt-6 p-0 text-lg font-display font-semibold text-contrast;
 }
 
 .markdown-body a {
-	@apply !font-semibold !text-brand !no-underline hover:!text-brand hover:!underline;
+	@apply !font-semibold !text-brand-strong !no-underline hover:!text-brand-strong hover:!underline;
 }
 
 .markdown-body p {

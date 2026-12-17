@@ -226,7 +226,7 @@ defineOptions({
 				v-if="shown"
 				v-bind="$attrs"
 				ref="barEl"
-				class="floating-action-bar drop-shadow-2xl"
+				class="floating-action-bar"
 				:class="inline ? 'floating-action-bar--inline z-10' : 'fixed bottom-0 p-4'"
 				:style="inline ? undefined : barStyle"
 				aria-live="polite"
@@ -235,7 +235,7 @@ defineOptions({
 					ref="toolbarEl"
 					role="toolbar"
 					:aria-label="ariaLabel"
-					class="relative overflow-clip flex items-center gap-1.5 rounded-[20px] bg-surface-3 border border-surface-5 border-solid px-3 py-2.5 shadow-[0px_1px_3px_0px_rgba(0,0,0,0.3),0px_6px_10px_0px_rgba(0,0,0,0.15)]"
+					class="relative overflow-clip flex items-center gap-1.5 rounded-xl bg-surface-3 border border-surface-4 border-solid px-3 py-2.5 shadow-[var(--shadow-floating)]"
 					:class="[
 						{
 							'bar-compact': compact,
@@ -286,8 +286,8 @@ defineOptions({
 
 .floating-action-bar-enter-active {
 	transition:
-		transform 0.25s cubic-bezier(0.15, 1.4, 0.64, 0.96),
-		opacity 0.25s cubic-bezier(0.15, 1.4, 0.64, 0.96);
+		transform 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+		opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .floating-action-bar-leave-active {

@@ -59,7 +59,7 @@ const messages = defineMessages({
 
 <template>
 	<div
-		class="flex cursor-pointer items-center gap-3 rounded-[20px] bg-surface-3 p-3 -outline-offset-2 transition-[filter] hover:brightness-110 focus-visible:!outline-2"
+		class="flex cursor-pointer items-center gap-3 rounded-xl bg-surface-3 p-3 -outline-offset-2 transition-[filter] hover:brightness-110 focus-visible:!outline-2"
 		role="button"
 		tabindex="0"
 		:aria-label="
@@ -76,7 +76,7 @@ const messages = defineMessages({
 		@keydown="handleKeydown"
 	>
 		<div
-			class="relative flex shrink-0 overflow-clip rounded-2xl"
+			class="relative flex shrink-0 overflow-clip rounded"
 			:class="{ 'bg-surface-1': notInstalled }"
 		>
 			<Avatar
@@ -86,7 +86,7 @@ const messages = defineMessages({
 				:alt="instance.name"
 				size="56px"
 				no-shadow
-				class="!rounded-2xl"
+				class="!rounded"
 				:class="{ 'opacity-50 !outline-none': notInstalled }"
 				pad-transparent-corners
 			/>

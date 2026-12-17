@@ -13,23 +13,23 @@
 		@keydown.space.prevent.self="navigateToServer"
 	>
 		<div
-			class="flex flex-row items-center overflow-x-hidden rounded-2xl border-[1px] border-solid border-surface-4 bg-bg-raised p-4 transition-all duration-150"
+			class="flex flex-row items-center overflow-x-hidden rounded-xl bg-surface-2 p-4 transition-all duration-150"
 			:class="{
-				'!rounded-b-none border-b-0': hasNotice,
-				'bg-surface-2': isDisabled,
+				'!rounded-b-none': hasNotice,
+				'!bg-surface-1.5': isDisabled,
 			}"
 			data-pyro-server-listing
 			:data-pyro-server-listing-id="server_id"
 		>
 			<div
 				v-if="hasIconOverlay"
-				class="flex size-16 items-center justify-center rounded-xl border-[1px] border-solid border-button-border bg-button-bg shadow-sm"
+				class="flex size-16 items-center justify-center rounded-lg bg-surface-3"
 			>
 				<ServerIcon
 					:image="image"
 					:config="iconConfig"
 					:disabled="isDisabled"
-					class="!rounded-xl"
+					class="!rounded-lg"
 				/>
 				<SpinnerIcon
 					v-if="isProvisioning || isUpgrading"
@@ -38,10 +38,19 @@
 				/>
 				<LockIcon v-else class="size-8 absolute" :class="{ 'opacity-50': isDisabled }" />
 			</div>
-			<ServerIcon v-else :image="image" :config="iconConfig" :disabled="isDisabled" />
+			<ServerIcon
+				v-else
+				:image="image"
+				:config="iconConfig"
+				:disabled="isDisabled"
+				class="!rounded-lg"
+			/>
 			<div class="ml-4 flex flex-col gap-1.5">
-				<div class="flex flex-row items-center gap-2.5">
-					<h2 class="m-0 text-xl font-bold text-contrast" :class="{ 'opacity-50': isDisabled }">
+				<div class="flex flex-row items-center gap-3">
+					<h2
+						class="m-0 font-display text-xl font-semibold text-contrast"
+						:class="{ 'opacity-50': isDisabled }"
+					>
 						{{ name }}
 					</h2>
 					<TagItem v-if="selfHosted" class="shrink-0">
@@ -58,7 +67,7 @@
 					<div
 						v-if="owner"
 						v-tooltip="formatMessage(messages.ownerTooltip, { username: owner.username })"
-						class="flex min-w-0 items-center gap-1 rounded-full bg-surface-4 px-2 pr-2.5 py-1 text-sm font-medium text-primary !border !border-surface-5 border-solid"
+						class="flex min-w-0 items-center gap-1 rounded-md bg-surface-control px-2 pr-2.5 py-1 text-sm font-medium text-primary"
 						:class="{ 'opacity-50': isDisabled }"
 					>
 						<Avatar
@@ -73,7 +82,7 @@
 					</div>
 					<div
 						v-if="isConfiguring && noticeType !== 'cancelled' && noticeType !== 'setToCancel'"
-						class="flex min-w-0 items-center gap-2 truncate text-sm font-medium text-brand rounded-full bg-brand-highlight border border-solid border-brand px-2.5 h-[28px]"
+						class="flex min-w-0 items-center gap-2 truncate text-sm font-medium text-brand-strong rounded-md bg-brand-highlight px-2 h-7"
 					>
 						<SparklesIcon class="size-5 shrink-0 font-semibold" />
 						{{ formatMessage(messages.newLabel) }}
@@ -619,7 +628,7 @@ async function copyToClipboard(text: string) {
 
 <style scoped>
 .server-listing-notice {
-	@apply relative flex w-full rounded-b-2xl border-[1px] border-solid p-4 flex-col gap-4 border-surface-4 bg-bg-raised text-primary;
+	@apply relative flex w-full rounded-b-xl p-4 flex-col gap-4 bg-surface-3 text-primary;
 }
 
 .hoverable:hover:not(:has([data-subdomain-label]:hover, [data-server-listing-button]:hover)) {

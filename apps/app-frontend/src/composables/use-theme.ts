@@ -1,16 +1,27 @@
 import { prepareThemeColorTransition } from '@modrinth/ui'
 import { computed, reactive, ref, watch } from 'vue'
 
-export const THEME_OPTIONS = ['dark', 'light', 'oled', 'retro', 'system'] as const
-export const DARK_THEMES = ['dark', 'oled', 'retro'] as const
+export const THEME_OPTIONS = ['dark', 'light', 'system'] as const
+export const DARK_THEMES = ['dark'] as const
+const RETIRED_DARK_THEMES = ['oled', 'retro']
 
 export type ColorTheme = (typeof THEME_OPTIONS)[number]
 export type DarkTheme = (typeof DARK_THEMES)[number]
 type Theme = Exclude<ColorTheme, 'system'>
 type NativeTheme = 'light' | 'dark'
 
-const PREFERRED_THEME_KEY = 'modrinth-theme'
-const PREFERRED_DARK_THEME_KEY = 'modrinth-preferred-dark-theme'
+const PREFERRED_THEME_KEY = 'monolith-theme'
+const LEGACY_THEME_KEY = 'modrinth-theme'
+const PREFERRED_DARK_THEME_KEY = 'monolith-preferred-dark-theme'
+
+/**
+ * Maps a stored or synced theme name to one that still exists. The retired dark variants
+ * (OLED, Retro) fall back to dark.
+ */
+export function normalizeTheme(value: string): ColorTheme {
+	if (RETIRED_DARK_THEMES.includes(value)) return 'dark'
+	return (THEME_OPTIONS as readonly string[]).includes(value) ? (value as ColorTheme) : 'dark'
+}
 
 export function isDarkTheme(theme: string): theme is DarkTheme {
 	return (DARK_THEMES as readonly string[]).includes(theme)
@@ -18,9 +29,11 @@ export function isDarkTheme(theme: string): theme is DarkTheme {
 
 function loadPreferredTheme(): ColorTheme {
 	try {
-		const stored = window.localStorage.getItem(PREFERRED_THEME_KEY)
-		if (stored && (THEME_OPTIONS as readonly string[]).includes(stored)) {
-			return stored as ColorTheme
+		const stored =
+			window.localStorage.getItem(PREFERRED_THEME_KEY) ??
+			window.localStorage.getItem(LEGACY_THEME_KEY)
+		if (stored) {
+			return normalizeTheme(stored)
 		}
 	} catch {
 		// storage blocked or full
@@ -48,7 +61,13 @@ function loadPreferredDarkTheme(): DarkTheme {
 	return 'dark'
 }
 
-const preferred = ref<ColorTheme>(loadPreferredTheme())
+const storedPreferred = ref<ColorTheme>(loadPreferredTheme())
+const preferred = computed<ColorTheme>({
+	get: () => storedPreferred.value,
+	set: (value) => {
+		storedPreferred.value = normalizeTheme(value)
+	},
+})
 const preview = ref<ColorTheme | null>(null)
 const preferredDark = ref<DarkTheme>(loadPreferredDarkTheme())
 const advancedRendering = ref(true)
@@ -112,18 +131,12 @@ watch(
 )
 
 function applyAccountAppearance(appearance: { auto: boolean; theme: string }): void {
-	if (isDarkTheme(appearance.theme)) {
-		preferredDark.value = appearance.theme
-	}
-
 	if (appearance.auto) {
 		preferred.value = 'system'
 		return
 	}
 
-	if ((THEME_OPTIONS as readonly string[]).includes(appearance.theme)) {
-		preferred.value = appearance.theme as ColorTheme
-	}
+	preferred.value = normalizeTheme(appearance.theme)
 }
 
 const theme = reactive({

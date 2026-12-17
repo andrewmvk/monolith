@@ -26,6 +26,9 @@
 			</template>
 		</EmptyState>
 		<ReadyTransition v-else :pending="initialLoad">
+			<template #skeleton>
+				<ContentPageSkeleton :managed-content="!!server?.modpack" :bottom-padding="false" />
+			</template>
 			<ContentPageLayout :bottom-padding="false" :highlighted-item-id="highlightedItemId">
 				<template #itemTitleBadges="{ item }">
 					<PackChangeBadge :kinds="packChangesOf(item.id)" />
@@ -87,7 +90,7 @@
 				<p class="m-0 font-semibold leading-6 text-orange">
 					{{ requiredByEnabledLabel(confirmationContent.requiredBy.length) }}
 				</p>
-				<div class="rounded-xl border border-solid border-surface-5 bg-surface-3 p-1.5">
+				<div class="rounded-xl bg-surface-3 p-1">
 					<ContentRelationsList :entries="confirmationContent.requiredBy" />
 				</div>
 			</div>
@@ -102,6 +105,7 @@ import {
 	ConfirmEnvironmentModal,
 	ConfirmModal,
 	ContentPageLayout,
+	ContentPageSkeleton,
 	ContentUpdaterModal,
 	defineMessages,
 	EmptyState,

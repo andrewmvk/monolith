@@ -7,17 +7,18 @@
 			role="radio"
 			:aria-checked="selected === item"
 			:disabled="isDisabled(item)"
-			class="btn !brightness-100 hover:!brightness-125"
+			:size="size === 'small' ? 'xs' : 'sm'"
+			class="btn !rounded-lg"
 			:class="{
 				selected: selected === item,
 				capitalize: capitalize,
-				'!px-2.5 !py-1.5': size === 'small',
+				'!bg-brand-soft !text-brand-soft-ink !shadow-none': selected === item,
 			}"
 			@click="toggleItem(item)"
 		>
 			<CheckIcon
 				v-if="selected === item && !hideCheckmarkIcon"
-				class="!text-brand"
+				class="!text-brand-soft-ink"
 				aria-hidden="true"
 			/>
 			<span>{{ formatLabel(item) }}</span>
@@ -79,7 +80,6 @@ function toggleItem(item: T) {
 	flex-wrap: wrap;
 
 	.btn {
-		border: 1px solid transparent;
 		&.capitalize {
 			text-transform: capitalize;
 		}
@@ -88,16 +88,6 @@ function toggleItem(item: T) {
 			width: 1em;
 			height: 1em;
 		}
-
-		&:focus-visible {
-			outline: 0.25rem solid var(--color-focus-ring);
-		}
-	}
-
-	.selected {
-		color: var(--color-brand);
-		background-color: var(--color-brand-highlight);
-		border: 1px solid var(--color-brand);
 	}
 }
 </style>

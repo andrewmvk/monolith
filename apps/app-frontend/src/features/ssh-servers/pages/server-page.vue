@@ -39,7 +39,7 @@
 							:tooltip="formatMessage(messages.copyAddress)"
 							:action="copyAddress"
 						>
-							{{ server.join_address }}
+							<span class="font-mono">{{ server.join_address }}</span>
 						</PageHeaderMetadataItem>
 					</PageHeaderMetadata>
 				</template>

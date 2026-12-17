@@ -98,10 +98,12 @@ const messages = defineMessages({
 		<template #title>
 			<Avatar :src="removeIcon || !icon ? undefined : icon" size="24px" />
 			{{ instance.name }} <ChevronRightIcon />
-			<span class="font-extrabold text-lg text-contrast">{{ formatMessage(messages.title) }}</span>
+			<span class="font-display font-semibold text-lg text-contrast">{{
+				formatMessage(messages.title)
+			}}</span>
 		</template>
 		<div class="w-[450px]">
-			<h2 class="text-lg font-extrabold text-contrast mt-0 mb-1">
+			<h2 class="font-display text-lg font-semibold text-contrast mt-0 mb-1">
 				{{ formatMessage(messages.name) }}
 			</h2>
 			<Input

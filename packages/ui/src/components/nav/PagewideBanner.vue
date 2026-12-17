@@ -1,14 +1,14 @@
 <template>
 	<div
 		:class="[
-			'banner-grid relative border-b-2 border-solid border-0 z-10',
+			'banner-grid relative z-10',
 			containerClasses[variant],
 			{ 'no-actions': !$slots.actions, slim: slim },
 		]"
 	>
 		<div
 			:class="[
-				'grid-area-[title] flex items-center gap-2 font-bold text-[var(--font-size-md)]',
+				'grid-area-[title] flex items-center gap-2 font-display font-semibold text-[var(--font-size-md)]',
 				iconClasses[variant],
 			]"
 		>
@@ -52,15 +52,15 @@ withDefaults(
 )
 
 const containerClasses = {
-	error: 'bg-banners-error-bg text-banners-error-text border-banners-error-border',
-	warning: 'bg-banners-warning-bg text-banners-warning-text border-banners-warning-border',
-	info: 'bg-banners-info-bg text-banners-info-text border-banners-info-border',
+	error: 'bg-bg-red text-primary',
+	warning: 'bg-bg-orange text-primary',
+	info: 'bg-bg-blue text-primary',
 }
 
 const iconClasses = {
-	error: 'text-brand-red',
-	warning: 'text-brand-orange',
-	info: 'text-brand-blue',
+	error: 'text-red',
+	warning: 'text-orange',
+	info: 'text-blue',
 }
 </script>
 

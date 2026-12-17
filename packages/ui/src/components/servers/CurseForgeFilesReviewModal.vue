@@ -10,7 +10,7 @@
 		:disable-close="saving"
 	>
 		<div class="flex flex-col">
-			<div class="p-5">
+			<div class="p-4">
 				<Admonition type="info">
 					<IntlFormatted :message-id="messages.body" :values="{ count: addons.length }">
 						<template #bold="{ children }">

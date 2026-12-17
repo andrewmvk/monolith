@@ -200,14 +200,19 @@ defineProps<{
 .version-badge {
 	display: flex;
 	align-items: center;
-	font-weight: bold;
+	font-size: 0.75rem;
+	font-weight: 500;
+	line-height: 1rem;
+	padding: 0.125rem 0.5rem;
+	border-radius: var(--radius-sm);
 	width: fit-content;
 	--badge-color: var(--color-gray);
 	color: var(--badge-color);
+	background-color: color-mix(in oklab, var(--badge-color) 14%, transparent);
 
 	.circle {
-		width: 0.5rem;
-		height: 0.5rem;
+		width: 0.375rem;
+		height: 0.375rem;
 		border-radius: 50%;
 		display: inline-block;
 		margin-right: 0.25rem;
@@ -215,6 +220,8 @@ defineProps<{
 	}
 
 	svg {
+		width: 0.875rem;
+		height: 0.875rem;
 		margin-right: 0.25rem;
 	}
 

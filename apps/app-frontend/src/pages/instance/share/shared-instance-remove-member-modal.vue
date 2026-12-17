@@ -7,7 +7,7 @@
 	>
 		<div class="flex flex-col gap-4">
 			<Admonition type="warning">{{ formatMessage(messages.warning, { username }) }}</Admonition>
-			<div class="flex min-w-0 items-center gap-2 rounded-[20px] bg-surface-2 p-3">
+			<div class="flex min-w-0 items-center gap-2 rounded-xl bg-surface-3 p-3">
 				<Avatar
 					:src="row?.avatarUrl"
 					:alt="formatMessage(messages.avatarAlt, { username })"
@@ -32,7 +32,7 @@
 				</ul>
 			</div>
 			<div class="flex justify-end gap-2 pt-1">
-				<Button type="outlined" class="!border !border-surface-5" @click="modal?.hide()">
+				<Button @click="modal?.hide()">
 					<XIcon aria-hidden="true" />{{ formatMessage(commonMessages.cancelButton) }}
 				</Button>
 				<Button type="colored" color="orange" :disabled="!row" @click="confirm">

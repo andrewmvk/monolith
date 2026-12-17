@@ -59,13 +59,15 @@
 			v-if="hasError && !hasSelfHosted"
 			class="mx-auto flex h-full min-h-[calc(100vh-4rem)] flex-col items-center justify-center gap-4 text-left"
 		>
-			<div class="flex max-w-lg flex-col items-center rounded-3xl bg-bg-raised p-6 shadow-xl">
+			<div class="flex max-w-lg flex-col items-center rounded-2xl bg-surface-2 p-6">
 				<div class="flex flex-col items-center text-center">
 					<div class="flex flex-col items-center gap-4">
 						<div class="grid place-content-center rounded-full bg-bg-blue p-4">
 							<HammerIcon class="size-12 text-blue" />
 						</div>
-						<h1 class="m-0 w-fit text-3xl font-bold">{{ formatMessage(messages.errorTitle) }}</h1>
+						<h1 class="m-0 w-fit text-3xl font-semibold">
+							{{ formatMessage(messages.errorTitle) }}
+						</h1>
 					</div>
 					<p class="text-lg text-secondary">{{ formatMessage(messages.errorDescription) }}</p>
 					<ul class="m-0 list-disc space-y-4 p-0 pl-4 text-left text-sm leading-[170%]">
@@ -109,17 +111,14 @@
 				v-if="!fullPageEmptyState"
 				class="relative flex h-fit w-full flex-col mb-4 items-center justify-between md:flex-row"
 			>
-				<h1 class="w-full text-2xl m-0 font-extrabold text-contrast">
+				<h1 class="w-full font-display text-2xl m-0 font-semibold text-contrast">
 					{{ formatMessage(messages.serversTitle) }}
 				</h1>
 				<div class="flex w-full flex-row items-center justify-end gap-2 md:mb-0">
-					<Input
+					<SearchInput
 						id="search"
 						v-model="searchInput"
-						:icon="SearchIcon"
-						type="search"
 						name="search"
-						autocomplete="off"
 						:disabled="showServersListLoading || showEmptyState"
 						:placeholder="formatMessage(messages.searchPlaceholder, { count: totalFilteredCount })"
 						wrapper-class="w-full md:w-72"
@@ -133,17 +132,7 @@
 
 			<Transition name="fade" mode="out-in">
 				<div v-if="showServersListLoading" key="loading" class="flex flex-col gap-3">
-					<div
-						v-for="i in 3"
-						:key="i"
-						class="flex animate-pulse flex-row items-center gap-4 overflow-x-hidden rounded-2xl border-[1px] border-solid border-button-bg bg-bg-raised p-4"
-					>
-						<div class="size-16 rounded-xl bg-button-bg"></div>
-						<div class="flex flex-1 flex-col gap-2">
-							<div class="h-6 w-48 rounded bg-button-bg"></div>
-							<div class="h-4 w-64 rounded bg-button-bg opacity-75"></div>
-						</div>
-					</div>
+					<ServerListingSkeleton v-for="i in 3" :key="i" />
 				</div>
 
 				<div
@@ -171,7 +160,7 @@
 					>
 						<div
 							v-if="showPollingForNewServers"
-							class="bg-brand/10 my-4 flex items-center justify-center gap-2 rounded-full px-4 py-2 text-sm text-brand"
+							class="my-4 flex items-center justify-center gap-2 rounded-lg bg-brand-highlight px-4 py-2 text-sm text-brand-strong"
 						>
 							<LoaderCircleIcon class="size-4 animate-spin" />
 							<span>{{ formatMessage(messages.checkingForNewServers) }}</span>
@@ -179,7 +168,7 @@
 					</Transition>
 
 					<section v-if="ownedServerList.length > 0 || hasSelfHosted" class="flex flex-col gap-3">
-						<h2 class="m-0 text-xl font-semibold text-primary">
+						<h2 class="m-0 font-display text-xl font-semibold text-primary">
 							{{ formatMessage(messages.yourServersTitle) }}
 						</h2>
 						<TransitionGroup
@@ -218,7 +207,7 @@
 					</section>
 
 					<section v-if="sharedServerList.length > 0" class="flex flex-col gap-3">
-						<h2 class="m-0 text-xl font-semibold text-primary">
+						<h2 class="m-0 font-display text-xl font-semibold text-primary">
 							{{ formatMessage(messages.sharedServersTitle) }}
 						</h2>
 						<TransitionGroup
@@ -255,7 +244,7 @@
 
 <script setup lang="ts">
 import type { Archon, Labrinth } from '@modrinth/api-client'
-import { HammerIcon, LoaderCircleIcon, PlusIcon, SearchIcon } from '@modrinth/assets'
+import { HammerIcon, LoaderCircleIcon, PlusIcon } from '@modrinth/assets'
 import {
 	CopyCode,
 	defineMessages,
@@ -263,11 +252,11 @@ import {
 	injectAuth,
 	injectModrinthClient,
 	injectNotificationManager,
-	Input,
 	IntlFormatted,
 	isWithinServerResubscribeWindow,
 	ModrinthServersPurchaseModal,
 	ResubscribeModal,
+	SearchInput,
 	ServerListEmpty,
 	ServersGuestPlanModal,
 	useServerWorldDownload,
@@ -285,6 +274,7 @@ import { Button, ButtonLink } from '#ui/components/base/buttons'
 import ServersUpgradeModalWrapper from '#ui/components/billing/ServersUpgradeModalWrapper.vue'
 import type { ServerListingOwner } from '#ui/components/servers/access'
 import MedalServerListing from '#ui/components/servers/marketing/MedalServerListing.vue'
+import ServerListingSkeleton from '#ui/components/servers/ServerListing.Skeleton.vue'
 import ServerListing, {
 	type SelfHostedServerListing,
 } from '#ui/components/servers/ServerListing.vue'
@@ -343,7 +333,7 @@ const messages = defineMessages({
 		defaultMessage: 'Contact Modrinth Support',
 	},
 	reloadButton: { id: 'servers.manage.reload-button', defaultMessage: 'Reload' },
-	serversTitle: { id: 'servers.manage.servers-title', defaultMessage: 'Modrinth Hosting' },
+	serversTitle: { id: 'servers.manage.servers-title', defaultMessage: 'Hosting' },
 	searchPlaceholder: {
 		id: 'servers.manage.search-placeholder',
 		defaultMessage: 'Search {count} {count, plural, one {server} other {servers}}...',

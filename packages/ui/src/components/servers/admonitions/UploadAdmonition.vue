@@ -18,7 +18,7 @@
 		<template v-if="cancelable" #top-right-actions>
 			<Button
 				type="outlined"
-				class="!border !text-blue [&>svg]:!text-blue !shadow-[inset_0_0_0_1px_var(--color-blue)]"
+				color="blue"
 				native-type="button"
 				:disabled="cancelling"
 				@click="$emit('cancel')"

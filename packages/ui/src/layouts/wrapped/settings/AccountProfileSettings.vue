@@ -7,11 +7,8 @@
 		:description="formatMessage(messages.signInRequiredDescription)"
 	>
 		<template #illustration>
-			<div class="relative mb-4 h-[200px]">
+			<div class="scroll-mask-bottom relative mb-4 h-[200px]" style="--fade-bottom: 3.5rem">
 				<img :src="ThinkingRinthbot" alt="" class="h-full w-auto object-contain" />
-				<div
-					class="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-surface-2 to-transparent"
-				/>
 			</div>
 		</template>
 		<template #actions>
@@ -42,13 +39,13 @@
 
 		<hr
 			v-if="disclaimerPosition === 'top'"
-			class="m-0 h-px w-full border-none bg-divider"
+			class="m-0 h-px w-full border-none bg-surface-4"
 			aria-hidden="true"
 		/>
 
 		<section class="flex flex-col gap-6">
-			<div class="flex flex-col gap-2.5">
-				<h2 class="m-0 text-lg font-semibold text-contrast">
+			<div class="flex flex-col gap-3">
+				<h2 class="m-0 font-display text-lg font-semibold text-contrast">
 					{{ formatMessage(messages.profilePicture) }}
 				</h2>
 				<div class="flex items-center gap-4">
@@ -86,8 +83,8 @@
 				</div>
 			</div>
 
-			<div class="flex flex-col gap-2.5">
-				<h2 class="m-0 text-lg font-semibold text-contrast">
+			<div class="flex flex-col gap-3">
+				<h2 class="m-0 font-display text-lg font-semibold text-contrast">
 					{{ formatMessage(commonMessages.usernameLabel) }}
 				</h2>
 				<div class="flex items-center gap-2">
@@ -110,8 +107,8 @@
 				</p>
 			</div>
 
-			<div class="flex flex-col gap-2.5">
-				<h2 class="m-0 text-lg font-semibold text-contrast">
+			<div class="flex flex-col gap-3">
+				<h2 class="m-0 font-display text-lg font-semibold text-contrast">
 					{{ formatMessage(messages.bioTitle) }}
 				</h2>
 				<Textarea id="bio-field" v-model="current.bio" :error="current.bio.length > 160" />

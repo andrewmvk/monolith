@@ -8,7 +8,7 @@
 					:class="['flex flex-col p-4 text-sm text-contrast']"
 				>
 					<div class="flex items-center justify-between">
-						<div class="flex items-center gap-2 font-bold">
+						<div class="flex items-center gap-2 font-semibold">
 							<FolderOpenIcon class="size-4" />
 							<span>
 								<span class="capitalize">
@@ -55,8 +55,8 @@
 										class="absolute size-4 text-red"
 									/>
 								</transition-group>
-								<span class="ml-6 truncate">{{ item.file.name }}</span>
-								<span class="text-secondary">{{ item.size }}</span>
+								<span class="ml-6 truncate font-mono">{{ item.file.name }}</span>
+								<span class="text-secondary tabular-nums">{{ item.size }}</span>
 							</div>
 							<div class="flex min-w-[80px] items-center justify-end gap-2">
 								<template v-if="item.status === 'completed'">
@@ -78,9 +78,9 @@
 								<template v-else>
 									<template v-if="item.status === 'uploading'">
 										<span>{{ item.progress }}%</span>
-										<div class="h-1 w-20 overflow-hidden rounded-full bg-bg">
+										<div class="h-1 w-20 overflow-hidden rounded-full bg-surface-4">
 											<div
-												class="h-full bg-contrast transition-all duration-200"
+												class="h-full bg-brand transition-all duration-200"
 												:style="{ width: item.progress + '%' }"
 											/>
 										</div>
@@ -93,9 +93,9 @@
 									</template>
 									<template v-else>
 										<span>{{ item.progress }}%</span>
-										<div class="h-1 w-20 overflow-hidden rounded-full bg-bg">
+										<div class="h-1 w-20 overflow-hidden rounded-full bg-surface-4">
 											<div
-												class="h-full bg-contrast transition-all duration-200"
+												class="h-full bg-brand transition-all duration-200"
 												:style="{ width: item.progress + '%' }"
 											/>
 										</div>

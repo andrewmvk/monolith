@@ -1,11 +1,10 @@
 <template>
 	<div
 		v-if="tabs.length > 0"
-		class="inline-flex w-fit items-center gap-1 border border-solid border-surface-5 shadow-sm"
+		class="inline-flex w-fit items-center gap-1 rounded-xl bg-surface-1 p-1"
 		:class="[
 			wrap ? 'h-auto max-w-full flex-wrap' : 'overflow-x-auto',
-			size === 'large' ? 'rounded-[14px] p-[3px]' : 'rounded-xl p-0.5',
-			!wrap && (size === 'large' ? 'h-[42px]' : 'h-[38px]'),
+			!wrap && (size === 'large' ? 'h-11' : 'h-9'),
 		]"
 		role="tablist"
 	>
@@ -14,18 +13,16 @@
 			:key="tab.value"
 			ref="tabButtons"
 			type="button"
-			class="flex min-h-6 shrink-0 cursor-pointer items-center justify-center gap-2 border border-solid outline-none transition-all active:scale-[0.97] focus-visible:ring-4 focus-visible:ring-brand-shadow disabled:cursor-not-allowed disabled:opacity-50"
+			class="flex min-h-6 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-lg border-0 outline-none transition-[background-color,color,transform] active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-brand-shadow disabled:cursor-not-allowed disabled:opacity-50"
 			:class="[
 				wrap ? 'h-8' : 'h-full',
-				size === 'large'
-					? 'rounded-xl px-3 text-base font-semibold'
-					: 'rounded-[10px] px-2.5 text-sm font-medium',
+				size === 'large' ? 'px-3 text-base font-medium' : 'px-2.5 text-sm font-medium',
 				tab.value === value
 					? color === 'gray'
-						? 'border-surface-5 bg-surface-4 text-contrast'
-						: 'border-green bg-highlight-green text-green'
+						? 'bg-surface-3 text-contrast'
+						: 'bg-brand-soft text-brand-soft-ink'
 					: [
-							'border-transparent bg-transparent hover:bg-surface-4',
+							'bg-transparent hover:bg-surface-2',
 							size === 'large' ? 'text-contrast' : 'text-primary',
 						],
 			]"
@@ -44,7 +41,7 @@
 					tab.value === value
 						? color === 'gray'
 							? 'text-contrast'
-							: 'text-green'
+							: 'text-brand-soft-ink'
 						: 'text-secondary'
 				"
 			/>

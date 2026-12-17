@@ -91,26 +91,24 @@ function closeFiltersMenu() {
 
 const filterClass = computed(() => {
 	if (isApp.value) {
-		return 'border-0 border-b-[1px] [&:first-child>button]:pt-4 last:border-b-0 border-[--brand-gradient-border] border-solid'
+		return 'border-0 border-b-[1px] [&:first-child>button]:pt-4 last:border-b-0 border-surface-4 border-solid'
 	}
 	if (ctx.filtersMenuOpen?.value) {
-		return 'border-0 border-b-[1px] border-solid border-divider last:border-b-0'
+		return 'border-0 border-b-[1px] border-solid border-surface-4 last:border-b-0'
 	}
-	return 'card-shadow rounded-2xl bg-surface-3 border border-solid border-surface-4'
+	return 'rounded-xl bg-surface-2'
 })
 
 const buttonClass = computed(() => {
 	if (isApp.value) {
-		return 'button-animation flex flex-col gap-1 px-3 py-3 w-full bg-transparent cursor-pointer border-none hover:bg-button-bg'
+		return 'button-animation flex flex-col gap-1 px-3 py-3 w-full bg-transparent cursor-pointer border-none hover:bg-surface-4'
 	}
 	return 'button-animation flex flex-col gap-1 px-4 py-3 w-full bg-transparent cursor-pointer border-none'
 })
 
 const contentClass = computed(() => (isApp.value ? 'mt-2 mb-3' : 'mb-4 mx-3'))
 const innerPanelClass = computed(() => (isApp.value ? 'ml-2 mr-3' : 'p-1'))
-const selectedProjectClass = computed(() =>
-	isApp.value ? 'bg-surface-4 border border-solid border-surface-5' : 'bg-surface-2',
-)
+const selectedProjectClass = computed(() => (isApp.value ? 'bg-surface-4' : 'bg-surface-2'))
 
 function hasProvidedFilter(filterId: string): boolean {
 	return (ctx.providedFilters?.value ?? []).some((filter) => filter.type === filterId)
@@ -156,21 +154,23 @@ function getFilterOpenByDefault(filterId: string): boolean {
 		@dismiss="onPhotosensitivityWarningDismiss"
 	/>
 
-	<div v-if="ctx.filtersMenuOpen?.value" class="fixed inset-0 z-40 bg-bg" />
+	<div v-if="ctx.filtersMenuOpen?.value" class="fixed inset-0 z-40 bg-surface-1" />
 
 	<div
 		class="flex flex-col"
 		:class="{
 			'gap-3': !isApp,
-			'fixed inset-0 z-50 m-4 mb-0 overflow-auto rounded-t-3xl bg-bg-raised':
+			'fixed inset-0 z-50 m-4 mb-0 overflow-auto rounded-t-2xl bg-surface-3':
 				ctx.filtersMenuOpen?.value,
 		}"
 	>
 		<div
 			v-if="ctx.filtersMenuOpen?.value"
-			class="sticky top-0 z-10 mx-1 flex items-center justify-between gap-3 border-0 border-b-[1px] border-solid border-divider bg-bg-raised px-6 py-4"
+			class="sticky top-0 z-10 mx-1 flex items-center justify-between gap-3 border-0 border-b-[1px] border-solid border-surface-4 bg-surface-3 px-6 py-4"
 		>
-			<h3 class="m-0 text-lg text-contrast">{{ formatMessage(commonMessages.filtersLabel) }}</h3>
+			<h3 class="m-0 font-display text-lg font-semibold text-contrast">
+				{{ formatMessage(commonMessages.filtersLabel) }}
+			</h3>
 			<IconButton label="Close" @click="closeFiltersMenu">
 				<XIcon />
 			</IconButton>
@@ -180,8 +180,8 @@ function getFilterOpenByDefault(filterId: string): boolean {
 			v-if="ctx.showHideInstalled?.value || ctx.showHideSelected?.value"
 			:class="
 				isApp
-					? 'flex flex-col gap-3 border-0 border-b-[1px] p-4 last:border-b-0 border-[--brand-gradient-border] border-solid'
-					: 'card-shadow flex flex-col gap-3 rounded-2xl bg-bg-raised border-solid border-surface-4 border p-4'
+					? 'flex flex-col gap-3 border-0 border-b-[1px] p-4 last:border-b-0 border-surface-4 border-solid'
+					: 'flex flex-col gap-3 rounded-xl bg-surface-2 p-4'
 			"
 		>
 			<label
@@ -227,7 +227,7 @@ function getFilterOpenByDefault(filterId: string): boolean {
 			:open-by-default="true"
 		>
 			<template #header>
-				<h3 :class="isApp ? 'text-base m-0' : 'm-0 text-lg font-semibold'">
+				<h3 :class="isApp ? 'text-base m-0' : 'm-0 font-display text-lg font-semibold'">
 					{{ serverEnvironmentFilterType.formatted_name }}
 				</h3>
 			</template>
@@ -288,7 +288,7 @@ function getFilterOpenByDefault(filterId: string): boolean {
 				@on-close="() => filter.id === 'advanced' && setAdvancedFiltersCollapsed(true)"
 			>
 				<template #header>
-					<h3 :class="isApp ? 'text-base m-0' : 'm-0 text-lg font-semibold'">
+					<h3 :class="isApp ? 'text-base m-0' : 'm-0 font-display text-lg font-semibold'">
 						{{ filter.formatted_name }}
 					</h3>
 				</template>

@@ -75,7 +75,7 @@ const handleKeydown = (event: KeyboardEvent) => {
 
 <template>
 	<InstanceCardView
-		class="group/card cursor-pointer -outline-offset-2 focus-visible:!outline-2 hover:brightness-110"
+		class="group/card cursor-pointer -outline-offset-2 focus-visible:!outline-2 hover:bg-surface-3"
 		:instance="instance"
 		:selected="selected"
 		dimmed
@@ -121,7 +121,7 @@ const handleKeydown = (event: KeyboardEvent) => {
 					type="colored"
 					color="brand"
 					size="sm"
-					class="!rounded-xl !px-2.5"
+					class="!px-3"
 					@click.stop="(event: MouseEvent) => install(instance, { event })"
 				>
 					<DownloadIcon />

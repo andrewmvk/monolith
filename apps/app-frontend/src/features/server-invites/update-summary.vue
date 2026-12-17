@@ -4,7 +4,7 @@
 			<ServerIcon class="size-4 shrink-0" aria-hidden="true" />
 			<span class="min-w-0 truncate font-semibold text-contrast">{{ serverName }}</span>
 			<BulletDivider />
-			<span class="shrink-0">{{ revisionLabel }}</span>
+			<span class="shrink-0 font-mono tabular-nums">{{ revisionLabel }}</span>
 		</div>
 	</div>
 </template>

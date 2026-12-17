@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import '@/components/ui/instance-card.css'
+
 import {
 	EyeIcon,
 	FolderOpenIcon,
@@ -32,7 +34,6 @@ import { useRouter } from 'vue-router'
 import { useAppEvent } from '@/composables/use-app-event'
 import { handleSevereError } from '@/composables/use-error.js'
 import { injectServerInvites } from '@/features/server-invites/context'
-import { trackEvent } from '@/helpers/analytics'
 import { getInstanceIconUrl, kill, run } from '@/helpers/instance'
 import { get_by_instance_id } from '@/helpers/process'
 import type { GameInstance } from '@/helpers/types'
@@ -125,11 +126,6 @@ const play = async (event: MouseEvent) => {
 		} else {
 			await serverInvites.playInstance(instance.id, () => run(instance.id))
 			emit('play')
-			trackEvent('InstanceStart', {
-				loader: instance.loader,
-				game_version: instance.game_version,
-				source: 'InstanceItem',
-			})
 		}
 	} catch (err) {
 		handleSevereError(err, { instanceId: instance.id })
@@ -142,11 +138,6 @@ const stop = async (event: MouseEvent) => {
 	event?.stopPropagation()
 	loading.value = true
 	await kill(props.instance.id).catch(handleError)
-	trackEvent('InstanceStop', {
-		loader: props.instance.loader,
-		game_version: props.instance.game_version,
-		source: 'InstanceItem',
-	})
 	emit('stop')
 	loading.value = false
 }
@@ -235,39 +226,38 @@ function openContextMenu(event: MouseEvent) {
 				/>
 			</template>
 			<div
-				class="clickable-card grid grid-cols-[auto_minmax(0,3fr)_minmax(0,4fr)_auto] items-center gap-2 border border-surface-4 rounded-[20px] smart-clickable:highlight-on-hover transition-[filter] ease-out [--hover-brightness:1.1] min-h-20 p-3"
-				:class="newlyAdded ? 'border-dashed bg-surface-2' : 'bg-bg-raised border-solid'"
+				class="instance-card instance-row-card clickable-card group/card smart-clickable:highlight-on-hover transition-[filter] ease-out [--hover-brightness:1.1]"
+				:class="{ 'outline-dashed outline-1 -outline-offset-1 outline-surface-5': newlyAdded }"
 			>
 				<Avatar
 					:src="getInstanceIconUrl(instanceIcon)"
 					:tint-by="instance.id"
 					no-shadow
-					class="!rounded-[14px]"
-					size="48px"
-					pad-transparent-corners
+					class="instance-card-icon"
+					size="5rem"
 				/>
-				<div class="flex flex-col col-span-2 justify-center gap-1 h-full">
-					<div class="flex items-center gap-1.5">
-						<div class="text-contrast truncate text-base font-semibold">
+				<div class="col-span-2 flex min-w-0 flex-col justify-center gap-1 overflow-hidden">
+					<div class="flex min-w-0 items-center gap-1.5">
+						<div class="min-w-0 truncate font-display text-base font-semibold text-contrast">
 							{{ instance.name }}
 						</div>
 						<TagItem
 							v-if="newlyAdded"
-							class="!border-green !bg-bg-green !px-2 !font-medium !text-green"
+							class="shrink-0 !rounded-md !bg-bg-green !px-2 !font-medium !text-green"
 						>
 							<SparklesIcon aria-hidden="true" />
 							{{ formatMessage(messages.newInstance) }}
 						</TagItem>
 					</div>
-					<div class="flex items-center gap-1.5 text-sm text-secondary">
-						<span class="flex items-center gap-1 truncate text-secondary">
+					<div class="flex min-w-0 items-center gap-1.5 text-sm text-secondary">
+						<span class="min-w-0 truncate text-secondary">
 							{{ loader }}
 							{{ instance.game_version }}
 						</span>
 						<BulletDivider class="shrink-0" />
 						<div
 							v-tooltip="!newlyAdded ? formatDateTime(last_played.toDate()) : null"
-							class="w-fit shrink-0"
+							class="min-w-0 truncate"
 							:class="{
 								'cursor-help smart-clickable:allow-pointer-events': !newlyAdded,
 							}"
@@ -298,7 +288,7 @@ function openContextMenu(event: MouseEvent) {
 						"
 						:disabled="playDisabled"
 						type="colored"
-						color="green"
+						color="brand"
 						@click="play"
 					>
 						<SpinnerIcon v-if="loading || installing" class="animate-spin" />

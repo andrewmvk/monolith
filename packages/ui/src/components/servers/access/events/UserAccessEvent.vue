@@ -7,7 +7,7 @@
 			<template #permission-label="{ children }">
 				<span
 					v-if="permissionRole"
-					class="inline-flex h-7 items-center rounded-full border border-solid px-2.5 py-1 text-sm font-semibold leading-none align-middle"
+					class="inline-flex h-7 items-center rounded-md px-2.5 py-1 text-sm font-medium leading-none align-middle"
 					:class="roleClasses(permissionRole)"
 				>
 					<component :is="() => children" />
@@ -113,11 +113,11 @@ const permissionRole = computed(() =>
 function roleClasses(role: ServerAccessRole): string {
 	switch (role) {
 		case 'owner':
-			return 'border-orange bg-highlight-orange text-orange'
+			return 'bg-highlight-orange text-orange'
 		case 'editor':
-			return 'border-green bg-highlight-green text-green'
+			return 'bg-highlight-green text-green'
 		case 'viewer':
-			return 'border-blue bg-highlight-blue text-blue'
+			return 'bg-highlight-blue text-blue'
 	}
 }
 </script>

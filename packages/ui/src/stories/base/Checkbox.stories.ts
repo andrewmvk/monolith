@@ -43,7 +43,7 @@ export const Indeterminate: Story = {
 export const LabelClass: Story = {
 	args: {
 		label: 'Custom label class',
-		labelClass: 'text-brand font-bold',
+		labelClass: 'text-brand-strong font-bold',
 		modelValue: true,
 	},
 }

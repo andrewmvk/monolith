@@ -1,6 +1,6 @@
 <template>
 	<div class="flex flex-col gap-4" :aria-busy="ctx.navigating.value">
-		<span class="font-semibold text-contrast">
+		<span class="font-medium text-contrast">
 			{{ formatMessage(messages.knownProjectPrompt) }}
 		</span>
 		<Combobox
@@ -43,12 +43,12 @@
 		</Combobox>
 
 		<div class="flex items-center gap-3">
-			<div class="h-[1px] w-full flex-1 bg-surface-5" />
+			<div class="h-[1px] w-full flex-1 bg-surface-4" />
 			<span class="text-sm text-secondary">{{ formatMessage(commonMessages.orLabel) }}</span>
-			<div class="h-[1px] w-full flex-1 bg-surface-5" />
+			<div class="h-[1px] w-full flex-1 bg-surface-4" />
 		</div>
 
-		<span class="font-semibold text-contrast">
+		<span class="font-medium text-contrast">
 			{{ setupTypeTitle }}
 		</span>
 

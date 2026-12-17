@@ -178,7 +178,7 @@ function setInterval(newInterval: ServerBillingInterval) {
 
 <template>
 	<div class="grid sm:grid-cols-[3fr_2fr] gap-4">
-		<div class="bg-surface-2 p-4 rounded-2xl">
+		<div class="bg-surface-2 p-4 rounded-xl">
 			<div class="flex items-center gap-2 mb-3">
 				<ModrinthServersIcon class="flex h-5 w-fit" />
 				<TagItem>{{ planName }}</TagItem>
@@ -193,10 +193,10 @@ function setInterval(newInterval: ServerBillingInterval) {
 				/>
 			</div>
 		</div>
-		<div class="bg-surface-2 p-4 rounded-2xl flex flex-col gap-2 items-center justify-center">
+		<div class="bg-surface-2 p-4 rounded-xl flex flex-col gap-2 items-center justify-center">
 			<img
 				v-if="flag"
-				class="aspect-[16/10] max-w-12 w-full object-cover rounded-md border-1 border-button-border border-solid"
+				class="aspect-[16/10] max-w-12 w-full object-cover rounded-md"
 				:src="flag"
 				alt=""
 				aria-hidden="true"
@@ -218,15 +218,11 @@ function setInterval(newInterval: ServerBillingInterval) {
 
 	<div class="grid grid-cols-2 gap-2 mt-4">
 		<button
-			:class="
-				interval === 'monthly'
-					? 'bg-button-bg border-transparent'
-					: 'bg-transparent  border-button-border'
-			"
-			class="rounded-2xl active:scale-[0.98] transition-transform duration-100 border-2 border-solid p-4 flex items-center gap-2"
+			:class="interval === 'monthly' ? 'bg-brand-soft' : 'bg-surface-3 hover:bg-surface-4'"
+			class="rounded-xl active:scale-[0.98] transition-transform duration-100 p-4 flex items-center gap-2"
 			@click="setInterval('monthly')"
 		>
-			<RadioButtonCheckedIcon v-if="interval === 'monthly'" class="size-6 text-brand" />
+			<RadioButtonCheckedIcon v-if="interval === 'monthly'" class="size-6 text-brand-strong" />
 			<RadioButtonIcon v-else class="size-6 text-secondary" />
 			<div class="flex flex-col items-start gap-1 font-medium text-primary">
 				<span class="flex items-center gap-1" :class="{ 'text-contrast': interval === 'monthly' }"
@@ -238,20 +234,17 @@ function setInterval(newInterval: ServerBillingInterval) {
 			</div>
 		</button>
 		<button
-			:class="
-				interval === 'quarterly'
-					? 'bg-button-bg border-transparent'
-					: 'bg-transparent  border-button-border'
-			"
-			class="rounded-2xl active:scale-[0.98] transition-transform duration-100 border-2 border-solid p-4 flex items-center gap-2"
+			:class="interval === 'quarterly' ? 'bg-brand-soft' : 'bg-surface-3 hover:bg-surface-4'"
+			class="rounded-xl active:scale-[0.98] transition-transform duration-100 p-4 flex items-center gap-2"
 			@click="setInterval('quarterly')"
 		>
-			<RadioButtonCheckedIcon v-if="interval === 'quarterly'" class="size-6 text-brand" />
+			<RadioButtonCheckedIcon v-if="interval === 'quarterly'" class="size-6 text-brand-strong" />
 			<RadioButtonIcon v-else class="size-6 text-secondary" />
 			<div class="flex flex-col items-start gap-1 font-medium text-primary">
 				<span class="flex items-center gap-1" :class="{ 'text-contrast': interval === 'quarterly' }"
 					>Pay quarterly
-					<span class="text-xs font-bold text-brand px-1.5 py-0.5 rounded-full bg-brand-highlight"
+					<span
+						class="text-xs font-semibold text-brand-strong h-6 px-2 rounded-md bg-brand-highlight"
 						>{{ interval === 'quarterly' ? 'Saving' : 'Save' }} 16%</span
 					></span
 				>
@@ -290,20 +283,20 @@ function setInterval(newInterval: ServerBillingInterval) {
 				"
 			/>
 		</template>
-		<div v-else class="p-4 rounded-2xl bg-surface-2 text-sm text-secondary leading-relaxed">
+		<div v-else class="p-4 rounded-xl bg-surface-2 text-sm text-secondary leading-relaxed">
 			No payment required. Your downgrade will apply at the end of the current billing period.
 		</div>
 	</div>
 	<div
 		v-if="!noPaymentRequired"
-		class="mt-2 flex items-center pl-4 pr-2 py-3 bg-bg rounded-2xl gap-2 text-secondary"
+		class="mt-2 flex items-center pl-4 pr-2 py-3 bg-surface-1 rounded-xl gap-2 text-secondary"
 	>
 		<template v-if="selectedPaymentMethod">
 			<FormattedPaymentMethod :method="selectedPaymentMethod" />
 		</template>
 		<template v-else>
 			<div v-if="hasPaymentMethod" class="flex items-center gap-2 text-secondary">
-				<RadioButtonCheckedIcon class="text-brand" />
+				<RadioButtonCheckedIcon class="text-brand-strong" />
 				Using new payment method
 			</div>
 			<div v-else class="flex items-center gap-2 text-red">
@@ -311,7 +304,12 @@ function setInterval(newInterval: ServerBillingInterval) {
 				No payment method selected
 			</div>
 		</template>
-		<Button type="quiet" size="xs" class="ml-auto !h-6" @click="emit('changePaymentMethod')">
+		<Button
+			type="quiet"
+			size="xs"
+			class="ml-auto !h-6 !rounded"
+			@click="emit('changePaymentMethod')"
+		>
 			<template v-if="selectedPaymentMethod || hasPaymentMethod"> <EditIcon /> Change </template>
 			<template v-else> Select payment method <RightArrowIcon /> </template>
 		</Button>
@@ -348,7 +346,7 @@ function setInterval(newInterval: ServerBillingInterval) {
 		<a
 			href="https://www.minecraft.net/en-us/eula"
 			target="_blank"
-			class="text-brand underline hover:brightness-[--hover-brightness]"
+			class="text-brand-strong underline hover:brightness-[--hover-brightness]"
 			>Minecraft EULA<ExternalIcon class="size-3 shrink-0 ml-0.5 mb-0.5"
 		/></a>
 	</div>

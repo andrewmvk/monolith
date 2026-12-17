@@ -77,17 +77,17 @@ async function copyToClipboard(text: string) {
 			</Admonition>
 
 			<!-- Matched error details -->
-			<div class="bg-surface-2 rounded-2xl p-4 px-5 flex flex-col gap-3">
+			<div class="bg-surface-3 rounded-xl p-4 flex flex-col gap-3">
 				<template v-if="matchedError">
 					<div class="flex flex-col gap-1.5">
-						<h3 class="text-base font-bold m-0">What we think happened</h3>
+						<h3 class="font-display text-base font-semibold m-0">What we think happened</h3>
 						<p class="text-sm text-secondary m-0">
 							{{ matchedError.whatHappened }}
 						</p>
 					</div>
 
 					<div class="flex flex-col gap-1.5">
-						<h3 class="text-base font-bold m-0">How to fix it</h3>
+						<h3 class="font-display text-base font-semibold m-0">How to fix it</h3>
 						<ol class="list-none flex flex-col gap-2 m-0 pl-0">
 							<li
 								v-for="(step, index) in matchedError.stepsToFix"
@@ -95,7 +95,7 @@ async function copyToClipboard(text: string) {
 								class="flex items-baseline gap-2"
 							>
 								<span
-									class="inline-flex items-center justify-center shrink-0 w-5 h-5 rounded-full bg-surface-4 border border-solid border-surface-5 text-xs font-medium"
+									class="inline-flex items-center justify-center shrink-0 size-6 rounded-md bg-surface-control text-xs font-medium tabular-nums"
 								>
 									{{ index + 1 }}
 								</span>
@@ -110,7 +110,7 @@ async function copyToClipboard(text: string) {
 				</template>
 				<template v-else>
 					<div class="flex flex-col gap-1.5">
-						<h3 class="text-base font-bold m-0">Unknown error</h3>
+						<h3 class="font-display text-base font-semibold m-0">Unknown error</h3>
 						<p class="text-sm text-secondary m-0">
 							We don’t recognize this error and can’t recommend specific steps to resolve it.
 						</p>
@@ -145,7 +145,7 @@ async function copyToClipboard(text: string) {
 			</div>
 
 			<div class="flex flex-col gap-2">
-				<div class="w-full h-[1px] bg-surface-5"></div>
+				<div class="w-full h-[1px] bg-surface-4"></div>
 
 				<!-- Debug info -->
 				<div class="overflow-clip">
@@ -153,7 +153,7 @@ async function copyToClipboard(text: string) {
 						class="flex items-center justify-between w-full bg-transparent border-0 py-4 cursor-pointer"
 						@click="debugCollapsed = !debugCollapsed"
 					>
-						<span class="flex items-center gap-2 text-contrast font-extrabold m-0">
+						<span class="flex items-center gap-2 text-contrast font-semibold m-0">
 							<WrenchIcon class="h-4 w-4" />
 							Debug information
 						</span>
@@ -164,7 +164,7 @@ async function copyToClipboard(text: string) {
 					</button>
 					<Collapsible :collapsed="debugCollapsed">
 						<div
-							class="p-3 bg-surface-2 rounded-2xl text-xs grid grid-cols-[1fr_auto] max-w-full items-start"
+							class="p-3 bg-surface-3 rounded-lg text-xs grid grid-cols-[1fr_auto] max-w-full items-start"
 						>
 							<div
 								class="m-0 p-0 rounded-none bg-transparent text-sm font-mono break-words overflow-auto"

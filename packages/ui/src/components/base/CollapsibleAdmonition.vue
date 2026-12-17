@@ -3,7 +3,7 @@
 		<div
 			v-if="!dismissed"
 			:data-type="type"
-			class="collapsible-admonition flex flex-col rounded-2xl border border-solid text-contrast overflow-hidden"
+			class="collapsible-admonition flex flex-col rounded-xl text-contrast overflow-hidden"
 		>
 			<div
 				class="flex w-full cursor-pointer items-center gap-6 p-4"
@@ -12,7 +12,7 @@
 			>
 				<div class="flex flex-1 items-center gap-3">
 					<TriangleAlertIcon :class="['h-5 w-5 flex-none', iconClasses[type]]" />
-					<span class="text-base font-semibold text-contrast">
+					<span class="font-display text-base font-semibold text-contrast">
 						<slot name="header">{{ header }}</slot>
 					</span>
 				</div>
@@ -53,7 +53,7 @@
 							:key="index"
 							class="collapsible-admonition__item collapsible-admonition__item--bordered flex flex-col gap-1 p-4"
 						>
-							<p class="m-0 text-base font-semibold text-contrast">
+							<p class="m-0 font-display text-base font-semibold text-contrast">
 								{{ item.title }}
 							</p>
 							<div
@@ -62,7 +62,7 @@
 								class="flex items-start gap-1.5"
 							>
 								<LightBulbIcon :class="['mt-0.5 h-5 w-5 flex-none', iconClasses[type]]" />
-								<span class="text-base text-contrast/85">{{ desc }}</span>
+								<span class="text-base text-primary">{{ desc }}</span>
 							</div>
 						</div>
 					</slot>
@@ -140,20 +140,12 @@ const buttonHoverClasses = {
 </script>
 
 <style scoped>
-.collapsible-admonition[data-type='critical'] {
-	border-color: color-mix(in srgb, var(--color-red) 60%, transparent);
-}
-
 .collapsible-admonition[data-type='critical'] .collapsible-admonition__item {
 	background: var(--color-red-bg);
 }
 
 .collapsible-admonition[data-type='critical'] .collapsible-admonition__item--bordered {
-	border-top: 1px solid color-mix(in srgb, var(--color-red) 60%, transparent);
-}
-
-.collapsible-admonition[data-type='info'] {
-	border-color: color-mix(in srgb, var(--color-blue) 60%, transparent);
+	border-top: 1px solid color-mix(in oklab, var(--color-red) 20%, transparent);
 }
 
 .collapsible-admonition[data-type='info'] .collapsible-admonition__item {
@@ -161,11 +153,7 @@ const buttonHoverClasses = {
 }
 
 .collapsible-admonition[data-type='info'] .collapsible-admonition__item--bordered {
-	border-top: 1px solid color-mix(in srgb, var(--color-blue) 60%, transparent);
-}
-
-.collapsible-admonition[data-type='warning'] {
-	border-color: color-mix(in srgb, var(--color-orange) 60%, transparent);
+	border-top: 1px solid color-mix(in oklab, var(--color-blue) 20%, transparent);
 }
 
 .collapsible-admonition[data-type='warning'] .collapsible-admonition__item {
@@ -173,11 +161,7 @@ const buttonHoverClasses = {
 }
 
 .collapsible-admonition[data-type='warning'] .collapsible-admonition__item--bordered {
-	border-top: 1px solid color-mix(in srgb, var(--color-orange) 60%, transparent);
-}
-
-.collapsible-admonition[data-type='success'] {
-	border-color: color-mix(in srgb, var(--color-green) 60%, transparent);
+	border-top: 1px solid color-mix(in oklab, var(--color-orange) 20%, transparent);
 }
 
 .collapsible-admonition[data-type='success'] .collapsible-admonition__item {
@@ -185,7 +169,7 @@ const buttonHoverClasses = {
 }
 
 .collapsible-admonition[data-type='success'] .collapsible-admonition__item--bordered {
-	border-top: 1px solid color-mix(in srgb, var(--color-green) 60%, transparent);
+	border-top: 1px solid color-mix(in oklab, var(--color-green) 20%, transparent);
 }
 
 .collapsible-admonition-enter-active,

@@ -33,7 +33,6 @@ import VirtualSkinSectionList from '@/components/ui/skin/VirtualSkinSectionList.
 import { useAppSettings } from '@/composables/use-app-settings.ts'
 import { handleSevereError } from '@/composables/use-error.js'
 import { injectMinecraftAccounts } from '@/features/minecraft-accounts/context'
-import { trackEvent } from '@/helpers/analytics'
 import { check_reachable, get_default_user, login as login_flow, users } from '@/helpers/auth'
 import { listenNativeDragDrop, type NativeDragDropEvent } from '@/helpers/native-drag-drop'
 import { cleanupUnusedPreviews } from '@/helpers/rendering/skin-previews'
@@ -861,7 +860,6 @@ async function login() {
 		await minecraftAccounts.value.refreshValues()
 	}
 
-	trackEvent('AccountLogIn')
 	minecraftAccounts.value?.setLoginDisabled(false)
 }
 
@@ -1124,8 +1122,8 @@ await Promise.all([loadCapes(), loadSkins()])
 		@proceed="deleteSkin"
 	/>
 
-	<div v-if="isOfflineAccount" class="box-border grow p-4">
-		<h1 class="m-0 mb-4 text-2xl font-bold">
+	<div v-if="isOfflineAccount" class="box-border grow p-6">
+		<h1 class="m-0 mb-4 text-2xl font-semibold">
 			{{ formatMessage(appMessages.skinSelectorLabel) }}
 		</h1>
 		<Admonition
@@ -1135,13 +1133,13 @@ await Promise.all([loadCapes(), loadSkins()])
 			:body="formatMessage(messages.offlineAccountDescription)"
 		/>
 	</div>
-	<div v-else class="skin-layout box-border grow p-4" :class="{ 'pb-40': !currentUser }">
+	<div v-else class="skin-layout box-border grow p-6" :class="{ 'pb-40': !currentUser }">
 		<div class="sticky top-6 self-start p-2 pt-0">
-			<h1 class="m-0 text-2xl font-bold flex items-center gap-2">
+			<h1 class="m-0 text-2xl font-semibold flex items-center gap-2">
 				{{ formatMessage(appMessages.skinSelectorLabel) }}
 			</h1>
 			<div
-				class="ml-5 mt-4 flex h-[calc(80vh-1rem)] items-center justify-center max-[700px]:h-[calc(50vh-1rem)]"
+				class="ml-4 mt-4 flex h-[calc(80vh-1rem)] items-center justify-center max-[700px]:h-[calc(50vh-1rem)]"
 			>
 				<SkinPreviewRenderer
 					:cape-src="capeTexture"
@@ -1155,7 +1153,7 @@ await Promise.all([loadCapes(), loadSkins()])
 				>
 					<template v-if="hasPendingSkinChange" #nametag-badge>
 						<div
-							class="flex items-center justify-center gap-1.5 rounded-full border border-solid border-brand-blue bg-bg-blue px-3 py-1 text-base font-semibold leading-6 text-brand-blue"
+							class="flex items-center justify-center gap-1.5 rounded-lg bg-bg-blue px-3 py-1 text-base font-semibold leading-6 text-brand-blue"
 						>
 							<EyeIcon class="size-5 shrink-0" />
 							{{ formatMessage(messages.previewingBadge) }}
@@ -1231,7 +1229,7 @@ await Promise.all([loadCapes(), loadSkins()])
 									<img
 										:src="EarsModIcon"
 										alt=""
-										class="size-10 shrink-0 rounded-[7px] border border-solid border-surface-5 object-cover"
+										class="size-10 shrink-0 rounded-md border border-solid border-surface-5 object-cover"
 									/>
 									<p
 										class="ears-feature-description m-0 min-w-0 flex-1 text-sm font-medium leading-5 text-primary"
@@ -1253,7 +1251,7 @@ await Promise.all([loadCapes(), loadSkins()])
 								<Button
 									type="outlined"
 									size="lg"
-									class="ears-feature-toggle-button shadow-md"
+									class="ears-feature-toggle-button"
 									:aria-pressed="earsFeaturesEnabled"
 									:aria-label="
 										formatMessage(
@@ -1314,14 +1312,14 @@ await Promise.all([loadCapes(), loadSkins()])
 		</div>
 	</div>
 
-	<div v-if="!currentUser" class="sticky w-full bottom-0 z-20 p-4 pt-0">
+	<div v-if="!currentUser" class="sticky w-full bottom-0 z-20 px-6 pb-4">
 		<div
-			class="mx-auto flex w-full max-w-5xl items-center justify-between gap-3 rounded-[20px] border border-solid border-surface-5 bg-surface-3 p-4"
+			class="mx-auto flex w-full max-w-5xl items-center justify-between gap-3 rounded-xl bg-surface-3 p-4 shadow-[var(--shadow-floating)]"
 		>
 			<div class="flex min-w-0 grow items-start gap-3">
 				<InfoIcon class="size-6 shrink-0 text-blue" />
 				<div class="flex min-w-0 flex-col gap-1">
-					<p class="m-0 text-lg font-semibold leading-6 text-contrast">
+					<p class="m-0 font-display text-lg font-semibold leading-6 text-contrast">
 						{{ formatMessage(messages.demoTitle) }}
 					</p>
 					<p class="m-0 text-base leading-6 text-primary">
@@ -1393,7 +1391,7 @@ await Promise.all([loadCapes(), loadSkins()])
 .skin-layout {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) minmax(0, 2.5fr);
-	gap: 2.5rem;
+	gap: 2rem;
 
 	@media (max-width: 700px) {
 		grid-template-columns: 1fr;

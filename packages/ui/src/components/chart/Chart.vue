@@ -79,7 +79,7 @@ const chartOptions = ref({
 	chart: {
 		id: props.name,
 		fontFamily:
-			'Inter, -apple-system, BlinkMacSystemFont, Segoe UI, Oxygen, Ubuntu, Roboto, Cantarell, Fira Sans, Droid Sans, Helvetica Neue, sans-serif',
+			'var(--font-standard), -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif',
 		foreColor: 'var(--color-base)',
 		selection: {
 			enabled: true,
@@ -121,8 +121,8 @@ const chartOptions = ref({
 		},
 	},
 	grid: {
-		borderColor: 'var(--color-button-bg)',
-		tickColor: 'var(--color-button-bg)',
+		borderColor: 'var(--surface-4)',
+		tickColor: 'var(--surface-4)',
 	},
 	legend: {
 		show: false,
@@ -303,24 +303,29 @@ svg {
 :deep(.apexcharts-menu),
 :deep(.apexcharts-tooltip),
 :deep(.apexcharts-yaxistooltip) {
-	background: var(--color-raised-bg) !important;
-	border-radius: var(--radius-sm) !important;
-	border: 1px solid var(--color-divider) !important;
+	background: var(--surface-3) !important;
+	border-radius: var(--radius-md) !important;
+	border: 1px solid var(--surface-4) !important;
 	box-shadow: var(--shadow-floating) !important;
 	font-size: var(--font-size-nm) !important;
+	font-variant-numeric: tabular-nums;
+}
+
+:deep(.apexcharts-text) {
+	font-variant-numeric: tabular-nums;
 }
 
 :deep(.apexcharts-grid-borders) {
 	line {
-		stroke: var(--color-button-bg) !important;
+		stroke: var(--surface-4) !important;
 	}
 }
 
 :deep(.apexcharts-yaxistooltip),
 :deep(.apexcharts-xaxistooltip) {
-	background: var(--color-raised-bg) !important;
-	border-radius: var(--radius-sm) !important;
-	border: 1px solid var(--color-divider) !important;
+	background: var(--surface-3) !important;
+	border-radius: var(--radius-md) !important;
+	border: 1px solid var(--surface-4) !important;
 	font-size: var(--font-size-nm) !important;
 	color: var(--color-base) !important;
 
@@ -331,19 +336,19 @@ svg {
 }
 
 :deep(.apexcharts-yaxistooltip-left:after) {
-	border-left-color: var(--color-raised-bg) !important;
+	border-left-color: var(--surface-3) !important;
 }
 
 :deep(.apexcharts-yaxistooltip-left:before) {
-	border-left-color: var(--color-button-bg) !important;
+	border-left-color: var(--surface-4) !important;
 }
 
 :deep(.apexcharts-xaxistooltip-bottom:after) {
-	border-bottom-color: var(--color-raised-bg) !important;
+	border-bottom-color: var(--surface-3) !important;
 }
 
 :deep(.apexcharts-xaxistooltip-bottom:before) {
-	border-bottom-color: var(--color-button-bg) !important;
+	border-bottom-color: var(--surface-4) !important;
 }
 
 :deep(.apexcharts-menu-item) {
@@ -352,8 +357,8 @@ svg {
 
 	&:hover {
 		transition: all 0.3s !important;
-		color: var(--color-accent-contrast) !important;
-		background: var(--color-brand) !important;
+		color: var(--color-contrast) !important;
+		background: var(--surface-4) !important;
 	}
 }
 
@@ -377,7 +382,7 @@ svg {
 		}
 
 		.title {
-			font-weight: bolder;
+			font-weight: 600;
 		}
 
 		.label {
@@ -390,6 +395,7 @@ svg {
 			align-items: center;
 			gap: var(--gap-xs);
 			color: var(--color-base);
+			font-variant-numeric: tabular-nums;
 		}
 
 		.list-entry {

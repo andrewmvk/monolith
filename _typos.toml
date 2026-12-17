@@ -11,6 +11,8 @@ extend-exclude = [
   "apps/app-frontend/src/features/settings/syncing/game-settings-modal/languages.ts",
   # vendored
   "packages/toasty",
+  # unicode ranges like `U+0100-02BA` are flagged
+  "packages/assets/styles/fonts.css",
 ]
 
 [default]

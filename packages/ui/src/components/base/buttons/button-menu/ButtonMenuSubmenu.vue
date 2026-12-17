@@ -10,7 +10,6 @@ import type {
 	TeleportPlacement,
 } from '../types'
 import {
-	buttonMenuItemClasses,
 	getButtonMenuItemAttrs,
 	isDivider,
 	isHeading,
@@ -140,7 +139,7 @@ function handlePanelKeydown(event: KeyboardEvent) {
 		:aria-expanded="isOpen"
 		:aria-controls="panelId"
 		aria-haspopup="menu"
-		:class="buttonMenuItemClasses"
+		class="button-menu-item"
 		@click="handleTriggerClick"
 		@keydown="handleTriggerKeydown"
 		@mouseenter="handleMouseEnter"
@@ -168,11 +167,11 @@ function handlePanelKeydown(event: KeyboardEvent) {
 		@mouseleave="handleMouseLeave"
 	>
 		<template v-for="(child, index) in options" :key="child.id ?? `${child.type}-${index}`">
-			<div v-if="isDivider(child)" role="separator" class="my-1 h-px bg-surface-5" />
+			<div v-if="isDivider(child)" role="separator" class="my-1 h-px bg-surface-4" />
 
 			<div
 				v-else-if="isHeading(child)"
-				class="px-3 pb-1 pt-2 text-xs font-bold uppercase tracking-wide text-secondary first:pt-1"
+				class="px-2 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-secondary first:pt-1"
 			>
 				{{ child.label }}
 			</div>

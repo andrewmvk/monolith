@@ -24,10 +24,10 @@ defineProps<{
 				}),
 			)
 		"
-		class="flex items-center gap-2 trim-text-box smart-clickable:allow-pointer-events"
+		class="flex min-w-0 items-center gap-1.5 trim-text-box smart-clickable:allow-pointer-events"
 	>
-		<DownloadIcon class="size-5 shrink-0" />
-		<span class="font-medium">
+		<DownloadIcon class="size-4 shrink-0" />
+		<span class="truncate font-medium tabular-nums">
 			{{ formatCompactNumber(downloads) }}
 		</span>
 	</div>
@@ -40,10 +40,10 @@ defineProps<{
 				}),
 			)
 		"
-		class="flex items-center gap-2 trim-text-box smart-clickable:allow-pointer-events"
+		class="flex min-w-0 items-center gap-1.5 trim-text-box smart-clickable:allow-pointer-events"
 	>
-		<HeartIcon class="size-5 shrink-0" />
-		<span class="font-medium">
+		<HeartIcon class="size-4 shrink-0" />
+		<span class="truncate font-medium tabular-nums">
 			{{ formatCompactNumber(followers) }}
 		</span>
 	</div>

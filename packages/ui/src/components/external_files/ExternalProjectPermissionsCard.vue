@@ -516,16 +516,10 @@ const visibleQuickReplies = computed<ButtonMenuOption[]>(() => {
 </script>
 
 <template>
-	<div
-		class="bg-surface-2 p-0 rounded-2xl flex flex-col border-[1px] border-solid border-surface-5 overflow-hidden"
-	>
+	<div class="bg-surface-2 p-0 rounded-xl flex flex-col overflow-hidden">
 		<div class="flex items-center bg-surface-3 gap-3">
 			<button
-				class="flex grow items-center m-0 appearance-none p-4 bg-transparent group transition-all gap-3 text-left min-w-0 outline-offset-[-3px] rounded-2xl"
-				:class="{
-					'rounded-b-none': !collapsed,
-					'rounded-r-none': group.flame_project?.url || isModerator,
-				}"
+				class="flex grow items-center m-0 appearance-none p-4 bg-transparent group transition-all gap-3 text-left min-w-0 outline-offset-[-3px]"
 				@click="collapsed = !collapsed"
 			>
 				<ChevronDownIcon
@@ -534,7 +528,7 @@ const visibleQuickReplies = computed<ButtonMenuOption[]>(() => {
 				/>
 				<span class="flex flex-col items-start min-w-0 group-active:scale-[0.98]">
 					<span class="flex items-center gap-2 min-w-0 flex-wrap">
-						<span class="text-contrast truncate font-semibold">{{ title }}</span>
+						<span class="text-contrast truncate font-display font-semibold">{{ title }}</span>
 						<component
 							:is="moderationStatusIndicator.icon"
 							v-if="moderationStatusIndicator"
@@ -557,19 +551,16 @@ const visibleQuickReplies = computed<ButtonMenuOption[]>(() => {
 			</div>
 		</div>
 
-		<Collapsible
-			:collapsed="collapsed"
-			class="border-0 border-solid border-t border-surface-5 rounded-b-2xl"
-		>
+		<Collapsible :collapsed="collapsed">
 			<div class="flex flex-col gap-3 p-4">
-				<span class="text-contrast font-semibold">
+				<span class="text-contrast font-display font-semibold">
 					{{ formatMessage(messages.includedFiles) }}
 				</span>
 				<div class="grid grid-cols-2 gap-2">
 					<span
 						v-for="file in group.files"
 						:key="file.sha1"
-						class="pl-3 rounded-xl grid grid-cols-[auto_1fr_auto] gap-2 items-start border-[1px] border-solid border-surface-5 bg-surface-2"
+						class="pl-3 rounded-lg grid grid-cols-[auto_1fr_auto] gap-2 items-start border border-solid border-transparent bg-surface-3"
 						:style="{
 							'border-color':
 								isModerator && file.moderation_external_license
@@ -583,7 +574,7 @@ const visibleQuickReplies = computed<ButtonMenuOption[]>(() => {
 					>
 						<FileIcon class="size-4 shrink-0 mt-2.5" />
 						<div class="min-w-0 flex flex-col gap-1 py-2">
-							<span class="truncate">
+							<span class="truncate font-mono text-sm">
 								{{ file.name.split('/').pop() }}
 							</span>
 							<div
@@ -602,7 +593,7 @@ const visibleQuickReplies = computed<ButtonMenuOption[]>(() => {
 							<IconButton
 								v-if="group.files.length > 1"
 								v-tooltip="formatMessage(messages.splitFile)"
-								class="m-1 !size-6"
+								class="m-1 !size-6 !rounded"
 								size="xs"
 								:label="formatMessage(messages.splitFile)"
 								:disabled="splitFileMutation.isPending.value"
@@ -623,7 +614,7 @@ const visibleQuickReplies = computed<ButtonMenuOption[]>(() => {
 					</div>
 				</div>
 				<template v-if="(containingVersions?.length ?? 0) > 0">
-					<span class="text-contrast font-semibold">
+					<span class="text-contrast font-display font-semibold">
 						{{
 							formatMessage(messages.includedInVersions, { count: containingVersions?.length ?? 0 })
 						}}
@@ -634,10 +625,10 @@ const visibleQuickReplies = computed<ButtonMenuOption[]>(() => {
 							:key="version.id"
 							:to="`/project/${projectId}/version/${version.id}`"
 							target="_blank"
-							class="px-3 py-2 rounded-xl flex items-center gap-2 border-[1px] border-solid border-surface-5 bg-surface-3 hover:bg-surface-4"
+							class="px-3 py-2 rounded-lg flex items-center gap-2 bg-surface-3 hover:bg-surface-4"
 						>
 							<VersionIcon class="size-4 shrink-0" />
-							<span class="max-w-[22rem] truncate">
+							<span class="max-w-[22rem] truncate font-mono tabular-nums">
 								{{ version.version_number }}
 							</span>
 						</nuxt-link>
@@ -742,7 +733,7 @@ const visibleQuickReplies = computed<ButtonMenuOption[]>(() => {
 												v-if="visibleQuickReplies.length > 0"
 												label="More options"
 												:options="visibleQuickReplies"
-												class="!w-auto !px-2.5 !rounded-xl"
+												class="!w-auto !px-2.5 !rounded-lg"
 											>
 												Reply presets
 												<ChevronDownIcon />
@@ -843,10 +834,7 @@ const visibleQuickReplies = computed<ButtonMenuOption[]>(() => {
 					</template>
 				</AttributionDisplay>
 
-				<div
-					v-else
-					class="rounded-2xl p-4 mt-2 border-[1px] border-solid border-surface-5 flex flex-col gap-3"
-				>
+				<div v-else class="rounded-lg bg-surface-3 p-4 mt-2 flex flex-col gap-3">
 					<AttributionEditor
 						:project-id="projectId"
 						:group-id="group.id"

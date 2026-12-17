@@ -2330,17 +2330,11 @@
   "settings.display.theme.light": {
     "defaultMessage": "Lys"
   },
-  "settings.display.theme.oled": {
-    "defaultMessage": "OLED"
-  },
   "settings.display.theme.preferred-dark-theme": {
     "defaultMessage": "Foretrukket mørkt tema"
   },
   "settings.display.theme.preferred-light-theme": {
     "defaultMessage": "Foretrukket lys tema"
-  },
-  "settings.display.theme.retro": {
-    "defaultMessage": "Retro"
   },
   "settings.display.theme.system": {
     "defaultMessage": "Synkroniser med system"

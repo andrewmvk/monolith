@@ -2,24 +2,24 @@
 	<div class="space-y-6">
 		<div
 			v-if="ctx.projectInstall.value"
-			class="flex items-center gap-2.5 rounded-[20px] bg-surface-2 p-3"
+			class="flex items-center gap-2.5 rounded-xl bg-surface-3 p-3"
 		>
 			<div class="shrink-0">
 				<div
-					class="size-14 shrink-0 overflow-hidden rounded-2xl border border-solid border-surface-5"
+					class="size-14 shrink-0 overflow-hidden rounded-lg border border-solid border-surface-5"
 				>
 					<Avatar
 						v-if="ctx.projectInstall.value.iconUrl"
 						:src="ctx.projectInstall.value.iconUrl"
 						:alt="ctx.projectInstall.value.title"
 						size="100%"
-						class="!rounded-2xl"
+						class="!rounded-lg"
 						no-shadow
 					/>
 				</div>
 			</div>
 			<div class="flex flex-col gap-1">
-				<span class="font-semibold text-contrast">
+				<span class="font-medium text-contrast">
 					{{ ctx.projectInstall.value.title }}
 				</span>
 				<div
@@ -87,7 +87,7 @@
 
 		<!-- Instance-specific: Name field -->
 		<div v-if="ctx.flowType === 'instance'" class="flex flex-col gap-2">
-			<span class="font-semibold text-contrast">{{ formatMessage(messages.nameLabel) }}</span>
+			<span class="font-medium text-contrast">{{ formatMessage(messages.nameLabel) }}</span>
 			<Input
 				v-model="ctx.instanceName.value"
 				:placeholder="ctx.autoInstanceName.value || formatMessage(messages.instanceNamePlaceholder)"
@@ -96,7 +96,7 @@
 
 		<!-- Loader chips -->
 		<div v-if="!hideLoaderChips" class="flex flex-col gap-2">
-			<span class="font-semibold text-contrast">{{
+			<span class="font-medium text-contrast">{{
 				ctx.flowType === 'instance'
 					? formatMessage(messages.loaderLabel)
 					: formatMessage(messages.contentLoaderLabel)
@@ -111,7 +111,7 @@
 
 		<!-- Game version -->
 		<div class="flex flex-col gap-2">
-			<span class="font-semibold text-contrast">{{
+			<span class="font-medium text-contrast">{{
 				formatMessage(commonMessages.gameVersionLabel)
 			}}</span>
 			<Combobox
@@ -130,7 +130,7 @@
 			>
 				<template v-if="ctx.showSnapshotToggle" #dropdown-footer>
 					<button
-						class="flex w-full cursor-pointer items-center justify-center gap-1.5 border-0 border-t border-solid border-surface-5 bg-transparent py-3 text-center text-sm font-semibold text-secondary transition-colors hover:text-contrast"
+						class="flex w-full cursor-pointer items-center justify-center gap-1.5 border-0 border-t border-solid border-surface-4 bg-transparent py-3 text-center text-sm font-semibold text-secondary transition-colors hover:text-contrast"
 						@mousedown.prevent
 						@click="ctx.showSnapshots.value = !ctx.showSnapshots.value"
 					>
@@ -150,7 +150,7 @@
 		<template v-if="!hideLoaderVersion">
 			<Collapsible :collapsed="!selectedLoader || !selectedGameVersion" overflow-visible>
 				<div class="flex flex-col gap-2">
-					<span class="font-semibold text-contrast">{{
+					<span class="font-medium text-contrast">{{
 						isPaperLike
 							? formatMessage(messages.buildNumberLabel)
 							: formatMessage(messages.loaderVersionLabel)

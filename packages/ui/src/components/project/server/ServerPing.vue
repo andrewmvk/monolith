@@ -33,21 +33,21 @@ const { formatMessage } = useVIntl()
 
 const pingClass = computed(() => {
 	if (props.ping === undefined) {
-		return 'border-green bg-highlight-green text-green'
+		return 'bg-highlight-green text-green'
 	}
 	if (props.ping < 150) {
-		return 'border-green bg-highlight-green text-green'
+		return 'bg-highlight-green text-green'
 	}
 	if (props.ping < 250) {
-		return 'border-brand-orange bg-highlight-orange text-orange'
+		return 'bg-highlight-orange text-orange'
 	}
-	return 'border-red bg-highlight-red text-red'
+	return 'bg-highlight-red text-red'
 })
 </script>
 <template>
 	<TagItem
 		v-if="ping !== undefined || statusOnline"
-		class="border !border-solid !font-medium w-max"
+		class="!font-medium tabular-nums w-max"
 		:class="pingClass"
 	>
 		<template v-if="ping !== undefined">
@@ -61,7 +61,7 @@ const pingClass = computed(() => {
 	<TagItem
 		v-else
 		v-tooltip="formatMessage(messages.offlineTooltip)"
-		class="border !border-solid border-red bg-highlight-red text-red smart-clickable:allow-pointer-events w-max"
+		class="bg-highlight-red text-red smart-clickable:allow-pointer-events w-max"
 	>
 		<SignalIcon />
 		{{ formatMessage(messages.offline) }}

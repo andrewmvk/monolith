@@ -8,7 +8,7 @@
 			@download="perform('download')"
 		/>
 		<section class="flex flex-col gap-3">
-			<h1 class="m-0 text-2xl font-semibold text-contrast">
+			<h1 class="m-0 font-display text-2xl font-semibold text-contrast">
 				{{ formatMessage(messages.invitedPlayersTitle) }}
 			</h1>
 			<Admonition

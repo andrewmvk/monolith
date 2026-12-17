@@ -1385,9 +1385,6 @@
   "app.nav.switch-account": {
     "message": "Změnit účet"
   },
-  "app.nav.upgrade-to-modrinth-plus": {
-    "message": "Upgradovat na Modrinth+"
-  },
   "app.nav.view-profile": {
     "message": "Zobrazit profil"
   },
@@ -2690,12 +2687,6 @@
   "app.settings.privacy.discord-rich-presence.title": {
     "message": "Discord Rich Presence"
   },
-  "app.settings.privacy.telemetry.description": {
-    "message": "Modrinth shromažďuje anonymizované analýzy a data o používání pro zlepšení našich uživatelských zkušeností a přizpůsobení vašich zkušeností. Zakázáním této možnosti se nepřihlásíte a vaše data již nebudou shromažďována."
-  },
-  "app.settings.privacy.telemetry.title": {
-    "message": "Telemetrie"
-  },
   "app.settings.resource-management.always-show-copy-details.title": {
     "message": "Vždy zobrazazovat podrobnosti kopie"
   },
@@ -2968,21 +2959,6 @@
   },
   "app.skins.title": {
     "message": "Výběr skinu"
-  },
-  "app.survey.body": {
-    "message": "Mohli byste prosím odpovědět na pár otázek ohledně vašich zkušeností s Modrinth App?"
-  },
-  "app.survey.footer": {
-    "message": "Tato zpětná vazba půjde přímo k týmu Modrinthu a pomůže při budoucích aktualizacích!"
-  },
-  "app.survey.no-thanks": {
-    "message": "Ne, děkuji"
-  },
-  "app.survey.take-survey": {
-    "message": "Zapoj se do ankety"
-  },
-  "app.survey.title": {
-    "message": "Ahoj Modrinth uživateli!"
   },
   "app.update-popup.body.download-complete": {
     "message": "Stahování Modrinth App v{version} bylo dokončeno. Aktualizujte ji znovunačtením nebo se automaticky aktualizuje po zavření."

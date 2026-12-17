@@ -1,7 +1,7 @@
 <template>
-	<div class="flex gap-1.5 items-center justify-between px-3 pr-1.5 py-1.5 rounded-2xl bg-bg">
+	<div class="flex gap-1.5 items-center justify-between px-3 pr-1.5 py-1.5 rounded-xl bg-surface-3">
 		<div class="grid grid-cols-[auto_1fr] gap-1.5 items-center">
-			<Avatar :src="icon" size="34px" class="!rounded-xl !shadow-none" raised />
+			<Avatar :src="icon" size="34px" class="!rounded-md !shadow-none" raised />
 			<div class="flex flex-col items-start overflow-hidden">
 				<div
 					v-tooltip="showCustomModpackTooltip ? formatMessage(messages.customModpackTooltip) : name"
@@ -21,7 +21,7 @@
 				<div
 					v-if="versionNumber"
 					v-tooltip="versionNumber"
-					class="truncate font-medium text-sm max-w-full"
+					class="truncate font-mono font-medium text-sm max-w-full"
 					:class="onclickVersion ? 'hover:underline cursor-pointer' : ''"
 					@click="onclickVersion"
 				>
@@ -29,7 +29,7 @@
 				</div>
 				<div
 					v-else-if="loadingVersion"
-					class="w-16 h-4 my-0.5 rounded-full bg-surface-4 animate-pulse"
+					class="w-16 h-4 my-0.5 rounded-md bg-surface-4 animate-pulse"
 				></div>
 			</div>
 		</div>
@@ -37,6 +37,7 @@
 			v-if="onclickDownload"
 			v-tooltip="formatMessage(messages.downloadModpack)"
 			type="quiet"
+			class="!rounded-md"
 			:label="formatMessage(messages.downloadModpack)"
 			@click="onclickDownload"
 		>

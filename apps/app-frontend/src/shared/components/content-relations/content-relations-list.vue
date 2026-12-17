@@ -5,11 +5,11 @@
 				<component
 					:is="interactive ? 'button' : 'div'"
 					:type="interactive ? 'button' : undefined"
-					class="flex w-full min-w-0 items-center gap-2 rounded-lg border-0 bg-transparent px-2 py-1.5 text-left text-sm font-medium"
+					class="flex w-full min-w-0 items-center gap-2 border-0 bg-transparent px-2 py-1.5 text-left text-sm font-medium"
 					:class="
 						interactive
-							? 'cursor-pointer text-contrast transition-colors hover:bg-surface-4 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-shadow'
-							: 'text-secondary'
+							? 'cursor-pointer rounded text-contrast transition-colors hover:bg-surface-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-shadow'
+							: 'rounded-lg text-secondary'
 					"
 					@click="interactive ? emit('select', entry.path) : undefined"
 				>

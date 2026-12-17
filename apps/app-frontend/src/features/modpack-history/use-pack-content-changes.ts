@@ -13,6 +13,7 @@ const REFRESH_DELAY_MS = 1500
 const SHOWN_KINDS: RecordKind[] = ['content_disabled', 'content_enabled', 'content_side_changed']
 const PROJECT_TARGET = /^content:[a-z]+:project:(.+)$/
 const DISABLED_SUFFIX = '.disabled'
+const NO_CHANGES: RecordKind[] = []
 
 function normalizedPath(path: string): string {
 	return path.endsWith(DISABLED_SUFFIX) ? path.slice(0, -DISABLED_SUFFIX.length) : path
@@ -81,7 +82,7 @@ export function usePackContentChanges(owner: () => ModpackOwner | null) {
 		): RecordKind[] =>
 			(projectId ? index.value.byProject.get(projectId) : undefined) ??
 			(path ? index.value.byPath.get(normalizedPath(path)) : undefined) ??
-			[],
+			NO_CHANGES,
 		refreshSoon,
 	}
 }

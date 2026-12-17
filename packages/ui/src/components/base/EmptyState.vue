@@ -4,7 +4,7 @@
 			<component :is="illustration" v-if="illustration" class="h-[200px] w-auto max-w-full" />
 		</slot>
 		<div class="flex flex-col items-center gap-1.5">
-			<span class="text-2xl font-semibold text-contrast">
+			<span class="font-display text-2xl font-semibold text-contrast">
 				<slot name="heading">{{ heading }}</slot>
 			</span>
 			<span v-if="$slots.description || description" class="text-secondary">

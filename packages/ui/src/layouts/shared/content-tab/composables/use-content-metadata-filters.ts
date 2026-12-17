@@ -359,10 +359,14 @@ export function useContentMetadataFilters(
 					const options = new Map<string, DropdownFilterBarOption>()
 					const optionMatchCounts = new Map<string, number>()
 					for (const item of items.value) {
-						const itemValues = new Map(
-							definition.values(item).map((value) => [value.value, value] as const),
-						)
-						for (const value of itemValues.values()) {
+						const itemValues = definition.values(item)
+						if (itemValues.length === 0) continue
+						const counted = itemValues.length > 1 ? new Set<string>() : undefined
+						for (const value of itemValues) {
+							if (counted) {
+								if (counted.has(value.value)) continue
+								counted.add(value.value)
+							}
 							if (!options.has(value.value)) options.set(value.value, value)
 							optionMatchCounts.set(value.value, (optionMatchCounts.get(value.value) ?? 0) + 1)
 						}

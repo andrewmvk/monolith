@@ -169,7 +169,7 @@ watch(thumbnail, (url, previousUrl) => {
 		ref="card"
 		role="button"
 		tabindex="0"
-		class="group relative isolate aspect-video min-w-0 cursor-pointer overflow-hidden rounded-xl border border-solid border-surface-5 bg-surface-2 p-0 text-left shadow-sm transition-[filter] hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
+		class="group relative isolate aspect-video min-w-0 cursor-pointer overflow-hidden rounded-xl bg-surface-2 p-0 text-left transition-[filter] hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
 		:class="{
 			'!border-contrast brightness-110': selected,
 			'!border-brand ring-2 ring-brand animate-pulse': highlighted,
@@ -226,14 +226,14 @@ watch(thumbnail, (url, previousUrl) => {
 		/>
 		<div
 			aria-hidden="true"
-			class="pointer-events-none absolute inset-0 bg-button-bg"
+			class="pointer-events-none absolute inset-0 bg-surface-4"
 			:class="{ 'animate-pulse': !imageReady }"
 		/>
 		<div
 			class="absolute inset-x-0 bottom-0 z-[2] flex items-end justify-between gap-2 bg-gradient-to-t from-surface-1 to-transparent p-3 pt-[120px] text-contrast opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-within:opacity-100"
 		>
 			<div class="min-w-0">
-				<div v-tooltip="screenshot.file_name" class="truncate text-sm font-semibold">
+				<div v-tooltip="screenshot.file_name" class="truncate text-sm font-medium">
 					{{ screenshot.file_name }}
 				</div>
 				<div class="truncate text-xs text-secondary">

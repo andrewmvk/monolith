@@ -221,7 +221,7 @@ async function handleCopyAdDetails() {
 
 <template>
 	<div class="flex flex-col gap-6">
-		<div class="flex flex-col gap-2.5">
+		<div class="flex flex-col gap-2">
 			<ConfirmModalWrapper
 				ref="clearCacheConfirmModal"
 				:title="formatMessage(messages.clearCacheConfirmTitle)"
@@ -231,31 +231,31 @@ async function handleCopyAdDetails() {
 				:show-ad-on-close="false"
 				@proceed="clearCache"
 			/>
-			<h2 class="m-0 text-lg font-semibold text-contrast">
+			<h2 class="m-0 text-base font-medium text-contrast">
 				{{ formatMessage(messages.appCacheTitle) }}
 			</h2>
 			<Button id="clear-cache" class="w-fit" @click="handleClearCacheClick">
 				<TrashIcon aria-hidden="true" />
 				{{ formatMessage(messages.clearCache) }}
 			</Button>
-			<p class="m-0 leading-tight text-secondary">
+			<p class="m-0 text-sm text-secondary">
 				{{ formatMessage(messages.appCacheDescription) }}
 			</p>
 		</div>
-		<div class="flex flex-col gap-2.5">
-			<h2 class="m-0 text-lg font-semibold text-contrast">
+		<div class="flex flex-col gap-2">
+			<h2 class="m-0 text-base font-medium text-contrast">
 				{{ formatMessage(messages.appDatabaseBackupsTitle) }}
 			</h2>
 			<Button id="open-db-backups-folder" class="w-fit" @click="openDbBackupsFolder">
 				<FolderOpenIcon aria-hidden="true" />
 				{{ formatMessage(messages.openBackupsFolder) }}
 			</Button>
-			<p class="m-0 leading-tight text-secondary">
+			<p class="m-0 text-sm text-secondary">
 				{{ formatMessage(messages.appDatabaseBackupsDescription) }}
 			</p>
 		</div>
-		<div class="flex flex-col gap-2.5">
-			<h2 class="m-0 text-lg font-semibold text-contrast">
+		<div class="flex flex-col gap-2">
+			<h2 class="m-0 text-base font-medium text-contrast">
 				{{ formatMessage(messages.debugInfoTitle) }}
 			</h2>
 			<Button
@@ -273,12 +273,12 @@ async function handleCopyAdDetails() {
 				<DownloadIcon v-else aria-hidden="true" />
 				{{ formatMessage(messages.exportDebugInfo) }}
 			</Button>
-			<p class="m-0 leading-tight text-secondary">
+			<p class="m-0 text-sm text-secondary">
 				{{ formatMessage(messages.debugInfoDescription) }}
 			</p>
 		</div>
-		<div class="flex flex-col gap-2.5">
-			<h2 class="m-0 text-lg font-semibold text-contrast">
+		<div class="flex flex-col gap-2">
+			<h2 class="m-0 text-base font-medium text-contrast">
 				{{ formatMessage(messages.reportAdTitle) }}
 			</h2>
 			<Button
@@ -296,7 +296,7 @@ async function handleCopyAdDetails() {
 				<CopyIcon v-else aria-hidden="true" />
 				{{ formatMessage(copiedAdDetails ? messages.copiedAdDetails : messages.copyAdDetails) }}
 			</Button>
-			<p class="m-0 leading-tight text-secondary">
+			<p class="m-0 text-sm text-secondary">
 				<IntlFormatted :message-id="messages.reportAdDescription">
 					<template #support="{ children }">
 						<button
@@ -312,10 +312,10 @@ async function handleCopyAdDetails() {
 		</div>
 		<div class="flex items-center justify-between gap-4">
 			<div>
-				<h2 class="m-0 text-lg font-semibold text-contrast">
+				<h2 class="m-0 text-base font-medium text-contrast">
 					{{ formatMessage(messages.alwaysShowCopyDetailsTitle) }}
 				</h2>
-				<p class="m-0 mt-1">
+				<p class="m-0 mt-1 text-sm text-secondary">
 					{{ formatMessage(messages.alwaysShowCopyDetailsDescription) }}
 				</p>
 			</div>

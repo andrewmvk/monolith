@@ -9,7 +9,7 @@
 		:on-hide="closeGroupInstancesModal"
 	>
 		<template #title>
-			<span class="text-2xl font-semibold text-contrast">
+			<span class="font-display text-2xl font-semibold text-contrast">
 				{{
 					formatMessage(messages.title, {
 						groupName:
@@ -23,9 +23,8 @@
 
 		<div class="flex h-[400px] flex-col gap-3 overflow-y-auto bg-surface-2 py-4">
 			<div class="px-6">
-				<Input
+				<SearchInput
 					v-model="groupInstancesSearch"
-					:icon="SearchIcon"
 					:placeholder="formatMessage(messages.searchPlaceholder)"
 					class="w-full"
 				/>
@@ -41,10 +40,10 @@
 				<div
 					v-for="instance in groupInstances"
 					:key="instance.id"
-					class="flex items-center justify-between gap-4 px-6 py-1.5 hover:bg-surface-3"
+					class="flex items-center justify-between gap-4 px-6 py-2 hover:bg-surface-3"
 					:class="{ 'opacity-60': selectedGroupInstanceIds.has(instance.id) }"
 				>
-					<div class="flex min-w-0 items-center gap-2.5">
+					<div class="flex min-w-0 items-center gap-3">
 						<Avatar
 							:src="getInstanceIconUrl(instance.icon_path)"
 							:tint-by="instance.id"
@@ -91,14 +90,14 @@
 </template>
 
 <script setup lang="ts">
-import { CheckIcon, SearchIcon, SpinnerIcon, XIcon } from '@modrinth/assets'
+import { CheckIcon, SpinnerIcon, XIcon } from '@modrinth/assets'
 import {
 	Avatar,
 	Button,
 	commonMessages,
 	defineMessages,
-	Input,
 	NewModal,
+	SearchInput,
 	useVIntl,
 } from '@modrinth/ui'
 import { ref, watch } from 'vue'

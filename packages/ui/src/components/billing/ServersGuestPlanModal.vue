@@ -153,10 +153,10 @@ defineExpose({
 <template>
 	<NewModal ref="modal" :on-hide="handleModalHide" :disable-close="busy" no-padding>
 		<template #title>
-			<span v-if="tabbed" class="text-2xl font-semibold text-contrast">
+			<span v-if="tabbed" class="font-display text-2xl font-semibold text-contrast">
 				{{ formatMessage(messages.title) }}
 			</span>
-			<div v-else class="flex items-center gap-1 font-bold text-secondary">
+			<div v-else class="flex items-center gap-1 font-semibold text-secondary">
 				<span class="text-contrast">Plan</span>
 				<ChevronRightIcon class="h-5 w-5 text-secondary" stroke-width="3" />
 				<span class=""> Region </span>
@@ -175,7 +175,7 @@ defineExpose({
 		>
 			<div
 				v-if="tabbed"
-				class="flex shrink-0 flex-wrap items-center justify-between gap-3 px-6 pb-5 pt-6"
+				class="flex shrink-0 flex-wrap items-center justify-between gap-3 px-6 pb-4 pt-6"
 			>
 				<Tabs :value="activeTab" :tabs="tabs" :disabled="busy" @update:value="switchTab" />
 				<AutoLink
@@ -248,7 +248,7 @@ defineExpose({
 			>
 				<div
 					v-if="showSignInPrompt"
-					class="absolute inset-x-0 bottom-0 -m-px z-30 rounded-2xl border border-solid border-surface-5 bg-bg-raised p-6 shadow-2xl"
+					class="absolute inset-x-0 bottom-0 z-30 rounded-2xl bg-surface-3 p-6 shadow-[var(--shadow-floating)]"
 				>
 					<div class="absolute right-4 top-4">
 						<IconButton type="quiet" label="Close sign in prompt" @click="closeSignInPrompt">

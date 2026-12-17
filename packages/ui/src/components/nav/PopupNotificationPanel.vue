@@ -74,7 +74,7 @@
 				/>
 				<div
 					v-else
-					class="flex w-full flex-col gap-3 overflow-hidden rounded-2xl bg-bg-raised shadow-xl border-surface-5 border-solid border p-4"
+					class="flex w-full flex-col gap-3 overflow-hidden rounded-xl bg-surface-3 shadow-[var(--shadow-floating)] p-4"
 				>
 					<div class="flex flex-col gap-2 w-full">
 						<div class="flex items-center justify-between gap-2.5">
@@ -87,13 +87,13 @@
 								<template v-else>
 									<div
 										v-if="!item.hideIcon"
-										class="flex items-center"
+										class="flex size-7 shrink-0 items-center justify-center rounded-lg"
 										:class="{
-											'text-red': item.type === 'error',
-											'text-orange': item.type === 'warning',
-											'text-green': item.type === 'download',
-											'text-contrast': item.type === 'success',
-											'text-blue':
+											'bg-bg-red text-red': item.type === 'error',
+											'bg-bg-orange text-orange': item.type === 'warning',
+											'bg-bg-green text-green': item.type === 'download',
+											'bg-surface-4 text-contrast': item.type === 'success',
+											'bg-bg-blue text-blue':
 												!item.type ||
 												!['error', 'warning', 'success', 'download'].includes(item.type),
 										}"
@@ -104,7 +104,7 @@
 										<XCircleIcon v-else-if="item.type === 'error'" class="h-5 w-5" />
 										<InfoIcon v-else class="h-5 w-5" />
 									</div>
-									<div class="text-contrast font-semibold m-0 grow">
+									<div class="text-contrast font-display font-semibold m-0 grow">
 										{{ item.title }}
 									</div>
 								</template>

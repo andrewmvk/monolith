@@ -1,20 +1,17 @@
 <template>
 	<div class="relative overflow-hidden">
 		<div
-			class="collapsible-region-content"
+			class="collapsible-region-content scroll-mask-bottom"
 			:class="{ open: !collapsed || disabled }"
-			:style="{ '--collapsed-height': collapsedHeight }"
+			:style="{
+				'--collapsed-height': collapsedHeight,
+				'--fade-bottom': collapsed && !disabled ? '5rem' : '0px',
+			}"
 		>
 			<div :class="{ 'pointer-events-none select-none': collapsed }">
 				<slot />
 			</div>
 		</div>
-
-		<div
-			v-if="!disabled"
-			class="pointer-events-none absolute inset-0 bg-gradient-to-b from-transparent transition-opacity duration-250"
-			:class="[gradientTo, { 'opacity-0': !collapsed }]"
-		/>
 
 		<div v-if="!collapsed && !disabled" class="top-4 right-4 z-20 group absolute">
 			<Button v-tooltip="collapseText" type="quiet" circular icon-only @click="collapsed = true">
@@ -41,6 +38,7 @@ withDefaults(
 		expandText?: string
 		collapseText?: string
 		collapsedHeight?: string
+		/** @deprecated The collapsed edge now fades out with a mask, so no color is needed. */
 		gradientTo?: string
 		disabled?: boolean
 	}>(),
@@ -60,7 +58,9 @@ const collapsed = defineModel<boolean>('collapsed', { default: true })
 .collapsible-region-content {
 	display: grid;
 	grid-template-rows: minmax(var(--collapsed-height), 0fr);
-	transition: grid-template-rows 500ms var(--ease-out-expo);
+	transition:
+		grid-template-rows 500ms var(--ease-out-expo),
+		--fade-bottom 500ms var(--ease-out-expo);
 
 	& > div {
 		grid-row: 1 / span 2;

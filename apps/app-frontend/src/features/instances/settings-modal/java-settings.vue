@@ -248,10 +248,10 @@ const messages = defineMessages({
 				<Toggle id="override-java-installation" v-model="overrideJavaInstall" />
 			</div>
 			<div class="pt-3" :class="{ 'opacity-50': !overrideJavaInstall }">
-				<div class="flex gap-4 rounded-2xl bg-bg p-4">
+				<div class="flex gap-4">
 					<div class="flex gap-3 items-start flex-1 min-w-0">
 						<div
-							class="w-10 h-10 flex items-center justify-center rounded-full bg-button-bg border-solid border-[1px] border-button-border p-2 mt-1 shrink-0 [&_svg]:h-full [&_svg]:w-full"
+							class="w-10 h-10 flex items-center justify-center rounded-lg bg-surface-3 p-2 shrink-0 [&_svg]:h-full [&_svg]:w-full"
 						>
 							<CoffeeIcon />
 						</div>

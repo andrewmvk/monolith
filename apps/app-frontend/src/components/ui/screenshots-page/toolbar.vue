@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { ArrowUpDownIcon, LayoutGridIcon, SearchIcon, SquarePlusIcon } from '@modrinth/assets'
+import { ArrowUpDownIcon, LayoutGridIcon, SquarePlusIcon } from '@modrinth/assets'
 import {
 	Button,
 	Combobox,
 	type ComboboxOption,
 	defineMessages,
-	Input,
+	SearchInput,
 	useVIntl,
 } from '@modrinth/ui'
 
@@ -34,12 +34,9 @@ const messages = defineMessages({
 <template>
 	<div class="flex flex-col gap-2">
 		<div class="flex flex-wrap gap-2">
-			<Input
+			<SearchInput
 				v-model="search"
-				:icon="SearchIcon"
-				type="text"
 				:placeholder="formatMessage(messages.search)"
-				clearable
 				wrapper-class="min-w-[16rem] flex-1"
 			/>
 			<Button @click="emit('new-group')">

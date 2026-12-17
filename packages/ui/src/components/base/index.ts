@@ -83,6 +83,7 @@ export {
 	Input,
 	InputClearButton,
 	InputFrame,
+	SearchInput,
 	Textarea,
 } from './inputs'
 export { default as IntlFormatted } from './IntlFormatted.vue'
@@ -101,6 +102,7 @@ export { default as MultiStageModal, resolveCtxFn } from './MultiStageModal.vue'
 export { default as NavTabs } from './NavTabs.vue'
 export { default as OptionGroup } from './OptionGroup.vue'
 export { default as Page } from './Page.vue'
+export { default as PageHeaderSkeleton } from './page-header/index.skeleton.vue'
 export { default as PageHeader } from './page-header/index.vue'
 export { default as PageHeaderMetadata } from './page-header/metadata/index.vue'
 export { default as PageHeaderMetadataItem } from './page-header/metadata/page-header-metadata-item.vue'
@@ -135,11 +137,13 @@ export { default as SettingsLabel } from './SettingsLabel.vue'
 export { default as SettingsOptionCard } from './SettingsOptionCard.vue'
 export { default as SettingsToggleCard } from './SettingsToggleCard.vue'
 export { default as SimpleBadge } from './SimpleBadge.vue'
+export { default as Skeleton } from './Skeleton.vue'
 export { default as Slider } from './Slider.vue'
 export { default as SmartClickable } from './SmartClickable.vue'
 export type { StackedAdmonitionItem, StackedAdmonitionType } from './StackedAdmonitions.vue'
 export { default as StackedAdmonitions } from './StackedAdmonitions.vue'
 export { default as StatItem } from './StatItem.vue'
+export { default as TableSkeleton } from './Table.Skeleton.vue'
 export type { SortDirection, TableColumn } from './Table.vue'
 export { default as Table } from './Table.vue'
 export type { TabsTab, TabsValue } from './Tabs.vue'

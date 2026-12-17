@@ -41,6 +41,7 @@ import ConfirmEnvironmentModal from '../../../shared/content-tab/components/moda
 import ConfirmModpackUpdateModal from '../../../shared/content-tab/components/modals/ConfirmModpackUpdateModal.vue'
 import ConfirmUnlinkModal from '../../../shared/content-tab/components/modals/ConfirmUnlinkModal.vue'
 import ContentUpdaterModal from '../../../shared/content-tab/components/modals/content-updater-modal/index.vue'
+import ContentPageSkeleton from '../../../shared/content-tab/ContentPage.Skeleton.vue'
 import ContentPageLayout from '../../../shared/content-tab/layout.vue'
 import type { ManagedContentData } from '../../../shared/content-tab/providers/content-manager'
 import { provideContentManager } from '../../../shared/content-tab/providers/content-manager'
@@ -1375,6 +1376,9 @@ provideContentManager({
 
 <template>
 	<ReadyTransition :pending="contentReadyPending">
+		<template #skeleton>
+			<ContentPageSkeleton :bottom-padding="false" />
+		</template>
 		<ContentPageLayout :bottom-padding="false">
 			<template #modals>
 				<UnknownFileWarningModal

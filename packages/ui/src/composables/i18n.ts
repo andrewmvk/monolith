@@ -295,6 +295,42 @@ export interface VIntlFormatters {
 	formatMessage(descriptor: MessageDescriptor, values?: Record<string, unknown>): string
 }
 
+const FORMAT_CACHE_LIMIT = 4000
+const formattedMessages = new Map<string, string>()
+const fallbackFormatters = new Map<string, IntlMessageFormat>()
+
+/**
+ * The key a formatted result is cached under, or null when the values cannot be keyed cheaply.
+ * Long lists format the same few messages for every row, and formatting costs far more than a
+ * map lookup.
+ */
+function formattedMessageKey(
+	locale: string,
+	id: string,
+	values?: Record<string, unknown>,
+): string | null {
+	let key = `${locale}\u0000${id}`
+	if (!values) return key
+	for (const name in values) {
+		const value = values[name]
+		const kind = typeof value
+		if (kind !== 'string' && kind !== 'number' && kind !== 'boolean') return null
+		key += `\u0000${name}=${value}`
+	}
+	return key
+}
+
+function formatFallback(defaultMessage: string, locale: string, values?: Record<string, unknown>) {
+	const cacheKey = `${locale}\u0000${defaultMessage}`
+	let formatter = fallbackFormatters.get(cacheKey)
+	if (!formatter) {
+		formatter = new IntlMessageFormat(defaultMessage, locale)
+		if (fallbackFormatters.size >= FORMAT_CACHE_LIMIT) fallbackFormatters.clear()
+		fallbackFormatters.set(cacheKey, formatter)
+	}
+	return formatter.format(values ?? {}) as string
+}
+
 /**
  * Composable that provides formatMessage() with the same API as @vintl/vintl.
  * Uses the injected I18nContext from the provider.
@@ -306,20 +342,28 @@ export function useVIntl(): VIntlFormatters & { locale: Ref<string> } {
 	function formatMessage(descriptor: MessageDescriptor, values?: Record<string, unknown>): string {
 		// Read locale.value to ensure Vue tracks this as a reactive dependency
 		// when formatMessage is called during component render
-		void locale.value
+		const currentLocale = locale.value
 
 		const key = descriptor.id
+		const debugging = debugContext?.enabled.value
+		const cacheKey = debugging ? null : formattedMessageKey(currentLocale, key, values)
+		const cached = cacheKey ? formattedMessages.get(cacheKey) : undefined
+		if (cached !== undefined) return cached
+
 		const translation = t(key, values ?? {})
 
 		let result: string
 		if (translation && translation !== key) {
 			result = translation as string
+			if (cacheKey) {
+				if (formattedMessages.size >= FORMAT_CACHE_LIMIT) formattedMessages.clear()
+				formattedMessages.set(cacheKey, result)
+			}
 		} else {
 			// Fallback to defaultMessage if key not found
 			const defaultMsg = descriptor.defaultMessage ?? key
 			try {
-				const formatter = new IntlMessageFormat(defaultMsg, locale.value)
-				result = formatter.format(values ?? {}) as string
+				result = formatFallback(defaultMsg, currentLocale, values)
 			} catch {
 				result = defaultMsg
 			}

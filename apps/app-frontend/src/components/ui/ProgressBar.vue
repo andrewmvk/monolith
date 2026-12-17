@@ -30,7 +30,7 @@ defineProps({
 .progress-bar {
 	width: 100%;
 	height: 0.5rem;
-	background-color: var(--color-button-bg);
+	background-color: var(--surface-4);
 	border-radius: var(--radius-lg);
 	overflow: hidden;
 }

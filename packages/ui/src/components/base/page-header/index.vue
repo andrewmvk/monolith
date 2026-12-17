@@ -10,7 +10,7 @@
 					<div class="flex flex-col justify-center gap-1.5">
 						<div class="flex flex-wrap items-center gap-2">
 							<h1
-								class="m-0 min-w-0 max-w-full text-2xl font-semibold leading-none text-contrast"
+								class="m-0 min-w-0 max-w-full font-display text-2xl font-semibold leading-none text-contrast"
 								:class="titleClassValue"
 							>
 								{{ title }}

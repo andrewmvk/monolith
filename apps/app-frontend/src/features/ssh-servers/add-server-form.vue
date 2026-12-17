@@ -7,7 +7,7 @@
 			<DetailsFields />
 			<ConnectionFields />
 		</form>
-		<div class="flex shrink-0 justify-end gap-2 p-4 pt-5">
+		<div class="flex shrink-0 justify-end gap-2 px-6 py-4">
 			<Button :disabled="form.submitting.value" @click="emit('cancel')">
 				<XIcon aria-hidden="true" />
 				{{ formatMessage(commonMessages.cancelButton) }}

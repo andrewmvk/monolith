@@ -22,22 +22,10 @@
 			<div v-if="visibleItems.length > 0" class="flex flex-col gap-2">
 				<span class="font-semibold text-contrast">{{ formatMessage(messages.deletingLabel) }}</span>
 				<div class="relative">
-					<Transition
-						enter-active-class="transition-all duration-200 ease-out"
-						enter-from-class="opacity-0 max-h-0"
-						enter-to-class="opacity-100 max-h-2"
-						leave-active-class="transition-all duration-200 ease-in"
-						leave-from-class="opacity-100 max-h-2"
-						leave-to-class="opacity-0 max-h-0"
-					>
-						<div
-							v-if="showDeletingTopFade"
-							class="pointer-events-none absolute left-0 right-0 top-0 z-10 h-2 bg-gradient-to-b from-bg-raised to-transparent"
-						/>
-					</Transition>
 					<div
 						ref="deletingListRef"
-						class="flex flex-col gap-2 overflow-y-auto max-h-[212px]"
+						class="scroll-mask-y flex flex-col gap-2 overflow-y-auto max-h-[212px]"
+						:style="deletingMaskStyle"
 						@scroll="checkDeletingScrollState"
 					>
 						<div v-for="item in visibleItems" :key="item.id" :class="modalContentCardClasses">
@@ -53,19 +41,6 @@
 							/>
 						</div>
 					</div>
-					<Transition
-						enter-active-class="transition-all duration-200 ease-out"
-						enter-from-class="opacity-0 max-h-0"
-						enter-to-class="opacity-100 max-h-2"
-						leave-active-class="transition-all duration-200 ease-in"
-						leave-from-class="opacity-100 max-h-2"
-						leave-to-class="opacity-0 max-h-0"
-					>
-						<div
-							v-if="showDeletingBottomFade"
-							class="pointer-events-none absolute bottom-0 left-0 right-0 z-10 h-2 bg-gradient-to-t from-bg-raised to-transparent"
-						/>
-					</Transition>
 				</div>
 			</div>
 
@@ -74,22 +49,10 @@
 					formatMessage(messages.affectedDependentsLabel, { count: visibleDependents.length })
 				}}</span>
 				<div class="relative">
-					<Transition
-						enter-active-class="transition-all duration-200 ease-out"
-						enter-from-class="opacity-0 max-h-0"
-						enter-to-class="opacity-100 max-h-2"
-						leave-active-class="transition-all duration-200 ease-in"
-						leave-from-class="opacity-100 max-h-2"
-						leave-to-class="opacity-0 max-h-0"
-					>
-						<div
-							v-if="showDependentTopFade"
-							class="pointer-events-none absolute left-0 right-0 top-0 z-10 h-2 bg-gradient-to-b from-bg-raised to-transparent"
-						/>
-					</Transition>
 					<div
 						ref="dependentListRef"
-						class="flex max-h-[212px] flex-col gap-2 overflow-y-auto"
+						class="scroll-mask-y flex max-h-[212px] flex-col gap-2 overflow-y-auto"
+						:style="dependentMaskStyle"
 						@scroll="checkDependentScrollState"
 					>
 						<div
@@ -123,19 +86,6 @@
 							</ContentCardItem>
 						</div>
 					</div>
-					<Transition
-						enter-active-class="transition-all duration-200 ease-out"
-						enter-from-class="opacity-0 max-h-0"
-						enter-to-class="opacity-100 max-h-2"
-						leave-active-class="transition-all duration-200 ease-in"
-						leave-from-class="opacity-100 max-h-2"
-						leave-to-class="opacity-0 max-h-0"
-					>
-						<div
-							v-if="showDependentBottomFade"
-							class="pointer-events-none absolute bottom-0 left-0 right-0 z-10 h-2 bg-gradient-to-t from-bg-raised to-transparent"
-						/>
-					</Transition>
 				</div>
 			</div>
 
@@ -170,7 +120,7 @@
 
 		<template #actions>
 			<div class="flex justify-end gap-2">
-				<Button type="outlined" class="!border !border-surface-5" @click="hide">
+				<Button type="outlined" @click="hide">
 					<XIcon aria-hidden="true" />
 					{{ formatMessage(commonMessages.cancelButton) }}
 				</Button>
@@ -306,16 +256,14 @@ const visibleDependents = ref<ContentDependencyWarningDependent[]>(props.depende
 const visibleItemType = ref(props.itemType)
 const disableDependentsAfterDeleting = ref(false)
 const buttonsDisabled = ref(false)
-const modalContentCardClasses = 'rounded-xl border border-solid border-surface-5 p-4 !bg-surface-2'
+const modalContentCardClasses = 'rounded-xl p-4 !bg-surface-3'
 const {
-	showTopFade: showDeletingTopFade,
-	showBottomFade: showDeletingBottomFade,
+	maskStyle: deletingMaskStyle,
 	checkScrollState: checkDeletingScrollState,
 	forceCheck: forceCheckDeletingScroll,
 } = useScrollIndicator(deletingListRef)
 const {
-	showTopFade: showDependentTopFade,
-	showBottomFade: showDependentBottomFade,
+	maskStyle: dependentMaskStyle,
 	checkScrollState: checkDependentScrollState,
 	forceCheck: forceCheckDependentScroll,
 } = useScrollIndicator(dependentListRef)

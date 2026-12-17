@@ -5,11 +5,11 @@
 				<div class="flex justify-start gap-16">
 					<div class="flex max-w-[500px] grow flex-col gap-6">
 						<!-- Server name -->
-						<div class="flex flex-col gap-2.5">
+						<div class="flex flex-col gap-3">
 							<label for="server-name-field" class="flex flex-col gap-2 self-start">
-								<span class="text-lg font-semibold text-contrast">Server name</span>
+								<span class="font-display text-lg font-semibold text-contrast">Server name</span>
 							</label>
-							<div class="flex flex-col gap-2.5">
+							<div class="flex flex-col gap-3">
 								<Input
 									id="server-name-field"
 									v-model="serverName"
@@ -27,9 +27,9 @@
 						</div>
 
 						<!-- Hostname -->
-						<div class="flex flex-col gap-2.5">
+						<div class="flex flex-col gap-3">
 							<label for="server-subdomain" class="flex flex-col gap-2 self-start">
-								<span class="text-lg font-semibold text-contrast">Hostname</span>
+								<span class="font-display text-lg font-semibold text-contrast">Hostname</span>
 							</label>
 							<Input
 								id="server-subdomain"
@@ -81,8 +81,8 @@
 					/>
 				</div>
 
-				<div class="flex flex-col gap-2.5">
-					<span class="text-lg font-semibold text-contrast">
+				<div class="flex flex-col gap-3">
+					<span class="font-display text-lg font-semibold text-contrast">
 						{{ formatMessage(messages.updateChannel) }}
 					</span>
 					<Chips
@@ -105,10 +105,12 @@
 				>
 					<label :for="`pref-${key}`" class="flex flex-col gap-1">
 						<div class="flex flex-row items-center gap-2">
-							<span class="text-lg font-semibold text-contrast">{{ prefConfig.displayName }}</span>
+							<span class="font-display text-lg font-semibold text-contrast">{{
+								prefConfig.displayName
+							}}</span>
 							<div
 								v-if="!prefConfig.implemented"
-								class="hidden items-center gap-1 rounded-full bg-surface-2 p-1 px-1.5 text-xs font-semibold sm:flex"
+								class="hidden items-center gap-1 rounded-md bg-surface-control h-6 px-2 text-xs font-medium text-secondary sm:flex"
 							>
 								Coming Soon
 							</div>
@@ -127,10 +129,10 @@
 				</div>
 
 				<!-- Info -->
-				<div class="flex flex-col gap-2.5 pb-10">
-					<div class="text-lg m-0 font-semibold text-contrast">Info</div>
+				<div class="flex flex-col gap-3 pb-8">
+					<div class="font-display text-lg m-0 font-semibold text-contrast">Info</div>
 					<div
-						class="flex flex-col gap-2.5 rounded-[20px] border border-solid border-surface-5 p-4"
+						class="flex flex-col gap-3 rounded-xl p-4"
 						:class="isApp ? 'bg-surface-3' : 'bg-surface-2'"
 					>
 						<div

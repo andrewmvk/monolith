@@ -2144,17 +2144,11 @@
   "settings.display.theme.light": {
     "defaultMessage": "Liwanag"
   },
-  "settings.display.theme.oled": {
-    "defaultMessage": "OLED"
-  },
   "settings.display.theme.preferred-dark-theme": {
     "defaultMessage": "Ninais na dark theme"
   },
   "settings.display.theme.preferred-light-theme": {
     "defaultMessage": "Ninais na light theme"
-  },
-  "settings.display.theme.retro": {
-    "defaultMessage": "Retro"
   },
   "settings.display.theme.system": {
     "defaultMessage": "I-sync sa sistema"

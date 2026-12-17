@@ -12,8 +12,8 @@
 		</template>
 
 		<template #extra>
-			<div class="flex flex-col gap-2.5">
-				<span class="text-lg font-semibold text-contrast">
+			<div class="flex flex-col gap-2">
+				<span class="font-display text-lg font-semibold text-contrast">
 					{{ formatMessage(messages.installModpackTitle) }}
 				</span>
 				<div class="flex flex-wrap gap-2">
@@ -34,7 +34,9 @@
 						{{ formatMessage(messages.installFromFile) }}
 					</Button>
 				</div>
-				<span class="text-primary">{{ formatMessage(messages.installModpackDescription) }}</span>
+				<span class="text-sm text-secondary">{{
+					formatMessage(messages.installModpackDescription)
+				}}</span>
 			</div>
 		</template>
 

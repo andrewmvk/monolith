@@ -31,11 +31,11 @@ async function updateJavaVersion(version) {
 <template>
 	<div class="flex flex-col gap-6">
 		<div
-			v-for="(javaVersion, index) in [25, 21, 17, 8]"
+			v-for="javaVersion in [25, 21, 17, 8]"
 			:key="`java-${javaVersion}`"
-			class="flex flex-col gap-2.5"
+			class="flex flex-col gap-2"
 		>
-			<h3 class="m-0 text-lg font-semibold text-contrast" :class="{ 'mt-4': index !== 0 }">
+			<h3 class="m-0 text-base font-medium text-contrast">
 				{{ formatMessage(messages.javaLocation, { version: javaVersion }) }}
 			</h3>
 			<JavaSelector

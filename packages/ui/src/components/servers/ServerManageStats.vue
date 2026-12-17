@@ -159,11 +159,8 @@ const buildChartOptions = (warning: boolean, index: number, dataMax: number) => 
 			updated: () => onChartReady(index),
 		},
 	},
-	stroke: { curve: 'smooth' as const, width: 3 },
-	fill: {
-		type: 'gradient' as const,
-		gradient: { shadeIntensity: 1, opacityFrom: 0.25, opacityTo: 0.05, stops: [0, 100] },
-	},
+	stroke: { curve: 'smooth' as const, width: 2 },
+	fill: { type: 'solid' as const, opacity: 0.12 },
 	tooltip: { enabled: false },
 	grid: { show: false },
 	xaxis: {
@@ -264,18 +261,15 @@ watch(
 <style scoped>
 .chart-space {
 	height: 142px;
-	width: calc(100% + 40px);
-	margin-left: -20px;
-	margin-right: -20px;
+	width: calc(100% + 32px);
+	margin-left: -16px;
+	margin-right: -16px;
 }
 
 .chart {
 	width: 100% !important;
 	height: 142px !important;
 	transition: opacity 0.3s ease-out;
-	box-shadow:
-		0 1px 2px 0 rgba(0, 0, 0, 0.3),
-		0 1px 3px 0 rgba(0, 0, 0, 0.15);
 }
 
 .chart :deep(svg) {

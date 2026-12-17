@@ -5,8 +5,8 @@
 		:load-recents="loadRecentConfigs"
 		:save="saveGeneratedIcon"
 	/>
-	<div class="flex flex-col gap-2.5">
-		<span class="text-lg font-semibold text-contrast">Icon</span>
+	<div class="flex flex-col gap-3">
+		<span class="font-display text-lg font-semibold text-contrast">Icon</span>
 		<div class="group relative w-fit">
 			<TeleportOverflowMenu
 				:label="editIconTooltip"
@@ -14,7 +14,7 @@
 				:icon-only="false"
 				type="quiet"
 				interaction="none"
-				class="m-0 !h-auto cursor-pointer appearance-none border-none bg-transparent !p-0 transition-transform group-active:scale-95"
+				class="m-0 !h-auto cursor-pointer appearance-none border-none bg-transparent !p-0 transition-transform group-active:scale-[0.98]"
 				:disabled="isIconActionDisabled"
 				:options="[
 					{

@@ -5,7 +5,6 @@
 		width="46rem"
 		max-width="calc(100vw - 2rem)"
 		scrollable
-		actions-divider
 		:on-hide="handleHide"
 	>
 		<div class="flex flex-col gap-4">
@@ -30,16 +29,11 @@
 							@navigate-home="() => navigateToSegment(-1)"
 						/>
 						<div class="flex w-1/2 min-w-0 shrink-0 items-center">
-							<Input
-								:model-value="search"
-								:icon="SearchIcon"
-								type="search"
+							<SearchInput
+								v-model="search"
 								name="search"
-								autocomplete="off"
 								:placeholder="formatMessage(messages.searchPlaceholder)"
-								size="medium"
 								wrapper-class="min-w-0 flex-1"
-								@update:model-value="search = $event"
 							/>
 						</div>
 					</div>
@@ -48,9 +42,7 @@
 					</FilterPills>
 				</div>
 
-				<div
-					class="@container overflow-hidden rounded-[20px] border border-solid border-surface-4 shadow-sm"
-				>
+				<div class="@container overflow-hidden rounded-xl border border-solid border-surface-4">
 					<div class="h-[clamp(200px,calc(100vh-540px),380px)] overflow-y-auto">
 						<FileTableHeader
 							:sort-field="sortField"
@@ -172,7 +164,7 @@
 </template>
 
 <script setup lang="ts">
-import { CheckIcon, SearchIcon, SpinnerIcon, XIcon } from '@modrinth/assets'
+import { CheckIcon, SpinnerIcon, XIcon } from '@modrinth/assets'
 import {
 	breadcrumbPath,
 	Button,
@@ -185,9 +177,9 @@ import {
 	FileTableRow,
 	FilterPills,
 	injectNotificationManager,
-	Input,
 	NewModal,
 	pathSegments,
+	SearchInput,
 	TagItem,
 	useFileSorting,
 	useFormatBytes,

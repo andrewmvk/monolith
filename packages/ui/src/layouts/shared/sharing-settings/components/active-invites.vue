@@ -76,7 +76,7 @@ const columns = computed<TableColumn<'id' | 'uses' | 'expiration' | 'actions'>[]
 
 <template>
 	<section class="flex flex-col gap-4">
-		<h3 class="m-0 text-lg font-semibold text-contrast">
+		<h3 class="m-0 font-display text-lg font-semibold text-contrast">
 			{{ formatMessage(messages.activeInvitesTitle) }}
 		</h3>
 		<Admonition

@@ -57,7 +57,7 @@
 					}}
 				</Button>
 				<TeleportOverflowMenu
-					type="outlined"
+					type="quiet"
 					label="More options"
 					:tooltip="formatMessage(commonMessages.moreOptionsButton)"
 					:options="[

@@ -32,10 +32,10 @@ const formattedDescription = computed(() =>
 
 <template>
 	<div class="mb-2">
-		<label v-if="id" :for="id" class="text-lg font-extrabold text-contrast">
+		<label v-if="id" :for="id" class="font-display text-lg font-semibold text-contrast">
 			{{ formattedTitle }}
 		</label>
-		<p v-else class="m-0 text-lg font-extrabold text-contrast">
+		<p v-else class="m-0 font-display text-lg font-semibold text-contrast">
 			{{ formattedTitle }}
 		</p>
 		<p v-if="formattedDescription" class="text-sm m-0 text-secondary">

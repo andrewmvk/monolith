@@ -106,11 +106,11 @@ defineExpose({ open: openMenu, close: closeMenu })
 			@keydown="handleKeydown"
 		>
 			<template v-for="(option, index) in options" :key="option.id ?? `${option.type}-${index}`">
-				<div v-if="isDivider(option)" role="separator" class="my-1 h-px bg-surface-5" />
+				<div v-if="isDivider(option)" role="separator" class="my-1 h-px bg-surface-4" />
 
 				<div
 					v-else-if="isHeading(option)"
-					class="px-3 pb-1 pt-2 text-xs font-bold uppercase tracking-wide text-secondary first:pt-1"
+					class="px-2 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-secondary first:pt-1"
 				>
 					{{ option.label }}
 				</div>

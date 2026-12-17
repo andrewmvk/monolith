@@ -1388,9 +1388,6 @@
   "app.nav.switch-account": {
     "message": "Hesap değiştir"
   },
-  "app.nav.upgrade-to-modrinth-plus": {
-    "message": "Modrinth+'a yükselt"
-  },
   "app.nav.view-profile": {
     "message": "Profili görüntüle"
   },
@@ -2660,12 +2657,6 @@
   "app.settings.privacy.discord-rich-presence.title": {
     "message": "Discord Rich Presence"
   },
-  "app.settings.privacy.telemetry.description": {
-    "message": "Modrinth kullanıcı deneyimimizi geliştirmek için ve deneyiminizi kişiselleştirmek için anonimleştirilmiş analiz ve kullanım verilerini toplar. Bu seçeneği devre dışı bırakarak, bundan vazgeçmiş olursunuz ve verileriniz artık toplanmayacaktır."
-  },
-  "app.settings.privacy.telemetry.title": {
-    "message": "Telemetri"
-  },
   "app.settings.resource-management.always-show-copy-details.description": {
     "message": "Bir yükleme işlemi kuyrukta beklerken veya devam ederken Ayrıntıları Kopyala eylemini gösterir. Bu eylem, başarısız olan veya kesintiye uğrayan yüklemeler için her zaman kullanılabilir."
   },
@@ -2974,21 +2965,6 @@
   },
   "app.skins.toggle-ears-features-on": {
     "message": "Aç"
-  },
-  "app.survey.body": {
-    "message": "Modrinth App deneyiminiz hakkında birkaç soruyu cevaplamak ister misiniz?"
-  },
-  "app.survey.footer": {
-    "message": "Bu geri bildirim doğrudan Modrinth ekibine gidecek ve gelecek güncellemeleri şekillendirecek!"
-  },
-  "app.survey.no-thanks": {
-    "message": "Hayır teşekkürler"
-  },
-  "app.survey.take-survey": {
-    "message": "Ankete katıl"
-  },
-  "app.survey.title": {
-    "message": "Merhaba Modrinth kullanıcısı!"
   },
   "app.update-popup.body.download-complete": {
     "message": "Modrinth App v{version} indirildi. Güncellemek için yeniden başlatın veya Modrinth App’i kapattığınızda otomatik olarak güncellenecektir."

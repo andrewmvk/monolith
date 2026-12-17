@@ -5,20 +5,17 @@
 		<div
 			v-if="ipAddress"
 			v-tooltip="formatMessage(messages.addressTooltip)"
-			class="bg-button-bg flex gap-2 justify-between rounded-2xl items-center px-3 pr-1.5 h-12 cursor-pointer hover:bg-button-bg-hover hover:brightness-125 transition-all active:scale-95"
+			class="bg-surface-3 flex gap-2 justify-between rounded-lg items-center px-3 pr-1.5 h-12 cursor-pointer hover:bg-surface-4 transition-all active:scale-[0.98]"
 			@click="handleCopyIP"
 		>
-			<div class="font-semibold truncate">
+			<div class="font-mono font-semibold truncate">
 				{{ ipAddress }}
 			</div>
 			<div class="w-9 h-9 grid place-content-center">
 				<CopyIcon class="shrink-0" />
 			</div>
 		</div>
-		<div
-			v-else-if="loading && !projectV3"
-			class="h-12 rounded-2xl bg-surface-4 animate-pulse"
-		></div>
+		<div v-else-if="loading && !projectV3" class="h-12 rounded-lg bg-surface-4 animate-pulse"></div>
 
 		<section v-if="requiredContent" class="flex flex-col gap-2">
 			<h3 class="text-primary text-base m-0">{{ formatMessage(messages.requiredContent) }}</h3>
@@ -35,7 +32,7 @@
 		</section>
 		<section v-else-if="loading" class="flex flex-col gap-2">
 			<h3 class="text-primary text-base m-0">{{ formatMessage(messages.requiredContent) }}</h3>
-			<div class="h-[52px] rounded-2xl bg-surface-4 animate-pulse"></div>
+			<div class="h-[52px] rounded-xl bg-surface-4 animate-pulse"></div>
 		</section>
 		<section v-if="recommendedVersions.length" class="flex flex-col gap-2">
 			<h3 class="text-primary text-base m-0">{{ formatMessage(messages.minecraftJava) }}</h3>
@@ -58,7 +55,6 @@
 				<TagItem
 					v-for="loader in loaders ?? []"
 					:key="`loader-${loader}`"
-					class="border !border-solid border-surface-5"
 					:style="`--_color: var(--color-platform-${loader})`"
 				>
 					<component :is="getLoaderIcon(loader)" v-if="getLoaderIcon(loader)" />
@@ -72,7 +68,7 @@
 				<div
 					v-for="width in ['w-16', 'w-20']"
 					:key="`version-skeleton-${width}`"
-					class="h-[26px] rounded-full bg-surface-4 animate-pulse"
+					class="h-[26px] rounded-md bg-surface-4 animate-pulse"
 					:class="width"
 				></div>
 			</div>

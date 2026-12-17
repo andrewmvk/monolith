@@ -9,7 +9,6 @@ import {
 	FolderOpenIcon,
 	LinkIcon,
 	RefreshCwIcon,
-	SearchIcon,
 	ShareIcon,
 	TextCursorInputIcon,
 	TrashIcon,
@@ -22,13 +21,12 @@ import { Button, TeleportOverflowMenu } from '#ui/components/base/buttons'
 import DropdownFilterBar from '#ui/components/base/DropdownFilterBar.vue'
 import EmptyState from '#ui/components/base/EmptyState.vue'
 import FilterPills from '#ui/components/base/FilterPills.vue'
-import Input from '#ui/components/base/inputs/Input.vue'
+import SearchInput from '#ui/components/base/inputs/SearchInput.vue'
 import UpdateAllModal from '#ui/components/modal/update-all-modal/index.vue'
 import type {
 	UpdateAllItem,
 	UpdateAllSelection,
 } from '#ui/components/modal/update-all-modal/update-all-modal-types'
-import { useDebugLogger } from '#ui/composables/debug-logger'
 import { defineMessages, useVIntl } from '#ui/composables/i18n'
 import { injectModrinthClient } from '#ui/providers/api-client'
 import { injectNotificationManager } from '#ui/providers/web-notifications'
@@ -62,11 +60,12 @@ import {
 	useContentSelection,
 	useContentSort,
 } from './composables'
+import ContentPageSkeleton from './ContentPage.Skeleton.vue'
 import { injectContentManager } from './providers/content-manager'
 import type { ContentActionWarning, ContentCardTableItem, ContentItem } from './types'
+import { createStableMapper } from './utils/stable-items'
 
 const { formatMessage } = useVIntl()
-const debug = useDebugLogger('ContentPageLayout')
 
 const props = withDefaults(
 	defineProps<{
@@ -260,9 +259,9 @@ watch(
 )
 
 const metadataFilterTriggerClass =
-	'!h-[34px] !rounded-xl !border !border-solid !border-surface-5 !bg-transparent !px-3 !text-sm !font-medium !text-primary !shadow-[0_1px_1.5px_rgba(0,0,0,0.15)] transition-all duration-100 active:scale-[0.97] hover:!bg-surface-3 focus-visible:!outline-none focus-visible:!ring-4 focus-visible:!ring-brand-shadow [&>svg]:!size-5'
+	'!h-8 !rounded-lg !border-transparent !bg-surface-3 !px-3 !text-sm !font-medium !text-primary transition-all duration-100 active:scale-[0.98] hover:!bg-surface-4 focus-visible:!outline-none focus-visible:!ring-2 focus-visible:!ring-brand-shadow [&>svg]:!size-5'
 const metadataFilterPreviewTriggerClass =
-	'!h-[34px] !rounded-xl !border !border-solid !border-brand !bg-brand-highlight !px-3 !text-sm !font-medium !text-brand !shadow-[0_1px_1.5px_rgba(0,0,0,0.15)] transition-all duration-100 active:scale-[0.97] hover:!bg-brand-highlight focus-visible:!outline-none focus-visible:!ring-4 focus-visible:!ring-brand-shadow [&>svg]:!size-5 [&>svg]:!text-brand'
+	'!h-8 !rounded-lg !border-transparent !bg-brand-soft !px-3 !text-sm !font-medium !text-brand-soft-ink transition-all duration-100 active:scale-[0.98] focus-visible:!outline-none focus-visible:!ring-2 focus-visible:!ring-brand-shadow [&>svg]:!size-5 [&>svg]:!text-brand-soft-ink'
 
 const filterControlsRef = ref<HTMLElement | null>(null)
 const filterPillsRef = ref<HTMLElement | null>(null)
@@ -363,72 +362,49 @@ const filteredItems = computed(() => {
 		return matchingIds.has(id) || retainedRowIds.value.has(id)
 	})
 })
-const tableItems = computed<ContentCardTableItem[]>(() => {
-	const items = filteredItems.value.map((item) => {
-		const base = ctx.mapToTableItem(item)
-		const id = getItemId(item)
-		const mutationPending =
-			ctx.disableWhileMutating !== false && (isChanging(id) || isBulkOperating.value)
-		const locked = base.locked ?? item.locked ?? false
-		const clientWarning = base.enabledFor
-			? null
-			: getClientWarningType(item, ctx.showEnvironmentWarnings)
-		return {
-			...base,
-			id,
-			projectType: item.project_type,
-			locked,
-			disabled: mutationPending || ctx.isBusy.value || item.installing === true,
-			disabledTooltip: ctx.isBusy.value
-				? (ctx.busyMessage?.value ?? null)
-				: mutationPending
-					? formatMessage(messages.pleaseWait)
-					: item.installing
-						? formatMessage(commonMessages.installingLabel)
-						: null,
-			toggleDisabled: ctx.isBusy.value || base.toggleDisabled,
-			toggleDisabledTooltip: ctx.isBusy.value
-				? (ctx.busyMessage?.value ?? null)
-				: base.toggleDisabledTooltip,
-			installing: item.installing === true,
-			installProgress: item.installProgress,
-			hasUpdate: base.hasUpdate ?? item.has_update,
-			isClientOnly: clientWarning !== null,
-			clientWarning,
-			hideDelete: base.hideDelete,
-			hideSwitchVersion: base.hideSwitchVersion ?? !base.versionLink,
-			overflowOptions: ctx.getOverflowOptions?.(item),
-		}
-	})
-
-	const updatable = items.filter((i) => i.hasUpdate)
-	if (updatable.length > 0) {
-		debug('tableItems: items with hasUpdate=true', {
-			count: updatable.length,
-			ids: updatable.map((i) => i.id),
-			isPackLocked: ctx.isPackLocked.value,
-		})
+function buildTableItem(item: ContentItem): ContentCardTableItem {
+	const base = ctx.mapToTableItem(item)
+	const id = getItemId(item)
+	const mutationPending =
+		ctx.disableWhileMutating !== false && (isChanging(id) || isBulkOperating.value)
+	const locked = base.locked ?? item.locked ?? false
+	const clientWarning = base.enabledFor
+		? null
+		: getClientWarningType(item, ctx.showEnvironmentWarnings)
+	return {
+		...base,
+		id,
+		projectType: item.project_type,
+		locked,
+		disabled: mutationPending || ctx.isBusy.value || item.installing === true,
+		disabledTooltip: ctx.isBusy.value
+			? (ctx.busyMessage?.value ?? null)
+			: mutationPending
+				? formatMessage(messages.pleaseWait)
+				: item.installing
+					? formatMessage(commonMessages.installingLabel)
+					: null,
+		toggleDisabled: ctx.isBusy.value || base.toggleDisabled,
+		toggleDisabledTooltip: ctx.isBusy.value
+			? (ctx.busyMessage?.value ?? null)
+			: base.toggleDisabledTooltip,
+		installing: item.installing === true,
+		installProgress: item.installProgress,
+		hasUpdate: base.hasUpdate ?? item.has_update,
+		isClientOnly: clientWarning !== null,
+		clientWarning,
+		hideDelete: base.hideDelete,
+		hideSwitchVersion: base.hideSwitchVersion ?? !base.versionLink,
+		overflowOptions: ctx.getOverflowOptions?.(item),
 	}
+}
 
-	return items
-})
+const mapTableItems = createStableMapper(getItemId, buildTableItem)
+const tableItems = computed<ContentCardTableItem[]>(() => mapTableItems(filteredItems.value))
 
-const hasOutdatedProjects = computed(() => {
-	const outdated = ctx.items.value.filter((p) => p.has_update && !p.locked)
-	if (outdated.length > 0) {
-		debug('hasOutdatedProjects: raw items with has_update=true', {
-			count: outdated.length,
-			items: outdated.map((p) => ({
-				id: p.id,
-				fileName: p.file_name,
-				title: p.project?.title,
-				has_update: p.has_update,
-				update_version_id: p.update_version_id,
-			})),
-		})
-	}
-	return outdated.length > 0
-})
+const hasOutdatedProjects = computed(() =>
+	ctx.items.value.some((item) => item.has_update && !item.locked),
+)
 
 //  Deletion
 const pendingDeletionItems = ref<ContentItem[]>([])
@@ -1136,7 +1112,9 @@ const confirmUnlinkModal = ref<InstanceType<typeof ConfirmUnlinkModal>>()
 				class="flex w-full flex-col items-center justify-center gap-4 p-4"
 			>
 				<div class="universal-card flex flex-col items-center gap-4 p-6">
-					<h2 class="m-0 text-xl font-bold">{{ formatMessage(messages.failedToLoad) }}</h2>
+					<h2 class="m-0 font-display text-xl font-semibold">
+						{{ formatMessage(messages.failedToLoad) }}
+					</h2>
 					<p class="text-secondary">{{ ctx.error.value.message }}</p>
 					<Button type="colored" color="brand" @click="handleRefresh">{{
 						formatMessage(commonMessages.retryButton)
@@ -1160,20 +1138,17 @@ const confirmUnlinkModal = ref<InstanceType<typeof ConfirmUnlinkModal>>()
 
 				<template v-if="ctx.items.value.length > 0">
 					<div class="flex flex-col gap-2">
-						<span v-if="ctx.managedContent.value" class="mb-2 text-xl font-semibold text-contrast">
+						<span
+							v-if="ctx.managedContent.value"
+							class="mb-2 font-display text-xl font-semibold text-contrast"
+						>
 							{{ ctx.contentListHeading?.value ?? formatMessage(messages.additionalContent) }}
 						</span>
 
 						<div class="flex flex-wrap items-center gap-2">
-							<Input
+							<SearchInput
 								v-model="searchQuery"
-								:icon="SearchIcon"
-								type="text"
-								autocomplete="off"
-								:spellcheck="false"
-								size="medium"
 								wrapper-class="flex-1 min-w-0"
-								clearable
 								:placeholder="
 									formatMessage(messages.searchPlaceholder, {
 										count: tableItems.length,
@@ -1193,11 +1168,10 @@ const confirmUnlinkModal = ref<InstanceType<typeof ConfirmUnlinkModal>>()
 										(ctx.disableAddContent?.value ? ctx.disableAddContentTooltip : undefined)
 									"
 									type="outlined"
-									size="lg"
 									:disabled="ctx.isBusy.value || ctx.disableAddContent?.value"
 									@click="ctx.uploadFiles"
 								>
-									<FolderOpenIcon class="size-5" />
+									<FolderOpenIcon />
 									{{ formatMessage(messages.uploadFiles) }}
 								</Button>
 								<Button
@@ -1207,11 +1181,10 @@ const confirmUnlinkModal = ref<InstanceType<typeof ConfirmUnlinkModal>>()
 									"
 									type="colored"
 									color="brand"
-									size="lg"
 									:disabled="ctx.isBusy.value || ctx.disableAddContent?.value"
 									@click="ctx.browse"
 								>
-									<CompassIcon class="size-5" />
+									<CompassIcon />
 									<span>{{ formatMessage(messages.browseContent) }}</span>
 								</Button>
 							</div>
@@ -1225,7 +1198,7 @@ const confirmUnlinkModal = ref<InstanceType<typeof ConfirmUnlinkModal>>()
 								<ContentSortMenu v-model="sortMode" />
 								<div ref="filterPillsRef" class="relative min-w-0">
 									<div
-										class="absolute -left-2 top-[5px] h-6 w-px bg-surface-5"
+										class="absolute -left-2 top-1 h-6 w-px bg-surface-5"
 										:class="{ invisible: filterPillsWrapped }"
 									/>
 									<FilterPills
@@ -1241,10 +1214,10 @@ const confirmUnlinkModal = ref<InstanceType<typeof ConfirmUnlinkModal>>()
 								<div
 									v-if="metadataFilterCategories.length > 0"
 									ref="metadataFiltersRef"
-									class="relative flex flex-wrap items-center gap-1.5 [&>div:last-of-type]:!h-[34px] [&>div:last-of-type]:!gap-1.5 [&_[data-button]]:!h-[34px]"
+									class="relative flex flex-wrap items-center gap-1.5 [&>div:last-of-type]:!h-8 [&>div:last-of-type]:!gap-1.5 [&_[data-button]]:!h-8"
 								>
 									<div
-										class="absolute -left-2 top-[5px] h-6 w-px bg-surface-5"
+										class="absolute -left-2 top-1 h-6 w-px bg-surface-5"
 										:class="{ invisible: metadataFiltersWrapped }"
 									/>
 									<DropdownFilterBar
@@ -1382,6 +1355,11 @@ const confirmUnlinkModal = ref<InstanceType<typeof ConfirmUnlinkModal>>()
 				</EmptyState>
 			</template>
 		</template>
+		<ContentPageSkeleton
+			v-else
+			:managed-content="!!ctx.managedContent.value"
+			:bottom-padding="false"
+		/>
 
 		<ContentSelectionBar
 			v-if="!ctx.bulkUpdatesInBackground || bulkOperation !== 'update'"
@@ -1443,7 +1421,7 @@ const confirmUnlinkModal = ref<InstanceType<typeof ConfirmUnlinkModal>>()
 							action: () => ctx.shareItems!(selectedItems, 'markdown'),
 						},
 					]"
-					class="!w-auto !px-2.5 !rounded-xl"
+					class="!w-auto !px-2.5"
 				>
 					<ShareIcon />
 					<span class="bar-label">{{ formatMessage(messages.share) }}</span>

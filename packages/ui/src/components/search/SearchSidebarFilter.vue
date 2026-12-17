@@ -5,12 +5,12 @@
 		:button-class="buttonClass ?? 'flex flex-col gap-2 justify-start items-start'"
 		:content-class="contentClass"
 		title-wrapper-class="flex flex-col gap-2 justify-start items-start"
-		:open-by-default="openByDefault !== undefined ? openByDefault : true"
+		:open-by-default="locked ? false : openByDefault !== undefined ? openByDefault : true"
 	>
 		<template #button="{ open }">
 			<div class="flex items-center gap-1 w-full text-contrast">
 				<slot name="header" :filter="filterType">
-					<h2 class="text-base font-semibold text-red">{{ filterType.formatted_name }}</h2>
+					<h2 class="text-base font-semibold text-contrast">{{ filterType.formatted_name }}</h2>
 				</slot>
 				<DropdownIcon
 					class="ml-auto size-5 transition-transform duration-300 shrink-0 text-primary group-hover:text-contrast"
@@ -27,45 +27,49 @@
 			"
 			#summary
 		>
+			<p
+				v-if="locked"
+				class="m-0 flex items-start gap-1.5 text-left text-xs font-normal leading-4 text-secondary"
+				:title="formatMessage(messages.lockedDescription)"
+			>
+				<LockIcon class="mt-px size-3.5 shrink-0" aria-hidden="true" />
+				<span>
+					<slot :name="`locked-${filterType.id}`">
+						{{ formatMessage(messages.lockedTitle, { type: filterType.formatted_name }) }}
+					</slot>
+				</span>
+			</p>
 			<div class="flex gap-1 flex-wrap">
 				<div
 					v-for="option in selectedFilterOptions"
 					:key="`selected-filter-${filterType.id}-${option.id}`"
-					class="flex gap-1 text-xs bg-button-bg px-2 py-0.5 rounded-full font-bold text-secondary w-fit shrink-0 items-center"
+					class="flex gap-1 text-xs bg-surface-control h-6 px-2 rounded-md font-medium text-secondary w-fit shrink-0 items-center"
 				>
 					{{ option.formatted_name ?? option.id }}
 				</div>
 				<div
 					v-for="option in selectedNegativeFilterOptions"
 					:key="`excluded-filter-${filterType.id}-${option.id}`"
-					class="flex gap-1 text-xs bg-button-bg px-2 py-0.5 rounded-full font-bold text-secondary w-fit shrink-0 items-center"
+					class="flex gap-1 text-xs bg-surface-control h-6 px-2 rounded-md font-medium text-secondary w-fit shrink-0 items-center"
 				>
 					<BanIcon class="text-brand-red" /> {{ option.formatted_name ?? option.id }}
 				</div>
 			</div>
 		</template>
 		<template v-if="locked" #default>
-			<div class="flex flex-col gap-2 p-3 border-dashed border-2 rounded-2xl border-divider">
-				<p class="m-0 font-bold items-center">
-					<slot :name="`locked-${filterType.id}`">
-						{{ formatMessage(messages.lockedTitle, { type: filterType.formatted_name }) }}
-					</slot>
-				</p>
-				<p class="m-0 text-secondary text-sm">
-					{{ formatMessage(messages.lockedDescription) }}
-				</p>
-				<Button
-					class="w-fit"
-					@click="
-						() => {
-							overriddenProvidedFilterTypes.push(filterType.id)
-						}
-					"
-				>
-					<LockOpenIcon />
-					{{ formatMessage(messages.unlockFilterButton) }}
-				</Button>
-			</div>
+			<Button
+				type="quiet"
+				size="sm"
+				class="w-fit"
+				@click="
+					() => {
+						overriddenProvidedFilterTypes.push(filterType.id)
+					}
+				"
+			>
+				<LockOpenIcon />
+				{{ formatMessage(messages.unlockFilterButton) }}
+			</Button>
 		</template>
 		<template v-else #default>
 			<slot name="prefix" />
@@ -89,7 +93,7 @@
 					<label
 						v-for="option in filterType.options"
 						:key="`${filterType.id}-toggle-${option.id}`"
-						class="flex cursor-pointer items-center justify-between text-secondary gap-3 font-semibold"
+						class="flex cursor-pointer items-center justify-between text-secondary gap-3 font-medium"
 					>
 						<span class="text-sm">{{ option.formatted_name ?? option.id }}</span>
 						<Toggle
@@ -111,17 +115,17 @@
 						:key="`${filterType.id}-radio-${option.id}`"
 						role="radio"
 						:aria-checked="isIncluded(option)"
-						class="flex border-none cursor-pointer items-center gap-2 rounded-xl px-2 py-2 [@media(hover:hover)]:py-1 text-sm font-semibold transition-all active:scale-[0.98]"
+						class="flex border-none cursor-pointer items-center gap-2 rounded-lg px-2 py-2 [@media(hover:hover)]:py-1 text-sm font-medium transition-all active:scale-[0.98]"
 						:class="
 							isIncluded(option)
 								? 'bg-transparent text-contrast'
-								: 'bg-transparent text-secondary hover:bg-button-bg hover:text-contrast focus-visible:bg-button-bg focus-visible:text-contrast'
+								: 'bg-transparent text-secondary hover:bg-surface-3 hover:text-contrast focus-visible:bg-surface-3 focus-visible:text-contrast'
 						"
 						@click="toggleFilter(option)"
 					>
 						<RadioButtonCheckedIcon
 							v-if="isIncluded(option)"
-							class="h-5 w-5 shrink-0 text-brand"
+							class="h-5 w-5 shrink-0 text-brand-strong"
 							aria-hidden="true"
 						/>
 						<RadioButtonIcon v-else class="h-5 w-5 shrink-0" aria-hidden="true" />
@@ -129,17 +133,12 @@
 					</button>
 				</div>
 				<template v-else>
-					<Input
+					<SearchInput
 						v-if="filterType.searchable"
 						:id="`search-${filterType.id}`"
 						v-model="query"
-						:icon="SearchIcon"
-						type="text"
 						:placeholder="formatMessage(messages.searchPlaceholder)"
-						autocomplete="off"
-						clearable
 						size="small"
-						appearance="button"
 						wrapper-class="mx-2 my-1 w-[calc(100%-1rem)]"
 					/>
 					<ScrollablePanel :class="{ 'h-[16rem]': scrollable }" :disable-scrolling="!scrollable">
@@ -217,7 +216,7 @@
 							</template>
 							<button
 								v-if="filterType.display === 'expandable'"
-								class="flex bg-transparent text-secondary border-none cursor-pointer !w-full items-center gap-2 truncate rounded-xl px-2 py-1 text-sm font-semibold transition-all hover:text-contrast focus-visible:text-contrast active:scale-[0.98]"
+								class="flex bg-transparent text-secondary border-none cursor-pointer !w-full items-center gap-2 truncate rounded-lg px-2 py-1 text-sm font-medium transition-all hover:text-contrast focus-visible:text-contrast active:scale-[0.98]"
 								@click="showMore = !showMore"
 							>
 								<DropdownIcon
@@ -271,10 +270,10 @@
 import {
 	BanIcon,
 	DropdownIcon,
+	LockIcon,
 	LockOpenIcon,
 	RadioButtonCheckedIcon,
 	RadioButtonIcon,
-	SearchIcon,
 	UpdatedIcon,
 } from '@modrinth/assets'
 import { computed, ref, watch } from 'vue'
@@ -290,7 +289,7 @@ import {
 	flattenFilterOptions,
 } from '../../utils/search'
 import Accordion from '../base/Accordion.vue'
-import { Checkbox, Input, ScrollablePanel, Toggle } from '../index'
+import { Checkbox, ScrollablePanel, SearchInput, Toggle } from '../index'
 import SearchDependsOnFilter from './SearchDependsOnFilter.vue'
 import SearchFilterGroup from './SearchFilterGroup.vue'
 import SearchFilterOption from './SearchFilterOption.vue'

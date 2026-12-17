@@ -111,7 +111,7 @@ const displayEnvironment = computed(() => {
 </script>
 
 <template>
-	<TagItem class="empty:hidden">
+	<TagItem class="project-card-tag empty:hidden">
 		<template v-if="displayEnvironment === 'client-or-server'">
 			<GlobeIcon aria-hidden="true" />
 			{{ formatMessage(messages.clientOrServer) }}

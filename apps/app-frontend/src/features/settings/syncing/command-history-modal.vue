@@ -75,7 +75,6 @@ defineExpose({ show })
 		:header="formatMessage(messages.commandHistoryEditorTitle)"
 		:disable-close="saveMutation.isPending.value"
 		no-padding
-		actions-divider
 		max-width="700px"
 		width="700px"
 	>

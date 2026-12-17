@@ -49,17 +49,18 @@ withDefaults(
 const model = defineModel<boolean>()
 </script>
 <template>
-	<div
-		class="grid grid-cols-[min-content,4fr,3fr,2fr] gap-3 items-center p-2 h-[64px] border-solid border-0 border-b-button-bg relative"
-		:class="{ 'border-b-[1px]': !last }"
-	>
+	<div class="grid grid-cols-[min-content,4fr,3fr,2fr] gap-3 items-center p-2 h-[64px] relative">
 		<Checkbox v-model="model" :description="``" class="select-checkbox" />
 		<div
 			class="flex items-center gap-2 text-contrast font-medium"
 			:class="{ 'opacity-50': item.disabled }"
 		>
 			<AutoLink :to="item.project?.link ?? ''" tabindex="-1" v-bind="item.project?.linkProps ?? {}">
-				<Avatar :src="item.icon ?? ''" :class="{ grayscale: item.disabled }" size="48px" />
+				<Avatar
+					:src="item.icon ?? ''"
+					:class="['!rounded', { grayscale: item.disabled }]"
+					size="48px"
+				/>
 			</AutoLink>
 			<div class="flex flex-col">
 				<AutoLink :to="item.project?.link ?? ''" v-bind="item.project?.linkProps ?? {}">
@@ -77,12 +78,12 @@ const model = defineModel<boolean>()
 			</div>
 		</div>
 		<div class="flex flex-col max-w-60" :class="{ 'opacity-50': item.disabled }">
-			<div v-if="item.version" class="line-clamp-1 break-all">
+			<div v-if="item.version" class="line-clamp-1 break-all font-mono text-sm tabular-nums">
 				<slot :creator="item.creator">
 					{{ item.version }}
 				</slot>
 			</div>
-			<div class="text-secondary text-xs line-clamp-1 break-all">{{ item.filename }}</div>
+			<div class="text-secondary text-xs font-mono line-clamp-1 break-all">{{ item.filename }}</div>
 		</div>
 		<div class="flex justify-end gap-1 items-center">
 			<slot name="actions" :item="item" />

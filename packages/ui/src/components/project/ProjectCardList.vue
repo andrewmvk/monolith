@@ -10,7 +10,7 @@ withDefaults(
 </script>
 <template>
 	<div
-		class="gap-3"
+		class="gap-4"
 		:class="{
 			'flex flex-col': layout === 'list',
 			'grid grid-project-list': layout === 'grid' || layout === 'gallery',
@@ -23,6 +23,6 @@ withDefaults(
 <style scoped lang="scss">
 .grid-project-list {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+	grid-template-columns: repeat(auto-fill, minmax(24rem, 1fr));
 }
 </style>

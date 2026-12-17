@@ -105,9 +105,12 @@ const messages = defineMessages({
 			:description="formatMessage(messages.defaultSettingsDescription)"
 		/>
 		<div
-			class="flex items-center justify-between gap-4 border-0 border-b border-solid border-surface-5 pb-6"
+			class="flex items-center justify-between gap-4 border-0 border-b border-solid border-surface-4 pb-6"
 		>
-			<label for="override-window-settings" class="text-lg font-semibold text-contrast">
+			<label
+				for="override-window-settings"
+				class="font-display text-lg font-semibold text-contrast"
+			>
 				{{ formatMessage(messages.window) }}
 			</label>
 			<Toggle id="override-window-settings" v-model="overrideWindowSettings" />

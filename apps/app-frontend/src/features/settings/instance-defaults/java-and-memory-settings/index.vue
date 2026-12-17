@@ -66,15 +66,15 @@ const messages = defineMessages({
 <template>
 	<div class="flex flex-col gap-6">
 		<section class="flex flex-col gap-4">
-			<h2 class="m-0 text-xl font-semibold text-contrast">
+			<h2 class="m-0 text-lg font-semibold text-contrast">
 				{{ formatMessage(messages.javaInstallationsTitle) }}
 			</h2>
 			<JavaInstallations />
 		</section>
-		<div class="flex flex-col gap-6 border-0 border-t border-solid border-surface-5 pt-6">
+		<div class="flex flex-col gap-6 border-0 border-t border-solid border-surface-4 pt-6">
 			<template v-if="settings">
-				<div class="flex flex-col gap-2.5">
-					<h2 class="m-0 text-lg font-semibold text-contrast">
+				<div class="flex flex-col gap-2">
+					<h2 class="m-0 text-base font-medium text-contrast">
 						{{ formatMessage(messages.memoryAllocationTitle) }}
 					</h2>
 					<Slider
@@ -100,12 +100,12 @@ const messages = defineMessages({
 						:aria-label="formatMessage(commonMessages.loadingLabel)"
 						class="h-10 animate-pulse rounded-lg bg-surface-3"
 					/>
-					<p class="m-0 mt-1 leading-tight">
+					<p class="m-0 text-sm text-secondary">
 						{{ formatMessage(messages.memoryAllocationDescription) }}
 					</p>
 				</div>
-				<div class="flex flex-col gap-2.5">
-					<h2 class="m-0 text-lg font-semibold text-contrast">
+				<div class="flex flex-col gap-2">
+					<h2 class="m-0 text-base font-medium text-contrast">
 						{{ formatMessage(messages.javaArgumentsTitle) }}
 					</h2>
 					<Input
@@ -117,12 +117,12 @@ const messages = defineMessages({
 						:placeholder="formatMessage(messages.javaArgumentsPlaceholder)"
 						wrapper-class="w-full"
 					/>
-					<p class="m-0 leading-tight">
+					<p class="m-0 text-sm text-secondary">
 						{{ formatMessage(messages.javaArgumentsDescription) }}
 					</p>
 				</div>
-				<div class="flex flex-col gap-2.5">
-					<h2 class="m-0 text-lg font-semibold text-contrast">
+				<div class="flex flex-col gap-2">
+					<h2 class="m-0 text-base font-medium text-contrast">
 						{{ formatMessage(messages.environmentVariablesTitle) }}
 					</h2>
 					<Input
@@ -134,7 +134,7 @@ const messages = defineMessages({
 						:placeholder="formatMessage(messages.environmentVariablesPlaceholder)"
 						wrapper-class="w-full"
 					/>
-					<p class="m-0 leading-tight">
+					<p class="m-0 text-sm text-secondary">
 						{{ formatMessage(messages.environmentVariablesDescription) }}
 					</p>
 				</div>

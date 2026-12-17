@@ -19,7 +19,7 @@
 					>
 				</div>
 			</div>
-			<div class="h-2 w-full rounded-full bg-divider">
+			<div class="h-2 w-full rounded-full bg-surface-4">
 				<div
 					class="h-2 animate-pulse bg-brand rounded-full transition-all duration-300 ease-out"
 					:style="{ width: `${progress}%` }"

@@ -111,14 +111,14 @@ const showAction = computed(
 
 <template>
 	<div
-		class="flex min-h-14 flex-col items-stretch justify-between gap-x-4 gap-y-3 bg-surface-2 px-[18px] py-4 !font-semibold text-secondary @[480px]:flex-row @[480px]:items-center"
+		class="flex min-h-14 flex-col items-stretch justify-between gap-x-4 gap-y-3 bg-surface-2 px-4 py-4 !font-semibold text-secondary @[480px]:flex-row @[480px]:items-center"
 	>
 		<div
 			class="flex min-w-0 flex-col gap-2 @[700px]:flex-row @[700px]:flex-wrap @[700px]:items-center"
 		>
 			<div class="flex min-w-0 items-center gap-1.5">
 				<LockIcon aria-hidden="true" class="size-5 shrink-0" />
-				<div class="flex min-w-0 items-center gap-[5px]">
+				<div class="flex min-w-0 items-center gap-1.5">
 					<span class="whitespace-nowrap">
 						{{ formatMessage(messages.providedBy) }}
 					</span>
@@ -136,7 +136,7 @@ const showAction = computed(
 							:circle="data.kind === 'shared-instance'"
 							:tint-by="data.manager.name"
 							no-shadow
-							:class="data.kind === 'shared-instance' ? '' : '!rounded-[6px]'"
+							:class="data.kind === 'shared-instance' ? '' : '!rounded'"
 						/>
 						<span class="truncate">
 							{{ data.manager.name }}
@@ -178,7 +178,7 @@ const showAction = computed(
 			type="quiet"
 			:color="data.kind === 'modpack' ? undefined : 'green'"
 			:disabled="disabled"
-			class="w-full shadow-[0_0_0_1px_var(--surface-5)] @[480px]:w-auto @[480px]:shadow-none"
+			class="w-full !bg-surface-3 @[480px]:w-auto @[480px]:!bg-transparent"
 			@click="emit('primary-action', $event)"
 		>
 			<SpinnerIcon v-if="disabled" aria-hidden="true" class="animate-spin" />

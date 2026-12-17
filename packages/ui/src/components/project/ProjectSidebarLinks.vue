@@ -85,7 +85,7 @@
 						projectV3?.link_urls.store?.url) &&
 					project.donation_urls.length > 0
 				"
-				class="w-full border-button-border my-0.5"
+				class="w-full border-surface-4 my-0.5"
 			/>
 			<a
 				v-for="(donation, index) in project.donation_urls"

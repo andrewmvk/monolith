@@ -47,7 +47,7 @@
 						</button>
 						<div
 							v-if="selectedFilters[dropdown.key].length > 0"
-							class="h-5 w-[1px] shrink-0 bg-surface-5"
+							class="h-5 w-[1px] shrink-0 bg-surface-4"
 						></div>
 						<ChevronLeftIcon
 							class="size-5 shrink-0 text-secondary transition-transform duration-150"
@@ -59,7 +59,7 @@
 				</div>
 			</template>
 			<template v-if="dropdown.key === 'gameVersion' && hasAnyNonReleaseGameVersions" #bottom>
-				<div class="border-0 border-t border-solid border-t-surface-5 px-3 py-3">
+				<div class="border-0 border-t border-solid border-t-surface-4 px-3 py-3">
 					<Checkbox
 						:model-value="showSnapshots"
 						:label="formatMessage(commonMessages.showAllVersionsButton)"
@@ -139,9 +139,9 @@ const messages = defineMessages({
 })
 
 const filterTriggerClass =
-	'!h-[34px] !rounded-xl !border !border-solid !border-surface-5 !bg-transparent !px-3 !text-sm !font-medium !text-primary !shadow-[0_1px_1.5px_rgba(0,0,0,0.15)] transition-all duration-100 active:scale-[0.97] hover:!bg-surface-3 focus-visible:!outline-none focus-visible:!ring-4 focus-visible:!ring-brand-shadow [&>svg]:!size-5'
+	'!h-8 !rounded-lg !border-transparent !bg-surface-3 !px-3 !text-sm !font-medium !text-primary !shadow-none transition-all duration-100 active:scale-[0.98] hover:!bg-surface-4 focus-visible:!outline-none focus-visible:!ring-2 focus-visible:!ring-brand-shadow [&>svg]:!size-5'
 const filterPreviewTriggerClass =
-	'!h-[34px] !rounded-xl !border !border-solid !border-brand !bg-brand-highlight !px-3 !text-sm !font-medium !text-brand !shadow-[0_1px_1.5px_rgba(0,0,0,0.15)] transition-all duration-100 active:scale-[0.97] hover:!bg-brand-highlight focus-visible:!outline-none focus-visible:!ring-4 focus-visible:!ring-brand-shadow [&>svg]:!size-5 [&>svg]:!text-brand'
+	'!h-8 !rounded-lg !border-transparent !bg-brand-soft !px-3 !text-sm !font-medium !text-brand-soft-ink !shadow-none transition-all duration-100 active:scale-[0.98] hover:!brightness-110 focus-visible:!outline-none focus-visible:!ring-2 focus-visible:!ring-brand-shadow [&>svg]:!size-5 [&>svg]:!text-brand-soft-ink'
 
 type FilterType = 'channel' | 'gameVersion' | 'platform' | 'environment'
 type Filter = string

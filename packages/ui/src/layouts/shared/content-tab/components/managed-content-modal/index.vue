@@ -6,7 +6,6 @@ import {
 	FileIcon,
 	GlassesIcon,
 	PaintbrushIcon,
-	SearchIcon,
 	SpinnerIcon,
 } from '@modrinth/assets'
 import Fuse from 'fuse.js'
@@ -18,7 +17,7 @@ import type { ButtonMenuOption } from '#ui/components/base/buttons'
 import { ButtonLink } from '#ui/components/base/buttons'
 import DropdownFilterBar from '#ui/components/base/DropdownFilterBar.vue'
 import FilterPills from '#ui/components/base/FilterPills.vue'
-import Input from '#ui/components/base/inputs/Input.vue'
+import SearchInput from '#ui/components/base/inputs/SearchInput.vue'
 import NewModal from '#ui/components/modal/NewModal.vue'
 import { defineMessages, useVIntl } from '#ui/composables/i18n'
 import { injectPageContext } from '#ui/providers/page-context'
@@ -173,9 +172,9 @@ const { selectedMetadataFilters, metadataFilterCategories, applyMetadataFilters 
 		showUpdates: false,
 	})
 const metadataFilterTriggerClass =
-	'!h-[34px] !rounded-xl !border !border-solid !border-surface-5 !bg-transparent !px-3 !text-sm !font-medium !text-primary !shadow-[0_1px_1.5px_rgba(0,0,0,0.15)] transition-all duration-100 active:scale-[0.97] hover:!bg-surface-3 focus-visible:!outline-none focus-visible:!ring-4 focus-visible:!ring-brand-shadow [&>svg]:!size-5'
+	'!h-8 !rounded-lg !border-transparent !bg-surface-3 !px-3 !text-sm !font-medium !text-primary transition-all duration-100 active:scale-[0.98] hover:!bg-surface-4 focus-visible:!outline-none focus-visible:!ring-2 focus-visible:!ring-brand-shadow [&>svg]:!size-5'
 const metadataFilterPreviewTriggerClass =
-	'!h-[34px] !rounded-xl !border !border-solid !border-brand !bg-brand-highlight !px-3 !text-sm !font-medium !text-brand !shadow-[0_1px_1.5px_rgba(0,0,0,0.15)] transition-all duration-100 active:scale-[0.97] hover:!bg-brand-highlight focus-visible:!outline-none focus-visible:!ring-4 focus-visible:!ring-brand-shadow [&>svg]:!size-5 [&>svg]:!text-brand'
+	'!h-8 !rounded-lg !border-transparent !bg-brand-soft !px-3 !text-sm !font-medium !text-brand-soft-ink transition-all duration-100 active:scale-[0.98] focus-visible:!outline-none focus-visible:!ring-2 focus-visible:!ring-brand-shadow [&>svg]:!size-5 [&>svg]:!text-brand-soft-ink'
 const selectedIds = ref<string[]>([])
 const highlightedItemId = ref<string>()
 
@@ -554,7 +553,7 @@ defineExpose({ show, showLoading, hide, getState, restore, updateItem, setItems 
 				size="3rem"
 				:tint-by="props.sourceName"
 			/>
-			<span class="text-2xl font-semibold text-contrast">
+			<span class="font-display text-2xl font-semibold text-contrast">
 				{{ props.header ?? formatMessage(messages.header) }}
 			</span>
 		</template>
@@ -564,14 +563,11 @@ defineExpose({ show, showLoading, hide, getState, restore, updateItem, setItems 
 			>
 				<p v-if="description" class="m-0 text-secondary">{{ description }}</p>
 				<slot name="toolbar" />
-				<Input
+				<SearchInput
 					v-model="searchQuery"
-					:icon="SearchIcon"
-					type="search"
 					:placeholder="formatMessage(messages.searchPlaceholder, { count: searchableCount })"
 					:aria-label="formatMessage(messages.searchPlaceholder, { count: searchableCount })"
 					:clear-label="formatMessage(commonMessages.clearButton)"
-					clearable
 				/>
 
 				<div class="flex flex-wrap items-center gap-2">
@@ -590,7 +586,7 @@ defineExpose({ show, showLoading, hide, getState, restore, updateItem, setItems 
 					</template>
 					<div
 						v-if="metadataFilterCategories.length > 0"
-						class="flex flex-wrap items-center gap-1.5 [&>div:last-of-type]:!h-[34px] [&>div:last-of-type]:!gap-1.5 [&_[data-button]]:!h-[34px]"
+						class="flex flex-wrap items-center gap-1.5 [&>div:last-of-type]:!h-8 [&>div:last-of-type]:!gap-1.5 [&_[data-button]]:!h-8"
 					>
 						<DropdownFilterBar
 							v-model="selectedMetadataFilters"
@@ -635,7 +631,7 @@ defineExpose({ show, showLoading, hide, getState, restore, updateItem, setItems 
 					v-else-if="items.length === 0"
 					class="flex flex-col items-center justify-center flex-1 gap-2 text-center p-8"
 				>
-					<span class="text-xl font-semibold text-contrast">
+					<span class="font-display text-xl font-semibold text-contrast">
 						{{ formatMessage(messages.emptyTitle) }}
 					</span>
 					<span class="text-secondary">{{

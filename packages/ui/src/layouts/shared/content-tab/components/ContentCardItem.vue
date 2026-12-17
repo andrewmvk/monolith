@@ -11,8 +11,7 @@ import {
 	TriangleAlertIcon,
 	UploadIcon,
 } from '@modrinth/assets'
-import { useMagicKeys } from '@vueuse/core'
-import { computed, getCurrentInstance, ref } from 'vue'
+import { computed, getCurrentInstance, nextTick, ref } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
 
 import AutoLink from '#ui/components/base/AutoLink.vue'
@@ -28,6 +27,7 @@ import { PROJECT_TYPE_ICONS } from '#ui/utils/auto-icons'
 import { commonMessages, getProjectTypeTitleMessage } from '#ui/utils/common-messages'
 import { truncatedTooltip } from '#ui/utils/truncate'
 
+import { useShiftHeld } from '../composables/shift-held'
 import type {
 	ClientWarningType,
 	ContentCardEmbeddedIcon,
@@ -219,8 +219,39 @@ const clientWarningMessage = computed(() => {
 	}
 })
 
-const { shift: shiftHeld } = useMagicKeys()
+const overflowMenuActive = ref(false)
+const overflowMenu = ref<InstanceType<typeof TeleportOverflowMenu> | null>(null)
+
+/**
+ * The overflow menu only mounts once the pointer reaches its button or the button is used, so
+ * rows that are scrolled past do not each build a menu that is never opened.
+ */
+async function openOverflowMenu() {
+	overflowMenuActive.value = true
+	await nextTick()
+	await overflowMenu.value?.open()
+}
+
+const shiftHeld = useShiftHeld()
 const deleteHovered = ref(false)
+const deleteLabel = computed(() => {
+	if (isDisabled.value && props.disabledTooltip) return props.disabledTooltip
+	return formatMessage(
+		deleteHovered.value && shiftHeld.value
+			? commonMessages.deleteImmediatelyLabel
+			: commonMessages.deleteLabel,
+	)
+})
+const updateLabel = computed(() =>
+	isDisabled.value && props.disabledTooltip
+		? props.disabledTooltip
+		: formatMessage(commonMessages.updateAvailableLabel),
+)
+const switchVersionLabel = computed(() =>
+	isDisabled.value && props.disabledTooltip
+		? props.disabledTooltip
+		: formatMessage(commonMessages.switchVersionButton),
+)
 const installTooltip = computed(() => {
 	if (!props.installing) return undefined
 	if (props.installProgress == null) return formatMessage(commonMessages.installingLabel)
@@ -268,7 +299,7 @@ const installTooltip = computed(() => {
 					/>
 					<div
 						v-if="installing"
-						class="absolute inset-0 flex items-center justify-center rounded-2xl bg-black/20"
+						class="absolute inset-0 flex items-center justify-center rounded-lg bg-black/20"
 					>
 						<ProgressSpinner
 							v-if="installProgress != null && installProgress > 0"
@@ -306,7 +337,7 @@ const installTooltip = computed(() => {
 							v-if="synced && hideActions"
 							v-tooltip="syncStatusLabel"
 							role="img"
-							class="inline-flex shrink-0 cursor-help items-center justify-center rounded-full border border-solid border-brand-blue bg-highlight-blue px-2.5 py-1 text-brand-blue"
+							class="inline-flex shrink-0 cursor-help items-center justify-center rounded-md bg-highlight-blue px-2.5 py-1 text-brand-blue"
 							tabindex="0"
 						>
 							<Link2Icon class="size-5" aria-hidden="true" />
@@ -339,7 +370,7 @@ const installTooltip = computed(() => {
 									:tint-by="source.project.id"
 									size="1.25rem"
 									no-shadow
-									class="mx-0.5 shrink-0 rounded-md"
+									class="mx-0.5 shrink-0 !rounded"
 								/>
 								<span class="truncate text-sm leading-5 text-secondary">
 									{{ source.project.title }}
@@ -379,10 +410,17 @@ const installTooltip = computed(() => {
 								)
 							}}</span>
 						</span>
-						<template v-if="showVersion && version?.version_number && !external">
+						<template
+							v-if="
+								showVersion &&
+								version?.version_number &&
+								!external &&
+								(!tableLayout || !separateVersion)
+							"
+						>
 							<BulletDivider
 								class="shrink-0"
-								:class="tableLayout ? { hidden: separateVersion } : '@[800px]:hidden'"
+								:class="tableLayout ? undefined : '@[800px]:hidden'"
 							/>
 							<AutoLink
 								:target="
@@ -393,13 +431,15 @@ const installTooltip = computed(() => {
 								:to="versionLink"
 								class="min-w-0 text-sm leading-5 text-secondary !decoration-secondary"
 								:class="[
-									tableLayout ? { hidden: separateVersion } : '@[800px]:hidden',
+									tableLayout ? undefined : '@[800px]:hidden',
 									{ 'hover:underline': versionLink },
 								]"
 							>
 								<span
 									ref="compactVersionNumberRef"
-									v-tooltip="truncatedTooltip(compactVersionNumberRef, version.version_number)"
+									v-tooltip="
+										() => truncatedTooltip(compactVersionNumberRef, version?.version_number ?? '')
+									"
 									class="block truncate"
 								>
 									{{ version.version_number }}
@@ -424,17 +464,14 @@ const installTooltip = computed(() => {
 		</div>
 
 		<div
-			v-if="showVersion"
+			v-if="showVersion && (!tableLayout || separateVersion)"
 			class="min-w-0 flex-col gap-0.5 transition-[filter,opacity] duration-200"
-			:class="[
-				tableLayout ? (separateVersion ? 'flex' : 'hidden') : 'hidden flex-1 @[800px]:flex',
-				contentDimClass,
-			]"
+			:class="[tableLayout ? 'flex' : 'hidden flex-1 @[800px]:flex', contentDimClass]"
 		>
 			<template v-if="version">
 				<AutoLink
 					v-if="version.version_number"
-					v-tooltip="truncatedTooltip(versionNumberRef, version.version_number)"
+					v-tooltip="() => truncatedTooltip(versionNumberRef, version?.version_number ?? '')"
 					:target="
 						typeof versionLink === 'string' && versionLink.startsWith('http') ? '_blank' : undefined
 					"
@@ -450,7 +487,7 @@ const installTooltip = computed(() => {
 					}}</span>
 				</AutoLink>
 				<span
-					v-tooltip="truncatedTooltip(fileNameRef, version.file_name)"
+					v-tooltip="() => truncatedTooltip(fileNameRef, version?.file_name ?? '')"
 					class="flex min-w-0 leading-6 text-secondary"
 				>
 					<span ref="fileNameRef" class="min-w-0 truncate">{{
@@ -480,7 +517,7 @@ const installTooltip = computed(() => {
 				v-tooltip="syncStatusLabel"
 				role="img"
 				tabindex="0"
-				class="inline-flex shrink-0 cursor-help items-center justify-center rounded-full border border-solid border-brand-blue bg-highlight-blue px-2.5 py-1 text-brand-blue focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-shadow"
+				class="inline-flex shrink-0 cursor-help items-center justify-center rounded-md bg-highlight-blue px-2.5 py-1 text-brand-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-shadow"
 			>
 				<Link2Icon class="size-5" aria-hidden="true" />
 			</span>
@@ -505,18 +542,10 @@ const installTooltip = computed(() => {
 				</IconButton>
 				<IconButton
 					v-else-if="hasUpdate"
-					v-tooltip="
-						isDisabled && disabledTooltip
-							? disabledTooltip
-							: formatMessage(commonMessages.updateAvailableLabel)
-					"
+					v-tooltip="updateLabel"
 					type="quiet"
 					color="green"
-					:label="
-						isDisabled && disabledTooltip
-							? disabledTooltip
-							: formatMessage(commonMessages.updateAvailableLabel)
-					"
+					:label="updateLabel"
 					:disabled="isDisabled"
 					class="hover:!bg-green focus-visible:!bg-green hover:!text-[var(--color-accent-contrast)] focus-visible:!text-[var(--color-accent-contrast)]"
 					@click="emit('update')"
@@ -525,17 +554,9 @@ const installTooltip = computed(() => {
 				</IconButton>
 				<IconButton
 					v-else-if="hasSwitchVersionListener && version && !hideSwitchVersion"
-					v-tooltip="
-						isDisabled && disabledTooltip
-							? disabledTooltip
-							: formatMessage(commonMessages.switchVersionButton)
-					"
+					v-tooltip="switchVersionLabel"
 					type="quiet"
-					:label="
-						isDisabled && disabledTooltip
-							? disabledTooltip
-							: formatMessage(commonMessages.switchVersionButton)
-					"
+					:label="switchVersionLabel"
 					:disabled="isDisabled"
 					@click="emit('switchVersion')"
 				>
@@ -564,25 +585,9 @@ const installTooltip = computed(() => {
 			</IconButton>
 			<IconButton
 				v-else-if="hasDeleteListener && !props.hideDelete"
-				v-tooltip="
-					isDisabled && disabledTooltip
-						? disabledTooltip
-						: formatMessage(
-								shiftHeld && deleteHovered
-									? commonMessages.deleteImmediatelyLabel
-									: commonMessages.deleteLabel,
-							)
-				"
+				v-tooltip="deleteLabel"
 				type="quiet"
-				:label="
-					isDisabled && disabledTooltip
-						? disabledTooltip
-						: formatMessage(
-								shiftHeld && deleteHovered
-									? commonMessages.deleteImmediatelyLabel
-									: commonMessages.deleteLabel,
-							)
-				"
+				:label="deleteLabel"
 				:disabled="isDisabled"
 				@click="emit('delete', $event)"
 				@mouseenter="deleteHovered = true"
@@ -591,26 +596,41 @@ const installTooltip = computed(() => {
 				<span class="relative size-5">
 					<TrashIcon
 						class="absolute inset-0 size-5 text-secondary transition-opacity duration-200"
-						:class="shiftHeld && deleteHovered ? 'opacity-0' : 'opacity-100'"
+						:class="deleteHovered && shiftHeld ? 'opacity-0' : 'opacity-100'"
 					/>
 					<TrashExclamationIcon
 						class="absolute inset-0 size-5 text-red transition-opacity duration-200"
-						:class="shiftHeld && deleteHovered ? 'opacity-100' : 'opacity-0'"
+						:class="deleteHovered && shiftHeld ? 'opacity-100' : 'opacity-0'"
 					/>
 				</span>
 			</IconButton>
 
 			<slot name="additionalButtonsRight" />
 
-			<TeleportOverflowMenu
-				v-if="overflowOptions?.length"
-				type="quiet"
-				label="More options"
-				:options="overflowOptions"
-				:disabled="isDisabled"
-			>
-				<MoreVerticalIcon class="size-5" />
-			</TeleportOverflowMenu>
+			<template v-if="overflowOptions?.length">
+				<TeleportOverflowMenu
+					v-if="overflowMenuActive"
+					ref="overflowMenu"
+					type="quiet"
+					label="More options"
+					:options="overflowOptions"
+					:disabled="isDisabled"
+				>
+					<MoreVerticalIcon class="size-5" />
+				</TeleportOverflowMenu>
+				<IconButton
+					v-else
+					type="quiet"
+					label="More options"
+					:disabled="isDisabled"
+					aria-haspopup="menu"
+					:aria-expanded="false"
+					@click="openOverflowMenu"
+					@pointerenter="overflowMenuActive = true"
+				>
+					<MoreVerticalIcon class="size-5" />
+				</IconButton>
+			</template>
 		</div>
 	</div>
 </template>

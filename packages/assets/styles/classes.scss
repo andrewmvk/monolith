@@ -207,17 +207,21 @@ a:not(.no-click-animation),
 	border: none;
 	outline: 2px solid transparent;
 
+	&:focus-visible {
+		outline: 2px solid var(--color-brand-shadow);
+	}
+
 	&:focus-visible:not(&:disabled),
 	&:hover:not(&:disabled) {
 		cursor: pointer;
 
 		&:not(.btn-outline.btn-hover-filled, .btn-transparent) {
-			filter: brightness(0.85);
+			filter: brightness(var(--hover-brightness));
 		}
 	}
 
 	&:active:not(&:disabled, .btn-outline.btn-hover-filled, .btn-transparent) {
-		filter: brightness(0.8);
+		filter: brightness(var(--hover-brightness));
 	}
 
 	&:disabled.quiet-disabled {
@@ -242,11 +246,11 @@ a:not(.no-click-animation),
 
 	&:focus-visible:not(&.disabled),
 	&:hover:not(&.disabled) {
-		filter: brightness(0.85);
+		filter: brightness(var(--hover-brightness));
 	}
 
 	&:active:not(&.disabled) {
-		filter: brightness(0.8);
+		filter: brightness(var(--hover-brightness));
 	}
 
 	// For some reason this within the above block makes it universal and not only applied to children. SCSS bug maybe?
@@ -274,7 +278,7 @@ a:not(.no-click-animation),
 	--_text-color: var(--color-base);
 	--_background-color: var(--color-button-bg);
 	--_accent-color: var(--color-base);
-	--_shadow: var(--shadow-inset-sm), 0 0 0 0 transparent;
+	--_shadow: var(--shadow-button);
 
 	&.btn-outline,
 	&.btn-transparent {
@@ -310,20 +314,20 @@ a:not(.no-click-animation),
 
 	&.btn-outline {
 		--_accent-color: var(--color-contrast);
-		border: 2px solid var(--_accent-color);
-		padding-block: calc(var(--gap-sm) - 2px);
+		border: none;
+		box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--_accent-color) 45%, transparent);
 		color: var(--_background-color);
 
 		&.btn-hover-filled-only {
 			color: var(--color-contrast);
-			border-color: var(--color-contrast);
+			box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-contrast) 45%, transparent);
 		}
 
 		&:focus-visible:not(&:disabled),
 		&:hover:not(&:disabled) {
 			&.btn-hover-filled,
 			&.btn-hover-filled-only {
-				border-color: var(--_accent-color);
+				box-shadow: inset 0 0 0 1px var(--_accent-color);
 				color: var(--_text-color);
 				background-color: var(--_background-color);
 			}
@@ -337,15 +341,30 @@ a:not(.no-click-animation),
 	}
 
 	&.btn-primary {
-		--_text-color: var(--color-accent-contrast);
+		--_text-color: var(--color-brand-ink);
 		--_background-color: var(--color-brand);
 		--_accent-color: var(--color-brand);
 	}
 
 	&.btn-secondary {
-		--_text-color: var(--color-contrast);
-		--_background-color: var(--color-brand-highlight);
-		--_accent-color: var(--color-brand-highlight);
+		--_text-color: var(--color-secondary-ink);
+		--_background-color: var(--color-secondary-fill);
+		--_accent-color: var(--color-secondary-fill);
+	}
+
+	&:is(
+		.btn-danger,
+		.btn-primary,
+		.btn-secondary,
+		.btn-highlight,
+		.btn-red,
+		.btn-orange,
+		.btn-green,
+		.btn-blue,
+		.btn-purple,
+		.btn-gray
+	) {
+		--_shadow: none;
 	}
 
 	&.btn-highlight {
@@ -397,7 +416,7 @@ a:not(.no-click-animation),
 	box-shadow: var(--_shadow);
 	border-radius: var(--radius-md);
 
-	padding: var(--gap-sm) var(--gap-lg);
+	padding: var(--gap-sm) var(--gap-md);
 
 	display: flex;
 	align-items: center;
@@ -430,7 +449,7 @@ a:not(.no-click-animation),
 	}
 
 	&.btn-large {
-		font-weight: 700;
+		font-weight: 600;
 		padding: 12px 16px;
 		font-size: 16px;
 
@@ -501,9 +520,9 @@ a:not(.no-click-animation),
 	position: relative;
 	min-height: var(--font-size-2xl);
 
-	background-color: var(--surface-3);
+	background-color: var(--surface-2);
 	border-radius: var(--radius-lg);
-	border: 1px solid var(--surface-4);
+	box-shadow: var(--shadow-card);
 
 	margin-bottom: var(--gap-md);
 	outline: 2px solid transparent;
@@ -534,6 +553,17 @@ a:not(.no-click-animation),
 .card {
 	@extend .base-card;
 	@extend .universal-body;
+}
+
+:where(.dark, .dark-mode, [data-theme='dark']) {
+	.base-card {
+		box-shadow: none;
+	}
+
+	.btn {
+		--_background-color: var(--surface-3);
+		--_shadow: none;
+	}
 }
 
 .navigation-card {
@@ -567,9 +597,9 @@ a:not(.no-click-animation),
 }
 
 .card-divider {
-	background-color: var(--color-button-bg);
+	background-color: var(--color-divider);
 	border: none;
-	color: var(--color-button-bg);
+	color: var(--color-divider);
 	height: 1px;
 	margin: var(--gap-sm) 0;
 }
@@ -668,16 +698,16 @@ a:not(.no-click-animation),
 .v-popper--theme-dropdown.v-popper--theme-ribbit-popout,
 .v-popper--theme-analytics-controls-menu {
 	--_popper-arrow-bg: var(--surface-3);
-	--_popper-arrow-border: var(--surface-5);
+	--_popper-arrow-border: var(--surface-4);
 
 	&.v-popper__inner,
 	.v-popper__inner {
-		border: 1px solid var(--surface-5);
-		padding: var(--gap-sm);
+		border: 1px solid var(--surface-4);
+		padding: var(--gap-xs);
 		width: fit-content;
-		border-radius: 12px;
+		border-radius: var(--radius-lg);
 		background-color: var(--surface-3);
-		box-shadow: 3px 3px 0.8rem rgba(0, 0, 0, 0.3);
+		box-shadow: var(--shadow-floating);
 	}
 }
 
@@ -722,22 +752,22 @@ a:not(.no-click-animation),
 
 .v-popper--theme-tooltip {
 	--_popper-arrow-bg: var(--color-tooltip-bg);
-	--_popper-arrow-border: var(--surface-5);
+	--_popper-arrow-border: var(--color-tooltip-bg);
 
 	&.v-popper__inner,
 	.v-popper__inner {
 		background: var(--color-tooltip-bg);
 		color: var(--color-tooltip-text);
-		padding: 0.625rem 0.75rem;
-		border-radius: var(--radius-sm);
-		font-size: 0.9rem;
+		padding: 0.375rem 0.625rem;
+		border-radius: var(--radius-md);
+		font-size: 0.8125rem;
 		font-weight: 500;
-		line-height: 1;
-		border: 1px solid var(--surface-5);
+		line-height: 1.25;
+		border: none;
 	}
 
 	.v-popper__wrapper {
-		filter: drop-shadow(0 2px 0.4rem rgba(0, 0, 0, 0.5));
+		filter: drop-shadow(0 2px 6px oklch(10% 0.02 213 / 0.35));
 	}
 }
 
@@ -935,11 +965,11 @@ a:not(.no-click-animation),
 		height: auto;
 	}
 
-	html:not(.dark-mode, .oled-mode) & img[src$='#gh-dark-mode-only'] {
+	html:not(.dark-mode) & img[src$='#gh-dark-mode-only'] {
 		display: none;
 	}
 
-	html:is(.dark-mode, .oled-mode) & img[src$='#gh-light-mode-only'] {
+	html:is(.dark-mode) & img[src$='#gh-light-mode-only'] {
 		display: none;
 	}
 

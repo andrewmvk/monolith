@@ -53,7 +53,7 @@ defineExpose({
 		</Admonition>
 		<template #actions>
 			<div class="flex justify-end gap-2">
-				<Button type="outlined" class="!border" @click="modal?.hide()">
+				<Button type="outlined" @click="modal?.hide()">
 					<XIcon />{{ formatMessage(commonMessages.cancelButton) }}
 				</Button>
 				<Button type="colored" color="orange" :disabled="busy" @click="$emit('confirm')">

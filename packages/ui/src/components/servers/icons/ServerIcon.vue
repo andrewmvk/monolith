@@ -1,7 +1,5 @@
 <template>
-	<div
-		class="relative flex size-16 shrink-0 overflow-hidden rounded-2xl border-[1px] border-solid border-button-border bg-button-bg shadow-sm"
-	>
+	<div class="relative flex size-16 shrink-0 overflow-hidden rounded-xl bg-surface-3">
 		<GeneratedIcon v-if="config" :config="config" alt="Server Icon" class="size-full" />
 		<template v-else-if="hasMounted">
 			<img

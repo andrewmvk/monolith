@@ -23,8 +23,8 @@
 		@error="onError"
 	/>
 	<span
-		v-else-if="cachedIconPending"
-		class="avatar shrink-0 animate-pulse"
+		v-else-if="cachedIconPending || skeleton"
+		class="avatar avatar-skeleton shrink-0"
 		:style="`--_size: ${cssSize}`"
 		:class="{ circle: circle, 'no-shadow': noShadow, raised: raised }"
 		aria-hidden="true"
@@ -96,6 +96,8 @@ const props = withDefaults(
 		raised?: boolean
 		tintBy?: string | null
 		cacheIcon?: boolean
+		/** Renders the pulsing placeholder in the avatar's own shape. */
+		skeleton?: boolean
 	}>(),
 	{
 		src: null,
@@ -109,6 +111,7 @@ const props = withDefaults(
 		raised: false,
 		tintBy: null,
 		cacheIcon: false,
+		skeleton: false,
 	},
 )
 
@@ -312,9 +315,9 @@ function hash(str: string): number {
 .avatar {
 	--_size: 2rem;
 
-	outline: 1px solid rgb(255 255 255 / 15%);
+	outline: 1px solid color-mix(in oklab, var(--color-contrast) 12%, transparent);
 	outline-offset: -1px;
-	background-color: var(--color-button-bg);
+	background-color: var(--surface-3);
 	object-fit: contain;
 	border-radius: calc(16 / 96 * var(--_override-size, var(--_size)));
 	position: relative;
@@ -356,11 +359,32 @@ function hash(str: string): number {
 	}
 
 	&.raised {
-		background-color: var(--color-raised-bg);
+		background-color: var(--surface-4);
 	}
 
 	&.tint {
-		background-color: color-mix(in oklch, var(--color-button-bg) 100%, var(--_tint) 5%);
+		background-color: color-mix(in oklch, var(--surface-3) 100%, var(--_tint) 5%);
+	}
+
+	&.avatar-skeleton {
+		animation: avatar-skeleton-shimmer 1.6s ease-in-out infinite;
+	}
+}
+
+@keyframes avatar-skeleton-shimmer {
+	0%,
+	100% {
+		background-color: var(--surface-3);
+	}
+
+	50% {
+		background-color: var(--surface-4);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.avatar.avatar-skeleton {
+		animation: none;
 	}
 }
 </style>

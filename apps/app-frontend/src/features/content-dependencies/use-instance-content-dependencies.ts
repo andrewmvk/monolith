@@ -5,6 +5,7 @@ import {
 	type DependencyNode,
 	isClientOnlyEnvironment,
 	resolveDependencyChain,
+	structurallyEqual,
 } from '@modrinth/ui'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, type MaybeRefOrGetter, toValue } from 'vue'
@@ -140,6 +141,7 @@ export function useInstanceContentDependencies(options: Options) {
 		return dependents.length > 0 || orphans.length > 0 ? { dependents, orphans } : null
 	}
 
+	let previousRelations = new Map<string, ContentRelationEntries>()
 	const relations = computed(() => {
 		const entries = new Map<string, ContentRelationEntries>()
 		const data = query.data.value
@@ -176,6 +178,11 @@ export function useInstanceContentDependencies(options: Options) {
 			found.requires.sort((a, b) => titleCollator.compare(a.title, b.title))
 			found.requiredBy.sort((a, b) => titleCollator.compare(a.title, b.title))
 		}
+		for (const [id, found] of entries) {
+			const before = previousRelations.get(id)
+			if (before && structurallyEqual(before, found)) entries.set(id, before)
+		}
+		previousRelations = entries
 		return entries
 	})
 

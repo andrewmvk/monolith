@@ -85,7 +85,7 @@ defineExpose({ nudge })
 
 <template>
 	<FloatingActionBar ref="actionBar" :shown="shown" :inline="inline">
-		<p class="m-0 font-semibold text-sm md:text-base">{{ localizeIfPossible(text) }}</p>
+		<p class="m-0 font-medium text-sm md:text-base">{{ localizeIfPossible(text) }}</p>
 		<div class="ml-auto flex gap-2">
 			<Button v-if="canReset" type="quiet" :disabled="saving" @click="(e) => emit('reset', e)">
 				<HistoryIcon /> {{ formatMessage(commonMessages.resetButton) }}

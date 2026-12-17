@@ -11,8 +11,8 @@
 				{{ formatMessage(messages.warningBody, { name: serverName }) }}
 			</Admonition>
 
-			<div class="flex flex-col gap-2.5">
-				<label class="text-lg font-semibold text-contrast" for="lock-server-reason">
+			<div class="flex flex-col gap-3">
+				<label class="font-display text-lg font-semibold text-contrast" for="lock-server-reason">
 					{{ formatMessage(messages.reasonLabel) }}
 				</label>
 				<Textarea

@@ -8,6 +8,9 @@
 			@retry="refresh"
 		/>
 		<ReadyTransition v-else :pending="initialLoad">
+			<template #skeleton>
+				<FilePageSkeleton />
+			</template>
 			<div>
 				<FilePageLayout :show-refresh-button="true" />
 			</div>
@@ -16,7 +19,7 @@
 </template>
 
 <script setup lang="ts">
-import { FilePageLayout, provideFileManager, ReadyTransition } from '@modrinth/ui'
+import { FilePageLayout, FilePageSkeleton, provideFileManager, ReadyTransition } from '@modrinth/ui'
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 

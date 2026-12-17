@@ -3,9 +3,15 @@ import type { App, Directive } from 'vue'
 import { ref } from 'vue'
 
 export type TooltipPlacement = Placement
+/**
+ * A function value is read when the tooltip is about to open instead of while the host renders,
+ * so it can measure the element (for example to only show a tooltip for truncated text) without
+ * forcing a layout during every render.
+ */
 export type TooltipProps =
 	| string
 	| { text: string; delay?: number; class?: string }
+	| (() => string | null | undefined)
 	| null
 	| undefined
 export type TooltipDirective = Directive<HTMLElement, TooltipProps>
@@ -299,6 +305,15 @@ export function installTooltipDirective(app: App) {
 	} satisfies TooltipDirective)
 
 	function sync(el: HTMLElement, value: TooltipProps, modifiers: Record<string, boolean>) {
+		if (typeof value === 'function') {
+			releaseFocusable(el, addedTabIndex)
+			releaseAriaLabel(el, addedAriaLabel)
+			bindTooltipSource(el, {
+				placement: tooltipPlacement(modifiers),
+				getText: () => tooltipText(value),
+			})
+			return
+		}
 		const text = tooltipText(value)
 		if (!text) {
 			releaseFocusable(el, addedTabIndex)
@@ -321,6 +336,9 @@ function tooltipText(value: TooltipProps): string | null {
 	if (value == null) {
 		return null
 	}
+	if (typeof value === 'function') {
+		return value() || null
+	}
 	return typeof value === 'string' ? value : (value.text ?? null)
 }
 
@@ -328,6 +346,7 @@ function tooltipDelay(value: TooltipProps): number | undefined {
 	if (
 		value == null ||
 		typeof value === 'string' ||
+		typeof value === 'function' ||
 		typeof value.delay !== 'number' ||
 		!Number.isFinite(value.delay)
 	) {

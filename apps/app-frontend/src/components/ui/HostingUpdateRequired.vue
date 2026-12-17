@@ -15,11 +15,11 @@ const { formatMessage } = useVIntl()
 const messages = defineMessages({
 	title: {
 		id: 'app.hosting.update-required.title',
-		defaultMessage: 'Modrinth App update required',
+		defaultMessage: 'monolith update required',
 	},
 	description: {
 		id: 'app.hosting.update-required.description',
-		defaultMessage: 'You need to update to use Modrinth Hosting through the Modrinth App',
+		defaultMessage: 'You need to update to use Modrinth Hosting through monolith',
 	},
 	downloadToUpdate: {
 		id: 'app.hosting.update-required.download',
@@ -76,22 +76,9 @@ async function handleUpdateClick() {
 				:alt="formatMessage(messages.excitedRinthbotAlt)"
 				class="absolute right-8 top-0 h-28 w-auto md:right-20"
 			/>
-			<div class="relative flex flex-col gap-5 rounded-lg bg-bg-raised p-7 shadow-lg">
-				<div
-					class="absolute left-0 top-0 h-px w-full bg-gradient-to-r from-transparent via-green-500 to-transparent opacity-40"
-					style="
-						background: linear-gradient(
-							to right,
-							transparent 2rem,
-							var(--color-green) calc(100% - 13rem),
-							var(--color-green) calc(100% - 5rem),
-							transparent calc(100% - 2rem)
-						);
-					"
-				></div>
-
-				<div class="flex flex-col gap-5">
-					<h1 class="m-0 text-3xl font-extrabold">
+			<div class="relative flex flex-col gap-4 rounded-xl bg-surface-2 p-6">
+				<div class="flex flex-col gap-4">
+					<h1 class="m-0 font-display text-3xl font-semibold">
 						{{ formatMessage(messages.title) }}
 					</h1>
 					<p class="m-0 text-lg">

@@ -243,7 +243,6 @@ const preview: Preview = {
 			themes: {
 				light: 'light-mode',
 				dark: 'dark-mode',
-				oled: 'oled-mode',
 			},
 			defaultTheme: 'dark',
 		}),
