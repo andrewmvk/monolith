@@ -72,10 +72,7 @@
 					v-bind="item.componentProps"
 					@dismiss="popupNotificationManager.removeNotification(item.id)"
 				/>
-				<div
-					v-else
-					class="flex w-full flex-col gap-3 overflow-hidden rounded-xl bg-surface-3 shadow-[var(--shadow-floating)] p-4"
-				>
+				<div v-else class="notification-surface flex w-full flex-col gap-3 overflow-hidden p-4">
 					<div class="flex flex-col gap-2 w-full">
 						<div class="flex items-center justify-between gap-2.5">
 							<div class="flex min-w-0 flex-1 items-center gap-2">
