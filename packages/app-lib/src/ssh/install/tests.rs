@@ -24,14 +24,14 @@ fn source_for(bytes: &[u8], sha1: Option<String>) -> JarSource {
 
 /// Writes fixed bytes where the real download would, and can cancel part
 /// way through.
-struct FakeDownloader {
+pub(super) struct FakeDownloader {
     bytes: Vec<u8>,
     cancel_while_downloading: Option<CancellationToken>,
-    calls: Mutex<u32>,
+    pub(super) calls: Mutex<u32>,
 }
 
 impl FakeDownloader {
-    fn new(bytes: &[u8]) -> Self {
+    pub(super) fn new(bytes: &[u8]) -> Self {
         Self {
             bytes: bytes.to_vec(),
             cancel_while_downloading: None,

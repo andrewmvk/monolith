@@ -61,6 +61,7 @@ const props = withDefaults(
 		fullscreen?: boolean
 		emptyStateType?: 'server' | 'instance' | 'self-hosted'
 		loading?: boolean
+		interactive?: boolean
 	}>(),
 	{
 		scrollback: Infinity,
@@ -72,6 +73,7 @@ const props = withDefaults(
 		fullscreen: false,
 		emptyStateType: undefined,
 		loading: false,
+		interactive: false,
 	},
 )
 
@@ -110,6 +112,8 @@ const EMPTY_STATE_BUBBLES: Record<string, string[]> = {
 const emit = defineEmits<{
 	command: [command: string]
 	ready: [terminal: Terminal]
+	data: [data: string]
+	resize: [cols: number, rows: number]
 }>()
 
 const containerRef = ref<HTMLElement | null>(null)
@@ -134,6 +138,9 @@ const {
 } = useTerminal({
 	container: containerRef,
 	scrollback: props.scrollback,
+	interactive: () => props.interactive,
+	onData: (data) => emit('data', data),
+	onDimensions: (cols, rows) => emit('resize', cols, rows),
 	onReady: (term) => {
 		nextTick(() => {
 			snapToRows()

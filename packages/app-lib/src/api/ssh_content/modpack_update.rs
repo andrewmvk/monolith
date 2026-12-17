@@ -336,6 +336,15 @@ pub(crate) async fn create_safety_backup(
     )
     .await?;
     if !created.skipped.is_empty() {
+        ssh_backups::discard(
+            BackupTarget {
+                pool: plan.pool,
+                folder: plan.folder,
+                server_id: plan.server_id,
+            },
+            &created.backup.id,
+        )
+        .await;
         return Err(ErrorKind::InputError(
             "some files could not be read for the safety backup, so the modpack was not updated"
                 .to_owned(),
@@ -446,6 +455,7 @@ pub(crate) struct SafeChange<'a> {
 struct GlobalSafetyNet<'a> {
     change: &'a SafeChange<'a>,
     platform: RecordedPlatform,
+    made: parking_lot::Mutex<Option<String>>,
 }
 
 impl GlobalSafetyNet<'_> {
@@ -470,11 +480,14 @@ impl SafetyNet for GlobalSafetyNet<'_> {
             self.change.server_id,
         );
         let plan = self.plan(&folder);
-        with_client(self.change.server_id, Retry::Never, |client| {
-            let plan = &plan;
-            async move { create_safety_backup(&client, plan).await }
-        })
-        .await
+        let backup =
+            with_client(self.change.server_id, Retry::Never, |client| {
+                let plan = &plan;
+                async move { create_safety_backup(&client, plan).await }
+            })
+            .await?;
+        *self.made.lock() = backup.as_ref().map(|backup| backup.name.clone());
+        Ok(backup)
     }
 
     async fn restore(&self, backup: &SafetyBackup) -> bool {
@@ -515,10 +528,12 @@ impl SafetyNet for GlobalSafetyNet<'_> {
 
 /// Runs `work` after a backup of what it touches. When it fails, the backup
 /// is restored together with the loader the server's record named before.
+/// Returns what `work` returned and the name of the backup that was made,
+/// which is none when nothing it touches existed.
 pub(crate) async fn with_safety_backup<T>(
     change: SafeChange<'_>,
     work: impl Future<Output = crate::Result<T>>,
-) -> crate::Result<T> {
+) -> crate::Result<(T, Option<String>)> {
     let server = load_server(change.state, change.server_id).await?;
     let net = GlobalSafetyNet {
         platform: RecordedPlatform {
@@ -527,8 +542,10 @@ pub(crate) async fn with_safety_backup<T>(
             loader_version: server.loader_version,
         },
         change: &change,
+        made: parking_lot::Mutex::new(None),
     };
-    change_with_safety(&net, work).await
+    let value = change_with_safety(&net, work).await?;
+    Ok((value, net.made.lock().take()))
 }
 
 /// The paths that putting `pack` on a server writes, and `replaced`, the
@@ -591,6 +608,8 @@ async fn change_server(
         content: applied.content,
         files: applied.files,
         server_jar: platform.server_jar,
+        installer_jar: platform.installer_jar,
+        backup: None,
         loader_unsupported: platform.loader_unsupported,
         manual_downloads: run.prepared.manual.clone(),
     })
@@ -615,7 +634,10 @@ pub(crate) async fn run_server_update(
         cancel: run.cancel,
         touched,
     };
-    with_safety_backup(change, change_server(&run)).await
+    let (mut report, backup) =
+        with_safety_backup(change, change_server(&run)).await?;
+    report.backup = backup;
+    Ok(report)
 }
 
 pub(crate) async fn apply_steps_to_server(

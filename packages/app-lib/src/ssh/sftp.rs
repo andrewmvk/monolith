@@ -540,6 +540,35 @@ impl SftpClient {
         self.connection.open_tunnel(host, port).await
     }
 
+    /// Runs a command on the host over this session.
+    pub async fn exec(
+        &self,
+        command: &str,
+        limits: crate::ssh::exec::ExecLimits,
+        cancel: &CancellationToken,
+    ) -> crate::Result<crate::ssh::exec::ExecOutput> {
+        self.connection.exec(command, limits, cancel).await
+    }
+
+    /// Opens an interactive shell with a terminal on this session, starting in
+    /// the server folder.
+    pub async fn open_terminal(
+        &self,
+        cols: u32,
+        rows: u32,
+    ) -> crate::Result<russh::Channel<russh::client::Msg>> {
+        self.connection.open_terminal(&self.root, cols, rows).await
+    }
+
+    /// Asks the host again what it offers. Answers that could not be found
+    /// out keep their value from `known`.
+    pub async fn probe_capabilities(
+        &self,
+        known: Option<crate::ssh::connection::SshCapabilities>,
+    ) -> crate::ssh::connection::SshCapabilities {
+        self.connection.probe_capabilities(known).await
+    }
+
     pub async fn close(&self) {
         let _ = self.sftp.close().await;
         self.connection.disconnect().await;
@@ -1074,10 +1103,21 @@ impl SftpClient {
         relative: &str,
         contents: &[u8],
     ) -> crate::Result<()> {
+        self.write_file_with_mode(relative, contents, None).await
+    }
+
+    /// Like [`Self::write_file`], giving the file `mode` when it is created.
+    /// Without a mode the file keeps the permissions of the one it replaces.
+    pub async fn write_file_with_mode(
+        &self,
+        relative: &str,
+        contents: &[u8],
+        mode: Option<u32>,
+    ) -> crate::Result<()> {
         let display = normalize_relative(relative)?;
         validate_new_target(&display)?;
         let target = self.confine(relative, true).await?;
-        self.write_replacing(&target, &display, None, contents)
+        self.write_replacing(&target, &display, mode, contents)
             .await
     }
 

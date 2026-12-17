@@ -79,3 +79,18 @@ pub async fn patch(
     }
     Ok(file.to_server_properties())
 }
+
+/// Gives a server that has no RCON password one, and turns RCON on, so the
+/// console and the stop button work without a setup step. A password that is
+/// already there is left alone.
+#[tracing::instrument]
+pub(crate) async fn ensure_rcon_password(id: &str) -> crate::Result<()> {
+    let setup = match load(id).await? {
+        Some(file) => file.rcon_setup(),
+        None => PropertiesFile::parse("").rcon_setup(),
+    };
+    if let Some(setup) = setup {
+        patch(id, setup).await?;
+    }
+    Ok(())
+}

@@ -152,6 +152,27 @@ pub async fn capabilities(id: &str) -> crate::Result<SshConsoleCapabilities> {
     })
 }
 
+/// Whether the server can be stopped with the RCON `stop` command.
+pub(crate) async fn rcon_configured(id: &str) -> crate::Result<bool> {
+    let file = ssh_properties::load(id).await?;
+    Ok(RconSettings::from_properties(file.as_ref()).is_ok())
+}
+
+/// Whether the server answers a status ping.
+pub(crate) async fn is_online(id: &str) -> bool {
+    let port = match ssh_properties::load(id).await {
+        Ok(file) => Some(parse_port(
+            file.as_ref().and_then(|file| file.get("server-port")),
+            DEFAULT_SERVER_PORT,
+        )),
+        Err(_) => None,
+    };
+    status(id, port)
+        .await
+        .map(|status| status.online)
+        .unwrap_or(false)
+}
+
 /// Pings the server at its join address and, when that does not answer, at
 /// its SSH host on `server_port`, since a join address can be unreachable
 /// from this computer while the server runs. `server_port` is the game port;

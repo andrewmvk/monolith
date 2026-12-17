@@ -86,6 +86,7 @@ import { pickLocalPaths } from '@/platform/native-paths'
 
 import { SSH_BROWSE_WORLD_ID, toSshBrowseServerId } from '../browse-context'
 import SshInstallModpackModal from '../modpack/install-modpack-modal.vue'
+import { packMessages } from '../modpack/pack-messages'
 import { useSshModpackProject } from '../modpack/use-modpack-project'
 import { useSshModpackInstall } from '../modpack/use-ssh-modpack-install'
 import { useSshServerBusy } from '../use-operation-progress'
@@ -103,7 +104,8 @@ const router = useRouter()
 const serverSettings = injectServerSettings()
 const closeModal = () => serverSettings.closeModal?.()
 const { installServer, saveInstallation } = useSshInstall()
-const { installModpack, unlinkModpack, reviewBeforeUpdate } = useSshModpackInstall()
+const { installModpack, updateLinkedModpack, unlinkModpack, reviewBeforeUpdate } =
+	useSshModpackInstall()
 const { platforms, supportFor } = useSshInstallPlatforms()
 
 const layout = useTemplateRef<InstanceType<typeof InstallationSettingsLayout>>('layout')
@@ -114,11 +116,6 @@ const messages = defineMessages({
 	installButton: {
 		id: 'app.ssh-servers.installation.install-button',
 		defaultMessage: 'Install on server',
-	},
-	needsJava: {
-		id: 'app.ssh-servers.installation.needs-java',
-		defaultMessage:
-			'{platform} is installed by running its installer with Java on the server, which Monolith cannot do over SFTP. Install it on your host, then save its version here so content matches it.',
 	},
 	needsBuild: {
 		id: 'app.ssh-servers.installation.needs-build',
@@ -155,7 +152,7 @@ const messages = defineMessages({
 	installModpackDescription: {
 		id: 'app.ssh-servers.installation.install-modpack-description',
 		defaultMessage:
-			'Sets the server up from a modpack: its loader and Minecraft version, its server jar when Monolith can install it, and its mods, plugins and files. Content already on the server is replaced after you confirm.',
+			'Sets the server up from a modpack: its loader and Minecraft version, its server jar when Monolith can install it, and its mods, plugins and files. The server is backed up and cleared first, and you see what is deleted before you confirm.',
 	},
 	browseModpacks: {
 		id: 'app.ssh-servers.installation.browse-modpacks',
@@ -218,8 +215,6 @@ function installTooltip(platform: string) {
 		return formatMessage(messages.unknownPlatform, { platform: formatLoaderLabel(platform) })
 	const values = { platform: formatLoaderLabel(platform) }
 	switch (support.unsupported) {
-		case 'needs_installer':
-			return formatMessage(messages.needsJava, values)
 		case 'needs_build':
 			return formatMessage(messages.needsBuild, values)
 		case 'not_offered':
@@ -262,30 +257,32 @@ async function installFromFile() {
 	if (path) await modpackModal.value?.show({ type: 'file', path })
 }
 
-async function replaceModpackContent(source: SshModpackSource) {
+async function installModpackFromScratch(source: SshModpackSource) {
 	const linked = modpack.value
 	if (!linked) return
 	await whileWorking(() =>
-		installModpack(props.server, linked.name, {
-			source,
-			replace: 'modpack',
-			install_server: true,
-		}),
+		installModpack(props.server, linked.name, { source, install_server: true }),
 	)
 }
 
 async function updateModpackContent(source: SshModpackSource) {
-	if (!modpack.value) return
+	const linked = modpack.value
+	if (!linked) return
 	const reviewed = await whileWorking(() => reviewBeforeUpdate(props.server, source))
-	if (reviewed === 'proceed') await replaceModpackContent(source)
+	if (reviewed === 'proceed') {
+		await whileWorking(() =>
+			updateLinkedModpack(props.server, linked.name, { source, install_server: true }),
+		)
+	}
 }
 
 async function reinstallModpack() {
 	const linked = modpack.value
 	if (linked?.source === 'file') {
-		await reinstallFromChosenFile()
-	} else if (linked?.source !== 'file' && linked?.project_id && linked.version_id) {
-		await replaceModpackContent({
+		const [path] = await pickLocalPaths('files', ['mrpack'])
+		if (path) await installModpackFromScratch({ type: 'file', path })
+	} else if (linked?.project_id && linked.version_id) {
+		await installModpackFromScratch({
 			type: linked.source,
 			project_id: linked.project_id,
 			version_id: linked.version_id,
@@ -293,7 +290,7 @@ async function reinstallModpack() {
 	}
 }
 
-async function reinstallFromChosenFile() {
+async function swapModpackFile() {
 	const [path] = await pickLocalPaths('files', ['mrpack'])
 	if (path) await updateModpackContent({ type: 'file', path })
 }
@@ -346,6 +343,9 @@ provideInstallationSettings({
 	editingGameVersionRef: editingGameVersion,
 	platformHasLoaderVersion,
 	editWarning: computed(() => formatMessage(messages.editWarning)),
+	reinstallWarning: computed(() =>
+		formatMessage(packMessages.replaceDescription, { server: props.server.name }),
+	),
 	repairDisabled: computed(
 		() => !currentSupport.value || currentSupport.value.unsupported !== null,
 	),
@@ -374,7 +374,7 @@ provideInstallationSettings({
 	},
 
 	reinstallModpack,
-	swapModpack: reinstallFromChosenFile,
+	swapModpack: swapModpackFile,
 	unlinkModpack: () => whileWorking(() => unlinkModpack(props.server)),
 
 	getCachedModpackVersions: () => null,

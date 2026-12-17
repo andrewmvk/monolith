@@ -53,7 +53,7 @@ const messages = defineMessages({
 		defaultMessage: 'New instance',
 	},
 	joinServer: {
-		id: 'app.library.context-menu.join-server',
+		id: 'app.library.join-server',
 		defaultMessage: 'Join a server',
 	},
 	libraryActionsLabel: {

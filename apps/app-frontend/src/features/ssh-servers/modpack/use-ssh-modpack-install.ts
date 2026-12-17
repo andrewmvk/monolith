@@ -20,12 +20,17 @@ import {
 	previewModpackUpdate,
 } from '@/platform/app-lib/modpack-history/commands'
 import type { ModpackChoices, ModpackUpdateSource } from '@/platform/app-lib/modpack-history/types'
-import { installSshModpack, unlinkSshModpack } from '@/platform/app-lib/ssh-content/commands'
+import {
+	installSshModpack,
+	unlinkSshModpack,
+	updateSshModpack,
+} from '@/platform/app-lib/ssh-content/commands'
 import type {
 	SshModpackInstallReport,
 	SshModpackInstallRequest,
 } from '@/platform/app-lib/ssh-content/types'
 import type { SshServer } from '@/platform/app-lib/ssh-servers/types'
+import { useManualDownloadNotice } from '@/shared/composables/use-manual-download-notice'
 
 import { useSshFailureNotifier } from '../error-messages'
 import { invalidateSshServerInstallation } from '../queries'
@@ -41,7 +46,7 @@ const messages = defineMessages({
 		defaultMessage: 'Modpack installed',
 	},
 	updatedTitle: {
-		id: 'app.ssh-servers.modpack.updated-title',
+		id: 'modpack-history.updated-title',
 		defaultMessage: 'Modpack updated',
 	},
 	updating: {
@@ -53,22 +58,25 @@ const messages = defineMessages({
 		defaultMessage: 'Comparing your changes with {name}',
 	},
 	updateFailed: {
-		id: 'app.ssh-servers.modpack.update-failed',
+		id: 'modpack-history.update-failed',
 		defaultMessage: 'Failed to update the modpack',
 	},
 	installedText: {
 		id: 'app.ssh-servers.modpack.installed-text',
 		defaultMessage:
-			'{name} is set up on {server} with {count, plural, one {# item} other {# items}}. Restart the server on your host to run it, since Monolith cannot restart it.',
+			'{name} is set up on {server} with {count, plural, one {# item} other {# items}}.',
 	},
-	manualDownloadsTitle: {
-		id: 'app.ssh-servers.modpack.manual-downloads-title',
-		defaultMessage: 'Some files need a manual download',
+	serverJarWritten: {
+		id: 'app.ssh-servers.modpack.server-jar-written',
+		defaultMessage: ' {file} was written to the server.',
 	},
-	manualDownloadsText: {
-		id: 'app.ssh-servers.modpack.manual-downloads-text',
-		defaultMessage:
-			'The authors of these files only allow downloading them from CurseForge, so they were left out: {files}',
+	installerDownloaded: {
+		id: 'app.ssh-servers.modpack.installer-downloaded',
+		defaultMessage: ' The installer {file} is in the server folder: run it on your host.',
+	},
+	backupMade: {
+		id: 'app.ssh-servers.modpack.backup-made',
+		defaultMessage: ' The old files were saved in the backup "{name}".',
 	},
 	loaderNeedsInstall: {
 		id: 'app.ssh-servers.modpack.loader-needs-install',
@@ -94,6 +102,7 @@ export function useSshModpackInstall() {
 	const { formatMessage } = useVIntl()
 	const { addNotification } = injectNotificationManager()
 	const queryClient = useQueryClient()
+	const notifyManualDownloads = useManualDownloadNotice()
 	const { runTracked } = useSshOperationTracker()
 	const notifyFailure = useSshFailureNotifier()
 	const notifyHistoryFailure = useModpackHistoryFailureNotifier()
@@ -113,6 +122,13 @@ export function useSshModpackInstall() {
 					server: server.name,
 					count: report.content + report.files,
 				}) +
+				(report.server_jar
+					? formatMessage(messages.serverJarWritten, { file: report.server_jar })
+					: '') +
+				(report.installer_jar
+					? formatMessage(messages.installerDownloaded, { file: report.installer_jar })
+					: '') +
+				(report.backup ? formatMessage(messages.backupMade, { name: report.backup }) : '') +
 				(report.loader_unsupported
 					? formatMessage(messages.loaderNeedsInstall, {
 							platform: [
@@ -125,15 +141,7 @@ export function useSshModpackInstall() {
 						})
 					: ''),
 		})
-		if (report.manual_downloads.length > 0) {
-			addNotification({
-				type: 'warning',
-				title: formatMessage(messages.manualDownloadsTitle),
-				text: formatMessage(messages.manualDownloadsText, {
-					files: report.manual_downloads.map((file) => `${file.name} (${file.url})`).join(', '),
-				}),
-			})
-		}
+		notifyManualDownloads(report.manual_downloads)
 	}
 
 	/** Resolves to the report, or to `undefined` when the install failed or was cancelled. */
@@ -151,6 +159,27 @@ export function useSshModpackInstall() {
 			return report
 		} catch (error) {
 			notifyFailure(formatMessage(messages.installFailed), error)
+			return undefined
+		} finally {
+			void invalidateSshServerInstallation(queryClient, server.id)
+		}
+	}
+
+	/** Puts a new version of the linked modpack on the server without clearing it. */
+	async function updateLinkedModpack(
+		server: SshServer,
+		name: string,
+		request: SshModpackInstallRequest,
+	): Promise<SshModpackInstallReport | undefined> {
+		try {
+			const report = await runTracked(
+				{ server, label: formatMessage(messages.updating, { name }) },
+				(operationId, onProgress) => updateSshModpack(server.id, request, operationId, onProgress),
+			)
+			announceReport(server, report, messages.updatedTitle)
+			return report
+		} catch (error) {
+			notifyFailure(formatMessage(messages.updateFailed), error)
 			return undefined
 		} finally {
 			void invalidateSshServerInstallation(queryClient, server.id)
@@ -222,6 +251,7 @@ export function useSshModpackInstall() {
 
 	return {
 		installModpack,
+		updateLinkedModpack,
 		unlinkModpack,
 		reviewBeforeUpdate,
 	}

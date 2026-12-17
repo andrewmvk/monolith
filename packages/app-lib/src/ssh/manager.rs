@@ -7,6 +7,7 @@ use crate::ErrorKind;
 use crate::ssh::metrics::MetricsState;
 use crate::ssh::rcon::{BoxedStream, RconClient};
 use crate::ssh::sftp::{SftpClient, is_disconnected};
+use crate::ssh::terminal::TerminalSession;
 use dashmap::DashMap;
 use std::future::Future;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -115,6 +116,7 @@ struct Entry {
     rcon: Arc<Mutex<Option<RconSession>>>,
     metrics: Arc<Mutex<MetricsState>>,
     tail: parking_lot::Mutex<Option<TailSlot>>,
+    terminal: parking_lot::Mutex<Option<Arc<TerminalSession>>>,
 }
 
 struct TailSlot {
@@ -189,6 +191,21 @@ impl SshSessions {
     /// when the server's session is forgotten.
     pub fn metrics(&self, id: &str) -> Arc<Mutex<MetricsState>> {
         self.entry(id).metrics.clone()
+    }
+
+    /// The terminal session of `id`, while it is alive.
+    pub fn terminal(&self, id: &str) -> Option<Arc<TerminalSession>> {
+        let entry = self.entries.get(id)?;
+        let session = entry.terminal.lock().clone()?;
+        (!session.is_closed()).then_some(session)
+    }
+
+    /// Keeps `session` as the terminal of `id`, closing the one it replaces.
+    pub fn set_terminal(&self, id: &str, session: Arc<TerminalSession>) {
+        if let Some(previous) = self.entry(id).terminal.lock().replace(session)
+        {
+            previous.close();
+        }
     }
 
     /// Registers the log tail of `id` for `owner`, cancelling the one that
@@ -338,6 +355,9 @@ impl SshSessions {
             return;
         };
         entry.cancel_tail();
+        if let Some(session) = entry.terminal.lock().take() {
+            session.close();
+        }
         entry.rcon.lock().await.take();
         if let Some(client) = entry.client.lock().await.client.take() {
             close(client).await;

@@ -139,8 +139,9 @@ export function previewSshPack(path: string): Promise<SshPackPreview> {
 }
 
 /**
- * Sets a server up from a Modrinth modpack or a `.mrpack`: its loader and Minecraft version, the
- * server jar when it can be installed, and the content.
+ * Sets a server up from a Modrinth modpack or a `.mrpack`, from scratch: the server is cleared
+ * after a safety backup, then its loader and Minecraft version, the server jar when it can be
+ * installed, and the content are put on it.
  */
 export function installSshModpack(
 	serverId: string,
@@ -149,6 +150,21 @@ export function installSshModpack(
 	onProgress: (progress: SshTransferProgress) => void,
 ): Promise<SshModpackInstallReport> {
 	return invoke('plugin:ssh-content|ssh_content_install_modpack', {
+		serverId,
+		request,
+		operationId,
+		onProgress: progressChannel(onProgress),
+	})
+}
+
+/** Puts a new version of the linked modpack on a server without clearing it. */
+export function updateSshModpack(
+	serverId: string,
+	request: SshModpackInstallRequest,
+	operationId: string,
+	onProgress: (progress: SshTransferProgress) => void,
+): Promise<SshModpackInstallReport> {
+	return invoke('plugin:ssh-content|ssh_content_update_modpack', {
 		serverId,
 		request,
 		operationId,

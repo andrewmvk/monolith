@@ -15,6 +15,7 @@ The fork is a stack of branches on top of `main`. Each branch holds one feature 
 | 3   | `feat/self-hosted-server`  | Self-hosted servers over SSH: files, console, properties, content, backups, installs | `packages/app-lib/src/ssh/`, `packages/app-lib/src/api/ssh_*`, `apps/app-frontend/src/features/ssh-servers/`  |
 | 4   | `feat/invites-and-updates` | Invite files, Play tab, update service, config bundle                                | `packages/app-lib/src/invite/`, `cloudflare/update-worker/`, `apps/app-frontend/src/features/server-invites/` |
 | 5   | `feat/modpack-history`     | Modpack changes, merge on update, undo                                               | `packages/app-lib/src/modpack_history/`, `apps/app-frontend/src/features/modpack-history/`                    |
+| 6   | `feat/shell-mode`          | Start, stop and restart a server, host terminal                                      | `packages/app-lib/src/ssh/` (`shell`, `process`, `terminal`), `apps/app-frontend/src/features/ssh-servers/`   |
 
 ## Layout
 
@@ -48,7 +49,7 @@ cloudflare/curseforge-proxy/ CurseForge proxy that holds the API key (Cloudflare
 - The local database only caches what was learned about each file (hashes, project and version ids, requirements). It stores no flags and no revision numbers.
 - Backups are zip files on this computer. A backup holds the whole server folder without `logs`, `crash-reports` and `cache`. The user gives it a name and can restore, rename, export and delete it.
 - The loader and the Minecraft version are saved when a modpack is installed (Modrinth, CurseForge or a local file) or when the user sets them in the Installation tab. Monolith does not read them from the server files.
-- "Install on server" downloads Vanilla and Fabric jars. Paper, Purpur, Forge, NeoForge and Quilt can be chosen as the platform, but the user installs them. "Install from file" replaces the content with a local modpack.
+- "Install on server" downloads Vanilla and Fabric jars. For Forge, NeoForge and Quilt it downloads the official installer, which the user runs on the host. Paper and Purpur can be chosen as the platform, but the user installs them. "Install from file" replaces the content with a local modpack.
 
 ## Invites and updates
 
@@ -68,6 +69,13 @@ cloudflare/curseforge-proxy/ CurseForge proxy that holds the API key (Cloudflare
 - When a modpack update changes something both the pack and the user changed (the version of a mod, where it is enabled, a setting), the update modal shows what it was, the user's value and the pack's, and asks which to keep. The user's value is the default. A version only the user changed stays.
 - The change list marks a version change as an upgrade (up arrow, green) or a downgrade (down arrow, orange), judged from the version names and, when those do not say, from the direction of the pack update.
 - Before a modpack update changes a server, Monolith saves a backup of the server with the name "Before modpack update <version>". If the update fails, the backup is restored. A server with none of the files the update touches gets no backup.
+
+## Shell mode
+
+- Shell mode is on for a server while the SSH account may run commands. Monolith asks the host, and asks again when a command is refused. Without it every other feature works as before.
+- It gives start, stop and restart, the host terminal, and a `start.sh` next to an installed jar. Monolith runs nothing else on the host.
+- "Install modpack" on a server starts from scratch. The server must be stopped, a backup is saved first, and everything is deleted except the settings, the operator, whitelist and ban lists, and `.monolith`. Updating a linked pack only replaces the content that came with it.
+- A fresh install turns RCON on with a random password in `server.properties`, so the console and the stop button work without a setup step. A password that is already set is left alone.
 
 ## Build and check
 

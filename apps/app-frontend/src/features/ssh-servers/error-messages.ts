@@ -14,6 +14,8 @@ export type SshErrorGroup =
 	| 'access'
 	| 'file'
 	| 'rcon'
+	| 'shell'
+	| 'serverProcess'
 	| 'cancelled'
 	| 'other'
 
@@ -46,6 +48,16 @@ const messages: Record<SshErrorGroup, MessageDescriptor> = defineMessages({
 		id: 'app.ssh-servers.error.rcon',
 		defaultMessage:
 			'The server could not run the command. Check that RCON is on, the RCON password and that SSH port forwarding is allowed.',
+	},
+	shell: {
+		id: 'app.ssh-servers.error.shell',
+		defaultMessage:
+			'This SSH account is not allowed to run commands or open a terminal, so those features are off.',
+	},
+	serverProcess: {
+		id: 'app.ssh-servers.error.server-process',
+		defaultMessage:
+			'The server could not be started or stopped. Check that the folder has a start.sh, a run.sh or a server jar, that eula.txt says eula=true, and that the server is not already running or being set up from a modpack.',
 	},
 	cancelled: {
 		id: 'app.ssh-servers.error.cancelled',
@@ -84,6 +96,17 @@ const groupByCode: Record<string, SshErrorGroup | undefined> = {
 	ssh_rcon_unreachable: 'rcon',
 	ssh_rcon_tunnel_refused: 'rcon',
 	ssh_rcon_failed: 'rcon',
+	ssh_shell_unavailable: 'shell',
+	ssh_exec_unavailable: 'shell',
+	ssh_pty_unavailable: 'shell',
+	ssh_start_file_missing: 'serverProcess',
+	ssh_server_start_failed: 'serverProcess',
+	ssh_server_eula_not_accepted: 'serverProcess',
+	ssh_server_running: 'serverProcess',
+	ssh_exec_timed_out: 'serverProcess',
+	ssh_command_failed: 'serverProcess',
+	ssh_server_installing: 'serverProcess',
+	ssh_terminal_closed: 'other',
 	ssh_cancelled: 'cancelled',
 	ssh_sftp_failed: 'other',
 	ssh_install_unsupported: 'other',
@@ -115,6 +138,14 @@ function errorFields(error: unknown): ErrorFields {
 
 export function sshErrorCode(error: unknown): string | undefined {
 	return errorFields(error).code
+}
+
+const capabilityDeniedGroups: readonly SshErrorGroup[] = ['shell']
+
+/** The host does not allow commands or a terminal (any more), so the server has to be read again. */
+export function isSshCapabilityDenied(error: unknown): boolean {
+	const group = sshErrorGroup(error)
+	return group !== undefined && capabilityDeniedGroups.includes(group)
 }
 
 /** Narrows a caught value to an error that has both a code and a message. */

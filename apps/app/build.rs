@@ -454,6 +454,7 @@ fn main() {
                         "ssh_content_export_pack",
                         "ssh_content_preview_pack",
                         "ssh_content_install_modpack",
+                        "ssh_content_update_modpack",
                         "ssh_content_unlink_modpack",
                     ])
                     .default_permission(
@@ -495,6 +496,20 @@ fn main() {
                     ),
             )
             .plugin(
+                "ssh-process",
+                InlinedPlugin::new()
+                    .commands(&[
+                        "ssh_process_status",
+                        "ssh_process_start",
+                        "ssh_process_stop",
+                        "ssh_process_kill",
+                        "ssh_process_restart",
+                    ])
+                    .default_permission(
+                        DefaultPermissionRule::AllowAllCommands,
+                    ),
+            )
+            .plugin(
                 "ssh-properties",
                 InlinedPlugin::new()
                     .commands(&["ssh_properties_get", "ssh_properties_patch"])
@@ -515,6 +530,19 @@ fn main() {
                         "ssh_server_trust_host_key",
                         "ssh_server_icon",
                         "ssh_server_cached_icon",
+                    ])
+                    .default_permission(
+                        DefaultPermissionRule::AllowAllCommands,
+                    ),
+            )
+            .plugin(
+                "ssh-terminal",
+                InlinedPlugin::new()
+                    .commands(&[
+                        "ssh_terminal_open",
+                        "ssh_terminal_write",
+                        "ssh_terminal_resize",
+                        "ssh_terminal_detach",
                     ])
                     .default_permission(
                         DefaultPermissionRule::AllowAllCommands,

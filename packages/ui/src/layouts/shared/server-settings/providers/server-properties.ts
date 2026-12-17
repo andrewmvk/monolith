@@ -23,6 +23,8 @@ export interface ServerPropertiesSource {
 	editDeniedMessage: ComputedRef<string | undefined>
 	/** Whether the save banner offers to restart the server too. */
 	canRestart: ComputedRef<boolean>
+	/** Restarts the server for the save banner, in place of the Modrinth Hosting power action. */
+	restart?: () => void | Promise<void>
 	/** Whether the server is busy, which blocks saving. */
 	busy: ComputedRef<boolean>
 	/** The properties are loaded again whenever this counter changes. */

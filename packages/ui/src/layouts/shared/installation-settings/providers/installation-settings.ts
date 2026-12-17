@@ -77,6 +77,8 @@ export interface InstallationSettingsContext {
 	 * actions delete more than the buttons say (default: false).
 	 */
 	disableShiftShortcut?: boolean
+	/** Replaces the text of the warning in the reinstall confirmation. */
+	reinstallWarning?: Ref<string | undefined> | ComputedRef<string | undefined>
 
 	repairing?: Ref<boolean>
 	reinstalling?: Ref<boolean>

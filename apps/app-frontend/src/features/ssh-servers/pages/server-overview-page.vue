@@ -36,7 +36,7 @@
 
 		<div class="flex flex-1 flex-col">
 			<span class="shrink-0 text-2xl font-semibold text-contrast">
-				{{ formatMessage(messages.consoleTitle) }}
+				{{ formatMessage(showTerminal ? messages.terminalTitle : messages.consoleTitle) }}
 			</span>
 
 			<SshConnectionProblem
@@ -66,20 +66,24 @@ import { computed, watch } from 'vue'
 
 import { sendSshCommand } from '@/platform/app-lib/ssh-console/commands'
 
+import { transitionMessages, useSshPowerTransition } from '../console/power-transition'
+import { useSshHostTerminal } from '../console/use-ssh-host-terminal'
 import { useSshLogTail } from '../console/use-ssh-log-tail'
 import { useSshServerState } from '../console/use-ssh-server-state'
 import { useSshServerStats } from '../console/use-ssh-server-stats'
 import { describeSshError } from '../error-messages'
 import SshConnectionProblem from '../files/connection-problem.vue'
 import { useConnectionProblem } from '../use-connection-problem'
+import { useSshCapabilities } from '../use-ssh-capabilities'
 import { sshServerPath } from '../use-ssh-server-details'
 import { injectSshServerPage } from './context'
 
 const { formatMessage } = useVIntl()
 const serverPage = injectSshServerPage()
 const { server } = serverPage
-const { status, rconConfigured, canSendCommands, capabilitiesQuery, refreshCapabilities } =
+const { status, phase, rconConfigured, canSendCommands, capabilitiesQuery, refreshCapabilities } =
 	useSshServerState()
+const { terminalAvailable } = useSshCapabilities(server)
 
 const messages = defineMessages({
 	statusTitle: {
@@ -93,6 +97,7 @@ const messages = defineMessages({
 	latency: { id: 'app.ssh-servers.overview.latency', defaultMessage: '{ms} ms' },
 	playersMax: { id: 'app.ssh-servers.overview.players-max', defaultMessage: '/ {max}' },
 	consoleTitle: { id: 'app.ssh-servers.overview.console', defaultMessage: 'Console' },
+	terminalTitle: { id: 'app.ssh-servers.overview.terminal', defaultMessage: 'Terminal' },
 	rconOffTooltip: {
 		id: 'app.ssh-servers.overview.rcon-off-tooltip',
 		defaultMessage:
@@ -120,7 +125,16 @@ function onlineText(value: string | null | undefined) {
 	return status.value?.online && value ? value : emDash
 }
 
+const { transition } = useSshPowerTransition(() => server.value?.id ?? '')
+
+const showTerminal = computed(
+	() => terminalAvailable.value && phase.value === 'offline' && transition.value === undefined,
+)
+const hostTerminal = useSshHostTerminal(() => server.value?.id ?? '')
+
 const statusValue = computed(() => {
+	if (transition.value) return formatMessage(transitionMessages[transition.value.action])
+	if (phase.value === 'starting') return formatMessage(transitionMessages.start)
 	if (!status.value) return emDash
 	return formatMessage(status.value.online ? messages.online : messages.offline)
 })
@@ -200,7 +214,8 @@ provideConsoleManager({
 	showCommandInput: true,
 	disableCommandInput: computed(() => !canSendCommands.value),
 	disableCommandInputTooltip: commandInputTooltip,
-	loading: computed(() => tail.state.value === 'connecting'),
+	loading: computed(() => !showTerminal.value && tail.state.value === 'connecting'),
+	hostTerminal: { active: showTerminal, ...hostTerminal },
 	onClear: () => consoleState.clear(),
 	hideShare: true,
 	emptyStateType: 'self-hosted',

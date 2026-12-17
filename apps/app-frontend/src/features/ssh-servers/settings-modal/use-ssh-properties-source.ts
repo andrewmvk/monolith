@@ -7,7 +7,9 @@ import { getSshProperties, patchSshProperties } from '@/platform/app-lib/ssh-pro
 import type { SshServer } from '@/platform/app-lib/ssh-servers/types'
 
 import { sshConsoleKeys } from '../console/queries'
+import { useSshPower } from '../console/use-ssh-power'
 import { describeSshError } from '../error-messages'
+import { useSshCapabilities } from '../use-ssh-capabilities'
 import { sshServerPath } from '../use-ssh-server-details'
 import { sshPropertiesKeys } from './queries'
 
@@ -15,7 +17,11 @@ const messages = defineMessages({
 	savedText: {
 		id: 'app.ssh-servers.settings.properties.saved-text',
 		defaultMessage:
-			"Changes apply after the server restarts. Monolith cannot restart servers, so restart it from your host's panel.",
+			"Changes apply after the server restarts. Monolith cannot restart this server, so restart it from your host's panel.",
+	},
+	savedTextRestartable: {
+		id: 'app.ssh-servers.settings.properties.saved-text-restartable',
+		defaultMessage: 'Changes apply after the server restarts.',
 	},
 })
 
@@ -26,6 +32,8 @@ const messages = defineMessages({
 export function useSshPropertiesSource(server: () => SshServer): ServerPropertiesSource {
 	const { formatMessage } = useVIntl()
 	const queryClient = useQueryClient()
+	const { commandsAvailable } = useSshCapabilities(server)
+	const { run } = useSshPower()
 
 	return {
 		get serverId() {
@@ -45,14 +53,19 @@ export function useSshPropertiesSource(server: () => SshServer): ServerPropertie
 		},
 		canEdit: computed(() => true),
 		editDeniedMessage: computed(() => undefined),
-		canRestart: computed(() => false),
+		canRestart: commandsAvailable,
+		restart: async () => {
+			await run('restart')
+		},
 		busy: computed(() => false),
 		filesTabLink: computed(() => `${sshServerPath(server().id)}/files`),
 		checksMotd: false,
 		missingPropertiesBelow: true,
 		showAllProperties: true,
 		get saveSuccessText() {
-			return formatMessage(messages.savedText)
+			return formatMessage(
+				commandsAvailable.value ? messages.savedTextRestartable : messages.savedText,
+			)
 		},
 	}
 }

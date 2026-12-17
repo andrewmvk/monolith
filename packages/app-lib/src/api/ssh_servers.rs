@@ -214,10 +214,11 @@ fn connection_params(
 
 async fn run_connection_test(
     params: SshConnectionParams,
+    known: Option<SshCapabilities>,
 ) -> crate::Result<SshConnectionTest> {
     match SshConnection::connect(params).await {
         Ok(connection) => {
-            let capabilities = connection.probe_capabilities().await;
+            let capabilities = connection.probe_capabilities(known).await;
             let host_key_fingerprint =
                 connection.host_key_fingerprint().to_owned();
             connection.disconnect().await;
@@ -446,11 +447,14 @@ pub async fn test_connection(
             && existing.server.username == connection.username
     });
 
-    let result = run_connection_test(connection_params(
-        connection,
-        draft.auth_method,
-        secret,
-    )?)
+    let known = existing
+        .as_ref()
+        .filter(|_| tests_saved_target)
+        .and_then(|existing| existing.server.capabilities);
+    let result = run_connection_test(
+        connection_params(connection, draft.auth_method, secret)?,
+        known,
+    )
     .await?;
 
     if let (
@@ -492,7 +496,8 @@ fn saved_connection_params(
 
 /// Connects to a saved server and opens SFTP in its remote root. Used by the
 /// session manager; an untrusted host key is an error, since nothing may be
-/// sent to a server whose identity is not pinned.
+/// sent to a server whose identity is not pinned. What the host offers is
+/// asked only when it has never been found out.
 pub(crate) async fn connect_sftp(id: &str) -> crate::Result<SftpClient> {
     let state = State::get().await?;
     let record = load_record(&state, id).await?;
@@ -502,6 +507,14 @@ pub(crate) async fn connect_sftp(id: &str) -> crate::Result<SftpClient> {
         SshConnection::connect(saved_connection_params(&record, secret)?)
             .await?,
     );
+    if record.server.capabilities.is_none() {
+        let probed = connection.probe_capabilities(None).await;
+        if let Err(error) =
+            ssh_servers::set_capabilities(id, probed, &state.pool).await
+        {
+            tracing::warn!("could not keep what {id} allows: {error}");
+        }
+    }
     match SftpClient::open(connection.clone(), &record.server.remote_root).await
     {
         Ok(client) => Ok(client),

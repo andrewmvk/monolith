@@ -1,6 +1,8 @@
 //! Connecting to, authenticating with and probing a user-owned SSH server.
 use crate::ErrorKind;
+use crate::ssh::exec::{ExecLimits, ExecOutput, TailBuffer};
 use crate::ssh::fingerprint::fingerprint_of;
+use crate::ssh::shell::{failure_detail, in_directory};
 use parking_lot::Mutex;
 use russh::client::{self, KeyboardInteractiveAuthResponse};
 use russh::keys::{
@@ -9,7 +11,7 @@ use russh::keys::{
 };
 use russh::{
     Channel, ChannelMsg, ChannelOpenFailure, ChannelStream, Disconnect,
-    MethodKind,
+    MethodKind, Sig,
 };
 use russh_sftp::client::{Config as SftpConfig, RawSftpSession, SftpSession};
 use russh_sftp::protocol::Version;
@@ -19,6 +21,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::timeout;
+use tokio_util::sync::CancellationToken;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 const AUTH_TIMEOUT: Duration = Duration::from_secs(30);
@@ -28,7 +31,11 @@ const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(30);
 const KEEPALIVE_MAX: usize = 3;
 const CHANNEL_WINDOW_SIZE: u32 = 4 * 1024 * 1024;
 const KEYBOARD_INTERACTIVE_ROUNDS: usize = 4;
-const EXEC_PROBE_COMMAND: &str = "true";
+const EXEC_PROBE_COMMAND: &str = "sh -c 'printf monolith'";
+const EXEC_PROBE_OUTPUT: &str = "monolith";
+const EXEC_PROBE_MAX_BYTES: usize = 1024;
+const TERMINAL_TYPE: &str = "xterm-256color";
+const TERMINAL_SHELL_SCRIPT: &str = "exec \"${SHELL:-sh}\" -l";
 
 pub enum SshAuth {
     Password(SecretString),
@@ -57,10 +64,33 @@ enum Credential {
 }
 
 /// What a server offers, as seen by [`SshConnection::probe_capabilities`].
+/// `pty` is whether an interactive shell with a terminal can be opened.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SshCapabilities {
     pub sftp: bool,
     pub exec: bool,
+    #[serde(default)]
+    pub pty: Option<bool>,
+}
+
+/// The answer of one capability probe. `Unknown` is a probe that could not
+/// finish, for example because the host was slow or the connection dropped:
+/// it says nothing about the host and must not replace what is known.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Probe {
+    Yes,
+    No,
+    Unknown,
+}
+
+impl Probe {
+    fn resolve(self, known: Option<bool>) -> Option<bool> {
+        match self {
+            Self::Yes => Some(true),
+            Self::No => Some(false),
+            Self::Unknown => known,
+        }
+    }
 }
 
 /// Verifies the host key against the pinned fingerprint and records the one
@@ -170,6 +200,43 @@ async fn wait_for_channel_reply(channel: &mut Channel<client::Msg>) -> bool {
         }
     }
     false
+}
+
+async fn collect_exec(
+    channel: &mut Channel<client::Msg>,
+    command: &str,
+    collected: &mut TailBuffer,
+) -> crate::Result<Option<u32>> {
+    channel
+        .exec(true, command)
+        .await
+        .map_err(|_| ErrorKind::SshDisconnected)?;
+    channel
+        .eof()
+        .await
+        .map_err(|_| ErrorKind::SshDisconnected)?;
+
+    let mut exit_code = None;
+    let mut ended = false;
+    while let Some(message) = channel.wait().await {
+        match message {
+            ChannelMsg::Data { data }
+            | ChannelMsg::ExtendedData { data, .. } => collected.push(&data),
+            ChannelMsg::ExitStatus { exit_status } => {
+                exit_code = Some(exit_status);
+            }
+            ChannelMsg::Eof => ended = true,
+            ChannelMsg::Failure => {
+                return Err(ErrorKind::SshExecUnavailable.into());
+            }
+            ChannelMsg::Close => break,
+            _ => {}
+        }
+        if ended && exit_code.is_some() {
+            break;
+        }
+    }
+    Ok(exit_code)
 }
 
 impl SshConnection {
@@ -418,34 +485,191 @@ impl SshConnection {
         }
     }
 
-    async fn probe_exec(&self) -> bool {
-        let Ok(mut channel) = self.handle.channel_open_session().await else {
-            return false;
-        };
-        let accepted = channel.exec(true, EXEC_PROBE_COMMAND).await.is_ok()
-            && wait_for_channel_reply(&mut channel).await;
-        let _ = channel.close().await;
-        accepted
-    }
-
-    /// Reports whether SFTP and command execution are available. Neither
-    /// probe changes anything on the server: the exec probe runs `true`.
-    pub async fn probe_capabilities(&self) -> SshCapabilities {
-        let sftp = async {
-            match self.open_sftp().await {
-                Ok(sftp) => {
-                    let _ = sftp.close().await;
-                    true
-                }
-                Err(_) => false,
+    /// Runs `command` through the account's shell and collects what it prints.
+    /// Standard output and error arrive interleaved, and only the last
+    /// `max_output_bytes` are kept. Nothing is sent to its standard input.
+    /// When the command does not finish in time or `cancel` fires, the server
+    /// is sent a TERM signal and the channel is closed. Closing a channel
+    /// without a terminal only closes the pipes of the command, so a server
+    /// that ignores the signal can let it run on.
+    pub async fn exec(
+        &self,
+        command: &str,
+        limits: ExecLimits,
+        cancel: &CancellationToken,
+    ) -> crate::Result<ExecOutput> {
+        let mut channel = self
+            .handle
+            .channel_open_session()
+            .await
+            .map_err(|_| ErrorKind::SshDisconnected)?;
+        let mut collected = TailBuffer::new(limits.max_output_bytes);
+        let outcome = {
+            let run = collect_exec(&mut channel, command, &mut collected);
+            tokio::select! {
+                biased;
+                () = cancel.cancelled() => None,
+                finished = timeout(limits.timeout, run) => Some(finished),
             }
         };
+        if !matches!(outcome, Some(Ok(_))) {
+            let _ = channel.signal(Sig::TERM).await;
+        }
+        let _ = channel.close().await;
+        match outcome {
+            None => Err(ErrorKind::SshCancelled.into()),
+            Some(Ok(finished)) => Ok(collected.finish(finished?)),
+            Some(Err(_)) => Err(ErrorKind::SshExecTimedOut {
+                seconds: limits.timeout.as_secs(),
+                output: failure_detail(&collected.finish(None)),
+            }
+            .into()),
+        }
+    }
 
-        SshCapabilities {
-            sftp: timeout(PROBE_TIMEOUT, sftp).await.unwrap_or(false),
-            exec: timeout(PROBE_TIMEOUT, self.probe_exec())
+    async fn probe_exec(&self) -> Probe {
+        let limits = ExecLimits {
+            timeout: PROBE_TIMEOUT,
+            max_output_bytes: EXEC_PROBE_MAX_BYTES,
+        };
+        match self
+            .exec(EXEC_PROBE_COMMAND, limits, &CancellationToken::new())
+            .await
+        {
+            Ok(output)
+                if output.exit_code.unwrap_or(0) == 0
+                    && output.text().contains(EXEC_PROBE_OUTPUT) =>
+            {
+                Probe::Yes
+            }
+            Ok(_) => Probe::No,
+            Err(error) => match error.downcast_ref::<ErrorKind>() {
+                Some(ErrorKind::SshExecUnavailable) => Probe::No,
+                _ => Probe::Unknown,
+            },
+        }
+    }
+
+    async fn probe_sftp(&self) -> Probe {
+        match timeout(PROBE_TIMEOUT, self.open_sftp()).await {
+            Ok(Ok(sftp)) => {
+                let _ = sftp.close().await;
+                Probe::Yes
+            }
+            Ok(Err(error)) => match error.downcast_ref::<ErrorKind>() {
+                Some(ErrorKind::SshSftpUnavailable) => Probe::No,
+                _ => Probe::Unknown,
+            },
+            Err(_) => Probe::Unknown,
+        }
+    }
+
+    /// Asks the host for a terminal and then for `command` on it.
+    async fn request_terminal(
+        channel: &mut Channel<client::Msg>,
+        cols: u32,
+        rows: u32,
+        command: &str,
+    ) -> Result<(), ErrorKind> {
+        channel
+            .request_pty(true, TERMINAL_TYPE, cols, rows, 0, 0, &[])
+            .await
+            .map_err(|_| ErrorKind::SshDisconnected)?;
+        if !wait_for_channel_reply(channel).await {
+            return Err(ErrorKind::SshPtyUnavailable);
+        }
+        channel
+            .exec(true, command)
+            .await
+            .map_err(|_| ErrorKind::SshDisconnected)?;
+        if !wait_for_channel_reply(channel).await {
+            return Err(ErrorKind::SshPtyUnavailable);
+        }
+        Ok(())
+    }
+
+    /// Opens a channel with a terminal. The channel is closed again when the
+    /// host does not answer in time or refuses, so a failed attempt does not
+    /// use up one of the channels the host allows per connection.
+    async fn start_terminal(
+        &self,
+        cols: u32,
+        rows: u32,
+        command: &str,
+    ) -> crate::Result<Channel<client::Msg>> {
+        let mut channel =
+            timeout(PROBE_TIMEOUT, self.handle.channel_open_session())
                 .await
+                .map_err(|_| timed_out("opening the terminal"))?
+                .map_err(|_| ErrorKind::SshDisconnected)?;
+        let requested = timeout(
+            PROBE_TIMEOUT,
+            Self::request_terminal(&mut channel, cols, rows, command),
+        )
+        .await;
+        match requested {
+            Ok(Ok(())) => Ok(channel),
+            failed => {
+                let _ = channel.close().await;
+                match failed {
+                    Ok(Err(error)) => Err(error.into()),
+                    _ => Err(timed_out("opening the terminal")),
+                }
+            }
+        }
+    }
+
+    /// Opens an interactive login shell on a pseudo-terminal of `cols` by
+    /// `rows`, starting in `directory`.
+    pub async fn open_terminal(
+        &self,
+        directory: &str,
+        cols: u32,
+        rows: u32,
+    ) -> crate::Result<Channel<client::Msg>> {
+        let command = in_directory(directory, TERMINAL_SHELL_SCRIPT);
+        self.start_terminal(cols, rows, &command).await
+    }
+
+    /// Opens a terminal channel and closes it again. Only a refusal of the
+    /// host counts as `No`.
+    async fn probe_pty(&self) -> Probe {
+        let command = in_directory(".", TERMINAL_SHELL_SCRIPT);
+        match self.start_terminal(80, 24, &command).await {
+            Ok(channel) => {
+                let _ = channel.close().await;
+                Probe::Yes
+            }
+            Err(error) => match error.downcast_ref::<ErrorKind>() {
+                Some(ErrorKind::SshPtyUnavailable) => Probe::No,
+                _ => Probe::Unknown,
+            },
+        }
+    }
+
+    /// Reports whether SFTP, command execution and a terminal are available.
+    /// None of the probes changes anything on the server: the exec probe
+    /// prints a word. A probe that cannot finish keeps its value from `known`
+    /// instead of reporting a refusal.
+    pub async fn probe_capabilities(
+        &self,
+        known: Option<SshCapabilities>,
+    ) -> SshCapabilities {
+        SshCapabilities {
+            sftp: self
+                .probe_sftp()
+                .await
+                .resolve(known.map(|known| known.sftp))
                 .unwrap_or(false),
+            exec: self
+                .probe_exec()
+                .await
+                .resolve(known.map(|known| known.exec))
+                .unwrap_or(false),
+            pty: self
+                .probe_pty()
+                .await
+                .resolve(known.and_then(|known| known.pty)),
         }
     }
 

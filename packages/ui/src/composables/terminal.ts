@@ -2,6 +2,7 @@ import type { FitAddon } from '@xterm/addon-fit'
 import type { SearchAddon } from '@xterm/addon-search'
 import type { ITerminalOptions, Terminal } from '@xterm/xterm'
 import {
+	type MaybeRefOrGetter,
 	nextTick,
 	onBeforeUnmount,
 	onMounted,
@@ -9,6 +10,8 @@ import {
 	ref,
 	type ShallowRef,
 	shallowRef,
+	toValue,
+	watch,
 } from 'vue'
 
 export function getCssVar(name: string, fallback: string): string {
@@ -64,6 +67,9 @@ export interface UseTerminalOptions {
 	scrollback?: number
 	onReady?: (terminal: Terminal) => void
 	onResize?: () => void
+	interactive?: MaybeRefOrGetter<boolean>
+	onData?: (data: string) => void
+	onDimensions?: (cols: number, rows: number) => void
 }
 
 export interface UseTerminalReturn {
@@ -90,6 +96,23 @@ export function useTerminal(options: UseTerminalOptions): UseTerminalReturn {
 	let wheelHandler: ((e: WheelEvent) => void) | null = null
 	let hasWritten = false
 	const pendingWrites: Array<{ data: string; newline: boolean }> = []
+
+	const isInteractive = () => toValue(options.interactive) === true
+
+	const applyMode = (term: Terminal) => {
+		const interactive = isInteractive()
+		term.options.disableStdin = !interactive
+		term.options.cursorBlink = interactive
+		term.options.convertEol = !interactive
+		term.write(interactive ? '\x1b[?25h' : '\x1b[?25l')
+	}
+
+	watch(isInteractive, (interactive) => {
+		const term = terminal.value
+		if (!term) return
+		applyMode(term)
+		if (interactive) term.focus()
+	})
 
 	const write = (data: string) => {
 		if (terminal.value) {
@@ -119,8 +142,11 @@ export function useTerminal(options: UseTerminalOptions): UseTerminalReturn {
 	}
 
 	const reset = () => {
-		terminal.value?.reset()
+		const term = terminal.value
+		if (!term) return
+		term.reset()
 		hasWritten = false
+		applyMode(term)
 	}
 
 	const fit = () => {
@@ -166,9 +192,7 @@ export function useTerminal(options: UseTerminalOptions): UseTerminalReturn {
 		await import('@xterm/xterm/css/xterm.css')
 
 		const term = new Terminal({
-			disableStdin: true,
 			scrollback: options.scrollback ?? Infinity,
-			convertEol: true,
 			smoothScrollDuration: 125,
 			fontFamily: 'monospace',
 			fontSize: 14,
@@ -190,14 +214,31 @@ export function useTerminal(options: UseTerminalOptions): UseTerminalReturn {
 			term.resize(dims.cols, dims.rows)
 		}
 
-		term.options.disableStdin = true
-		term.write('\x1b[?25l')
+		applyMode(term)
 
+		term.onData((data) => {
+			if (isInteractive()) options.onData?.(data)
+		})
 		term.attachCustomKeyEventHandler((e) => {
 			if (e.type !== 'keydown') return true
 			const mod = e.ctrlKey || e.metaKey
 			if (!mod) return true
 			const key = e.key.toLowerCase()
+			if (isInteractive()) {
+				if (key === 'c') {
+					const selection = term.getSelection()
+					if (selection) {
+						e.preventDefault()
+						void navigator.clipboard.writeText(selection).catch(() => undefined)
+						term.clearSelection()
+						return false
+					}
+					return !(e.shiftKey || e.metaKey)
+				}
+				// xterm skips the key and leaves it to the browser, whose paste event xterm handles
+				if (key === 'v') return false
+				return true
+			}
 			if (key === 'a') {
 				e.preventDefault()
 				term.selectAll()
@@ -210,7 +251,7 @@ export function useTerminal(options: UseTerminalOptions): UseTerminalReturn {
 		})
 
 		wheelHandler = (e: WheelEvent) => {
-			e.preventDefault()
+			if (!isInteractive()) e.preventDefault()
 		}
 		container.addEventListener('wheel', wheelHandler, { passive: false })
 
@@ -233,6 +274,8 @@ export function useTerminal(options: UseTerminalOptions): UseTerminalReturn {
 			}
 		}
 		pendingWrites.length = 0
+
+		term.onResize(({ cols, rows }) => options.onDimensions?.(cols, rows))
 
 		resizeObserver = new ResizeObserver(() => {
 			const d = fit.proposeDimensions()

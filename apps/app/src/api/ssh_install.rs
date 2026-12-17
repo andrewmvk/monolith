@@ -18,6 +18,7 @@ pub fn init<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
 }
 
 /// Which loaders can be installed on a server, and why the others cannot.
+/// Forge, NeoForge and Quilt only get their installer downloaded.
 #[tauri::command]
 pub fn ssh_install_platforms() -> Vec<PlatformSupport> {
     theseus::ssh_install::platforms()

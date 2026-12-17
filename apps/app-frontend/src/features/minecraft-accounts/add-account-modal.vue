@@ -43,7 +43,7 @@ const messages = defineMessages({
 		id: 'minecraft-account.add.microsoft-description',
 		defaultMessage: 'Sign in with the Microsoft account that owns Minecraft.',
 	},
-	offline: { id: 'minecraft-account.add.offline', defaultMessage: 'Offline account' },
+	offline: { id: 'minecraft-account.offline-account', defaultMessage: 'Offline account' },
 	offlineDescription: {
 		id: 'minecraft-account.add.offline-description',
 		defaultMessage: 'Pick a username and play without signing in.',

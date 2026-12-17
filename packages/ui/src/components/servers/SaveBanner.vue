@@ -49,6 +49,8 @@ const props = defineProps<{
 	isUpdating: boolean
 	hasErrors?: boolean
 	restart?: boolean
+	/** Restarts the server after saving, in place of the Modrinth Hosting power action. */
+	restartAction?: () => void | Promise<void>
 	save: () => void | boolean | Promise<void | boolean>
 	reset: () => void
 	isVisible: boolean
@@ -126,6 +128,10 @@ const saveAndPower = async () => {
 	try {
 		if ((await handleSave()) === false) return
 	} catch {
+		return
+	}
+	if (props.restartAction) {
+		await props.restartAction()
 		return
 	}
 	await client.archon.servers_v0.power(props.serverId, isStopped.value ? 'Start' : 'Restart')

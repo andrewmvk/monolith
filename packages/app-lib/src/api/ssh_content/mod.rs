@@ -43,11 +43,11 @@ pub use self::list::{ListMode, list};
 pub(crate) use self::modpack::modpack_icon_url;
 pub use self::modpack::{
     ModpackInstallReport, ModpackInstallRequest, ModpackSourceRequest,
-    ReplaceContent, install_modpack, unlink_modpack,
+    install_modpack, unlink_modpack, update_modpack,
 };
 pub(crate) use self::modpack::{
-    Prepared, fetch_linked_pack, install_modpack_as, linked_modpack, prepare,
-    prepare_modrinth, read_pack,
+    Prepared, fetch_linked_pack, linked_modpack, prepare, prepare_modrinth,
+    read_pack,
 };
 pub(crate) use self::modpack_history::SshWorkspace;
 #[cfg(test)]

@@ -5,6 +5,7 @@
 //! rewritten; comments, blank lines, key order, unknown keys, line endings
 //! and every untouched entry stay exactly as they were.
 use crate::ssh::validation::invalid;
+use rand::distr::{Alphanumeric, SampleString};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fmt::Write;
@@ -40,6 +41,8 @@ const KNOWN_KEYS: [&str; 25] = [
 ];
 
 const MAX_KEY_LEN: usize = 256;
+
+const RCON_PASSWORD_LEN: usize = 24;
 
 fn is_known(name: &str) -> bool {
     KNOWN_KEYS.contains(&name)
@@ -152,6 +155,25 @@ impl PropertiesFile {
             .filter_map(|line| line.entry.as_ref())
             .find(|entry| entry.key == key)
             .map(|entry| entry.value.as_str())
+    }
+
+    /// The patch that turns RCON on with a new random password, or `None`
+    /// when the file already has a password, which is then left as the user
+    /// or the pack set it.
+    pub fn rcon_setup(&self) -> Option<PropertiesPatch> {
+        if self
+            .get("rcon.password")
+            .is_some_and(|password| !password.is_empty())
+        {
+            return None;
+        }
+        Some(PropertiesPatch {
+            known: BTreeMap::new(),
+            custom: BTreeMap::from([
+                ("enable-rcon".to_owned(), Some("true".to_owned())),
+                ("rcon.password".to_owned(), Some(random_rcon_password())),
+            ]),
+        })
     }
 
     /// Splits the entries into the panel's known and custom properties. A
@@ -280,6 +302,12 @@ impl PropertiesFile {
         }
         text
     }
+}
+
+/// A password of letters and digits from the system's secure random source,
+/// which is safe to write to a properties file without escaping.
+fn random_rcon_password() -> String {
+    Alphanumeric.sample_string(&mut rand::rng(), RCON_PASSWORD_LEN)
 }
 
 fn validate_key(key: &str) -> crate::Result<()> {
@@ -685,5 +713,51 @@ mod tests {
         let text = "motd=\\u00A7aHi\n";
         let result = apply(text, &patch(&[("motd", Some("\u{a7}aHi"))], &[]));
         assert_eq!(result, text);
+    }
+
+    fn rcon_password_of(patch: &PropertiesPatch) -> String {
+        patch.custom["rcon.password"].clone().unwrap()
+    }
+
+    #[test]
+    fn rcon_is_set_up_when_the_file_has_no_password() {
+        for text in [
+            "",
+            SAMPLE,
+            "enable-rcon=false
+rcon.password=
+",
+        ] {
+            let file = PropertiesFile::parse(text);
+            let setup = file.rcon_setup().expect(text);
+            assert_eq!(setup.custom["enable-rcon"].as_deref(), Some("true"));
+            let password = rcon_password_of(&setup);
+            assert_eq!(password.len(), RCON_PASSWORD_LEN);
+            assert!(password.chars().all(|c| c.is_ascii_alphanumeric()));
+
+            let mut file = file;
+            file.apply(&setup).unwrap();
+            assert_eq!(file.get("enable-rcon"), Some("true"));
+            assert_eq!(file.get("rcon.password"), Some(password.as_str()));
+            assert!(file.rcon_setup().is_none());
+        }
+    }
+
+    #[test]
+    fn an_existing_rcon_password_is_left_alone() {
+        let file = PropertiesFile::parse(
+            "enable-rcon=false
+rcon.password=mine
+",
+        );
+        assert!(file.rcon_setup().is_none());
+    }
+
+    #[test]
+    fn every_rcon_password_is_new() {
+        let file = PropertiesFile::parse("");
+        let first = rcon_password_of(&file.rcon_setup().unwrap());
+        let second = rcon_password_of(&file.rcon_setup().unwrap());
+        assert_ne!(first, second);
     }
 }

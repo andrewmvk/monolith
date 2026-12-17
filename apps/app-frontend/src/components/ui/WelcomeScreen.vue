@@ -31,7 +31,7 @@ const messages = defineMessages({
 		defaultMessage: 'Create an instance',
 	},
 	joinServer: {
-		id: 'app.welcome-screen.join-server',
+		id: 'app.library.join-server',
 		defaultMessage: 'Join a server',
 	},
 	moreOptions: {

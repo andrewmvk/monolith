@@ -383,6 +383,43 @@ pub enum ErrorKind {
     )]
     SshInstallChecksum { algorithm: &'static str },
 
+    #[error("this server does not allow commands or a terminal")]
+    SshShellUnavailable,
+
+    #[error("this SSH account was not allowed to run commands")]
+    SshExecUnavailable,
+
+    #[error("the command did not finish within {seconds} seconds{}", output_suffix(.output))]
+    SshExecTimedOut { seconds: u64, output: String },
+
+    #[error("the command failed with exit status {code}{}", output_suffix(.output))]
+    SshCommandFailed { code: u32, output: String },
+
+    #[error(
+        "no start file was found in the server folder: add a start.sh, a run.sh or a server jar"
+    )]
+    SshStartFileMissing,
+
+    #[error("the server stopped right after it was started{}", output_suffix(.output))]
+    SshServerStartFailed { output: String },
+
+    #[error("the server did not start because its EULA is not accepted")]
+    SshServerEulaNotAccepted,
+
+    #[error("the server is running, so it has to be stopped first")]
+    SshServerRunning,
+
+    #[error(
+        "the server is being set up from a modpack, so it cannot be started yet"
+    )]
+    SshServerInstalling,
+
+    #[error("this SSH account cannot open a terminal")]
+    SshPtyUnavailable,
+
+    #[error("the terminal session has ended")]
+    SshTerminalClosed,
+
     #[error(
         "CurseForge is not set up in this build; add MONOLITH_CURSEFORGE_URL to packages/app-lib/.env and rebuild"
     )]
@@ -432,12 +469,20 @@ pub enum ErrorKind {
     #[error("stop this instance before undoing a change")]
     ModpackHistoryInstanceRunning,
 
-    #[error("the modpack update failed: {reason}. {}", apply_failed_outcome(.backup, *.restored))]
+    #[error("the modpack change failed: {reason}. {}", apply_failed_outcome(.backup, *.restored))]
     ModpackHistoryApplyFailed {
         reason: String,
         backup: Option<String>,
         restored: bool,
     },
+}
+
+fn output_suffix(output: &str) -> String {
+    if output.is_empty() {
+        String::new()
+    } else {
+        format!(": {output}")
+    }
 }
 
 fn apply_failed_outcome(backup: &Option<String>, restored: bool) -> String {
@@ -580,6 +625,17 @@ impl ErrorKind {
             Self::SshInstallUnsupported(_) => "ssh_install_unsupported",
             Self::SshInstallUnavailable(_) => "ssh_install_unavailable",
             Self::SshInstallChecksum { .. } => "ssh_install_checksum",
+            Self::SshShellUnavailable => "ssh_shell_unavailable",
+            Self::SshExecUnavailable => "ssh_exec_unavailable",
+            Self::SshExecTimedOut { .. } => "ssh_exec_timed_out",
+            Self::SshCommandFailed { .. } => "ssh_command_failed",
+            Self::SshStartFileMissing => "ssh_start_file_missing",
+            Self::SshServerStartFailed { .. } => "ssh_server_start_failed",
+            Self::SshServerEulaNotAccepted => "ssh_server_eula_not_accepted",
+            Self::SshServerRunning => "ssh_server_running",
+            Self::SshServerInstalling => "ssh_server_installing",
+            Self::SshPtyUnavailable => "ssh_pty_unavailable",
+            Self::SshTerminalClosed => "ssh_terminal_closed",
             Self::CurseForgeUnavailable => "curseforge_unavailable",
             Self::CurseForgeKeyRejected => "curseforge_key_rejected",
             Self::CurseForgeNotFound(_) => "curseforge_not_found",

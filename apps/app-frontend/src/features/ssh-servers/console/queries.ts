@@ -6,12 +6,14 @@ import {
 	getSshServerStatus,
 } from '@/platform/app-lib/ssh-console/commands'
 import type { SshServerMetrics } from '@/platform/app-lib/ssh-console/types'
+import { getSshProcessStatus } from '@/platform/app-lib/ssh-process/commands'
 
 export const sshConsoleKeys = {
 	all: (serverId: string) => ['ssh-server-console', serverId] as const,
 	capabilities: (serverId: string) => [...sshConsoleKeys.all(serverId), 'capabilities'] as const,
 	status: (serverId: string) => [...sshConsoleKeys.all(serverId), 'status'] as const,
 	metrics: (serverId: string) => [...sshConsoleKeys.all(serverId), 'metrics'] as const,
+	process: (serverId: string) => [...sshConsoleKeys.all(serverId), 'process'] as const,
 }
 
 /**
@@ -63,6 +65,21 @@ export const sshServerMetricsQueryOptions = (serverId: string, enabled: boolean)
 	enabled,
 	refetchInterval: (query: Query<SshServerMetrics>) =>
 		query.state.data?.available === false ? false : METRICS_INTERVAL_MS,
+	staleTime: 0,
+	refetchOnWindowFocus: false,
+	retry: false,
+})
+
+/**
+ * Whether the server's process runs, found on its host over SSH. It needs Shell mode. A booting
+ * server that does not answer pings yet still has a process, so this tells starting from offline.
+ */
+export const sshProcessStatusQueryOptions = (serverId: string, enabled: boolean) => ({
+	networkMode: 'always' as const,
+	queryKey: sshConsoleKeys.process(serverId),
+	queryFn: () => getSshProcessStatus(serverId),
+	enabled,
+	refetchInterval: 4_000,
 	staleTime: 0,
 	refetchOnWindowFocus: false,
 	retry: false,

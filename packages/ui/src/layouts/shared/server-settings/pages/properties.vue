@@ -327,6 +327,7 @@
 			:server-id="source.serverId"
 			:is-updating="isUpdating || source.busy.value"
 			:restart="source.canRestart.value"
+			:restart-action="source.restart"
 			:save="saveProperties"
 			:reset="resetProperties"
 		/>

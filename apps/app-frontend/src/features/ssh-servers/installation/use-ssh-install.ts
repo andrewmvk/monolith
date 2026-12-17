@@ -33,8 +33,19 @@ const messages = defineMessages({
 	},
 	installedText: {
 		id: 'app.ssh-servers.installation.installed-text',
-		defaultMessage:
-			'{file} was written to {server}. Restart the server on your host to start it, since Monolith cannot restart it.',
+		defaultMessage: '{file} was written to {server}.',
+	},
+	installedWithScriptText: {
+		id: 'app.ssh-servers.installation.installed-with-script-text',
+		defaultMessage: '{file} and start.sh were written to {server}.',
+	},
+	installerDownloadedTitle: {
+		id: 'app.ssh-servers.installation.installer-downloaded-title',
+		defaultMessage: '{platform} installer downloaded',
+	},
+	installerDownloadedText: {
+		id: 'app.ssh-servers.installation.installer-downloaded-text',
+		defaultMessage: '{file} is in the folder of {server}. Run it on your host to finish.',
 	},
 	installFailed: {
 		id: 'app.ssh-servers.installation.install-failed',
@@ -96,14 +107,23 @@ export function useSshInstall() {
 				{ server, label: formatMessage(messages.installing, { platform: label }) },
 				(operationId, onProgress) => installSshServer(server.id, change, operationId, onProgress),
 			)
-			addNotification({
-				type: 'success',
-				title: formatMessage(messages.installedTitle, { platform: label }),
-				text: formatMessage(messages.installedText, {
-					file: report.file_name,
-					server: server.name,
-				}),
-			})
+			const values = { file: report.file_name, server: server.name }
+			if (report.installer_only) {
+				addNotification({
+					type: 'info',
+					title: formatMessage(messages.installerDownloadedTitle, { platform: label }),
+					text: formatMessage(messages.installerDownloadedText, values),
+				})
+			} else {
+				addNotification({
+					type: 'success',
+					title: formatMessage(messages.installedTitle, { platform: label }),
+					text: formatMessage(
+						report.start_script ? messages.installedWithScriptText : messages.installedText,
+						values,
+					),
+				})
+			}
 			return report
 		} catch (error) {
 			notifyFailure(formatMessage(messages.installFailed, { platform: label }), error)

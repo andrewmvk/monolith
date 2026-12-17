@@ -1,10 +1,5 @@
 <template>
-	<NewModal
-		ref="modal"
-		:header="formatMessage(messages.header)"
-		max-width="30rem"
-		:on-hide="() => backupCreator?.cancelBackup()"
-	>
+	<NewModal ref="modal" :header="formatMessage(messages.header)" max-width="30rem">
 		<div v-if="pack" class="flex w-[28rem] max-w-full flex-col gap-4">
 			<div class="flex items-center gap-3">
 				<Avatar :src="pack.iconUrl" :alt="pack.name" size="3.5rem" no-shadow raised />
@@ -24,11 +19,6 @@
 				:disabled="!canInstallServer"
 				:label="formatMessage(messages.installServer, { platform: pack.platform })"
 			/>
-			<InlineBackupCreator
-				ref="backupCreator"
-				:backup-name="formatMessage(messages.backupName, { name: pack.name })"
-				@update:buttons-disabled="buttonsDisabled = $event"
-			/>
 		</div>
 		<div v-else class="flex w-[28rem] max-w-full justify-center py-8">
 			<SpinnerIcon class="size-8 animate-spin text-secondary" />
@@ -39,12 +29,7 @@
 					<XIcon />
 					{{ formatMessage(commonMessages.cancelButton) }}
 				</Button>
-				<Button
-					type="colored"
-					:color="existingCount ? 'red' : 'brand'"
-					:disabled="!pack || existingCount === null || buttonsDisabled"
-					@click="confirm"
-				>
+				<Button type="colored" color="red" :disabled="!pack" @click="replaceModal?.show()">
 					<DownloadIcon />
 					{{ formatMessage(messages.installButton) }}
 				</Button>
@@ -53,12 +38,10 @@
 	</NewModal>
 	<ConfirmModal
 		ref="replaceModal"
-		:title="formatMessage(messages.replaceTitle)"
+		:title="formatMessage(messages.replaceTitle, { name: pack?.name ?? '' })"
 		:description="
-			formatMessage(messages.replaceDescription, {
-				count: existingCount ?? 0,
+			formatMessage(packMessages.replaceDescription, {
 				server: server?.name ?? '',
-				name: pack?.name ?? '',
 			})
 		"
 		:proceed-label="formatMessage(messages.replaceProceed)"
@@ -79,24 +62,23 @@ import {
 	ConfirmModal,
 	defineMessages,
 	injectNotificationManager,
-	InlineBackupCreator,
 	NewModal,
 	useVIntl,
 } from '@modrinth/ui'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
-import { computed, ref, toRef } from 'vue'
+import { computed, ref } from 'vue'
 
 import { curseforgeFilesQueryOptions } from '@/features/curseforge/queries'
 import { get_version } from '@/helpers/cache'
-import { listSshContent, previewSshPack } from '@/platform/app-lib/ssh-content/commands'
+import { previewSshPack } from '@/platform/app-lib/ssh-content/commands'
 import type { SshModpackSource } from '@/platform/app-lib/ssh-content/types'
 
-import { provideSshInlineBackup } from '../backups/provide-ssh-inline-backup'
 import { type ContentCounts, summarizeContentCounts } from '../content/summarize-content-counts'
 import { describeSshError } from '../error-messages'
 import { SSH_MOD_LOADERS } from '../installation/platforms'
 import { platformLabel, useSshInstallPlatforms } from '../installation/use-ssh-install'
 import { sshServerQueryOptions } from '../queries'
+import { packMessages } from './pack-messages'
 import { useSshModpackInstall } from './use-ssh-modpack-install'
 
 /** A modpack to set a server up from: one on Modrinth or CurseForge, or a pack on this computer. */
@@ -137,8 +119,6 @@ const { addNotification } = injectNotificationManager()
 const { installModpack } = useSshModpackInstall()
 const { supportFor } = useSshInstallPlatforms()
 
-provideSshInlineBackup(toRef(() => props.serverId ?? ''))
-
 const serverQuery = useQuery(
 	computed(() => ({
 		...sshServerQueryOptions(props.serverId ?? ''),
@@ -153,14 +133,6 @@ const messages = defineMessages({
 		id: 'app.ssh-servers.install-modpack.install-button',
 		defaultMessage: 'Install',
 	},
-	readFailed: {
-		id: 'app.ssh-servers.install-modpack.read-failed',
-		defaultMessage: 'This modpack could not be read',
-	},
-	madeFor: {
-		id: 'app.ssh-servers.install-modpack.made-for',
-		defaultMessage: 'Made for {platform}',
-	},
 	serverRuns: {
 		id: 'app.ssh-servers.install-modpack.server-runs',
 		defaultMessage: 'This server runs {platform} now',
@@ -168,11 +140,6 @@ const messages = defineMessages({
 	installServer: {
 		id: 'app.ssh-servers.install-modpack.install-server',
 		defaultMessage: 'Install {platform} on the server',
-	},
-	installServerNeedsJava: {
-		id: 'app.ssh-servers.install-modpack.install-server-needs-java',
-		defaultMessage:
-			'This loader is installed by running its installer with Java on the server, which Monolith cannot do. The modpack is still installed, and you install the loader on your host.',
 	},
 	installServerNeedsBuild: {
 		id: 'app.ssh-servers.install-modpack.install-server-needs-build',
@@ -187,39 +154,25 @@ const messages = defineMessages({
 		id: 'app.ssh-servers.install-modpack.install-server-unknown',
 		defaultMessage: 'This modpack does not name a loader that can be installed from here.',
 	},
-	backupName: {
-		id: 'app.ssh-servers.install-modpack.backup-name',
-		defaultMessage: 'Before installing {name}',
-	},
 	replaceTitle: {
 		id: 'app.ssh-servers.install-modpack.replace-title',
-		defaultMessage: 'Replace content?',
-	},
-	replaceDescription: {
-		id: 'app.ssh-servers.install-modpack.replace-description',
-		defaultMessage:
-			'{count, plural, one {# piece of content} other {# pieces of content}} on {server} will be deleted and replaced with the content of {name}. Worlds and other files are not deleted.',
+		defaultMessage: 'Install {name} from scratch?',
 	},
 	replaceProceed: {
 		id: 'app.ssh-servers.install-modpack.replace-proceed',
-		defaultMessage: 'Replace content',
+		defaultMessage: 'Delete and install',
 	},
 })
 
 const modal = ref<InstanceType<typeof NewModal>>()
 const replaceModal = ref<InstanceType<typeof ConfirmModal>>()
-const backupCreator = ref<InstanceType<typeof InlineBackupCreator>>()
-const buttonsDisabled = ref(false)
 const pack = ref<PackDetails>()
-const existingCount = ref<number | null>(null)
 const installServer = ref(true)
 
 const support = computed(() => supportFor(pack.value?.loader ?? 'vanilla'))
 const canInstallServer = computed(() => !!support.value && support.value.unsupported === null)
 const installServerTooltip = computed(() => {
 	switch (support.value?.unsupported) {
-		case 'needs_installer':
-			return formatMessage(messages.installServerNeedsJava)
 		case 'needs_build':
 			return formatMessage(messages.installServerNeedsBuild)
 		case 'not_offered':
@@ -232,7 +185,9 @@ const installServerTooltip = computed(() => {
 })
 
 const madeFor = computed(() =>
-	pack.value?.platform ? formatMessage(messages.madeFor, { platform: pack.value.platform }) : '',
+	pack.value?.platform
+		? formatMessage(packMessages.madeFor, { platform: pack.value.platform })
+		: '',
 )
 
 const contentSummary = computed(() =>
@@ -314,43 +269,22 @@ async function describe(target: SshModpackTarget): Promise<PackDetails> {
 	)
 }
 
-async function countExisting(serverId: string) {
-	try {
-		const content = await listSshContent(serverId, 'local', crypto.randomUUID(), () => undefined)
-		return content.items.length
-	} catch {
-		return 0
-	}
-}
-
 /** Reads what is in the modpack and what the server holds, then asks to install it. */
 async function show(target: SshModpackTarget) {
 	if (!props.serverId) return
 	pack.value = undefined
-	existingCount.value = null
-	buttonsDisabled.value = false
 	modal.value?.show()
 	try {
-		const [details, count] = await Promise.all([describe(target), countExisting(props.serverId)])
-		pack.value = details
-		existingCount.value = count
+		pack.value = await describe(target)
 		installServer.value = true
 	} catch (error) {
 		modal.value?.hide()
 		addNotification({
 			type: 'error',
-			title: formatMessage(messages.readFailed),
+			title: formatMessage(packMessages.readFailed),
 			text: describeSshError(error, formatMessage),
 		})
 	}
-}
-
-function confirm() {
-	if (existingCount.value) {
-		replaceModal.value?.show()
-		return
-	}
-	void install()
 }
 
 async function install() {
@@ -360,7 +294,6 @@ async function install() {
 	modal.value?.hide()
 	const report = await installModpack(current, details.name, {
 		source: details.source,
-		replace: existingCount.value ? 'all' : 'keep',
 		install_server: installServer.value && canInstallServer.value,
 	})
 	if (report) emit('installed')
