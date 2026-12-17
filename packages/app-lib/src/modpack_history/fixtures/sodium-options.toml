@@ -1,0 +1,33 @@
+# Sodium options
+[quality]
+weather_quality = "default"
+leaves_quality = "default"
+
+[performance]
+chunk_builder_threads = 0
+always_defer_chunk_updates_v2 = true
+
+[advanced]
+excluded_mods = [
+  "a",
+  "b",
+]
+cpu_render_ahead_limit = 3
+
+[[servers]]
+name = "Main"
+address = "play.example.com"
+
+[[servers]]
+name = "Backup"
+address = "backup.example.com"
+
+[extras]
+notes = """
+first line
+second line
+"""
+limits = { max = 10, min = 1 }
+
+["odd key.with dot"]
+value = 1

@@ -1,6 +1,7 @@
 use crate::LabrinthError;
 use crate::api::pack::import::ImportLauncherType;
 use crate::api::pack::install_from::{CreatePackInstance, CreatePackLocation};
+use crate::modpack_history::plan::Choices;
 use crate::state::{
     IconConfig, InstanceInstallStage, InstanceLink, InstanceMetadata,
     ModLoader, SharedInstanceRole,
@@ -203,6 +204,10 @@ pub enum InstallRequest {
         location: CreatePackLocation,
         #[serde(default)]
         post_install_edit: Option<InstallPostInstallEdit>,
+        #[serde(default)]
+        customization: Option<InstanceCustomization>,
+        #[serde(default)]
+        keep_history: bool,
     },
     UpdateSharedInstance {
         instance_id: String,
@@ -211,6 +216,12 @@ pub enum InstallRequest {
         instance_id: String,
         updates: Vec<ContentUpdateSelection>,
     },
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+pub struct InstanceCustomization {
+    #[serde(default)]
+    pub choices: Choices,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]

@@ -18,6 +18,7 @@ use crate::state::ssh_backups::{self, BackupRow};
 use crate::util::keyed_locks::KeyedLocks;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use sqlx::SqlitePool;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
@@ -91,7 +92,7 @@ fn validate_name(name: &str) -> crate::Result<String> {
     Ok(name.to_owned())
 }
 
-fn server_folder(state: &State, id: &str) -> PathBuf {
+pub(crate) fn server_folder(state: &State, id: &str) -> PathBuf {
     state.directories.ssh_backups_dir().join(id)
 }
 
@@ -119,16 +120,17 @@ async fn archive_size(path: &Path) -> Option<u64> {
 /// The zip of a backup, which must exist together with its row. A row whose
 /// zip is gone is removed.
 async fn find_backup(
-    state: &State,
+    pool: &SqlitePool,
+    folder: &Path,
     id: &str,
     backup_id: &str,
 ) -> crate::Result<PathBuf> {
-    let row = ssh_backups::get(id, backup_id, &state.pool)
+    let row = ssh_backups::get(id, backup_id, pool)
         .await?
         .ok_or_else(|| input_error("this backup no longer exists"))?;
-    let path = archive_path(&server_folder(state, id), &row.id);
+    let path = archive_path(folder, &row.id);
     if archive_size(&path).await.is_none() {
-        ssh_backups::delete(id, &row.id, &state.pool).await?;
+        ssh_backups::delete(id, &row.id, pool).await?;
         return Err(input_error("the file of this backup is missing"));
     }
     Ok(path)
@@ -216,35 +218,63 @@ pub async fn create(
     let state = State::get().await?;
     load_record(&state, id).await?;
     let name = validate_name(name)?;
-    let _operation = begin_operation(id)?;
-
     let folder = server_folder(&state, id);
-    tokio::fs::create_dir_all(&folder)
+    with_client(id, Retry::Never, |client| {
+        let (name, folder) = (name.clone(), &folder);
+        let progress = progress.clone();
+        let pool = &state.pool;
+        async move {
+            create_on(
+                &client,
+                BackupTarget {
+                    pool,
+                    folder,
+                    server_id: id,
+                },
+                name,
+                progress,
+                cancel,
+            )
+            .await
+        }
+    })
+    .await
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct BackupTarget<'a> {
+    pub pool: &'a SqlitePool,
+    pub folder: &'a Path,
+    pub server_id: &'a str,
+}
+
+pub(crate) async fn create_on(
+    client: &Arc<SftpClient>,
+    target: BackupTarget<'_>,
+    name: String,
+    progress: ProgressCallback,
+    cancel: &CancellationToken,
+) -> crate::Result<CreateReport> {
+    let _operation = begin_operation(target.server_id)?;
+    tokio::fs::create_dir_all(target.folder)
         .await
         .map_err(local_error)?;
     let temp = tempfile::Builder::new()
         .prefix(PARTIAL_PREFIX)
         .suffix(PARTIAL_SUFFIX)
-        .tempfile_in(&folder)
+        .tempfile_in(target.folder)
         .map_err(local_error)?;
+    let output = temp.as_file().try_clone().map_err(local_error)?;
 
-    let paused = pause_world_saving(id).await;
-    let archived = with_client(id, Retry::Never, |client| {
-        let progress = progress.clone();
-        let output = temp.as_file().try_clone();
-        async move {
-            let output = output.map_err(local_error)?;
-            archive_server(&client, output, progress, cancel).await
-        }
-    })
-    .await;
+    let paused = pause_world_saving(target.server_id).await;
+    let archived = archive_server(client, output, progress, cancel).await;
     if paused {
-        resume_world_saving(id).await;
+        resume_world_saving(target.server_id).await;
     }
     let archived = archived?;
 
     let backup_id = Uuid::new_v4().to_string();
-    let path = archive_path(&folder, &backup_id);
+    let path = archive_path(target.folder, &backup_id);
     temp.persist(&path)
         .map_err(|error| local_error(error.error))?;
     let size = archive_size(&path).await.unwrap_or(0);
@@ -254,7 +284,9 @@ pub async fn create(
         name,
         created: Utc::now(),
     };
-    if let Err(error) = ssh_backups::insert(id, &row, &state.pool).await {
+    if let Err(error) =
+        ssh_backups::insert(target.server_id, &row, target.pool).await
+    {
         let _ = tokio::fs::remove_file(&path).await;
         return Err(error);
     }
@@ -334,7 +366,9 @@ pub async fn export(
     destination: PathBuf,
 ) -> crate::Result<()> {
     let state = State::get().await?;
-    let source = find_backup(&state, id, backup_id).await?;
+    let source =
+        find_backup(&state.pool, &server_folder(&state, id), id, backup_id)
+            .await?;
     let name = destination
         .file_name()
         .ok_or_else(|| input_error("the destination is not valid"))?
@@ -370,28 +404,56 @@ pub async fn restore(
 ) -> crate::Result<RestoreReport> {
     let state = State::get().await?;
     load_record(&state, id).await?;
-    let path = find_backup(&state, id, backup_id).await?;
-    let _operation = begin_operation(id)?;
+    let folder = server_folder(&state, id);
 
-    with_client(id, Retry::Never, |client| {
-        let path = &path;
+    let restored = with_client(id, Retry::Never, |client| {
+        let folder = &folder;
         let progress = progress.clone();
+        let pool = &state.pool;
         async move {
-            let outcome =
-                client.restore_archive(path, progress, cancel).await?;
-            let deleted = if request.delete_extra {
-                restore::remove_extra(&client, &outcome, cancel).await?
-            } else {
-                0
-            };
-            Ok(RestoreReport {
-                files: outcome.files,
-                bytes: outcome.bytes,
-                deleted,
-            })
+            restore_on(
+                &client,
+                BackupTarget {
+                    pool,
+                    folder,
+                    server_id: id,
+                },
+                backup_id,
+                request.delete_extra,
+                progress,
+                cancel,
+            )
+            .await
         }
     })
-    .await
+    .await;
+    crate::api::pack_history::after_restore(id).await;
+    restored
+}
+
+pub(crate) async fn restore_on(
+    client: &Arc<SftpClient>,
+    target: BackupTarget<'_>,
+    backup_id: &str,
+    delete_extra: bool,
+    progress: ProgressCallback,
+    cancel: &CancellationToken,
+) -> crate::Result<RestoreReport> {
+    let path =
+        find_backup(target.pool, target.folder, target.server_id, backup_id)
+            .await?;
+    let _operation = begin_operation(target.server_id)?;
+    let outcome = client.restore_archive(&path, progress, cancel).await?;
+    let deleted = if delete_extra {
+        restore::remove_extra(client, &outcome, cancel).await?
+    } else {
+        0
+    };
+    Ok(RestoreReport {
+        files: outcome.files,
+        bytes: outcome.bytes,
+        deleted,
+    })
 }
 
 /// Removes the zips of every backup of a server, when the server itself is

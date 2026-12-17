@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\tINSERT INTO modpack_history_sync (ssh_server_id, synced_revision, synced_hash)\n\t\tVALUES (?, ?, ?)\n\t\tON CONFLICT(ssh_server_id) DO UPDATE SET\n\t\t\tsynced_revision = excluded.synced_revision,\n\t\t\tsynced_hash = excluded.synced_hash\n\t\t",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "00b19ecf8389a020fc3fe1b2df442efb18242f4b60f22469affd6840fef03b79"
+}

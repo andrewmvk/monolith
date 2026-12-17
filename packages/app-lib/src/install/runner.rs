@@ -4,7 +4,8 @@ use super::model::{
     InstallJobEventKind, InstallJobSnapshot, InstallJobState, InstallJobStatus,
     InstallPhaseDetails, InstallPhaseId, InstallPostInstallEdit,
     InstallProgress, InstallProgressSecondary, InstallRequest,
-    InstallRollbackState, InstallTarget, SharedInstanceInstallData,
+    InstallRollbackState, InstallTarget, InstanceCustomization,
+    SharedInstanceInstallData,
 };
 use super::shared_instance::{
     apply_shared_instance_content, apply_shared_instance_update,
@@ -15,9 +16,10 @@ use super::shared_instance::{
 use super::{diagnostics, recovery, store};
 use crate::ErrorKind;
 use crate::api::pack::install_from::{
-    CreatePackLocation, generate_pack_from_curseforge_with_reporter,
-    generate_pack_from_file, generate_pack_from_version_id_with_reporter,
-    get_instance_from_pack, get_local_pack_instance,
+    CreatePackFile, CreatePackLocation,
+    generate_pack_from_curseforge_with_reporter, generate_pack_from_file,
+    generate_pack_from_version_id_with_reporter, get_instance_from_pack,
+    get_local_pack_instance,
 };
 use crate::api::pack::install_mrpack::{
     install_zipped_mrpack_files_with_reporter, mrpack_instance_paths,
@@ -209,6 +211,37 @@ pub async fn install_pack_to_existing_instance(
         instance_id,
         location,
         post_install_edit,
+        customization: None,
+        keep_history: false,
+    })
+    .await
+}
+
+pub(crate) async fn install_pack_update_to_existing_instance(
+    instance_id: String,
+    location: CreatePackLocation,
+) -> crate::Result<InstallJobSnapshot> {
+    start(InstallRequest::InstallPackToExistingInstance {
+        instance_id,
+        location,
+        post_install_edit: None,
+        customization: None,
+        keep_history: true,
+    })
+    .await
+}
+
+pub(crate) async fn install_customized_pack_to_existing_instance(
+    instance_id: String,
+    location: CreatePackLocation,
+    customization: InstanceCustomization,
+) -> crate::Result<InstallJobSnapshot> {
+    start(InstallRequest::InstallPackToExistingInstance {
+        instance_id,
+        location,
+        post_install_edit: None,
+        customization: Some(customization),
+        keep_history: true,
     })
     .await
 }
@@ -1238,7 +1271,7 @@ async fn run_request(
                         modpack_details(&location),
                     )
                     .await?;
-                    install_pack(
+                    let installed_pack = install_pack(
                         job_id,
                         job_state,
                         location,
@@ -1256,6 +1289,13 @@ async fn run_request(
                         state,
                     )
                     .await?;
+                    crate::api::pack_history::capture_instance(
+                        &instance_id,
+                        &installed_pack,
+                        crate::api::pack_history::Capture::Fresh,
+                        state,
+                    )
+                    .await;
                     Ok(Some(instance_id))
                 },
             )
@@ -1451,6 +1491,8 @@ async fn run_request(
             instance_id,
             location,
             post_install_edit,
+            customization,
+            keep_history,
         } => {
             diagnostics::install_step(
                 job_id,
@@ -1471,17 +1513,32 @@ async fn run_request(
                     .await?;
                     crate::api::instance::prepare_instance_update(&instance_id)
                         .await?;
+                    let merge = match customization {
+                        Some(customization) => Some(
+                            Box::pin(
+                                crate::api::pack_history::plan_instance_merge(
+                                    &instance_id,
+                                    &location,
+                                    &customization.choices,
+                                    state,
+                                ),
+                            )
+                            .await?,
+                        ),
+                        None => None,
+                    };
                     let preserve_icon =
                         !instance_icon_is_replaceable(&instance_id, state)
                             .await?;
-                    let disabled_project_ids = remove_existing_pack_content(
-                        job_id,
-                        job_state,
-                        state,
-                        &instance_id,
-                    )
-                    .await?;
-                    install_pack(
+                    let disabled_project_ids =
+                        Box::pin(remove_existing_pack_content(
+                            job_id,
+                            job_state,
+                            state,
+                            &instance_id,
+                        ))
+                        .await?;
+                    let installed_pack = install_pack(
                         job_id,
                         job_state,
                         location,
@@ -1499,12 +1556,35 @@ async fn run_request(
                         state,
                     )
                     .await?;
+                    if let Some(merge) = &merge {
+                        Box::pin(merge.restore(
+                            &instance_id,
+                            job_state.paths.staging_dir.as_deref(),
+                            state,
+                        ))
+                        .await?;
+                    }
                     apply_post_install_edit(
                         &instance_id,
                         post_install_edit,
                         state,
                     )
                     .await?;
+                    let capture = if keep_history || merge.is_some() {
+                        crate::api::pack_history::Capture::Continue
+                    } else {
+                        crate::api::pack_history::Capture::Fresh
+                    };
+                    crate::api::pack_history::capture_instance(
+                        &instance_id,
+                        &installed_pack,
+                        capture,
+                        state,
+                    )
+                    .await;
+                    if let Some(merge) = merge {
+                        merge.finish(&instance_id, state).await;
+                    }
                     Ok(Some(instance_id))
                 },
             )
@@ -1893,7 +1973,7 @@ pub(super) fn install_pack(
     pool: &SqlitePool,
     ignore_modpack_servers: bool,
     preserve_icon: bool,
-) -> impl Future<Output = crate::Result<()>> + Send {
+) -> impl Future<Output = crate::Result<CreatePackFile>> + Send {
     diagnostics::install_step(job_id, "install_pack", move || {
         install_pack_inner(
             job_id,
@@ -1919,7 +1999,7 @@ async fn install_pack_inner(
     pool: &SqlitePool,
     ignore_modpack_servers: bool,
     preserve_icon: bool,
-) -> crate::Result<()> {
+) -> crate::Result<CreatePackFile> {
     let reporter =
         InstallProgressReporter::new(job_id, job_state.clone(), pool.clone());
     reporter
@@ -2003,6 +2083,7 @@ async fn install_pack_inner(
     if kept_icon.is_some() {
         create_pack.description.icon = kept_icon;
     }
+    let installed_file = create_pack.file.clone();
 
     diagnostics::install_step(job_id, "install_mrpack_files", || {
         install_zipped_mrpack_files_with_reporter(
@@ -2016,7 +2097,7 @@ async fn install_pack_inner(
     })
     .await?;
 
-    Ok(())
+    Ok(installed_file)
 }
 
 async fn prepare_existing_rollback(

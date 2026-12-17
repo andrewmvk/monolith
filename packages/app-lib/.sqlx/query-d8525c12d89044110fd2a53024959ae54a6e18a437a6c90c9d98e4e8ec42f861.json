@@ -1,0 +1,62 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\tSELECT\n\t\t\tpath AS \"path!: String\",\n\t\t\titem_kind AS \"item_kind!: String\",\n\t\t\tdata AS \"data!: String\",\n\t\t\ttext\n\t\tFROM modpack_baseline_items\n\t\tWHERE history_id = ?\n\t\tORDER BY path\n\t\t",
+  "describe": {
+    "columns": [
+      {
+        "name": "path!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "modpack_baseline_items",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "name": "item_kind!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "modpack_baseline_items",
+            "name": "item_kind"
+          }
+        }
+      },
+      {
+        "name": "data!: String",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "modpack_baseline_items",
+            "name": "data"
+          }
+        }
+      },
+      {
+        "name": "text",
+        "ordinal": 3,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "modpack_baseline_items",
+            "name": "text"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "d8525c12d89044110fd2a53024959ae54a6e18a437a6c90c9d98e4e8ec42f861"
+}

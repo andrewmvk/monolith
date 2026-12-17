@@ -5,8 +5,6 @@ export interface RelationEntry {
 	title: string
 	iconUrl: string | undefined
 	enabled: boolean
-	/** Whether the content table has a row for it. Modpack content is not listed while a pack is linked. */
-	listed: boolean
 }
 
 /** The linked installed content of one item, as lists ordered by title. */

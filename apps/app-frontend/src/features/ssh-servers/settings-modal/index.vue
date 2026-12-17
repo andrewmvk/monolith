@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronRightIcon } from '@modrinth/assets'
+import { ChevronRightIcon, HistoryIcon } from '@modrinth/assets'
 import {
 	commonMessages,
 	defineMessage,
@@ -13,8 +13,11 @@ import {
 	UnsavedChangesPopup,
 	useVIntl,
 } from '@modrinth/ui'
+import { useQuery } from '@tanstack/vue-query'
 import { computed, h, nextTick, ref } from 'vue'
 
+import CustomizationsSettings from '@/features/modpack-history/customizations-settings.vue'
+import { storedModpackHistoryQueryOptions } from '@/features/modpack-history/queries'
 import type { SshServer } from '@/platform/app-lib/ssh-servers/types'
 
 import ConnectionFields from '../fields/connection-fields.vue'
@@ -34,27 +37,41 @@ const form = useSshServerForm(() => props.server)
 provideSshServerForm(form)
 
 /** The tabs of the hosting settings that apply to a server reached over SSH, in their order. */
-const TAB_IDS = [
-	'general',
-	'installation',
-	'properties',
-	'advanced',
-] as const satisfies ServerSettingsTabId[]
+const TAB_IDS = ['general', 'installation', 'customizations', 'properties', 'advanced'] as const
 type SshSettingsTabId = (typeof TAB_IDS)[number]
+type SharedTabId = Extract<SshSettingsTabId, ServerSettingsTabId>
 
 const AdvancedSettings = () => h(ConnectionFields, { framed: true })
 const InstallationTab = () => h(InstallationSettings, { server: props.server })
+const CustomizationsTab = () =>
+	h(CustomizationsSettings, {
+		owner: { kind: 'ssh_server', id: props.server.id },
+		ownerName: props.server.name,
+	})
 const tabContent = {
 	general: GeneralSettings,
 	installation: InstallationTab,
+	customizations: CustomizationsTab,
 	properties: ServerSettingsPropertiesPage,
 	advanced: AdvancedSettings,
 }
 
+const historyQuery = useQuery(
+	computed(() => storedModpackHistoryQueryOptions({ kind: 'ssh_server', id: props.server.id })),
+)
+const customizationsShown = computed(() => {
+	const stored = historyQuery.data.value
+	if (!historyQuery.isSuccess.value || !stored) return false
+	return !!props.server.modpack || !!stored.current
+})
+const shownTabIds = computed(() =>
+	TAB_IDS.filter((id) => id !== 'customizations' || customizationsShown.value),
+)
+
 const saveBannerTarget = ref<HTMLElement | null>(null)
 const saveBannerShown = ref(false)
 const onPropertiesTab = computed(
-	() => tabbedModal.value?.selectedTab === TAB_IDS.indexOf('properties'),
+	() => tabbedModal.value?.selectedTab === shownTabIds.value.indexOf('properties'),
 )
 const floatingActionBarShown = computed(() =>
 	onPropertiesTab.value ? saveBannerShown.value : form.isDirty.value || form.submitting.value,
@@ -71,7 +88,7 @@ provideServerSettings({
 	saveBanner: { target: saveBannerTarget, shown: saveBannerShown },
 })
 
-const tabs: TabbedModalTab[] = TAB_IDS.map((id) => {
+function sharedTab(id: SharedTabId): TabbedModalTab {
 	const definition = serverSettingsTabDefinitions.find((tab) => tab.id === id)!
 	return {
 		name: defineMessage({
@@ -81,7 +98,23 @@ const tabs: TabbedModalTab[] = TAB_IDS.map((id) => {
 		icon: definition.icon,
 		content: tabContent[id],
 	}
-})
+}
+
+const tabs = computed<TabbedModalTab[]>(() =>
+	TAB_IDS.map((id) =>
+		id === 'customizations'
+			? {
+					name: defineMessage({
+						id: 'app.ssh-servers.settings.tabs.customizations',
+						defaultMessage: 'Customizations',
+					}),
+					icon: HistoryIcon,
+					content: tabContent[id],
+					shown: customizationsShown.value,
+				}
+			: sharedTab(id),
+	),
+)
 
 const detailsErrorKeys = ['name', 'joinAddress', 'remoteRoot'] as const
 
@@ -104,7 +137,7 @@ async function save() {
 }
 
 function setTab(id: SshSettingsTabId) {
-	tabbedModal.value?.setTab(TAB_IDS.indexOf(id))
+	tabbedModal.value?.setTab(shownTabIds.value.indexOf(id))
 }
 
 function show(tab: SshSettingsTabId = 'general') {

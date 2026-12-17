@@ -330,12 +330,30 @@ fn main() {
                     ),
             )
             .plugin(
+                "modpack-history",
+                InlinedPlugin::new()
+                    .commands(&[
+                        "modpack_history_get",
+                        "modpack_history_refresh",
+                        "modpack_history_set_update_mode",
+                        "modpack_history_check_update",
+                        "modpack_history_preview_update",
+                        "modpack_history_apply_server_update",
+                        "modpack_history_apply_instance_update",
+                        "modpack_history_undo",
+                    ])
+                    .default_permission(
+                        DefaultPermissionRule::AllowAllCommands,
+                    ),
+            )
+            .plugin(
                 "server-invites",
                 InlinedPlugin::new()
                     .commands(&[
                         "server_invite_read",
                         "server_invite_link",
                         "server_invite_get",
+                        "server_invite_install_update",
                         "server_invite_server_side_paths",
                         "server_invite_set_auto_update",
                         "server_invite_check_update",

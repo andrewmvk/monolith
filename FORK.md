@@ -14,6 +14,7 @@ The fork is a stack of branches on top of `main`. Each branch holds one feature 
 | 2   | `feat/curseforge`          | CurseForge as a content source                                                       | `packages/app-lib/src/curseforge/`, `apps/app-frontend/src/features/curseforge/`                              |
 | 3   | `feat/self-hosted-server`  | Self-hosted servers over SSH: files, console, properties, content, backups, installs | `packages/app-lib/src/ssh/`, `packages/app-lib/src/api/ssh_*`, `apps/app-frontend/src/features/ssh-servers/`  |
 | 4   | `feat/invites-and-updates` | Invite files, Play tab, update service, config bundle                                | `packages/app-lib/src/invite/`, `cloudflare/update-worker/`, `apps/app-frontend/src/features/server-invites/` |
+| 5   | `feat/modpack-history`     | Modpack changes, merge on update, undo                                               | `packages/app-lib/src/modpack_history/`, `apps/app-frontend/src/features/modpack-history/`                    |
 
 ## Layout
 
@@ -60,6 +61,13 @@ cloudflare/curseforge-proxy/ CurseForge proxy that holds the API key (Cloudflare
 - Servers take the links from `requires` of each file. Instances take them from the required dependencies of the Modrinth version of each item, so rows show the same "requires" and "required by" pills as servers.
 - On an invited instance, content that only the player runs and content the server runs do not follow each other. Content the invite locks never changes with a chain and keeps what it needs on.
 - "Skip non-essential warnings" turns the chain off.
+
+## Modpack history
+
+- The history of an instance or a server is kept on this computer. A server also keeps a copy in `.monolith` on the server, so another computer sees it.
+- When a modpack update changes something both the pack and the user changed (the version of a mod, where it is enabled, a setting), the update modal shows what it was, the user's value and the pack's, and asks which to keep. The user's value is the default. A version only the user changed stays.
+- The change list marks a version change as an upgrade (up arrow, green) or a downgrade (down arrow, orange), judged from the version names and, when those do not say, from the direction of the pack update.
+- Before a modpack update changes a server, Monolith saves a backup of the server with the name "Before modpack update <version>". If the update fails, the backup is restored. A server with none of the files the update touches gets no backup.
 
 ## Build and check
 

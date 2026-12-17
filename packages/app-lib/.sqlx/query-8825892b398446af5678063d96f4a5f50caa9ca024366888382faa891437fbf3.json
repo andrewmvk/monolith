@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\tSELECT state AS \"state!: String\", launch\n\t\tFROM modpack_first_runs\n\t\tWHERE history_id = ?\n\t\t",
+  "describe": {
+    "columns": [
+      {
+        "name": "state!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "modpack_first_runs",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "name": "launch",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "modpack_first_runs",
+            "name": "launch"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "8825892b398446af5678063d96f4a5f50caa9ca024366888382faa891437fbf3"
+}

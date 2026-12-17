@@ -15,7 +15,6 @@ import { useSshOperationTracker } from '@/features/ssh-servers/use-operation-pro
 import { toError } from '@/helpers/errors'
 import {
 	install_create_modpack_instance,
-	install_pack_to_existing_instance,
 	installJobInstanceId,
 	wait_for_install_job,
 } from '@/helpers/install'
@@ -27,6 +26,7 @@ import {
 	applyServerInviteConfig,
 	checkServerInviteUpdate,
 	getServerInvite,
+	installServerInviteUpdate,
 	linkServerInvite,
 	prepareServerInviteUpdate,
 	readServerInvite,
@@ -174,10 +174,7 @@ export function useServerInvites(modals: Ref<InviteModals | undefined>) {
 	}
 
 	async function installUpdatePack(instanceId: string, preview: InvitePreview) {
-		const job = await install_pack_to_existing_instance(instanceId, {
-			type: 'fromFile',
-			path: stagedPathOf(preview),
-		})
+		const job = await installServerInviteUpdate(instanceId, stagedPathOf(preview))
 		await wait_for_install_job(appEvents, job.job_id)
 	}
 

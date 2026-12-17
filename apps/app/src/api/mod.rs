@@ -11,6 +11,7 @@ pub mod jre;
 pub mod logs;
 pub mod metadata;
 pub mod minecraft_skins;
+pub mod modpack_history;
 pub mod mr_auth;
 pub mod process;
 pub mod reports;

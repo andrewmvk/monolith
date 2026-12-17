@@ -1,5 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 
+import type { InstallJobSnapshot } from '@/generated/app-events/InstallJobSnapshot'
+
 import { progressChannel } from '../progress-channel'
 import type { SshTransferProgress } from '../ssh-files/types'
 import type {
@@ -26,6 +28,17 @@ export function linkServerInvite(instanceId: string, stagedPath: string): Promis
 
 export function getServerInvite(instanceId: string): Promise<InviteLink | null> {
 	return invoke('plugin:server-invites|server_invite_get', { instanceId })
+}
+
+/**
+ * Puts the update pack of a check on the instance. What the player changed in the content (mods
+ * removed, disabled or added) is kept when the instance has a change history.
+ */
+export function installServerInviteUpdate(
+	instanceId: string,
+	stagedPath: string,
+): Promise<InstallJobSnapshot> {
+	return invoke('plugin:server-invites|server_invite_install_update', { instanceId, stagedPath })
 }
 
 /** The content of the instance that the owner's server needs too, as paths in the instance. */

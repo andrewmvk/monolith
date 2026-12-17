@@ -32,7 +32,7 @@
 					:items="choiceItems"
 					:neutral-items="neutralChoices"
 					:format-label="choiceLabel"
-					:aria-label="formatMessage(messages.editedFiles)"
+					:aria-label="formatMessage(hasOwnerChoices ? messages.editedFiles : messages.resolveAll)"
 					@update:model-value="setGroup"
 				/>
 			</div>
@@ -87,6 +87,12 @@
 							<span class="hidden truncate @[600px]:inline">{{ row.folder }}</span>
 						</template>
 					</span>
+					<span
+						v-if="row.detail"
+						class="line-clamp-2 text-xs text-secondary [overflow-wrap:anywhere]"
+					>
+						{{ row.detail }}
+					</span>
 				</div>
 				<span
 					v-if="row.version"
@@ -95,8 +101,11 @@
 				>
 					{{ row.version }}
 				</span>
+				<div v-if="$slots['row-action']" class="ml-auto shrink-0">
+					<slot name="row-action" :row="row" />
+				</div>
 				<div
-					v-if="row.conflict && row.configPath"
+					v-if="(row.conflict || row.choosable) && row.configPath"
 					class="basis-full pl-8 @[560px]:basis-auto @[560px]:pl-0"
 				>
 					<SegmentedControl
@@ -104,7 +113,9 @@
 						:items="choiceItems"
 						:neutral-items="neutralChoices"
 						:format-label="choiceLabel"
-						:aria-label="formatMessage(messages.choiceFor, { path: row.configPath })"
+						:aria-label="
+							formatMessage(messages.choiceFor, { path: row.choiceName ?? row.configPath })
+						"
 						@update:model-value="setChoice(row.configPath, $event)"
 					/>
 				</div>
@@ -114,19 +125,25 @@
 </template>
 
 <script setup lang="ts">
-import { CircleAlertIcon, FileCogIcon, GameIcon, PackageIcon, PencilIcon } from '@modrinth/assets'
+import {
+	BanIcon,
+	CircleAlertIcon,
+	FileCogIcon,
+	GameIcon,
+	PackageIcon,
+	PencilIcon,
+} from '@modrinth/assets'
 import { defineMessages, type MessageDescriptor, SegmentedControl, useVIntl } from '@modrinth/ui'
 import { type Component, computed } from 'vue'
 
 import type { ConfigConflictReason } from '@/platform/app-lib/server-invites/types'
 
-import type { ChangeGroup, ChangeRow, GroupId } from './change-groups'
+import type { ChangeChoice, ChangeGroup, ChangeRow, GroupId } from './change-groups'
 import { changeSymbols } from './change-symbols'
-import type { ConfigChoice } from './config-apply'
 
-const props = defineProps<{ group: ChangeGroup }>()
+const props = defineProps<{ group: ChangeGroup; theirsLabel?: string }>()
 
-const choices = defineModel<Record<string, ConfigChoice>>({ required: true })
+const choices = defineModel<Record<string, ChangeChoice>>({ required: true })
 
 const { formatMessage } = useVIntl()
 
@@ -138,6 +155,7 @@ const messages = defineMessages({
 			'{count, plural, one {# file needs your choice} other {# files need your choice}}',
 	},
 	editedFiles: { id: 'server-invites.config.edited-files', defaultMessage: 'Edited files:' },
+	resolveAll: { id: 'modpack-history.changes.resolve-all', defaultMessage: 'Changed by both:' },
 	keepMine: { id: 'server-invites.config.keep-mine', defaultMessage: 'Keep mine' },
 	useOwners: { id: 'server-invites.config.use-owners', defaultMessage: "Use owner's" },
 	choiceFor: { id: 'server-invites.config.choice-for', defaultMessage: 'Choice for {path}' },
@@ -147,6 +165,7 @@ const messages = defineMessages({
 		defaultMessage: 'Not published on Modrinth',
 	},
 	dependency: { id: 'server-invites.changes.dependency', defaultMessage: 'Dependency' },
+	disabled: { id: 'server-invites.changes.disabled', defaultMessage: 'Disabled' },
 	keptDetail: {
 		id: 'server-invites.changes.kept-detail',
 		defaultMessage: 'You edited it, so it stays',
@@ -195,20 +214,25 @@ const groupMessages = defineMessages({
 	game: { id: 'server-invites.changes.group.game', defaultMessage: 'Game and loader' },
 	mods: { id: 'server-invites.changes.group.mods', defaultMessage: 'Mods' },
 	configs: { id: 'server-invites.changes.group.configs', defaultMessage: 'Configs' },
+	inapplicable: {
+		id: 'modpack-history.changes.group.inapplicable',
+		defaultMessage: 'Your changes that do not apply',
+	},
 })
 
 const groupIcons: Record<GroupId, Component> = {
 	game: GameIcon,
 	mods: PackageIcon,
 	configs: FileCogIcon,
+	inapplicable: BanIcon,
 }
 
 const externalStyle = {
 	backgroundColor: 'color-mix(in srgb, var(--color-orange) 10%, transparent)',
 }
 
-const choiceItems: ConfigChoice[] = ['mine', 'owner']
-const neutralChoices: ConfigChoice[] = ['mine']
+const choiceItems: ChangeChoice[] = ['mine', 'theirs']
+const neutralChoices: ChangeChoice[] = ['mine']
 
 const label = computed(() => formatMessage(groupMessages[props.group.id]))
 
@@ -216,10 +240,12 @@ const conflictPaths = computed(() =>
 	props.group.rows.flatMap((row) => (row.conflict && row.configPath ? [row.configPath] : [])),
 )
 
-const groupChoice = computed<ConfigChoice | undefined>(() => {
+const hasOwnerChoices = computed(() => props.group.rows.some((row) => row.conflict && row.reason))
+
+const groupChoice = computed<ChangeChoice | undefined>(() => {
 	const picked = conflictPaths.value.map((path) => choices.value[path] ?? 'mine')
 	if (picked.every((choice) => choice === 'mine')) return 'mine'
-	if (picked.every((choice) => choice === 'owner')) return 'owner'
+	if (picked.every((choice) => choice === 'theirs')) return 'theirs'
 	return undefined
 })
 
@@ -244,6 +270,9 @@ const conflictMarkers: Record<
 }
 
 function marker(row: ChangeRow) {
+	if (row.conflict && !row.reason) {
+		return row.field ? { text: row.field, detail: undefined, tone: 'text-orange' } : null
+	}
 	if (row.conflict) {
 		const found = conflictMarkers[row.reason ?? 'edited']
 		return {
@@ -255,21 +284,25 @@ function marker(row: ChangeRow) {
 	if (row.change === 'kept') {
 		return { text: formatMessage(messages.keptDetail), detail: undefined, tone: '' }
 	}
+	if (row.disabled) {
+		return { text: formatMessage(messages.disabled), detail: undefined, tone: '' }
+	}
 	if (row.dependency) {
 		return { text: formatMessage(messages.dependency), detail: undefined, tone: '' }
 	}
 	return null
 }
 
-function choiceLabel(choice: ConfigChoice) {
-	return formatMessage(choice === 'mine' ? messages.keepMine : messages.useOwners)
+function choiceLabel(choice: ChangeChoice) {
+	if (choice === 'mine') return formatMessage(messages.keepMine)
+	return props.theirsLabel ?? formatMessage(messages.useOwners)
 }
 
-function setChoice(path: string, choice: ConfigChoice | undefined) {
+function setChoice(path: string, choice: ChangeChoice | undefined) {
 	if (choice) choices.value = { ...choices.value, [path]: choice }
 }
 
-function setGroup(choice: ConfigChoice | undefined) {
+function setGroup(choice: ChangeChoice | undefined) {
 	if (!choice) return
 	choices.value = {
 		...choices.value,

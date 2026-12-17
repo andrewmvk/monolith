@@ -17,6 +17,7 @@ import {
 } from 'vue'
 
 import { curseForgeVersionSource, isCurseForgeId } from '@/features/curseforge/adapters'
+import { isModpackContentItem } from '@/features/modpack-history/pack-content'
 import { updateSshContent } from '@/platform/app-lib/ssh-content/commands'
 import type { SshUpdateItem } from '@/platform/app-lib/ssh-content/types'
 
@@ -118,7 +119,7 @@ export function useSshContentUpdater(options: {
 	}
 
 	async function switchVersion(item: ContentItem) {
-		if (item.external || !item.version?.id) return
+		if (item.external || !item.version?.id || isModpackContentItem(item)) return
 		await showUpdater(item, item.version.id, true)
 	}
 

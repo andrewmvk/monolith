@@ -2,6 +2,7 @@
 	<ReadyTransition :pending="loading">
 		<ContentPageLayout :highlighted-item-id="highlightedItemId">
 			<template #itemTitleBadges="{ item }">
+				<PackChangeBadge :kinds="packChangesOf(item.id)" />
 				<ContentRelationsBadge :relations="relationEntriesOf(item.id)" @reveal="reveal" />
 			</template>
 			<template #modals>
@@ -67,7 +68,7 @@
 					:current-loader="instance.loader"
 					:current-version-id="
 						updatingModpack
-							? (instance.link?.version_id ?? '')
+							? (curseForgePack?.versionKey ?? instance.link?.version_id ?? '')
 							: (updatingProject?.version?.id ?? '')
 					"
 					:is-app="true"
@@ -135,6 +136,11 @@ import { useSyncedPackActions } from '@/composables/instances/use-synced-pack-ac
 import { useAppEvent } from '@/composables/use-app-event'
 import { useAppSettings } from '@/composables/use-app-settings.ts'
 import { useInstanceContentDependencies } from '@/features/content-dependencies/use-instance-content-dependencies'
+import { curseForgeVersionSource, isCurseForgeId } from '@/features/curseforge/adapters'
+import PackChangeBadge from '@/features/modpack-history/pack-change-badge.vue'
+import { isModpackContentItem, usePackContentLabels } from '@/features/modpack-history/pack-content'
+import { useInstanceModpackUpdate } from '@/features/modpack-history/use-instance-modpack-update'
+import { usePackContentChanges } from '@/features/modpack-history/use-pack-content-changes'
 import { useInviteLockedContent } from '@/features/server-invites/use-invite-locked-content'
 import { trackEvent } from '@/helpers/analytics'
 import { get_project_versions, get_version } from '@/helpers/cache.js'
@@ -150,13 +156,14 @@ import {
 	set_project_locked,
 	switch_project_version_with_dependencies,
 	toggle_disable_project,
-	update_managed_modrinth_version,
 } from '@/helpers/instance'
 import { type InstanceContentData, loadInstanceContentData } from '@/helpers/instance-content'
 import { listenNativeDragDrop } from '@/helpers/native-drag-drop'
 import { set_synced_pack_enabled, syncedPackKeys } from '@/helpers/synced-packs'
 import type { CacheBehaviour } from '@/helpers/types'
 import { highlightModInInstance } from '@/helpers/utils.js'
+import { checkModpackUpdate } from '@/platform/app-lib/modpack-history/commands'
+import type { ModpackUpdateSource } from '@/platform/app-lib/modpack-history/types'
 import { injectContentInstall } from '@/providers/content-install'
 import ContentRelationsBadge from '@/shared/components/content-relations/content-relations-badge.vue'
 import { useRevealContentRow } from '@/shared/components/content-relations/use-reveal-content-row'
@@ -234,6 +241,8 @@ const appSettings = useAppSettings()
 const skipNonEssentialWarnings = computed(() => appSettings.skipNonEssentialWarnings)
 
 const instancePage = injectInstancePage()
+const { reviewBeforeUpdate: reviewModpackUpdate, applyUpdate: applyModpackUpdate } =
+	useInstanceModpackUpdate()
 const sharedInstanceState = injectSharedInstance()
 const instance = instancePage.instance
 const isServerInstance = instancePage.isServerInstance
@@ -278,6 +287,15 @@ watch(projects, (newProjects) => {
 })
 
 const mergedProjects = computed<ContentItem[]>(() => {
+	const base = mergeInstalling()
+	return packContentEditable.value ? [...base, ...packProjects.value] : base
+})
+
+const editableProjects = computed<ContentItem[]>(() =>
+	packContentEditable.value ? [...projects.value, ...packProjects.value] : projects.value,
+)
+
+function mergeInstalling(): ContentItem[] {
 	const managedFiles = new Set(managedContentItems.value.map((item) => item.file_name))
 	const additionalProjects = projects.value.filter((item) => !managedFiles.has(item.file_name))
 	const active = installingItems.value.get(instance.value.id)
@@ -294,7 +312,7 @@ const mergedProjects = computed<ContentItem[]>(() => {
 	const realProjectIds = new Set(displayProjects.map((p) => p.project?.id).filter(Boolean))
 	const placeholders = pending.filter((item) => !realProjectIds.has(item.project?.id))
 	return placeholders.length > 0 ? [...displayProjects, ...placeholders] : displayProjects
-})
+}
 
 const routeHighlightedItemId = computed(() => {
 	const path = route.query.highlight
@@ -374,6 +392,36 @@ const {
 	proceed: handleUnknownFileContinue,
 } = useUnknownFileWarning()
 
+const packContentEditable = computed(() => {
+	const linkType = instance.value.link?.type
+	return (
+		(linkType === 'modrinth_modpack' || linkType === 'imported_modpack') &&
+		!isSharedMember.value &&
+		!isQuarantined.value
+	)
+})
+const packChanges = usePackContentChanges(() =>
+	packContentEditable.value ? { kind: 'instance', id: instance.value.id } : null,
+)
+const curseForgePack = computed(() => {
+	const identity = packChanges.identity.value
+	if (identity?.source !== 'curseforge' || !identity.project_id) return null
+	return { projectId: identity.project_id, versionKey: packChanges.versionKey.value }
+})
+const curseForgeCheckQuery = useQuery({
+	queryKey: computed(() => ['modpack-history', 'curseforge-check', instance.value.id] as const),
+	queryFn: () => checkModpackUpdate({ kind: 'instance', id: instance.value.id }),
+	enabled: computed(() => !!curseForgePack.value && !instancePage.offline.value),
+	staleTime: 60 * 60 * 1000,
+	retry: false,
+})
+const curseForgeVersionLabel = computed(
+	() =>
+		packChanges.packVersion.value ??
+		curseForgeCheckQuery.data.value?.installed_version ??
+		undefined,
+)
+
 const modpackContentQueryKey = computed(() => instanceKeys.linkedContent(instance.value.id))
 const modpackContentQuery = useQuery({
 	queryKey: modpackContentQueryKey,
@@ -386,6 +434,30 @@ const modpackContentQuery = useQuery({
 			instance.value.install_stage === 'installed',
 	),
 })
+
+const packLabels = usePackContentLabels(() => {
+	const project = displayedModpackProject.value
+	if (!project) return null
+	return {
+		id: project.id,
+		slug: project.slug,
+		name: project.title,
+		iconUrl: project.icon_url,
+	}
+})
+
+const packProjects = computed<ContentItem[]>(() =>
+	(modpackContentQuery.data.value ?? []).map((item) => ({ ...item, has_update: false })),
+)
+
+const packItemsById = computed(
+	() => new Map(packProjects.value.map((item) => [getContentItemId(item), item])),
+)
+
+function packChangesOf(id: string) {
+	const item = packItemsById.value.get(id)
+	return item ? packChanges.changesOf(item.project?.id, item.file_path) : []
+}
 
 const hasSharedManagedContent = computed(() => {
 	if (instance.value.shared_instance?.role === 'owner') return false
@@ -512,7 +584,7 @@ const managedContent = computed<ManagedContentData | null>(() => {
 					: undefined,
 			},
 			summary: managedContentSummary.value,
-			versionNumber: linkedModpackVersion.value?.version_number,
+			versionNumber: linkedModpackVersion.value?.version_number ?? curseForgeVersionLabel.value,
 			versionLink:
 				linkedModpackProject.value && linkedModpackVersion.value
 					? {
@@ -609,7 +681,12 @@ function canToggleContent(item: ContentItem) {
 }
 
 function canChangeContentVersion(item: ContentItem) {
-	return canMutateContent(item) && !item.locked && !inviteLocked.isLocked(item)
+	return (
+		canMutateContent(item) &&
+		!item.locked &&
+		!inviteLocked.isLocked(item) &&
+		!isModpackContentItem(item)
+	)
 }
 
 async function reconcileSharedInstancePublishState() {
@@ -657,6 +734,7 @@ function finishContentOperation(
 	item: ContentItem,
 	operation: { keys: string[]; originalFileName: string; blocksList: boolean },
 ) {
+	if (packContentEditable.value) packChanges.refreshSoon()
 	const nextKeys = new Set(activeContentOperationKeys.value)
 	for (const key of operation.keys) {
 		nextKeys.delete(key)
@@ -946,6 +1024,9 @@ async function removeMod(mod: ContentItem) {
 			await queryClient.invalidateQueries({ queryKey: syncedPackKeys.all })
 		} else {
 			projects.value = projects.value.filter((x) => removedPath !== x.file_path)
+			queryClient.setQueryData<ContentItem[]>(modpackContentQueryKey.value, (items) =>
+				items?.filter((x) => removedPath !== x.file_path),
+			)
 		}
 
 		trackEvent('InstanceProjectRemove', {
@@ -963,7 +1044,7 @@ async function removeMod(mod: ContentItem) {
 }
 
 const { getDependencyChain, relationEntriesOf } = useInstanceContentDependencies({
-	items: () => projects.value,
+	items: () => editableProjects.value,
 	itemId: getContentItemId,
 	enabled: () => !isServerInstance.value,
 	invited: () => inviteLocked.isInvite.value,
@@ -987,8 +1068,8 @@ async function bulkUpdateSelections(selections: UpdateAllSelection[]) {
 	const instanceId = instance.value.id
 	const updates = selections.flatMap((selection) => {
 		const item =
-			projects.value.find((project) => getContentItemId(project) === selection.id) ??
-			projects.value.find((project) => project.project?.id === selection.projectId)
+			editableProjects.value.find((project) => getContentItemId(project) === selection.id) ??
+			editableProjects.value.find((project) => project.project?.id === selection.projectId)
 		if (
 			!item ||
 			!canChangeContentVersion(item) ||
@@ -1058,7 +1139,7 @@ async function switchProjectVersion(mod: ContentItem, version: Labrinth.Versions
 }
 
 async function handleUpdate(id: string) {
-	const item = projects.value.find((p) => getContentItemId(p) === id)
+	const item = editableProjects.value.find((p) => getContentItemId(p) === id)
 	if (!item || item.locked || !canUpdateProject(item) || !item.project?.id || !item.version?.id)
 		return
 
@@ -1278,9 +1359,14 @@ watch(
 	},
 )
 
-async function handleModpackUpdate() {
-	if (!instance.value?.link?.project_id) return
-
+/**
+ * Opens the version picker of the linked modpack and fills it with the versions that
+ * `loadVersions` returns.
+ */
+async function openModpackUpdater(
+	initialVersionId: string | undefined,
+	loadVersions: () => Promise<Labrinth.Versions.v2.Version[]>,
+) {
 	const requestId = beginUpdateRequest()
 
 	updatingModpack.value = true
@@ -1290,6 +1376,37 @@ async function handleModpackUpdate() {
 	loadingChangelog.value = false
 
 	await nextTick()
+
+	contentUpdaterModal.value?.show(initialVersionId)
+
+	const versions = await loadVersions()
+
+	if (!isActiveUpdateRequest(requestId) || !updatingModpack.value) return
+
+	loadingVersions.value = false
+	updatingProjectVersions.value = versions
+}
+
+async function handleCurseForgeModpackUpdate(projectId: string, currentVersionKey: string | null) {
+	const initialVersionId =
+		curseForgeCheckQuery.data.value?.available?.version_id ?? currentVersionKey ?? undefined
+	await openModpackUpdater(initialVersionId, async () => {
+		const versions = await curseForgeVersionSource.getProjectVersions(projectId).catch((error) => {
+			handleError(error as Error)
+			return []
+		})
+		return sortVersionsByPublishedDate(versions)
+	})
+}
+
+async function handleModpackUpdate() {
+	const curseForge = curseForgePack.value
+	if (curseForge) {
+		await handleCurseForgeModpackUpdate(curseForge.projectId, curseForge.versionKey)
+		return
+	}
+	const projectId = instance.value?.link?.project_id
+	if (!projectId) return
 
 	const initialVersionId =
 		linkedModpackUpdateVersionId.value ?? instance.value?.link?.version_id ?? undefined
@@ -1306,49 +1423,19 @@ async function handleModpackUpdate() {
 			loader: instance.value.loader,
 			link: instance.value.link,
 		},
-		modalStateBeforeFetch: {
-			updatingModpack: updatingModpack.value,
-			updatingProjectId: updatingProject.value?.id,
-			updatingProjectVersions: updatingProjectVersions.value.map((version) => ({
-				id: version.id,
-				versionNumber: version.version_number,
-				gameVersions: version.game_versions,
-				loaders: version.loaders,
-				datePublished: version.date_published,
-			})),
-		},
 	})
-	contentUpdaterModal.value?.show(initialVersionId)
-
-	const versions = await getUpdaterProjectVersions(instance.value.link.project_id, initialVersionId)
-
-	if (!isActiveUpdateRequest(requestId) || !updatingModpack.value) return
-
-	loadingVersions.value = false
-
-	if (versions.length === 0) return
-
-	const preselectedVersion =
-		versions.find((version) => version.id === initialVersionId) ?? versions[0] ?? null
-	debug('handleModpackUpdate: resolved modpack updater preselection', {
-		type: 'modpack',
-		initialVersionId,
-		foundInitialVersion: versions.some((version) => version.id === initialVersionId),
-		preselectedVersion: preselectedVersion
-			? {
-					id: preselectedVersion.id,
-					versionNumber: preselectedVersion.version_number,
-					gameVersions: preselectedVersion.game_versions,
-					loaders: preselectedVersion.loaders,
-					datePublished: preselectedVersion.date_published,
-				}
-			: null,
-		versionCount: versions.length,
-		linkedModpackUpdateVersionId: linkedModpackUpdateVersionId.value,
-		currentLinkedVersionId: instance.value.link.version_id,
+	await openModpackUpdater(initialVersionId, async () => {
+		const versions = await getUpdaterProjectVersions(projectId, initialVersionId)
+		debug('handleModpackUpdate: resolved modpack updater versions', {
+			type: 'modpack',
+			initialVersionId,
+			foundInitialVersion: versions.some((version) => version.id === initialVersionId),
+			versionCount: versions.length,
+			linkedModpackUpdateVersionId: linkedModpackUpdateVersionId.value,
+			currentLinkedVersionId: instance.value.link?.version_id,
+		})
+		return versions
 	})
-
-	updatingProjectVersions.value = versions
 }
 
 async function fetchAndSpliceVersion(
@@ -1366,7 +1453,7 @@ async function fetchAndSpliceVersion(
 }
 
 async function handleVersionSelect(version: Labrinth.Versions.v2.Version) {
-	if (version.changelog != null) return
+	if (version.changelog != null || isCurseForgeId(version.id)) return
 	const requestId = activeUpdateRequestId.value
 	loadingChangelog.value = true
 	await fetchAndSpliceVersion(
@@ -1381,7 +1468,7 @@ async function handleVersionSelect(version: Labrinth.Versions.v2.Version) {
 }
 
 async function handleVersionHover(version: Labrinth.Versions.v2.Version) {
-	if (version.changelog != null) return
+	if (version.changelog != null || isCurseForgeId(version.id)) return
 	await fetchAndSpliceVersion(version.id, undefined, undefined, activeUpdateRequestId.value)
 }
 
@@ -1414,6 +1501,16 @@ async function handleModpackUpdateRequest(selectedVersion: Labrinth.Versions.v2.
 	modpackUpdateConfirmModal.value?.show()
 }
 
+function modpackUpdateSource(versionId: string): ModpackUpdateSource | null {
+	const curseForge = curseForgePack.value
+	if (curseForge) {
+		return { type: 'curseforge', project_id: curseForge.projectId, version_id: versionId }
+	}
+	const link = instance.value.link
+	if (link?.type !== 'modrinth_modpack') return null
+	return { type: 'modrinth', project_id: link.project_id, version_id: versionId }
+}
+
 async function handleModpackUpdateConfirm() {
 	if (!pendingModpackUpdateVersion.value || !instance.value?.id) return
 
@@ -1424,7 +1521,12 @@ async function handleModpackUpdateConfirm() {
 	contentUpdaterModal.value?.hide()
 	isModpackUpdating.value = true
 	try {
-		await update_managed_modrinth_version(instance.value.id, version.id)
+		const target = { id: instance.value.id, name: instance.value.name }
+		const source = modpackUpdateSource(version.id)
+		if (source) {
+			const reviewed = await reviewModpackUpdate(target, source)
+			if (reviewed === 'proceed') await applyModpackUpdate(target, source, {}, 'manual')
+		}
 		await initProjects()
 	} finally {
 		isModpackUpdating.value = false
@@ -1482,7 +1584,7 @@ async function handleShareItems(
 	items: ContentItem[],
 	format: 'names' | 'file-names' | 'urls' | 'markdown',
 ) {
-	const source = items.length > 0 ? items : projects.value
+	const source = items.length > 0 ? items : editableProjects.value
 	let text: string
 	switch (format) {
 		case 'names':
@@ -1540,7 +1642,7 @@ function getOverflowOptions(item: ContentItem): ButtonMenuOption[] {
 		})
 	}
 
-	if (canMutateContent(item)) {
+	if (canToggleContent(item)) {
 		options.push(
 			{ type: 'divider' },
 			{
@@ -1671,10 +1773,13 @@ provideContentManager({
 	runManagedContentPrimaryAction:
 		instance.value.shared_instance?.role === 'member'
 			? instancePage.reviewSharedInstanceUpdate
-			: instance.value.link?.type === 'modrinth_modpack' && !isQuarantined.value
+			: (instance.value.link?.type === 'modrinth_modpack' || !!curseForgePack.value) &&
+				  !isQuarantined.value
 				? handleModpackUpdate
 				: undefined,
-	viewManagedContent: handleManagedContent,
+	get viewManagedContent() {
+		return packContentEditable.value ? undefined : handleManagedContent
+	},
 	unlinkModpack: unpairInstance,
 	openManagedContentSettings: openSettings,
 	switchVersion: handleSwitchVersion,
@@ -1720,10 +1825,14 @@ provideContentManager({
 		hideDelete: !canDeleteContent(item),
 		hideSwitchVersion: !canChangeContentVersion(item) || !item.project?.id || !item.version?.id,
 		hasUpdate: canUpdateProject(item) && !item.locked && !inviteLocked.isLocked(item),
+		source:
+			packContentEditable.value && isModpackContentItem(item) ? packLabels.source.value : undefined,
 	}),
 	showSharedContentFilter,
 	filterPersistKey: instance.value.id,
 	searchQueryParam: 'q',
+	showModpackContentFilter: packContentEditable,
+	contentListHeading: packLabels.heading,
 })
 
 type UnlistenFn = () => void

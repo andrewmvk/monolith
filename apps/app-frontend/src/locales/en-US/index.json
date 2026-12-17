@@ -3818,9 +3818,6 @@
   "app.ssh-servers.content.failed-to-upload": {
     "message": "Failed to upload file"
   },
-  "app.ssh-servers.content.modpack-content": {
-    "message": "Modpack content"
-  },
   "app.ssh-servers.content.open-settings": {
     "message": "Open installation settings"
   },
@@ -4190,6 +4187,9 @@
   "app.ssh-servers.installation.unknown-platform": {
     "message": "{platform} cannot be installed from here."
   },
+  "app.ssh-servers.modpack.comparing": {
+    "message": "Comparing your changes with {name}"
+  },
   "app.ssh-servers.modpack.install-failed": {
     "message": "Failed to install the modpack"
   },
@@ -4213,6 +4213,15 @@
   },
   "app.ssh-servers.modpack.unlink-failed": {
     "message": "Failed to unlink the modpack"
+  },
+  "app.ssh-servers.modpack.update-failed": {
+    "message": "Failed to update the modpack"
+  },
+  "app.ssh-servers.modpack.updated-title": {
+    "message": "Modpack updated"
+  },
+  "app.ssh-servers.modpack.updating": {
+    "message": "Updating {name}"
   },
   "app.ssh-servers.overview.console": {
     "message": "Console"
@@ -4456,6 +4465,9 @@
   },
   "app.ssh-servers.settings.properties.saved-text": {
     "message": "Changes apply after the server restarts. Monolith cannot restart servers, so restart it from your host's panel."
+  },
+  "app.ssh-servers.settings.tabs.customizations": {
+    "message": "Customizations"
   },
   "app.survey.body": {
     "message": "Would you mind answering a few questions about your experience with Modrinth App?"
@@ -4936,6 +4948,9 @@
   },
   "instance.settings.tabs.behavior.worlds": {
     "message": "Show Worlds tab"
+  },
+  "instance.settings.tabs.customizations": {
+    "message": "Customizations"
   },
   "instance.settings.tabs.general": {
     "message": "General"
@@ -5447,6 +5462,336 @@
   "modal.modrinth-account-required.waiting-for-browser": {
     "message": "Waiting for browser confirmation..."
   },
+  "modpack-history.change.config-key-changed": {
+    "message": "You changed this setting"
+  },
+  "modpack-history.change.config-lines-changed": {
+    "message": "You changed these lines"
+  },
+  "modpack-history.change.content-added": {
+    "message": "You added it"
+  },
+  "modpack-history.change.content-disabled": {
+    "message": "You disabled it"
+  },
+  "modpack-history.change.content-enabled": {
+    "message": "You enabled it"
+  },
+  "modpack-history.change.content-removed": {
+    "message": "You removed it"
+  },
+  "modpack-history.change.content-side-changed": {
+    "message": "You changed where it runs"
+  },
+  "modpack-history.change.file-added": {
+    "message": "You added it"
+  },
+  "modpack-history.change.file-edited": {
+    "message": "You edited it"
+  },
+  "modpack-history.change.file-removed": {
+    "message": "You removed it"
+  },
+  "modpack-history.changes.change-conflict": {
+    "message": "Changed by both"
+  },
+  "modpack-history.changes.change-disabled": {
+    "message": "Disabled"
+  },
+  "modpack-history.changes.change-downgraded": {
+    "message": "Downgraded"
+  },
+  "modpack-history.changes.change-enabled": {
+    "message": "Enabled"
+  },
+  "modpack-history.changes.change-inapplicable": {
+    "message": "Does not apply"
+  },
+  "modpack-history.changes.change-upgraded": {
+    "message": "Upgraded"
+  },
+  "modpack-history.changes.group.inapplicable": {
+    "message": "Your changes that do not apply"
+  },
+  "modpack-history.changes.resolve-all": {
+    "message": "Changed by both:"
+  },
+  "modpack-history.content.all-content": {
+    "message": "All content"
+  },
+  "modpack-history.content.from-modpack": {
+    "message": "From {pack}"
+  },
+  "modpack-history.error.apply-failed": {
+    "message": "The update did not finish."
+  },
+  "modpack-history.error.baseline-missing": {
+    "message": "Monolith does not have the original modpack to compare with right now. It comes back after the next install, update or swap of the modpack."
+  },
+  "modpack-history.error.instance-running": {
+    "message": "Stop the game before undoing a change."
+  },
+  "modpack-history.error.not-found": {
+    "message": "No changes are recorded for this modpack."
+  },
+  "modpack-history.error.unsupported": {
+    "message": "Customizations are not tracked for this modpack, because its owner decides what it contains."
+  },
+  "modpack-history.instance.needs-review-text": {
+    "message": "{name} has an update, and {count, plural, one {# of your changes clashes} other {# of your changes clash}} with it. Nothing was changed."
+  },
+  "modpack-history.instance.needs-review-title": {
+    "message": "An update needs your review"
+  },
+  "modpack-history.instance.review": {
+    "message": "Review changes"
+  },
+  "modpack-history.instance.update-failed": {
+    "message": "Failed to update the modpack"
+  },
+  "modpack-history.instance.updated-text": {
+    "message": "{name} is up to date, and your changes were kept."
+  },
+  "modpack-history.instance.updated-title": {
+    "message": "Modpack updated"
+  },
+  "modpack-history.kept.disabled": {
+    "message": "You disabled it"
+  },
+  "modpack-history.kept.enabled": {
+    "message": "You enabled it"
+  },
+  "modpack-history.kept.file-added": {
+    "message": "You added this file"
+  },
+  "modpack-history.kept.file-edited": {
+    "message": "You edited this file"
+  },
+  "modpack-history.kept.file-removed": {
+    "message": "You removed this file"
+  },
+  "modpack-history.kept.mod-added": {
+    "message": "You added this mod"
+  },
+  "modpack-history.kept.mod-removed": {
+    "message": "You removed this mod"
+  },
+  "modpack-history.kept.pack-still-has-it": {
+    "message": "The modpack still includes it"
+  },
+  "modpack-history.kept.pack-updates-it": {
+    "message": "The modpack also updates it to {version}"
+  },
+  "modpack-history.kept.setting-few": {
+    "message": "You changed {names}"
+  },
+  "modpack-history.kept.setting-many": {
+    "message": "You changed {count} settings"
+  },
+  "modpack-history.kept.setting-one": {
+    "message": "You changed {name}: {before} → {after}"
+  },
+  "modpack-history.kept.setting-one-hidden": {
+    "message": "You changed {name}"
+  },
+  "modpack-history.kept.side": {
+    "message": "You changed it to run on {side}"
+  },
+  "modpack-history.kept.version-both": {
+    "message": "You kept version {mine} (the modpack has {theirs})"
+  },
+  "modpack-history.kept.version-changed": {
+    "message": "You changed its version"
+  },
+  "modpack-history.kept.version-mine": {
+    "message": "You kept version {mine}"
+  },
+  "modpack-history.pack-change.tooltip": {
+    "message": "Changed from the modpack: {changes}"
+  },
+  "modpack-history.review.intro-choose": {
+    "message": "Your changes stay unless you choose the modpack's version of them."
+  },
+  "modpack-history.review.nothing-to-show": {
+    "message": "This update does not touch anything you changed."
+  },
+  "modpack-history.review.preview-failed": {
+    "message": "Could not compare your changes with the update"
+  },
+  "modpack-history.review.use-modpacks": {
+    "message": "Use the modpack's"
+  },
+  "modpack-history.review.warning.baseline-rebuilt": {
+    "message": "Monolith rebuilt the original modpack from its download, so everything that differs from it counts as your change."
+  },
+  "modpack-history.review.warning.manual-downloads": {
+    "message": "{count, plural, one {# file of this modpack can} other {# files of this modpack can}} only be downloaded from CurseForge. Add {count, plural, one {it} other {them}} by hand."
+  },
+  "modpack-history.review.warning.server-online": {
+    "message": "The server is running. Restart it after the update to use the new content."
+  },
+  "modpack-history.review.warning.unchecked-added": {
+    "message": "{count, plural, one {# mod you added was} other {# mods you added were}} not checked against the new version."
+  },
+  "modpack-history.settings.automatic": {
+    "message": "Update automatically"
+  },
+  "modpack-history.settings.automatic-description": {
+    "message": "Installs new versions of the modpack while the game is not running, and keeps your changes. If a change of yours clashes with the update, nothing is installed and you are asked to review it."
+  },
+  "modpack-history.settings.baseline-missing": {
+    "message": "The original modpack is not available right now, so your changes cannot be listed or undone. This comes back after the next install, update or swap of the modpack."
+  },
+  "modpack-history.settings.empty-description": {
+    "message": "Mods you add, remove or disable, and files you edit, are listed here and kept when the modpack updates."
+  },
+  "modpack-history.settings.empty-heading": {
+    "message": "No changes yet"
+  },
+  "modpack-history.settings.intro": {
+    "message": "Your changes on top of {pack} {version}. They are kept when the modpack updates."
+  },
+  "modpack-history.settings.load-failed-heading": {
+    "message": "Could not read your changes"
+  },
+  "modpack-history.settings.mode-failed": {
+    "message": "Could not change the update setting"
+  },
+  "modpack-history.settings.no-pack-description": {
+    "message": "Your changes are recorded once a modpack is linked."
+  },
+  "modpack-history.settings.no-pack-heading": {
+    "message": "No modpack is linked"
+  },
+  "modpack-history.settings.refresh-failed": {
+    "message": "Could not refresh your changes"
+  },
+  "modpack-history.undo.baseline-missing": {
+    "message": "The original modpack is not available right now."
+  },
+  "modpack-history.undo.button": {
+    "message": "Undo"
+  },
+  "modpack-history.undo.confirm-description": {
+    "message": "{label} is something you added, so undoing it deletes it from {name}. This cannot be undone."
+  },
+  "modpack-history.undo.confirm-proceed": {
+    "message": "Remove it"
+  },
+  "modpack-history.undo.confirm-title": {
+    "message": "Remove what you added?"
+  },
+  "modpack-history.undo.done-title": {
+    "message": "Change undone"
+  },
+  "modpack-history.undo.done.config-key-added": {
+    "message": "{label} was put back in the file."
+  },
+  "modpack-history.undo.done.config-key-removed": {
+    "message": "{label} was removed from the file."
+  },
+  "modpack-history.undo.done.config-key-restored": {
+    "message": "{label} is back to the value of the modpack."
+  },
+  "modpack-history.undo.done.config-lines-restored": {
+    "message": "The lines of {label} are back as the modpack has them."
+  },
+  "modpack-history.undo.done.content-disabled": {
+    "message": "{label} is disabled again."
+  },
+  "modpack-history.undo.done.content-enabled": {
+    "message": "{label} is enabled again."
+  },
+  "modpack-history.undo.done.content-removed": {
+    "message": "{label} was removed."
+  },
+  "modpack-history.undo.done.content-restored": {
+    "message": "{label} was put back."
+  },
+  "modpack-history.undo.done.content-side-restored": {
+    "message": "{label} runs where the modpack put it."
+  },
+  "modpack-history.undo.done.file-removed": {
+    "message": "{label} was removed."
+  },
+  "modpack-history.undo.done.file-restored": {
+    "message": "{label} is back as the modpack has it."
+  },
+  "modpack-history.undo.error-title": {
+    "message": "Could not undo the change"
+  },
+  "modpack-history.undo.failed-title": {
+    "message": "Nothing was undone"
+  },
+  "modpack-history.undo.failed.baseline-missing": {
+    "message": "The original modpack is not available right now. Try again after the next install, update or swap."
+  },
+  "modpack-history.undo.failed.content-not-reinstallable": {
+    "message": "{label} cannot be put back, because it is not on Modrinth."
+  },
+  "modpack-history.undo.failed.file-not-in-pack": {
+    "message": "The modpack does not have a copy of {label}, so it was not changed."
+  },
+  "modpack-history.undo.failed.file-text-unavailable": {
+    "message": "The original text of {label} is not kept, so it was not changed."
+  },
+  "modpack-history.undo.failed.key-shares-lines": {
+    "message": "{label} shares its lines with other changes, so it cannot be undone alone."
+  },
+  "modpack-history.undo.failed.nothing-to-undo": {
+    "message": "{label} already matches the modpack."
+  },
+  "modpack-history.undo.failed.pack-unavailable": {
+    "message": "The modpack could not be downloaded again, so {label} was not changed."
+  },
+  "modpack-history.undo.failed.record-not-found": {
+    "message": "This change is no longer listed. Refresh the list."
+  },
+  "modpack-history.undo.inactive": {
+    "message": "Link the same modpack again to undo this."
+  },
+  "modpack-history.undo.instance-running": {
+    "message": "Stop the game to undo a change."
+  },
+  "modpack-history.undo.running": {
+    "message": "Undoing a change in {name}"
+  },
+  "modpack-history.value.change": {
+    "message": "{before} → {after}"
+  },
+  "modpack-history.value.compare": {
+    "message": "Was: {base} · Yours: {mine} · The modpack's: {theirs}"
+  },
+  "modpack-history.value.conflict-hidden": {
+    "message": "The values are hidden"
+  },
+  "modpack-history.value.field-side": {
+    "message": "Enabled for"
+  },
+  "modpack-history.value.field-version": {
+    "message": "Version"
+  },
+  "modpack-history.value.hidden": {
+    "message": "changed"
+  },
+  "modpack-history.value.inapplicable": {
+    "message": "{change} · The modpack removed it"
+  },
+  "modpack-history.value.not-set": {
+    "message": "not set"
+  },
+  "modpack-history.value.side-both": {
+    "message": "both"
+  },
+  "modpack-history.value.side-change": {
+    "message": "Runs on: {before} → {after}"
+  },
+  "modpack-history.value.side-client": {
+    "message": "players"
+  },
+  "modpack-history.value.side-server": {
+    "message": "server"
+  },
   "project.server.status.offline": {
     "message": "Offline"
   },
@@ -5521,6 +5866,9 @@
   },
   "server-invites.changes.dependency": {
     "message": "Dependency"
+  },
+  "server-invites.changes.disabled": {
+    "message": "Disabled"
   },
   "server-invites.changes.game-version": {
     "message": "Game version"

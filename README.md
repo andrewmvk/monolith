@@ -12,6 +12,7 @@ Only the desktop app is of interest to the fork: the Tauri shell (`apps/app`), t
 - **CurseForge as a second content source.** Browse, search and install mods, modpacks, resource packs, shaders and data packs from CurseForge next to Modrinth.
 - **Self-hosted servers over SSH.** Add your own Minecraft server and manage it with the same pages as Modrinth Hosting, without a Modrinth account: files, console, `server.properties`, content, backups, server software (Vanilla and Fabric) and modpack installation (Modrinth, CurseForge or a local file). The state of each file is kept on the server, so another computer sees the same state.
 - **Invites and updates.** Share a server with players as an invite file. An invited player joins from the file and gets a normal game instance, then receives your updates, including chosen config files. Updates go through a small Cloudflare Worker that you deploy yourself.
+- **Modpack history.** Change an installed modpack and still update it. The app keeps the original pack, lists your changes, merges new pack versions with them and undoes changes one at a time.
 - **Shared UI changes.** Props, slots and providers added to the built-in components of `packages/ui`, so a later rebrand reaches every screen. Keeping the website unchanged is not a requirement.
 - **Zero-telemetry direction.** The fork adds no telemetry of its own. Some upstream reporting and the ads window are still present.
 - **Still planned:** removing the remaining telemetry and ads, and a rebrand.

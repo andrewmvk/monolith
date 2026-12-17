@@ -19,6 +19,7 @@ pub fn init<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
             server_invite_read,
             server_invite_link,
             server_invite_get,
+            server_invite_install_update,
             server_invite_server_side_paths,
             server_invite_set_auto_update,
             server_invite_check_update,
@@ -179,6 +180,19 @@ pub async fn server_invite_config_apply(
 ) -> Result<ConfigReport> {
     Ok(
         theseus::server_invite::apply_config(instance_id, bundle, choices)
+            .await?,
+    )
+}
+
+/// Puts the update pack of a check on the instance, keeping what the player
+/// changed in the content when the instance has a change history.
+#[tauri::command]
+pub async fn server_invite_install_update(
+    instance_id: &str,
+    staged_path: PathBuf,
+) -> Result<theseus::install::InstallJobSnapshot> {
+    Ok(
+        theseus::server_invite::install_update(instance_id, staged_path)
             .await?,
     )
 }

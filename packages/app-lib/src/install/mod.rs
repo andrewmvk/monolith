@@ -18,9 +18,9 @@ pub use model::{
     InstallJavaStep, InstallJobEventKind, InstallJobKind, InstallJobSnapshot,
     InstallJobStatus, InstallModpackPreview, InstallPhaseDetails,
     InstallPhaseId, InstallPostInstallEdit, InstallProgress,
-    InstallProgressSecondary, InstallRequest, SharedInstanceExternalFileData,
-    SharedInstanceInstallData, SharedInstanceInstallModpack,
-    SharedInstanceRemovedFile,
+    InstallProgressSecondary, InstallRequest, InstanceCustomization,
+    SharedInstanceExternalFileData, SharedInstanceInstallData,
+    SharedInstanceInstallModpack, SharedInstanceRemovedFile,
 };
 pub use runner::{
     bulk_update_content, cancel_job, create_instance, create_modpack_instance,
@@ -28,5 +28,9 @@ pub use runner::{
     import_instance, install_existing_instance,
     install_pack_to_existing_instance, job_support_details, list_jobs,
     pause_job, resume_job, retry_job, update_shared_instance,
+};
+pub(crate) use runner::{
+    install_customized_pack_to_existing_instance,
+    install_pack_update_to_existing_instance,
 };
 pub(crate) use shared_instance::instance_has_shared_file;

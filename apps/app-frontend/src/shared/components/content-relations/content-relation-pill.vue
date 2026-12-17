@@ -34,7 +34,7 @@
 			>
 				<div class="flex flex-col gap-0.5 px-1">
 					<p class="m-0 text-base font-semibold leading-6 text-contrast">{{ label }}</p>
-					<p v-if="hasListedEntry" class="m-0 text-sm text-secondary">
+					<p class="m-0 text-sm text-secondary">
 						{{ formatMessage(relationMessages.revealHint) }}
 					</p>
 				</div>
@@ -84,7 +84,6 @@ const panelId = `content-relations-${useId()}`
 
 const label = computed(() => relationLabel(props.direction, props.entries.length))
 const summary = computed(() => relationSummary(props.direction, props.entries))
-const hasListedEntry = computed(() => props.entries.some((entry) => entry.listed))
 
 function focusables() {
 	return [...(panel.value?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])]

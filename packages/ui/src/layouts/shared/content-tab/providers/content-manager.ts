@@ -143,6 +143,8 @@ export interface ContentManagerContext {
 	// Route query param the search box syncs to, so back navigation restores the search
 	searchQueryParam?: string
 	showSharedContentFilter?: Ref<boolean> | ComputedRef<boolean>
+	showModpackContentFilter?: Ref<boolean> | ComputedRef<boolean>
+	contentListHeading?: Ref<string> | ComputedRef<string>
 }
 
 export const [injectContentManager, provideContentManager] = createContext<ContentManagerContext>(

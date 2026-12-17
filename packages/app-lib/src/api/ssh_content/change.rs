@@ -6,9 +6,12 @@ use crate::ssh::content::model::EntryState;
 use crate::ssh::content::ops;
 use crate::ssh::content::reconcile::{Entry, clear_parent_links};
 use crate::ssh::manager::Retry;
+use crate::ssh::sftp::SftpClient;
 use crate::state::State;
 use crate::state::ssh_content;
+use sqlx::SqlitePool;
 use std::collections::HashSet;
+use std::sync::Arc;
 
 fn find<'a>(
     refreshed: &'a mut Refreshed,
@@ -21,9 +24,55 @@ fn find<'a>(
         .ok_or_else(|| ErrorKind::SshPathNotFound(path.to_owned()).into())
 }
 
-/// Gives the entry of `path` a new state, renaming its file when the server
-/// has to start or stop using it. The manifest records it when the change is
-/// committed.
+/// Gives `entry` a new state, renaming its file when the server has to start
+/// or stop using it. The manifest records it when the change is committed.
+pub(super) async fn set_entry_state(
+    client: &SftpClient,
+    entry: &mut Entry,
+    new_state: EntryState,
+    lock_side: bool,
+) -> crate::Result<()> {
+    let new_state = new_state.for_kind(entry.file.kind);
+    let file_active = new_state.file_active(entry.file.kind);
+    if file_active == entry.file.disabled {
+        let disabled = !file_active;
+        ops::set_disabled(client, &entry.file.path, disabled).await?;
+        entry.file.disabled = disabled;
+    }
+    entry.row.set_state(new_state);
+    if lock_side {
+        entry.row.side_locked = true;
+    }
+    Ok(())
+}
+
+/// Deletes the file at `path` and forgets its row and its entry. Returns the
+/// paths whose manifest entries change: the one removed and those that lose
+/// a link to it.
+pub(super) async fn remove_entry_file(
+    client: &SftpClient,
+    pool: &SqlitePool,
+    id: &str,
+    entries: &mut Vec<Entry>,
+    path: &str,
+) -> crate::Result<Vec<String>> {
+    let gone: HashSet<String> = entries
+        .iter()
+        .find(|entry| entry.file.path == path)
+        .into_iter()
+        .filter_map(|entry| entry.row.project_id.clone())
+        .collect();
+    ops::remove(client, path).await?;
+    ssh_content::delete(id, path, pool).await?;
+    entries.retain(|entry| entry.file.path != path);
+    let mut touched = vec![path.to_owned()];
+    for row in clear_parent_links(entries, &gone) {
+        ssh_content::upsert(id, &row, pool).await?;
+        touched.push(row.path);
+    }
+    Ok(touched)
+}
+
 async fn apply_state(
     id: &str,
     refreshed: &mut Refreshed,
@@ -32,21 +81,8 @@ async fn apply_state(
     lock_side: bool,
 ) -> crate::Result<()> {
     let entry = find(refreshed, path)?;
-    let new_state = new_state.for_kind(entry.file.kind);
-    let file_active = new_state.file_active(entry.file.kind);
-    if file_active == entry.file.disabled {
-        let disabled = !file_active;
-        with_client(id, Retry::Never, |client| async move {
-            ops::set_disabled(&client, path, disabled).await
-        })
-        .await?;
-        entry.file.disabled = disabled;
-    }
-    entry.row.set_state(new_state);
-    if lock_side {
-        entry.row.side_locked = true;
-    }
-    Ok(())
+    let client = session(id).await?;
+    set_entry_state(&client, entry, new_state, lock_side).await
 }
 
 /// Deletes the file of the entry at `path` and forgets its row. Returns the
@@ -58,24 +94,14 @@ pub(super) async fn remove_entry(
     refreshed: &mut Refreshed,
     path: &str,
 ) -> crate::Result<Vec<String>> {
-    let gone: HashSet<String> = find(refreshed, path)?
-        .row
-        .project_id
-        .iter()
-        .cloned()
-        .collect();
-    with_client(id, Retry::Never, |client| async move {
-        ops::remove(&client, path).await
-    })
-    .await?;
-    ssh_content::delete(id, path, &state.pool).await?;
-    refreshed.entries.retain(|entry| entry.file.path != path);
-    let mut touched = vec![path.to_owned()];
-    for row in clear_parent_links(&mut refreshed.entries, &gone) {
-        ssh_content::upsert(id, &row, &state.pool).await?;
-        touched.push(row.path);
-    }
-    Ok(touched)
+    find(refreshed, path)?;
+    let client = session(id).await?;
+    remove_entry_file(&client, &state.pool, id, &mut refreshed.entries, path)
+        .await
+}
+
+async fn session(id: &str) -> crate::Result<Arc<SftpClient>> {
+    with_client(id, Retry::Never, |client| async move { Ok(client) }).await
 }
 
 #[derive(Clone, Copy)]

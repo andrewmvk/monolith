@@ -1,5 +1,6 @@
 import { useVIntl } from '@modrinth/ui'
 import { useQueryClient } from '@tanstack/vue-query'
+import { computed, ref } from 'vue'
 
 import { trackServerOperation } from '@/components/ui/download-manager/server-operations'
 import { cancelSshOperation } from '@/platform/app-lib/ssh-files/commands'
@@ -7,6 +8,20 @@ import type { SshTransferProgress } from '@/platform/app-lib/ssh-files/types'
 
 import { describeSshError, sshErrorCode } from './error-messages'
 import { sshServerKeys } from './queries'
+
+const runningOperations = ref<Record<string, number>>({})
+
+function countOperation(serverId: string, change: 1 | -1) {
+	runningOperations.value = {
+		...runningOperations.value,
+		[serverId]: (runningOperations.value[serverId] ?? 0) + change,
+	}
+}
+
+/** Whether a tracked operation is running on the server, wherever it was started. */
+export function useSshServerBusy(serverId: () => string) {
+	return computed(() => (runningOperations.value[serverId()] ?? 0) > 0)
+}
 
 interface SshTrackedOperation {
 	server: { id: string; name: string }
@@ -36,6 +51,7 @@ export function useSshOperationTracker() {
 			label: operation.label,
 			onCancel: () => cancelSshOperation(operationId).catch(() => undefined),
 		})
+		countOperation(operation.server.id, 1)
 		try {
 			const result = await run(operationId, task.update)
 			task.succeed()
@@ -46,6 +62,8 @@ export function useSshOperationTracker() {
 			else if (code === 'invite_config_review_required') task.discard()
 			else task.fail(describeSshError(error, formatMessage))
 			throw error
+		} finally {
+			countOperation(operation.server.id, -1)
 		}
 	}
 

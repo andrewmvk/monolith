@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM modpack_baseline_items WHERE history_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "ac7d43269912e74f0eadf1f8cd3414fdba5e7d83de11b8078d21d8c1e42e8759"
+}

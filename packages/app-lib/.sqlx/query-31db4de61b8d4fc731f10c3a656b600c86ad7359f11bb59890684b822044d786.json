@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\tSELECT\n\t\t\tsynced_revision AS \"synced_revision!: i64\",\n\t\t\tsynced_hash\n\t\tFROM modpack_history_sync\n\t\tWHERE ssh_server_id = ?\n\t\t",
+  "describe": {
+    "columns": [
+      {
+        "name": "synced_revision!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "modpack_history_sync",
+            "name": "synced_revision"
+          }
+        }
+      },
+      {
+        "name": "synced_hash",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "modpack_history_sync",
+            "name": "synced_hash"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "31db4de61b8d4fc731f10c3a656b600c86ad7359f11bb59890684b822044d786"
+}

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\tDELETE FROM modpack_histories\n\t\tWHERE ((?1 IS NOT NULL AND ssh_server_id = ?1)\n\t\t\tOR (?2 IS NOT NULL AND instance_id = ?2))\n\t\t\tAND (?3 IS NULL OR id <> ?3)\n\t\t",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "91674b791d3192aec6c58cd73ed93cbce5c862698445052d0a2e1283c5afa00b"
+}

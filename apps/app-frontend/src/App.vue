@@ -106,6 +106,8 @@ import {
 } from '@/features/instances/launch-state'
 import SharedInstanceModals from '@/features/library/shared-instances/shared-instance-modals.vue'
 import { provideMinecraftAccounts } from '@/features/minecraft-accounts/context'
+import { createModpackReview, provideModpackReview } from '@/features/modpack-history/context'
+import ModpackReviewHandler from '@/features/modpack-history/review-handler.vue'
 import { createServerInvites, provideServerInvites } from '@/features/server-invites/context'
 import ServerInviteHandler from '@/features/server-invites/invite-handler.vue'
 import AppSettingsModal from '@/features/settings/app-settings-modal/index.vue'
@@ -322,6 +324,8 @@ provideServerPlay(serverPlay)
 const serverInviteHandler = ref()
 const serverInvites = createServerInvites(serverInviteHandler, handleError)
 provideServerInvites(serverInvites)
+const modpackReviewHandler = ref()
+provideModpackReview(createModpackReview(modpackReviewHandler))
 const { data: authenticatedModrinthUser } = useQuery({
 	queryKey: computed(() => ['authenticated-user', 'campaigns', credentials.value?.user?.id]),
 	queryFn: () => tauriApiClient.labrinth.users_v3.getAuthenticated(),
@@ -2298,6 +2302,7 @@ provideAppUpdateDownloadProgress(appUpdateDownload)
 	/>
 	<ServerPlayHandler ref="serverPlayHandler" />
 	<ServerInviteHandler ref="serverInviteHandler" />
+	<ModpackReviewHandler ref="modpackReviewHandler" />
 	<DuplicateInstallPrompt />
 	<SharedInstanceInviteHandler ref="sharedInstanceInviteHandler" />
 	<InstallToPlayModal ref="installToPlayModal" :show-external-warnings="false" />

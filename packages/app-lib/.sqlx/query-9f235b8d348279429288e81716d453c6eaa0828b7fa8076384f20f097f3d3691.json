@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\tUPDATE modpack_histories\n\t\tSET version_key = ?, version_label = ?, game_version = ?, loader = ?,\n\t\t\tloader_version = ?, modified = ?\n\t\tWHERE id = ?\n\t\t",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": []
+  },
+  "hash": "9f235b8d348279429288e81716d453c6eaa0828b7fa8076384f20f097f3d3691"
+}

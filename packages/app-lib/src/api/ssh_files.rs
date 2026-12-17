@@ -32,6 +32,15 @@ pub struct SshTextFile {
     pub size: u64,
 }
 
+async fn note_written(id: &str, paths: &[&str]) {
+    let mut noted = Vec::with_capacity(paths.len() * 2);
+    for path in paths {
+        noted.push((*path).to_owned());
+        noted.push(format!("{}/", path.trim_end_matches('/')));
+    }
+    crate::api::pack_history::note_server_written(id, &noted).await;
+}
+
 /// Runs `operation` on the live session of `id`, connecting when needed.
 pub(crate) async fn with_client<T, F, Fut>(
     id: &str,
@@ -62,7 +71,9 @@ pub async fn create_file(id: &str, path: &str) -> crate::Result<()> {
     with_client(id, Retry::Never, |client| async move {
         client.create_file(path).await
     })
-    .await
+    .await?;
+    note_written(id, &[path]).await;
+    Ok(())
 }
 
 #[tracing::instrument]
@@ -83,7 +94,9 @@ pub async fn rename(
     with_client(id, Retry::Never, |client| async move {
         client.rename(source, destination).await
     })
-    .await
+    .await?;
+    note_written(id, &[source, destination]).await;
+    Ok(())
 }
 
 /// Deletes a file or folder and returns how many items were removed.
@@ -95,11 +108,13 @@ pub async fn delete(
     progress: ProgressCallback,
     cancel: &CancellationToken,
 ) -> crate::Result<u64> {
-    with_client(id, Retry::Never, |client| {
+    let removed = with_client(id, Retry::Never, |client| {
         let progress = progress.clone();
         async move { client.delete(path, recursive, progress, cancel).await }
     })
-    .await
+    .await?;
+    note_written(id, &[path]).await;
+    Ok(removed)
 }
 
 /// Reads a file for the editor, up to [`MAX_TEXT_FILE_BYTES`].
@@ -162,7 +177,9 @@ pub async fn write_bytes(
     with_client(id, Retry::Safe, |client| async move {
         client.write_file(path, contents).await
     })
-    .await
+    .await?;
+    note_written(id, &[path]).await;
+    Ok(())
 }
 
 /// Uploads local files and folders into the remote folder `directory`.
@@ -174,12 +191,14 @@ pub async fn upload(
     progress: ProgressCallback,
     cancel: &CancellationToken,
 ) -> crate::Result<TransferSummary> {
-    with_client(id, Retry::Never, |client| {
+    let summary = with_client(id, Retry::Never, |client| {
         let sources = sources.clone();
         let progress = progress.clone();
         async move { client.upload(sources, directory, progress, cancel).await }
     })
-    .await
+    .await?;
+    note_written(id, &[directory]).await;
+    Ok(summary)
 }
 
 /// Downloads a remote file to the local path `destination`, or a remote
@@ -224,7 +243,7 @@ pub async fn extract(
     progress: ProgressCallback,
     cancel: &CancellationToken,
 ) -> crate::Result<ExtractReport> {
-    with_client(id, Retry::Never, |client| {
+    let report = with_client(id, Retry::Never, |client| {
         let progress = progress.clone();
         async move {
             client
@@ -232,7 +251,9 @@ pub async fn extract(
                 .await
         }
     })
-    .await
+    .await?;
+    note_written(id, &[target]).await;
+    Ok(report)
 }
 
 /// Ends the live session of every server. The next operation reconnects.

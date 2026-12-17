@@ -827,8 +827,14 @@
   "content.metadata-filter.environment": {
     "defaultMessage": "Environment"
   },
+  "content.metadata-filter.modpack-content": {
+    "defaultMessage": "From modpack"
+  },
   "content.metadata-filter.open-source": {
     "defaultMessage": "Open source"
+  },
+  "content.metadata-filter.own-content": {
+    "defaultMessage": "Added by you"
   },
   "content.metadata-filter.shared-content": {
     "defaultMessage": "Shared content"

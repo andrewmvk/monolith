@@ -7,7 +7,7 @@ use super::identify::{
 use super::refresh::{
     Refreshed, commit_or_warn, lock, paths_at, refresh, store_rows,
 };
-use super::{ProgressCallback, SshContent, SshContentItem};
+use super::{ProgressCallback, SshContent, SshContentItem, SshContentModpack};
 use crate::ssh::content::reconcile::inherit_from_manifest;
 use crate::state::State;
 use crate::state::instances::commands::ResolvedMetadata;
@@ -147,5 +147,13 @@ fn build(
         };
         name(a).cmp(&name(b)).then_with(|| a.path.cmp(&b.path))
     });
-    SshContent { items }
+    SshContent {
+        items,
+        modpack: refreshed.server.modpack.as_ref().map(|link| {
+            SshContentModpack {
+                name: link.name.clone(),
+                version: link.version_number.clone(),
+            }
+        }),
+    }
 }

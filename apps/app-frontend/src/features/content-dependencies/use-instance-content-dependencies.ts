@@ -155,7 +155,6 @@ export function useInstanceContentDependencies(options: Options) {
 				title: item.project?.title ?? item.file_name,
 				iconUrl: item.project?.icon_url ?? undefined,
 				enabled: item.enabled,
-				listed: true,
 			}
 		}
 		const relationsOf = (id: string) => {

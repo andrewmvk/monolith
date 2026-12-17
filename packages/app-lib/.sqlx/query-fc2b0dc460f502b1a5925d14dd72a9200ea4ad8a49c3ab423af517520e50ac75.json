@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE modpack_histories SET update_mode = ?, modified = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "fc2b0dc460f502b1a5925d14dd72a9200ea4ad8a49c3ab423af517520e50ac75"
+}
