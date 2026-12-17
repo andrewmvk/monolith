@@ -3834,7 +3834,16 @@
     "message": "Another change to this server's content is still running."
   },
   "app.ssh-servers.content.change-sides-description": {
-    "message": "Other content that needs this is still enabled where you are turning it off, and may stop working or prevent the server from starting."
+    "message": "Other content needs this where you are turning it off. It is turned off there too, so nothing is left without what it needs."
+  },
+  "app.ssh-servers.content.change-sides-offer-description": {
+    "message": "Nothing else that is enabled there needs the content below any more. You can change it too, or leave it as it is."
+  },
+  "app.ssh-servers.content.change-sides-offered-checkbox": {
+    "message": "Turn {count, plural, one {it} other {them}} off there too"
+  },
+  "app.ssh-servers.content.change-sides-offered-label": {
+    "message": "{count, plural, one {# project is} other {# projects are}} no longer needed by anything else"
   },
   "app.ssh-servers.content.change-sides-title": {
     "message": "Change where {name} is enabled"

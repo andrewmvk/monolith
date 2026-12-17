@@ -11,12 +11,14 @@ import {
 	type ContentWarningType,
 	defineMessages,
 	type DependencyNode,
+	type DependencySide,
 	enabledForMessages,
 	hasDetectedEnvironment,
 	isIncompatibleEnvironment,
 	isRequiredEnvironment,
 	type ManagedContentData,
 	resolveDependencyChain,
+	resolveSideChain,
 	type ShareModal,
 	structurallyEqual,
 	summarizeManagedContent,
@@ -52,13 +54,7 @@ import { describeSshError, isSshConnectionProblem, useSshFailureNotifier } from 
 import { contentKindForLoader } from '../installation/platforms'
 import { useSshModpackProject } from '../modpack/use-modpack-project'
 import { sshServerPath } from '../use-ssh-server-details'
-import {
-	affectedDependents,
-	buildContentRelations,
-	type ContentSideLoss,
-	nameFromFile,
-	toRelationEntries,
-} from './content-relations'
+import { buildContentRelations, nameFromFile, toRelationEntries } from './content-relations'
 import { requestContentRefresh, sshContentKeys, sshContentQueryOptions } from './queries'
 import { useConfirmationModal } from './use-confirmation-modal'
 import { useSshContentUpdater } from './use-ssh-content-updater'
@@ -97,7 +93,12 @@ const messages = defineMessages({
 	changeSidesDescription: {
 		id: 'app.ssh-servers.content.change-sides-description',
 		defaultMessage:
-			'Other content that needs this is still enabled where you are turning it off, and may stop working or prevent the server from starting.',
+			'Other content needs this where you are turning it off. It is turned off there too, so nothing is left without what it needs.',
+	},
+	changeSidesOfferDescription: {
+		id: 'app.ssh-servers.content.change-sides-offer-description',
+		defaultMessage:
+			'Nothing else that is enabled there needs the content below any more. You can change it too, or leave it as it is.',
 	},
 })
 
@@ -303,10 +304,6 @@ export function useSshContentManager(
 		return relationEntries.value.get(path) ?? NO_RELATION_ENTRIES
 	}
 
-	function dependentEntries(losses: ContentSideLoss[]) {
-		return toRelationEntries(affectedDependents(relations.value, losses))
-	}
-
 	const modpackProject = useSshModpackProject(server)
 	const packChanges = usePackContentChanges(() =>
 		linkedModpack.value ? { kind: 'ssh_server', id: toValue(serverId) } : null,
@@ -407,29 +404,77 @@ export function useSshContentManager(
 				if (!confirmed) return
 			}
 		}
-		const server = side === 'server' ? enabled : raw.server_enabled
-		const player = side === 'player' ? enabled : raw.player_enabled
-		const losesSide = !enabled && (side === 'server' ? raw.server_enabled : raw.player_enabled)
+		const alsoLeaving: SshContentItem[] = []
+		const losesSide =
+			!enabled && raw.enabled && (side === 'server' ? raw.server_enabled : raw.player_enabled)
 		if (losesSide && !appSettings.skipNonEssentialWarnings) {
-			const requiredBy = dependentEntries([
-				{ item: raw, server: side === 'server', player: side === 'player' },
-			])
-			if (requiredBy.length > 0) {
+			const chain = sideChainOf(raw, side)
+			if (chain.dependents.length > 0 || chain.orphans.length > 0) {
 				const confirmed = await confirmation.ask({
 					title: formatMessage(messages.changeSidesTitle, { name: item.project.title }),
-					description: formatMessage(messages.changeSidesDescription),
+					description: formatMessage(
+						chain.dependents.length > 0
+							? messages.changeSidesDescription
+							: messages.changeSidesOfferDescription,
+					),
 					proceedLabel: formatMessage(commonMessages.confirmButton),
 					proceedIcon: CheckIcon,
 					danger: false,
-					requiredBy,
+					requiredBy: toRelationEntries(chain.dependents),
+					offered: toRelationEntries(chain.orphans),
 				})
 				if (!confirmed) return
+				alsoLeaving.push(...chain.dependents)
+				if (confirmation.includeOffered.value) alsoLeaving.push(...chain.orphans)
 			}
 		}
+		const changes = groupSideChanges([raw, ...alsoLeaving], side, enabled)
 		await change(
-			() => setSshContentSides(toValue(serverId), [item.id], server, player),
+			async () => {
+				for (const { server, player, paths } of changes) {
+					await setSshContentSides(toValue(serverId), paths, server, player)
+				}
+			},
 			formatMessage(messages.failedToSetEnabledFor, { name: item.project.title }),
 		)
+	}
+
+	/**
+	 * What has to follow when `item` stops running on `side`: the content that needs it there, and
+	 * the content that nothing running there needs once it and those are gone.
+	 */
+	function sideChainOf(item: SshContentItem, side: DependencySide) {
+		const nodes = allItems.value.map((candidate) => ({
+			id: candidate.path,
+			enabled: candidate.enabled,
+			sides: { server: candidate.server_enabled, player: candidate.player_enabled },
+			changeable: lockedSideOf(candidate.kind) !== side,
+			requires: (relations.value.get(candidate.path)?.requires ?? []).map((target) => target.path),
+		}))
+		const chain = resolveSideChain(nodes, [item.path], side)
+		const resolve = (paths: string[]) =>
+			paths.flatMap((path) => {
+				const found = itemsByPath.value.get(path)
+				return found ? [found] : []
+			})
+		return { dependents: resolve(chain.dependents), orphans: resolve(chain.orphans) }
+	}
+
+	/**
+	 * The items grouped by the sides they end up with after `side` is set to `enabled` on each, since
+	 * the other side of each item is kept and one call sets the same sides for all its paths.
+	 */
+	function groupSideChanges(items: SshContentItem[], side: DependencySide, enabled: boolean) {
+		const groups = new Map<string, { server: boolean; player: boolean; paths: string[] }>()
+		for (const target of items) {
+			const server = side === 'server' ? enabled : target.server_enabled
+			const player = side === 'player' ? enabled : target.player_enabled
+			const key = `${server}:${player}`
+			const group = groups.get(key)
+			if (group) group.paths.push(target.path)
+			else groups.set(key, { server, player, paths: [target.path] })
+		}
+		return [...groups.values()]
 	}
 
 	async function deleteItems(items: ContentItem[]) {
@@ -630,6 +675,7 @@ export function useSshContentManager(
 		environmentModal,
 		confirmModal: confirmation.modal,
 		confirmationContent: confirmation.content,
+		includeOfferedContent: confirmation.includeOffered,
 		shareModal,
 		acceptConfirmation: confirmation.accept,
 		hideConfirmation: confirmation.hide,

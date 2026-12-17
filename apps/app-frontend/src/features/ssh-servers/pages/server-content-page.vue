@@ -84,14 +84,32 @@
 			@proceed="acceptConfirmation"
 		>
 			<div
-				v-if="confirmationContent.requiredBy.length > 0"
-				class="flex max-w-[35rem] flex-col gap-2"
+				v-if="confirmationContent.requiredBy.length > 0 || confirmationContent.offered.length > 0"
+				class="flex max-w-[35rem] flex-col gap-4"
 			>
-				<p class="m-0 font-semibold leading-6 text-orange">
-					{{ requiredByEnabledLabel(confirmationContent.requiredBy.length) }}
-				</p>
-				<div class="rounded-xl bg-surface-3 p-1">
-					<ContentRelationsList :entries="confirmationContent.requiredBy" />
+				<div v-if="confirmationContent.requiredBy.length > 0" class="flex flex-col gap-2">
+					<p class="m-0 font-semibold leading-6 text-orange">
+						{{ requiredByEnabledLabel(confirmationContent.requiredBy.length) }}
+					</p>
+					<div class="rounded-xl bg-surface-3 p-1">
+						<ContentRelationsList :entries="confirmationContent.requiredBy" />
+					</div>
+				</div>
+				<div v-if="confirmationContent.offered.length > 0" class="flex flex-col gap-2">
+					<p class="m-0 font-semibold leading-6 text-contrast">
+						{{
+							formatMessage(messages.offeredLabel, { count: confirmationContent.offered.length })
+						}}
+					</p>
+					<div class="rounded-xl bg-surface-3 p-1">
+						<ContentRelationsList :entries="confirmationContent.offered" />
+					</div>
+					<Checkbox
+						v-model="includeOfferedContent"
+						:label="
+							formatMessage(messages.offeredCheckbox, { count: confirmationContent.offered.length })
+						"
+					/>
 				</div>
 			</div>
 		</ConfirmModal>
@@ -102,6 +120,7 @@
 import { SettingsIcon } from '@modrinth/assets'
 import {
 	Button,
+	Checkbox,
 	ConfirmEnvironmentModal,
 	ConfirmModal,
 	ContentPageLayout,
@@ -154,6 +173,15 @@ const messages = defineMessages({
 		id: 'app.ssh-servers.content.share-text',
 		defaultMessage: "Check out the projects I'm using on my server!",
 	},
+	offeredLabel: {
+		id: 'app.ssh-servers.content.change-sides-offered-label',
+		defaultMessage:
+			'{count, plural, one {# project is} other {# projects are}} no longer needed by anything else',
+	},
+	offeredCheckbox: {
+		id: 'app.ssh-servers.content.change-sides-offered-checkbox',
+		defaultMessage: 'Turn {count, plural, one {it} other {them}} off there too',
+	},
 })
 
 const serverId = computed(() => server.value?.id ?? '')
@@ -167,6 +195,7 @@ const {
 	environmentModal,
 	confirmModal,
 	confirmationContent,
+	includeOfferedContent,
 	relationEntriesOf,
 	shareModal,
 	unknownFileModal,

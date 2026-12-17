@@ -83,3 +83,36 @@ export function resolveDependencyChain(
 
 	return { dependents, orphans }
 }
+
+/** A side content can be enabled for. */
+export type DependencySide = 'server' | 'player'
+
+/** One installed piece of content as the dependency chain sees it when only a side changes. */
+export interface SideDependencyNode extends Omit<DependencyNode, 'enabled'> {
+	/** Whether the content is on at all. Content that is off runs on no side. */
+	enabled: boolean
+	/** The sides the content is enabled for. */
+	sides: Readonly<Record<DependencySide, boolean>>
+}
+
+/**
+ * What else is affected when `changing` is no longer enabled for `side`, the same way as when it is
+ * switched off, but only counting content that runs on that side.
+ *
+ * - `dependents` need what is changing and run on the side, so they have to leave it too.
+ * - `orphans` are only there for what is changing, or for its dependents, on that side. They can
+ *   leave it too, since nothing that still runs there needs them any more.
+ *
+ * Set `changeable` to `false` on content that cannot leave the side.
+ */
+export function resolveSideChain(
+	nodes: readonly SideDependencyNode[],
+	changing: readonly string[],
+	side: DependencySide,
+): DependencyChain {
+	return resolveDependencyChain(
+		nodes.map(({ sides, enabled, ...node }) => ({ ...node, enabled: enabled && sides[side] })),
+		changing,
+		'disable',
+	)
+}
