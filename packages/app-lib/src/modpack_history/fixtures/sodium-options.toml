@@ -9,8 +9,8 @@ always_defer_chunk_updates_v2 = true
 
 [advanced]
 excluded_mods = [
-    "a",
-    "b",
+  "a",
+  "b",
 ]
 cpu_render_ahead_limit = 3
 
