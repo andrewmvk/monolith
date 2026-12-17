@@ -2,7 +2,9 @@
 //! mapping. The key goes into a request header and nowhere else.
 use super::MINECRAFT_GAME_ID;
 use super::key::ApiKey;
-use super::model::{Category, Envelope, File, Mod, Pagination};
+use super::model::{
+    Category, Envelope, File, FingerprintMatches, Mod, Pagination,
+};
 use crate::ErrorKind;
 use bytes::Bytes;
 use parking_lot::Mutex;
@@ -29,6 +31,12 @@ struct ModsRequest<'a> {
 #[serde(rename_all = "camelCase")]
 struct FilesRequest<'a> {
     file_ids: &'a [u32],
+}
+
+/// The body of `POST /v1/fingerprints/{game}`.
+#[derive(Serialize)]
+struct FingerprintsRequest<'a> {
+    fingerprints: &'a [u32],
 }
 
 const API_BASE_URL: &str = "https://api.curseforge.com";
@@ -565,6 +573,24 @@ impl CurseForgeClient {
                     ("classId", class_id.to_string()),
                 ],
                 "the categories",
+            )
+            .await?;
+        Ok(envelope.data)
+    }
+
+    /// The files CurseForge knows by their fingerprints.
+    pub(crate) async fn fingerprint_matches(
+        &self,
+        fingerprints: &[u32],
+    ) -> crate::Result<FingerprintMatches> {
+        if fingerprints.is_empty() {
+            return Ok(FingerprintMatches::default());
+        }
+        let envelope: Envelope<FingerprintMatches> = self
+            .post(
+                &format!("/v1/fingerprints/{MINECRAFT_GAME_ID}"),
+                &FingerprintsRequest { fingerprints },
+                "the fingerprints",
             )
             .await?;
         Ok(envelope.data)

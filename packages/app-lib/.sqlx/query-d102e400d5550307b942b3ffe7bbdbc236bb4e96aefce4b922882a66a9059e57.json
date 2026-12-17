@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\tINSERT INTO ssh_server_content (\n\t\t\tserver_id, path, kind, size, modified, sha1, sha512, project_id,\n\t\t\tversion_id, update_version_id, source,\n\t\t\tembedded_name, embedded_version, embedded_icon,\n\t\t\tcurseforge_fingerprint, mod_id, requires, dependency_of\n\t\t)\n\t\tVALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)\n\t\tON CONFLICT (server_id, path) DO UPDATE SET\n\t\t\tkind = excluded.kind,\n\t\t\tsize = excluded.size,\n\t\t\tmodified = excluded.modified,\n\t\t\tsha1 = excluded.sha1,\n\t\t\tsha512 = excluded.sha512,\n\t\t\tproject_id = excluded.project_id,\n\t\t\tversion_id = excluded.version_id,\n\t\t\tupdate_version_id = excluded.update_version_id,\n\t\t\tsource = excluded.source,\n\t\t\tembedded_name = excluded.embedded_name,\n\t\t\tembedded_version = excluded.embedded_version,\n\t\t\tembedded_icon = excluded.embedded_icon,\n\t\t\tcurseforge_fingerprint = excluded.curseforge_fingerprint,\n\t\t\tmod_id = excluded.mod_id,\n\t\t\trequires = excluded.requires,\n\t\t\tdependency_of = excluded.dependency_of\n\t\t",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 18
+    },
+    "nullable": []
+  },
+  "hash": "d102e400d5550307b942b3ffe7bbdbc236bb4e96aefce4b922882a66a9059e57"
+}

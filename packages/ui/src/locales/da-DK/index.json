@@ -488,9 +488,6 @@
   "external-project-license-status.yes": {
     "defaultMessage": "Ja"
   },
-  "files.create-modal.create-button": {
-    "defaultMessage": "Opret {type}"
-  },
   "files.editor.file-saved-title": {
     "defaultMessage": "Fil gemt"
   },
@@ -532,12 +529,6 @@
   },
   "files.navbar.upload-from-zip-url": {
     "defaultMessage": "Upload fra .zip URL"
-  },
-  "files.rename-modal.header": {
-    "defaultMessage": "Omdøb {name}"
-  },
-  "files.rename-modal.new-name-label": {
-    "defaultMessage": "Nyt navn"
   },
   "files.table-header.created": {
     "defaultMessage": "Oprettet"
@@ -2154,4 +2145,3 @@
     "defaultMessage": "Du har ændringer, der ikke er gemt"
   }
 }
-

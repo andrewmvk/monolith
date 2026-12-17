@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\tSELECT\n\t\t\tid AS \"id!: String\",\n\t\t\tname AS \"name!: String\",\n\t\t\tcreated AS \"created!: i64\"\n\t\tFROM ssh_server_backups\n\t\tWHERE server_id = ?\n\t\tORDER BY created DESC, id\n\t\t",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ssh_server_backups",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "name!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ssh_server_backups",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "created!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "ssh_server_backups",
+            "name": "created"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "909d50b11e9aacc854e28bc7a2ae07c4f3f83e64d7fcc8144793796389b5a7ce"
+}

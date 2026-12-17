@@ -69,27 +69,40 @@ const { addNotification } = injectNotificationManager()
 const { formatMessage } = useVIntl()
 const client = injectModrinthClient()
 const queryClient = useQueryClient()
-const ctx = injectModrinthServerContext()
+const ctx = injectModrinthServerContext(null)
 
 const props = withDefaults(
 	defineProps<{
 		backups?: Archon.BackupsQueue.v1.BackupQueueBackup[]
 		canRename?: boolean
 		permissionDeniedMessage?: string
+		/**
+		 * Renames the backup instead of the Modrinth Hosting API, for servers that are not hosted by
+		 * Modrinth.
+		 */
+		rename?: (backupId: string, name: string) => Promise<void>
 	}>(),
 	{
 		backups: undefined,
 		canRename: true,
 		permissionDeniedMessage: undefined,
+		rename: undefined,
 	},
 )
 
-const backupsQueryKey = ['backups', 'queue', ctx.serverId]
-
 const renameMutation = useMutation({
-	mutationFn: ({ backupId, name }: { backupId: string; name: string }) =>
-		client.archon.backups_v1.rename(ctx.serverId, ctx.worldId.value!, backupId, { name }),
-	onSuccess: () => queryClient.invalidateQueries({ queryKey: backupsQueryKey }),
+	mutationFn: async ({ backupId, name }: { backupId: string; name: string }) => {
+		if (props.rename) {
+			await props.rename(backupId, name)
+			return
+		}
+		const worldId = ctx?.worldId.value
+		if (!ctx || !worldId) {
+			throw new Error('BackupRenameModal needs a rename callback or a server context with a world')
+		}
+		await client.archon.backups_v1.rename(ctx.serverId, worldId, backupId, { name })
+		await queryClient.invalidateQueries({ queryKey: ['backups', 'queue', ctx.serverId] })
+	},
 })
 
 const modal = ref<InstanceType<typeof NewModal>>()

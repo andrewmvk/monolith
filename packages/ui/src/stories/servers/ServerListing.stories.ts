@@ -50,6 +50,26 @@ export const Default: Story = {
 	},
 }
 
+export const SelfHosted: Story = {
+	args: {
+		server_id: 'a1b2c3d4-0000-4000-8000-000000000001',
+		name: 'Home server',
+		status: 'available',
+		game: 'Minecraft',
+		mc_version: '1.21.1',
+		loader: 'Fabric',
+		selfHosted: {
+			to: '/hosting/manage/ssh/a1b2c3d4-0000-4000-8000-000000000001',
+			address: 'play.example.com',
+			capabilities: {
+				sftp: true,
+				commands: true,
+				description: 'SFTP: available. Commands: available.',
+			},
+		},
+	},
+}
+
 export const SharedWithOwner: Story = {
 	args: {
 		...baseServer,

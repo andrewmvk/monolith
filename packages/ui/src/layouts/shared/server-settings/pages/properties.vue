@@ -3,9 +3,9 @@
 		<div v-if="propsData" class="flex h-full w-full flex-col justify-between gap-4">
 			<div class="flex flex-col gap-4">
 				<Admonition
-					v-if="hasNoProperties"
+					v-if="hasNoProperties && !source.missingPropertiesBelow"
 					type="warning"
-					body="Some expected properties are missing from your server.properties - this usually means the server hasn't completed its first startup yet."
+					:body="missingPropertiesBody"
 				/>
 				<div class="flex flex-col gap-2">
 					<div class="m-0">
@@ -42,131 +42,162 @@
 						placeholder="Search server properties..."
 					/>
 				</div>
-				<div class="flex flex-col gap-3 pb-2">
+				<div class="flex flex-col gap-3" :class="source.missingPropertiesBelow ? 'pb-6' : 'pb-2'">
 					<div class="flex flex-col gap-6">
 						<!-- Basic Properties -->
 						<!-- [&:not(:has(*:not(:empty)))]:hidden is to hide parent if all children are empty -->
-						<div
-							class="rounded-2xl border border-solid border-surface-5 p-4 pb-2 [&:not(:has(*:not(:empty)))]:hidden"
-						>
-							<div class="flex w-full flex-col gap-1.5">
-								<div v-if="isPropertyVisible('gamemode')" class="flex flex-col gap-2.5 my-1">
-									<span class="font-semibold text-contrast">Gamemode</span>
+						<div class="[&:not(:has(*:not(:empty)))]:hidden">
+							<div class="flex w-full flex-col gap-4">
+								<div v-if="isPropertyVisible('gamemode')" class="flex min-h-10 items-center gap-4">
+									<span
+										v-tooltip="'Gamemode'"
+										class="min-w-0 flex-1 truncate font-semibold text-contrast"
+										>Gamemode</span
+									>
 									<Chips
 										v-model="combinedGamemode"
 										:items="gamemodeItems"
 										:format-label="capitalize"
 										:disabled-items="canUseAdvancedSettings ? [] : gamemodeItems"
-										:disabled-tooltip="permissionDeniedMessage"
+										:disabled-tooltip="advancedActionTooltip"
 									/>
 								</div>
 
 								<div
 									v-if="combinedGamemode !== 'hardcore' && isPropertyVisible('difficulty')"
-									class="flex flex-col gap-2.5 my-1"
+									class="flex min-h-10 items-center gap-4"
 								>
-									<span class="font-semibold text-contrast">Difficulty</span>
+									<span
+										v-tooltip="'Difficulty'"
+										class="min-w-0 flex-1 truncate font-semibold text-contrast"
+										>Difficulty</span
+									>
 									<Chips
 										v-model="selectedDifficulty"
 										:items="difficultyItems"
 										:format-label="capitalize"
 										:disabled-items="canUseAdvancedSettings ? [] : difficultyItems"
-										:disabled-tooltip="permissionDeniedMessage"
+										:disabled-tooltip="advancedActionTooltip"
 									/>
 								</div>
 
-								<div v-if="isPropertyVisible('max_players')" class="flex flex-col gap-2.5 my-1">
-									<span class="font-semibold text-contrast">Max players</span>
+								<div v-if="isPropertyVisible('max_players')" class="flex h-10 items-center gap-4">
+									<span
+										v-tooltip="'Max players'"
+										class="min-w-0 flex-1 truncate font-semibold text-contrast"
+										>Max players</span
+									>
 									<Input
 										id="server-property-max-players"
 										v-tooltip="advancedActionTooltip"
 										:model-value="liveProperties.max_players"
 										type="number"
 										placeholder="20"
-										wrapper-class="w-full max-w-[450px]"
+										wrapper-class="w-[100px] shrink-0"
+										input-class="text-right"
 										:disabled="!canUseAdvancedSettings"
 										@update:model-value="liveProperties.max_players = String($event)"
 									/>
 								</div>
 
-								<div v-if="isPropertyVisible('motd')" class="flex flex-col gap-2.5 my-1">
-									<span class="font-semibold text-contrast">MOTD</span>
-									<Input
-										id="server-property-motd"
-										v-model="liveProperties.motd"
-										v-tooltip="advancedActionTooltip"
-										placeholder="A Minecraft Server"
-										wrapper-class="w-full max-w-[450px]"
-										:disabled="!canUseAdvancedSettings"
-									/>
+								<div v-if="isPropertyVisible('motd')" class="flex flex-col gap-1">
+									<div class="flex h-10 items-center gap-4">
+										<span v-tooltip="'MOTD'" class="min-w-0 truncate font-semibold text-contrast">
+											MOTD
+										</span>
+										<Input
+											id="server-property-motd"
+											v-model="liveProperties.motd"
+											v-tooltip="advancedActionTooltip"
+											placeholder="A Minecraft Server"
+											wrapper-class="min-w-[200px] flex-1"
+											:disabled="!canUseAdvancedSettings"
+										/>
+									</div>
 									<InlineValidationMessage :message="motdValidationMessage" class="text-sm" />
 								</div>
 
-								<div
-									v-if="isPropertyVisible('allow_flight')"
-									class="flex flex-row items-center justify-between gap-4 h-10"
-								>
-									<span class="font-semibold text-contrast">Allow flight</span>
+								<div v-if="isPropertyVisible('allow_flight')" class="flex h-10 items-center gap-4">
+									<span
+										v-tooltip="'Allow flight'"
+										class="min-w-0 flex-1 truncate font-semibold text-contrast"
+										>Allow flight</span
+									>
 									<Toggle
 										id="server-property-allow-flight"
 										v-tooltip="advancedActionTooltip"
+										class="shrink-0"
 										:model-value="liveProperties.allow_flight === 'true'"
 										:disabled="!canUseAdvancedSettings"
 										@update:model-value="liveProperties.allow_flight = $event ? 'true' : 'false'"
 									/>
 								</div>
 
-								<div
-									v-if="isPropertyVisible('allow_cheats')"
-									class="flex flex-row items-center justify-between gap-4 h-10"
-								>
-									<span class="font-semibold text-contrast">Allow cheats</span>
+								<div v-if="isPropertyVisible('allow_cheats')" class="flex h-10 items-center gap-4">
+									<span
+										v-tooltip="'Allow cheats'"
+										class="min-w-0 flex-1 truncate font-semibold text-contrast"
+										>Allow cheats</span
+									>
 									<Toggle
 										id="server-property-allow-cheats"
 										v-tooltip="advancedActionTooltip"
+										class="shrink-0"
 										:model-value="liveProperties.allow_cheats === 'true'"
 										:disabled="!canUseAdvancedSettings"
 										@update:model-value="liveProperties.allow_cheats = $event ? 'true' : 'false'"
 									/>
 								</div>
 
-								<div
-									v-if="isPropertyVisible('white_list')"
-									class="flex flex-row items-center justify-between gap-4 h-10"
-								>
-									<span class="font-semibold text-contrast">Enable whitelist</span>
+								<div v-if="isPropertyVisible('white_list')" class="flex h-10 items-center gap-4">
+									<span
+										v-tooltip="'Enable whitelist'"
+										class="min-w-0 flex-1 truncate font-semibold text-contrast"
+										>Enable whitelist</span
+									>
 									<Toggle
 										id="server-property-whitelist"
 										v-model="whitelistEnabled"
 										v-tooltip="advancedActionTooltip"
+										class="shrink-0"
 										:disabled="!canUseAdvancedSettings"
 									/>
 								</div>
 
 								<div
 									v-if="isPropertyVisible('spawn_protection')"
-									class="flex flex-row items-center justify-between gap-4 h-10"
+									class="flex h-10 items-center gap-4"
 								>
-									<span class="font-semibold text-contrast">Enable spawn protection</span>
+									<span
+										v-tooltip="'Enable spawn protection'"
+										class="min-w-0 flex-1 truncate font-semibold text-contrast"
+									>
+										Enable spawn protection
+									</span>
 									<Toggle
 										id="server-property-spawn-protection-toggle"
 										v-model="spawnProtectionEnabled"
 										v-tooltip="advancedActionTooltip"
+										class="shrink-0"
 										:disabled="!canUseAdvancedSettings"
 									/>
 								</div>
 
 								<div
 									v-if="spawnProtectionEnabled && isPropertyVisible('spawn_protection')"
-									class="flex items-center justify-between h-10"
+									class="flex h-10 items-center gap-4"
 								>
-									<span class="font-semibold text-contrast">Protection radius</span>
+									<span
+										v-tooltip="'Protection radius'"
+										class="min-w-0 flex-1 truncate font-semibold text-contrast"
+										>Protection radius</span
+									>
 									<Input
 										id="server-property-spawn-protection-radius"
 										v-tooltip="advancedActionTooltip"
 										:model-value="liveProperties.spawn_protection"
 										type="number"
-										wrapper-class="w-full sm:w-[100px]"
+										wrapper-class="w-[100px] shrink-0"
 										input-class="text-right"
 										:disabled="!canUseAdvancedSettings"
 										@update:model-value="liveProperties.spawn_protection = String($event)"
@@ -175,6 +206,16 @@
 							</div>
 						</div>
 					</div>
+					<Admonition
+						v-if="hasNoProperties && source.missingPropertiesBelow"
+						type="warning"
+						:body="missingPropertiesBody"
+					/>
+					<hr
+						v-if="hasVisibleAdvancedProperties"
+						class="m-0 h-px w-full border-none bg-divider"
+						aria-hidden="true"
+					/>
 					<!-- Advanced Properties -->
 					<Accordion
 						v-if="hasVisibleAdvancedProperties"
@@ -192,64 +233,67 @@
 									<h3 class="m-0 text-base font-semibold text-contrast">
 										{{ group.label }}
 									</h3>
-									<div
-										class="flex flex-col gap-2 rounded-2xl border border-solid border-surface-5 p-4"
-									>
+									<div class="flex flex-col gap-2">
 										<template v-for="key in group.properties" :key="key">
-											<div
-												v-if="isPropertyVisible(key)"
-												class="flex flex-row flex-wrap items-center justify-between h-10"
-											>
-												<span :id="`property-label-${key}`" class="font-semibold text-contrast">
+											<div v-if="isPropertyVisible(key)" class="flex min-h-10 items-center gap-4">
+												<span
+													:id="`property-label-${key}`"
+													v-tooltip="formatPropertyName(key)"
+													class="min-w-0 flex-1 truncate font-semibold text-contrast"
+												>
 													{{ formatPropertyName(key) }}
 												</span>
 
-												<div
+												<Toggle
 													v-if="getPropertyDef(key).type === 'toggle'"
-													class="flex w-full justify-end sm:w-[320px]"
-												>
-													<Toggle
-														:id="`server-property-${key}`"
-														v-tooltip="advancedActionTooltip"
-														:model-value="liveProperties[key] === 'true'"
-														:aria-labelledby="`property-label-${key}`"
-														:disabled="!canUseAdvancedSettings"
-														@update:model-value="liveProperties[key] = $event ? 'true' : 'false'"
-													/>
-												</div>
-												<div
+													:id="`server-property-${key}`"
+													v-tooltip="advancedActionTooltip"
+													class="shrink-0"
+													:model-value="liveProperties[key] === 'true'"
+													:aria-labelledby="`property-label-${key}`"
+													:disabled="!canUseAdvancedSettings"
+													@update:model-value="liveProperties[key] = $event ? 'true' : 'false'"
+												/>
+												<Input
 													v-else-if="getPropertyDef(key).type === 'number'"
-													class="w-full sm:w-[320px]"
-												>
-													<Input
-														:id="`server-property-${key}`"
-														v-tooltip="advancedActionTooltip"
-														:model-value="liveProperties[key]"
-														type="number"
-														placeholder="Type here..."
-														wrapper-class="w-full"
-														:aria-labelledby="`property-label-${key}`"
-														:disabled="!canUseAdvancedSettings"
-														@update:model-value="liveProperties[key] = String($event)"
-													/>
-												</div>
-												<div v-else class="flex w-full justify-end sm:w-[320px]">
-													<Input
-														:id="`server-property-${key}`"
-														v-model="liveProperties[key]"
-														v-tooltip="advancedActionTooltip"
-														placeholder="Type here..."
-														wrapper-class="w-full"
-														:aria-labelledby="`property-label-${key}`"
-														:disabled="!canUseAdvancedSettings"
-													/>
-												</div>
+													:id="`server-property-${key}`"
+													v-tooltip="advancedActionTooltip"
+													:model-value="liveProperties[key]"
+													type="number"
+													placeholder="Type here..."
+													wrapper-class="w-[100px] shrink-0"
+													input-class="text-right"
+													:aria-labelledby="`property-label-${key}`"
+													:disabled="!canUseAdvancedSettings"
+													@update:model-value="liveProperties[key] = String($event)"
+												/>
+												<Chips
+													v-else-if="getPropertyDef(key).type === 'select'"
+													v-model="liveProperties[key]"
+													:items="getSelectOptions(key)"
+													:disabled-items="canUseAdvancedSettings ? [] : getSelectOptions(key)"
+													:disabled-tooltip="advancedActionTooltip"
+												/>
+												<Input
+													v-else
+													:id="`server-property-${key}`"
+													v-model="liveProperties[key]"
+													v-tooltip="advancedActionTooltip"
+													:type="getPropertyDef(key).type === 'secret' ? 'password' : 'text'"
+													:autocomplete="
+														getPropertyDef(key).type === 'secret' ? 'new-password' : undefined
+													"
+													placeholder="Type here..."
+													wrapper-class="w-[320px] max-w-[65%] shrink-0"
+													:aria-labelledby="`property-label-${key}`"
+													:disabled="!canUseAdvancedSettings"
+												/>
 											</div>
 										</template>
 									</div>
 								</div>
 							</template>
-							<div>
+							<div v-if="!source.showAllProperties">
 								All other properties can be edited in server.properties via the
 								<AutoLink
 									class="goto-link !inline-block"
@@ -280,9 +324,9 @@
 		<SaveBanner
 			:has-errors="motdBlocksSave"
 			:is-visible="hasUnsavedChanges || isUpdating"
-			:server-id="serverId"
-			:is-updating="isUpdating || busyReasons.length > 0"
-			:restart="canUsePowerActions"
+			:server-id="source.serverId"
+			:is-updating="isUpdating || source.busy.value"
+			:restart="source.canRestart.value"
 			:save="saveProperties"
 			:reset="resetProperties"
 		/>
@@ -308,19 +352,14 @@ import {
 } from '#ui/components'
 import SaveBanner from '#ui/components/servers/SaveBanner.vue'
 import { defineMessages, useVIntl } from '#ui/composables/i18n'
-import { useServerPermissions } from '#ui/composables/server-permissions'
 import { injectServerSettings } from '#ui/layouts/shared/server-settings'
-import {
-	injectAuth,
-	injectModrinthClient,
-	injectModrinthServerContext,
-	injectNotificationManager,
-} from '#ui/providers'
+import { useServerPropertiesSource } from '#ui/layouts/shared/server-settings/providers/server-properties'
+import { injectAuth, injectNotificationManager } from '#ui/providers'
 import { commonMessages } from '#ui/utils/common-messages'
 import { validateProfanity } from '#ui/utils/profanity-check'
 
 const { addNotification } = injectNotificationManager()
-const auth = injectAuth()
+const auth = injectAuth(null)
 const { formatMessage } = useVIntl()
 const messages = defineMessages({
 	motdProfanity: {
@@ -334,17 +373,13 @@ const messages = defineMessages({
 			"Due to Minecraft Usage Guidelines, your server's MOTD cannot contain profanity. Detected: “{value}”",
 	},
 })
-const client = injectModrinthClient()
-const { serverId, worldId, powerState, busyReasons } = injectModrinthServerContext()
+const source = useServerPropertiesSource()
 const queryClient = useQueryClient()
-const { canUseAdvancedSettings, canUsePowerActions, permissionDeniedMessage } =
-	useServerPermissions()
-const advancedActionTooltip = computed(() =>
-	canUseAdvancedSettings.value ? undefined : permissionDeniedMessage.value,
-)
-const filesTabLink = computed(
-	() => `/hosting/manage/${encodeURIComponent(serverId)}/files?path=/&editing=server.properties`,
-)
+const canUseAdvancedSettings = source.canEdit
+const advancedActionTooltip = source.editDeniedMessage
+const filesTabLink = source.filesTabLink
+const missingPropertiesBody =
+	"Some expected properties are missing from your server.properties - this usually means the server hasn't completed its first startup yet."
 const serverSettings = injectServerSettings(null)
 
 const searchInput = ref('')
@@ -353,7 +388,12 @@ function onFilesTabLinkClick() {
 	serverSettings?.closeModal?.()
 }
 
-type PropertyDef = { type: 'toggle' } | { type: 'number' } | { type: 'text' }
+type PropertyDef =
+	| { type: 'toggle' }
+	| { type: 'number' }
+	| { type: 'text' }
+	| { type: 'secret' }
+	| { type: 'select'; options: string[] }
 
 const KNOWN_PROPERTIES: Record<string, PropertyDef> = {
 	allow_cheats: { type: 'toggle' },
@@ -383,8 +423,57 @@ const KNOWN_PROPERTIES: Record<string, PropertyDef> = {
 	white_list: { type: 'toggle' },
 }
 
+const PERMISSION_LEVELS = ['1', '2', '3', '4']
+
+const OTHER_PROPERTY_TYPES: Record<string, PropertyDef> = {
+	accepts_transfers: { type: 'toggle' },
+	allow_nether: { type: 'toggle' },
+	broadcast_console_to_ops: { type: 'toggle' },
+	broadcast_rcon_to_ops: { type: 'toggle' },
+	enable_command_block: { type: 'toggle' },
+	enable_jmx_monitoring: { type: 'toggle' },
+	enable_query: { type: 'toggle' },
+	enable_rcon: { type: 'toggle' },
+	enable_status: { type: 'toggle' },
+	enforce_secure_profile: { type: 'toggle' },
+	hide_online_players: { type: 'toggle' },
+	log_ips: { type: 'toggle' },
+	online_mode: { type: 'toggle' },
+	prevent_proxy_connections: { type: 'toggle' },
+	pvp: { type: 'toggle' },
+	spawn_animals: { type: 'toggle' },
+	spawn_monsters: { type: 'toggle' },
+	spawn_npcs: { type: 'toggle' },
+	use_native_transport: { type: 'toggle' },
+	entity_broadcast_range_percentage: { type: 'number' },
+	max_chained_neighbor_updates: { type: 'number' },
+	max_world_size: { type: 'number' },
+	network_compression_threshold: { type: 'number' },
+	query_port: { type: 'number' },
+	rate_limit: { type: 'number' },
+	rcon_port: { type: 'number' },
+	server_port: { type: 'number' },
+	function_permission_level: { type: 'select', options: PERMISSION_LEVELS },
+	op_permission_level: { type: 'select', options: PERMISSION_LEVELS },
+}
+
+function normalizePropertyKey(key: string): string {
+	return key.replace(/[-.]/g, '_')
+}
+
 function getPropertyDef(key: string): PropertyDef {
-	return KNOWN_PROPERTIES[key] ?? { type: 'text' }
+	const known = KNOWN_PROPERTIES[key]
+	if (known) return known
+	const normalized = normalizePropertyKey(key)
+	const other = OTHER_PROPERTY_TYPES[normalized]
+	if (other) return other
+	if (/password|secret/.test(normalized)) return { type: 'secret' }
+	return { type: 'text' }
+}
+
+function getSelectOptions(key: string): string[] {
+	const def = getPropertyDef(key)
+	return def.type === 'select' ? def.options : []
 }
 
 const ADVANCED_GROUPS = [
@@ -413,12 +502,12 @@ function capitalize(str: string): string {
 	return str.charAt(0).toUpperCase() + str.slice(1)
 }
 
-const queryKey = computed(() => ['servers', 'properties', 'v1', serverId, worldId.value])
+const queryKey = source.queryKey
 
 const { data: propsData } = useQuery({
 	queryKey,
-	queryFn: () => client.archon.properties_v1.getProperties(serverId, worldId.value!),
-	enabled: computed(() => worldId.value !== null),
+	queryFn: source.load,
+	enabled: source.enabled,
 })
 
 function flattenProperties(data: Archon.Content.v1.PropertiesFields): Record<string, string> {
@@ -439,12 +528,17 @@ function flattenProperties(data: Archon.Content.v1.PropertiesFields): Record<str
 const liveProperties = ref<Record<string, string>>({})
 const originalProperties = ref<Record<string, string>>({})
 const motdValidation = computed(() => validateProfanity(liveProperties.value.motd ?? ''))
-const motdBlocksSave = computed(() => !motdValidation.value.valid && !isStaff(auth.user.value))
+const motdBlocksSave = computed(
+	() =>
+		source.checksMotd &&
+		!motdValidation.value.valid &&
+		!(auth?.user.value && isStaff(auth.user.value)),
+)
 const detectedMotdProfanity = computed(() =>
 	[...new Set(motdValidation.value.matches.map((match) => match.rawText))].join(', '),
 )
 const motdValidationMessage = computed(() =>
-	motdValidation.value.valid
+	motdValidation.value.valid || !source.checksMotd
 		? undefined
 		: formatMessage(messages.motdProfanity, { value: detectedMotdProfanity.value }),
 )
@@ -479,9 +573,11 @@ watch(
 	{ immediate: true },
 )
 
-watch(powerState, () => {
-	queryClient.invalidateQueries({ queryKey: queryKey.value })
-})
+if (source.reloadTrigger) {
+	watch(source.reloadTrigger, () => {
+		queryClient.invalidateQueries({ queryKey: queryKey.value })
+	})
+}
 
 const combinedGamemode = computed<CombinedGamemode>({
 	get() {
@@ -555,15 +651,14 @@ function buildPatch(): Archon.Content.v1.PatchPropertiesFields {
 }
 
 const { mutateAsync: savePropertiesMutation, isPending: isUpdating } = useMutation({
-	mutationFn: () =>
-		client.archon.properties_v1.patchProperties(serverId, worldId.value!, buildPatch()),
+	mutationFn: () => source.save(buildPatch()),
 	onSuccess: async () => {
 		await queryClient.invalidateQueries({ queryKey: queryKey.value })
 		syncFormFromData()
 		addNotification({
 			type: 'success',
 			title: 'Server properties updated',
-			text: 'Your server properties were successfully changed.',
+			text: source.saveSuccessText ?? 'Your server properties were successfully changed.',
 		})
 	},
 	onError: (error) => {
@@ -594,12 +689,34 @@ function resetProperties() {
 	syncFormFromData()
 }
 
-const advancedGroupedProperties = computed(() =>
-	ADVANCED_GROUPS.map((group) => ({
+const SHOWN_ELSEWHERE = new Set([
+	'allow_cheats',
+	'allow_flight',
+	'difficulty',
+	'gamemode',
+	'hardcore',
+	'max_players',
+	'motd',
+	'spawn_protection',
+	'white_list',
+	...ADVANCED_GROUPS.flatMap((group) => group.keys),
+])
+
+const advancedGroupedProperties = computed(() => {
+	const groups = ADVANCED_GROUPS.map((group) => ({
 		label: group.label,
 		properties: group.keys.filter((key) => key in liveProperties.value),
-	})).filter((g) => g.properties.length > 0),
-)
+	}))
+	if (source.showAllProperties) {
+		groups.push({
+			label: 'Other properties',
+			properties: Object.keys(liveProperties.value)
+				.filter((key) => !SHOWN_ELSEWHERE.has(key))
+				.sort((a, b) => a.localeCompare(b)),
+		})
+	}
+	return groups.filter((g) => g.properties.length > 0)
+})
 
 const fuse = computed(() => {
 	const entries = Object.entries(liveProperties.value).map(([key, value]) => ({
@@ -634,7 +751,7 @@ const hasVisibleAdvancedProperties = computed(() =>
 )
 
 function formatPropertyName(name: string): string {
-	return name
+	return normalizePropertyKey(name)
 		.split('_')
 		.map((word) => word.charAt(0).toUpperCase() + word.slice(1))
 		.join(' ')

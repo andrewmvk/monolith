@@ -1,30 +1,45 @@
 <template>
 	<li
-		role="button"
+		:role="editing ? undefined : 'button'"
 		:class="[containerClasses, isDragSource ? 'opacity-50' : '']"
-		tabindex="0"
+		:tabindex="editing ? undefined : 0"
 		:data-file-path="path"
 		:data-file-type="type"
 		@click="selectItem"
 		@contextmenu="openContextMenu"
-		@keydown="(e) => e.key === 'Enter' && selectItem()"
+		@keydown="(e) => !editing && e.key === 'Enter' && selectItem()"
 		@mouseenter="handleMouseEnter"
 		@pointerdown="handlePointerDown"
 	>
-		<div class="pointer-events-none flex min-w-0 flex-[2.5_1_0%] items-center gap-3 truncate">
+		<div
+			class="pointer-events-none flex min-w-0 flex-[2.5_1_0%] items-center gap-3"
+			:class="editing ? '' : 'truncate'"
+		>
 			<Checkbox
 				class="pointer-events-auto"
+				:class="isNew ? 'invisible' : ''"
 				:model-value="selected"
+				:disabled="isNew"
 				@click.stop
 				@update:model-value="emit('toggle-select')"
 			/>
-			<div class="pointer-events-none flex size-5 items-center justify-center">
+			<div class="pointer-events-none flex size-5 shrink-0 items-center justify-center">
 				<component
 					:is="iconComponent"
 					class="size-5 group-hover:text-contrast group-focus:text-contrast"
 				/>
 			</div>
-			<div class="pointer-events-none flex flex-col truncate">
+			<FileNameEditor
+				v-if="editing"
+				:initial-name="name"
+				:type="type"
+				:error="editError"
+				:pending="editPending"
+				@submit="(value) => emit('edit-submit', value)"
+				@cancel="emit('edit-cancel')"
+				@input="emit('edit-input')"
+			/>
+			<div v-else class="pointer-events-none flex flex-col truncate">
 				<span
 					class="pointer-events-none truncate group-hover:text-contrast group-focus:text-contrast"
 				>
@@ -35,23 +50,24 @@
 		<span
 			class="hidden min-w-[100px] flex-[0.5_1_0%] text-nowrap text-sm text-secondary @[640px]:block"
 		>
-			{{ formattedSize }}
+			{{ isNew ? '' : formattedSize }}
 		</span>
 		<span
 			class="hidden min-w-[160px] flex-[0.6_1_0%] @[900px]:ml-8 text-nowrap text-sm text-secondary @[900px]:block"
 		>
-			{{ formattedCreationDate }}
+			{{ isNew ? '' : formattedCreationDate }}
 		</span>
 		<span
 			class="hidden min-w-[160px] flex-[0.6_1_0%] @[900px]:ml-8 text-nowrap text-sm text-secondary @[500px]:block"
 		>
-			{{ formattedModifiedDate }}
+			{{ isNew ? '' : formattedModifiedDate }}
 		</span>
 		<div class="grid min-w-[51px] shrink-0 items-center justify-items-end @[900px]:ml-8">
 			<span aria-hidden="true" class="invisible col-start-1 row-start-1 text-nowrap font-semibold">
 				{{ formatMessage(commonMessages.actionsLabel) }}
 			</span>
 			<div
+				v-if="!isNew"
 				class="col-start-1 row-start-1 flex justify-end"
 				@click.stop
 				@contextmenu.stop
@@ -111,6 +127,7 @@ import {
 import { injectFileManager } from '../providers/file-manager'
 import type { FileItem } from '../types'
 import { joinDisplayPath } from '../utils'
+import FileNameEditor from './FileNameEditor.vue'
 
 const { formatMessage } = useVIntl()
 const { addNotification } = injectNotificationManager()
@@ -134,6 +151,12 @@ const props = defineProps<
 		selected: boolean
 		writeDisabled?: boolean
 		writeDisabledTooltip?: string
+		/** Shows a name input in place of the name. */
+		editing?: boolean
+		/** The row is a placeholder for an item that does not exist yet: no actions, dates or size. */
+		isNew?: boolean
+		editError?: string
+		editPending?: boolean
 	}
 >()
 
@@ -156,7 +179,8 @@ const emit = defineEmits<{
 		item: Pick<FileItem, 'name' | 'type' | 'path'> & { destination: string },
 	): void
 	(e: 'contextmenu', event: MouseEvent, options: ButtonMenuOption[]): void
-	(e: 'toggle-select'): void
+	(e: 'toggle-select' | 'edit-cancel' | 'edit-input'): void
+	(e: 'edit-submit', name: string): void
 }>()
 
 const isDropTarget = computed(
@@ -176,16 +200,21 @@ const formatBytes = useFormatBytes()
 const containerClasses = computed(() => {
 	const dropTarget = isDropTarget.value
 	return [
-		'group m-0 flex w-full select-none items-center justify-between gap-4 overflow-hidden border-0 border-t border-solid border-surface-4 pl-3 pr-4 py-3 focus:!outline-none',
+		'group m-0 flex w-full items-center justify-between gap-4 overflow-hidden border-0 border-t border-solid border-surface-4 pl-3 pr-4 py-3 focus:!outline-none',
 		dropTarget
 			? '!bg-brand-highlight'
-			: props.selected
+			: props.editing || props.selected
 				? 'bg-surface-2.5'
 				: props.index % 2 === 0
 					? 'bg-surface-2'
 					: 'bg-surface-1.5',
 		props.isLast ? 'rounded-b-[20px]' : '',
-		isEditableFile.value || props.type === 'directory' ? 'cursor-pointer hover:bg-surface-2.5' : '',
+		props.editing
+			? 'cursor-default'
+			: isEditableFile.value || props.type === 'directory'
+				? 'cursor-pointer hover:bg-surface-2.5'
+				: '',
+		props.editing ? '' : 'select-none',
 		'transition-colors duration-100 focus:!outline-none',
 	]
 })
@@ -273,7 +302,7 @@ const menuOptions = computed<ButtonMenuOption[]>(() => {
 			label: ctx.downloadButtonLabel ?? formatMessage(commonMessages.downloadButton),
 			icon: DownloadIcon,
 			action: () => emit('download', item),
-			shown: props.type !== 'directory',
+			shown: props.type !== 'directory' || !!ctx.downloadFolder,
 		},
 		{
 			id: 'delete',
@@ -320,6 +349,7 @@ const isEditableFile = computed(() => {
 
 const formattedSize = computed(() => {
 	if (props.type === 'directory') {
+		if (ctx.hideFolderItemCount) return ''
 		return formatMessage(messages.itemCount, { count: props.count ?? 0 })
 	}
 
@@ -328,18 +358,20 @@ const formattedSize = computed(() => {
 })
 
 function openContextMenu(event: MouseEvent) {
+	if (props.editing) return
 	event.preventDefault()
 	emit('contextmenu', event, menuOptions.value)
 }
 
 function handleMouseEnter() {
+	if (props.editing) return
 	emit('hover', { name: props.name, type: props.type, path: props.path })
 }
 
 const isNavigating = ref(false)
 
 function selectItem() {
-	if (isNavigating.value || wasRecentDrag()) return
+	if (props.editing || isNavigating.value || wasRecentDrag()) return
 	isNavigating.value = true
 
 	const item = { name: props.name, type: props.type, path: props.path }
@@ -355,7 +387,7 @@ function selectItem() {
 }
 
 function handlePointerDown(e: PointerEvent) {
-	if (e.button !== 0) return
+	if (props.editing || e.button !== 0) return
 	startFileDrag(
 		{ name: props.name, type: props.type, path: props.path },
 		e,

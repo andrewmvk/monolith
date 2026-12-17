@@ -1403,18 +1403,6 @@
   "files.conflict-modal.warning-header": {
     "defaultMessage": "A fájlok felül lesznek írva"
   },
-  "files.create-modal.create-button": {
-    "defaultMessage": "{type} Létrehozása"
-  },
-  "files.create-modal.header": {
-    "defaultMessage": "{type} Létrehozása"
-  },
-  "files.create-modal.placeholder-directory": {
-    "defaultMessage": "pl. saját-mappa"
-  },
-  "files.create-modal.placeholder-file": {
-    "defaultMessage": "pl. config.yml"
-  },
   "files.create-zip-modal.already-exists": {
     "defaultMessage": "Már létezik egy ilyen nevű fájl."
   },
@@ -1658,12 +1646,6 @@
   "files.operations.modpack-from-url": {
     "defaultMessage": "modcsomag URL-címről"
   },
-  "files.rename-modal.header": {
-    "defaultMessage": "{name} átnevezése"
-  },
-  "files.rename-modal.new-name-label": {
-    "defaultMessage": "Új név"
-  },
   "files.row.create-zip": {
     "defaultMessage": "ZIP archívum létrehozása"
   },
@@ -1726,12 +1708,6 @@
   },
   "files.upload.drag-and-drop.drop-to-upload": {
     "defaultMessage": "Húzd ide a(z) {type} feltöltéséhez"
-  },
-  "files.validation.name-invalid-directory": {
-    "defaultMessage": "A név kizárólag betűket, számokat, kötőjeleket, aláhúzásokat vagy szóközöket tartalmazhat."
-  },
-  "files.validation.name-invalid-file": {
-    "defaultMessage": "A név kizárólag betűket, számokat, kötőjeleket, aláhúzásokat, pontokat vagy szóközöket tartalmazhat."
   },
   "files.validation.name-label": {
     "defaultMessage": "Név"

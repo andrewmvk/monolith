@@ -608,12 +608,6 @@
   "files.conflict-modal.warning-header": {
     "defaultMessage": "Os ficheiros serão substituídos"
   },
-  "files.create-modal.placeholder-directory": {
-    "defaultMessage": "ex.: meu-diretorio"
-  },
-  "files.create-modal.placeholder-file": {
-    "defaultMessage": "ex.: config.yml"
-  },
   "files.delete-modal.deleting-name": {
     "defaultMessage": "A eliminar \"{name}\""
   },
@@ -691,12 +685,6 @@
   },
   "files.operations.modpack-from-url": {
     "defaultMessage": "modpack a partir de URL"
-  },
-  "files.rename-modal.header": {
-    "defaultMessage": "Renomear {name}"
-  },
-  "files.rename-modal.new-name-label": {
-    "defaultMessage": "Novo nome"
   },
   "files.row.item-count": {
     "defaultMessage": "{count, plural, one {# item} other {# itens}}"
@@ -2970,4 +2958,3 @@
     "defaultMessage": "Tipo"
   }
 }
-

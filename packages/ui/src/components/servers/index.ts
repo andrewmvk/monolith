@@ -14,7 +14,14 @@ export * from './play-migration'
 export { default as SaveBanner } from './SaveBanner.vue'
 export * from './server-header'
 export { default as ServerListEmpty } from './server-list-empty/ServerListEmpty.vue'
-export { type PendingChange, default as ServerListing } from './ServerListing.vue'
+export {
+	type PendingChange,
+	type SelfHostedCapabilities,
+	type SelfHostedListing,
+	type SelfHostedServerListing,
+	default as ServerListing,
+} from './ServerListing.vue'
+export { default as ServerManageStats } from './ServerManageStats.vue'
 export { default as ServerSettingsModal } from './ServerSettingsModal.vue'
 export { default as ServerSetupModal } from './ServerSetupModal.vue'
 export { default as ServersPromo } from './ServersPromo.vue'

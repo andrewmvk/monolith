@@ -1355,18 +1355,6 @@
   "files.conflict-modal.warning-header": {
     "defaultMessage": "ファイルが上書きされます"
   },
-  "files.create-modal.create-button": {
-    "defaultMessage": "{type}を作成"
-  },
-  "files.create-modal.header": {
-    "defaultMessage": "{type}を作成"
-  },
-  "files.create-modal.placeholder-directory": {
-    "defaultMessage": "例: my-folder"
-  },
-  "files.create-modal.placeholder-file": {
-    "defaultMessage": "例: config.yml"
-  },
   "files.create-zip-modal.already-exists": {
     "defaultMessage": "この名前のファイルは既に存在しています"
   },
@@ -1610,12 +1598,6 @@
   "files.operations.modpack-from-url": {
     "defaultMessage": "modpackのURL"
   },
-  "files.rename-modal.header": {
-    "defaultMessage": "名前変更 {name}"
-  },
-  "files.rename-modal.new-name-label": {
-    "defaultMessage": "新しい名前"
-  },
   "files.row.create-zip": {
     "defaultMessage": "ZIPファイルを作成"
   },
@@ -1678,12 +1660,6 @@
   },
   "files.upload.drag-and-drop.drop-to-upload": {
     "defaultMessage": "ここに{type}をドロップ"
-  },
-  "files.validation.name-invalid-directory": {
-    "defaultMessage": "名前には、英数字、ハイフン、アンダースコア、またはスペースのみを含める必要があります。"
-  },
-  "files.validation.name-invalid-file": {
-    "defaultMessage": "名前には、英数字、ハイフン、アンダースコア、ドット、またはスペースのみを含める必要があります。"
   },
   "files.validation.name-label": {
     "defaultMessage": "名前"
@@ -6063,4 +6039,3 @@
     "defaultMessage": "タイプ"
   }
 }
-

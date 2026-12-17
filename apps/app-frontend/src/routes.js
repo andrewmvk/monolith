@@ -21,6 +21,32 @@ export default new createRouter({
 			component: () => import('@/platform/adapters/hosting/servers-page.vue'),
 		},
 		{
+			path: '/hosting/manage/ssh/:serverId',
+			component: () => import('@/features/ssh-servers/pages/server-page.vue'),
+			children: [
+				{
+					path: '',
+					name: 'SshServerManage',
+					component: () => import('@/features/ssh-servers/pages/server-overview-page.vue'),
+				},
+				{
+					path: 'content',
+					name: 'SshServerContent',
+					component: () => import('@/features/ssh-servers/pages/server-content-page.vue'),
+				},
+				{
+					path: 'files',
+					name: 'SshServerFiles',
+					component: () => import('@/features/ssh-servers/pages/server-files-page.vue'),
+				},
+				{
+					path: 'backups',
+					name: 'SshServerBackups',
+					component: () => import('@/features/ssh-servers/pages/server-backups-page.vue'),
+				},
+			],
+		},
+		{
 			path: '/hosting/manage/:id',
 			name: 'ServerManage',
 			component: () => import('@/platform/adapters/hosting/manage/layout.vue'),

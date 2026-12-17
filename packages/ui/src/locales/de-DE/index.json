@@ -1421,18 +1421,6 @@
   "files.conflict-modal.warning-header": {
     "defaultMessage": "Dateien werden überschrieben"
   },
-  "files.create-modal.create-button": {
-    "defaultMessage": "{type} erstellen"
-  },
-  "files.create-modal.header": {
-    "defaultMessage": "{type} erstellen"
-  },
-  "files.create-modal.placeholder-directory": {
-    "defaultMessage": "z. B. mein-ordner"
-  },
-  "files.create-modal.placeholder-file": {
-    "defaultMessage": "z. B. config.yml"
-  },
   "files.create-zip-modal.already-exists": {
     "defaultMessage": "Eine Datei mit diesem Namen existiert bereits."
   },
@@ -1676,12 +1664,6 @@
   "files.operations.modpack-from-url": {
     "defaultMessage": "Modpack aus URL"
   },
-  "files.rename-modal.header": {
-    "defaultMessage": "{name} umbenennen"
-  },
-  "files.rename-modal.new-name-label": {
-    "defaultMessage": "Neuer Name"
-  },
   "files.row.create-zip": {
     "defaultMessage": "ZIP-Datei erstellen"
   },
@@ -1744,12 +1726,6 @@
   },
   "files.upload.drag-and-drop.drop-to-upload": {
     "defaultMessage": "Ziehe {type} zum Hochladen hierhin"
-  },
-  "files.validation.name-invalid-directory": {
-    "defaultMessage": "Name darf nur alphanumerische Zeichen, Bindestriche, Unterstriche oder Leerzeichen enthalten."
-  },
-  "files.validation.name-invalid-file": {
-    "defaultMessage": "Name darf nur alphanumerische Zeichen, Bindestriche, Unterstriche, Punkte oder Leerzeichen enthalten."
   },
   "files.validation.name-label": {
     "defaultMessage": "Name"

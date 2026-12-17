@@ -152,6 +152,7 @@ async function handleCreateItem(name: string, type: 'file' | 'directory') {
 			text: e instanceof Error ? e.message : '',
 			type: 'error',
 		})
+		throw e
 	}
 }
 
@@ -171,6 +172,7 @@ async function handleRenameItem(path: string, newName: string) {
 			text: e instanceof Error ? e.message : '',
 			type: 'error',
 		})
+		throw e
 	}
 }
 

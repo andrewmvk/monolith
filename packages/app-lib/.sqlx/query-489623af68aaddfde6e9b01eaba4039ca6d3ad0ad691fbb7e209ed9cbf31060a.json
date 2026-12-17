@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\tINSERT INTO ssh_servers (\n\t\t\tid, name, host, port, username, auth_method, private_key_path,\n\t\t\tencrypted_secret, host_key_fingerprint, remote_root, capabilities,\n\t\t\tjoin_address, game_version, loader, loader_version, created, modified\n\t\t)\n\t\tVALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)\n\t\t",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 17
+    },
+    "nullable": []
+  },
+  "hash": "489623af68aaddfde6e9b01eaba4039ca6d3ad0ad691fbb7e209ed9cbf31060a"
+}

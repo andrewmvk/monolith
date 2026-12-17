@@ -31,6 +31,10 @@ pub use self::content::{
     get_linked_modpack_content, get_linked_modpack_info, get_projects,
     list_content_sets, refresh_content_updates, sync_content_files,
 };
+pub(crate) use self::export_mrpack::{
+    ExportSelection, PackExportCandidateType, ensure_standard_zip_file_size,
+    write_mrpack_archive,
+};
 pub use self::export_mrpack::{
     PackExportCandidate, create_mrpack_json, export_mrpack,
     get_pack_export_candidates, get_pack_export_candidates_for_parent,

@@ -1340,18 +1340,6 @@
   "files.conflict-modal.warning-header": {
     "defaultMessage": "Soubory budou přepsány"
   },
-  "files.create-modal.create-button": {
-    "defaultMessage": "Vytvořit {type}"
-  },
-  "files.create-modal.header": {
-    "defaultMessage": "Vytvoření {type}"
-  },
-  "files.create-modal.placeholder-directory": {
-    "defaultMessage": "např. moje-složka"
-  },
-  "files.create-modal.placeholder-file": {
-    "defaultMessage": "např. config.yml"
-  },
   "files.create-zip-modal.create-button": {
     "defaultMessage": "Vytvořit ZIP"
   },
@@ -1574,12 +1562,6 @@
   "files.operations.modpack-from-url": {
     "defaultMessage": "modpack z URL"
   },
-  "files.rename-modal.header": {
-    "defaultMessage": "Přejmenovat {name}"
-  },
-  "files.rename-modal.new-name-label": {
-    "defaultMessage": "Nový název"
-  },
   "files.row.create-zip": {
     "defaultMessage": "Vytvořit ZIP"
   },
@@ -1639,12 +1621,6 @@
   },
   "files.upload.drag-and-drop.drop-to-upload": {
     "defaultMessage": "Přetáhněte sem {type} pro nahrání"
-  },
-  "files.validation.name-invalid-directory": {
-    "defaultMessage": "Název smí obsahovat pouze písmena, číslice, pomlčky, podtržítka nebo mezery."
-  },
-  "files.validation.name-invalid-file": {
-    "defaultMessage": "Název smí obsahovat pouze písmena, číslice, pomlčky, podtržítka, tečky nebo mezery."
   },
   "files.validation.name-label": {
     "defaultMessage": "Název"

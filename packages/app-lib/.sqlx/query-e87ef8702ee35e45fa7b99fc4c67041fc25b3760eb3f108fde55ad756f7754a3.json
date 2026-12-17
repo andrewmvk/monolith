@@ -1,0 +1,218 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\tSELECT\n\t\t\tpath AS \"path!: String\",\n\t\t\tkind AS \"kind!: String\",\n\t\t\tsize AS \"size!: i64\",\n\t\t\tmodified AS \"modified!: i64\",\n\t\t\tsha1,\n\t\t\tsha512,\n\t\t\tproject_id,\n\t\t\tversion_id,\n\t\t\tupdate_version_id,\n\t\t\tsource AS \"source!: String\",\n\t\t\tembedded_name,\n\t\t\tembedded_version,\n\t\t\tembedded_icon,\n\t\t\tcurseforge_fingerprint,\n\t\t\tmod_id,\n\t\t\trequires,\n\t\t\tdependency_of\n\t\tFROM ssh_server_content\n\t\tWHERE server_id = ?\n\t\tORDER BY path\n\t\t",
+  "describe": {
+    "columns": [
+      {
+        "name": "path!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ssh_server_content",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "name": "kind!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ssh_server_content",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "name": "size!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "ssh_server_content",
+            "name": "size"
+          }
+        }
+      },
+      {
+        "name": "modified!: i64",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "ssh_server_content",
+            "name": "modified"
+          }
+        }
+      },
+      {
+        "name": "sha1",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ssh_server_content",
+            "name": "sha1"
+          }
+        }
+      },
+      {
+        "name": "sha512",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ssh_server_content",
+            "name": "sha512"
+          }
+        }
+      },
+      {
+        "name": "project_id",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ssh_server_content",
+            "name": "project_id"
+          }
+        }
+      },
+      {
+        "name": "version_id",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ssh_server_content",
+            "name": "version_id"
+          }
+        }
+      },
+      {
+        "name": "update_version_id",
+        "ordinal": 8,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ssh_server_content",
+            "name": "update_version_id"
+          }
+        }
+      },
+      {
+        "name": "source!: String",
+        "ordinal": 9,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ssh_server_content",
+            "name": "source"
+          }
+        }
+      },
+      {
+        "name": "embedded_name",
+        "ordinal": 10,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ssh_server_content",
+            "name": "embedded_name"
+          }
+        }
+      },
+      {
+        "name": "embedded_version",
+        "ordinal": 11,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ssh_server_content",
+            "name": "embedded_version"
+          }
+        }
+      },
+      {
+        "name": "embedded_icon",
+        "ordinal": 12,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "ssh_server_content",
+            "name": "embedded_icon"
+          }
+        }
+      },
+      {
+        "name": "curseforge_fingerprint",
+        "ordinal": 13,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "ssh_server_content",
+            "name": "curseforge_fingerprint"
+          }
+        }
+      },
+      {
+        "name": "mod_id",
+        "ordinal": 14,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ssh_server_content",
+            "name": "mod_id"
+          }
+        }
+      },
+      {
+        "name": "requires",
+        "ordinal": 15,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ssh_server_content",
+            "name": "requires"
+          }
+        }
+      },
+      {
+        "name": "dependency_of",
+        "ordinal": 16,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ssh_server_content",
+            "name": "dependency_of"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "e87ef8702ee35e45fa7b99fc4c67041fc25b3760eb3f108fde55ad756f7754a3"
+}

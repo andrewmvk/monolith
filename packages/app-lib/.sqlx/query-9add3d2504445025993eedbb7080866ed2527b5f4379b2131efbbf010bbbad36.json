@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE ssh_server_backups SET name = ? WHERE server_id = ? AND id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "9add3d2504445025993eedbb7080866ed2527b5f4379b2131efbbf010bbbad36"
+}

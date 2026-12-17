@@ -1,0 +1,42 @@
+export type SshFileKind = 'file' | 'directory' | 'symlink'
+
+/** One item of a remote folder. Paths are POSIX paths relative to the server's remote root. */
+export interface SshFileEntry {
+	name: string
+	path: string
+	type: SshFileKind
+	size: number | null
+	modified: number
+	created: number
+	/** The Unix permission bits, when the server reports them. */
+	permissions: number | null
+	/** Where a symlink points. */
+	target: string | null
+}
+
+/** A file read for the editor. `lossy` means invalid UTF-8 was replaced while decoding. */
+export interface SshTextFile {
+	content: string
+	lossy: boolean
+	size: number
+}
+
+export interface SshTransferProgress {
+	bytes_done: number
+	bytes_total: number
+	files_done: number
+	files_total: number
+	current_file: string | null
+}
+
+export interface SshTransferSummary {
+	files: number
+	bytes: number
+}
+
+export interface SshExtractReport {
+	/** Archive entries that already exist in the target, as paths relative to the remote root. */
+	conflicting_files: string[]
+	files: number
+	bytes: number
+}

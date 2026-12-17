@@ -1,0 +1,426 @@
+//! Content operations against the in-process SFTP server.
+use super::inspect::fingerprint;
+use super::manifest::{self, MANIFEST_PATH, Manifest, RemoteManifest};
+use super::model::{ContentKind, Side};
+use super::ops;
+use super::publish::{ManifestServer, publish};
+use super::reconcile::{Entry, merge_scan};
+use super::scan::{ScannedFile, scan};
+use crate::ErrorKind;
+use crate::ssh::sftp::{ProgressCallback, SftpClient, TransferProgress};
+pub(super) use crate::ssh::tests::Fixture;
+use crate::ssh::tests::{kind, silent, zip_bytes as jar};
+use parking_lot::Mutex;
+use sha2::Digest;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use tokio_util::sync::CancellationToken;
+
+fn server() -> ManifestServer<'static> {
+    ManifestServer {
+        loader: None,
+        loader_version: None,
+        game_version: None,
+        modpack: None,
+    }
+}
+
+fn plugin_jar(name: &str) -> Vec<u8> {
+    jar(&[(
+        "plugin.yml",
+        format!("name: {name}\nversion: 1.2.3\nmain: a.B\n").as_bytes(),
+    )])
+}
+
+fn paths(files: &[ScannedFile]) -> Vec<(&str, bool)> {
+    files
+        .iter()
+        .map(|file| (file.path.as_str(), file.disabled))
+        .collect()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn scans_every_content_folder_with_disabled_files() {
+    let f = Fixture::new().await;
+    f.write("mods/sodium.jar", b"one");
+    f.write("mods/lithium.jar.disabled", b"two");
+    f.write("mods/readme.txt", b"ignored");
+    f.write("mods/nested/deep.jar", b"ignored");
+    f.write("plugins/Essentials.jar", b"three");
+    f.write("My World/datapacks/vein.zip", b"four");
+    f.write("My World/datapacks/old.zip.disabled", b"five");
+    f.write("My World/datapacks/folder-pack/pack.mcmeta", b"{}");
+    f.write("world/datapacks/elsewhere.zip", b"six");
+
+    let files = scan(&f.client, "My World").await.unwrap();
+
+    assert_eq!(
+        paths(&files),
+        vec![
+            ("My World/datapacks/old.zip", true),
+            ("My World/datapacks/vein.zip", false),
+            ("mods/lithium.jar", true),
+            ("mods/sodium.jar", false),
+            ("plugins/Essentials.jar", false),
+        ]
+    );
+    let sodium = files.iter().find(|file| file.path == "mods/sodium.jar");
+    let sodium = sodium.unwrap();
+    assert_eq!(sodium.kind, ContentKind::Mod);
+    assert_eq!(sodium.size, 3);
+    assert_eq!(sodium.actual_path(), "mods/sodium.jar");
+    let lithium = files.iter().find(|file| file.path == "mods/lithium.jar");
+    assert_eq!(lithium.unwrap().actual_path(), "mods/lithium.jar.disabled");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn scanning_a_server_without_content_folders_finds_nothing() {
+    let f = Fixture::new().await;
+    f.write("server.properties", b"level-name=world\n");
+    assert!(scan(&f.client, "world").await.unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_active_file_wins_over_its_disabled_twin() {
+    let f = Fixture::new().await;
+    f.write("mods/a.jar", b"active");
+    f.write("mods/a.jar.disabled", b"twin");
+    let files = scan(&f.client, "world").await.unwrap();
+    assert_eq!(paths(&files), vec![("mods/a.jar", false)]);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn disabling_and_enabling_renames_the_file() {
+    let f = Fixture::new().await;
+    f.write("mods/a.jar", b"bytes");
+
+    ops::set_disabled(&f.client, "mods/a.jar", true)
+        .await
+        .unwrap();
+    assert!(!f.exists("mods/a.jar"));
+    assert_eq!(f.read("mods/a.jar.disabled"), b"bytes");
+
+    ops::set_disabled(&f.client, "mods/a.jar", true)
+        .await
+        .unwrap();
+    assert!(f.exists("mods/a.jar.disabled"));
+
+    ops::set_disabled(&f.client, "mods/a.jar", false)
+        .await
+        .unwrap();
+    assert_eq!(f.read("mods/a.jar"), b"bytes");
+    assert!(!f.exists("mods/a.jar.disabled"));
+
+    ops::set_disabled(&f.client, "mods/a.jar", false)
+        .await
+        .unwrap();
+    assert!(f.exists("mods/a.jar"));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn disabling_a_missing_file_fails() {
+    let f = Fixture::new().await;
+    assert!(matches!(
+        kind(ops::set_disabled(&f.client, "mods/nope.jar", true).await),
+        ErrorKind::SshPathNotFound(_)
+    ));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn removing_deletes_either_name_and_ignores_missing_files() {
+    let f = Fixture::new().await;
+    f.write("mods/a.jar", b"1");
+    f.write("mods/b.jar.disabled", b"2");
+
+    ops::remove(&f.client, "mods/a.jar").await.unwrap();
+    ops::remove(&f.client, "mods/b.jar").await.unwrap();
+    ops::remove(&f.client, "mods/gone.jar").await.unwrap();
+
+    assert!(!f.exists("mods/a.jar"));
+    assert!(!f.exists("mods/b.jar.disabled"));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn fingerprints_a_file_by_its_bytes_and_reads_its_name() {
+    let f = Fixture::new().await;
+    let bytes = plugin_jar("Essentials");
+    f.write("plugins/Essentials.jar.disabled", &bytes);
+    let file = ScannedFile {
+        kind: ContentKind::Plugin,
+        path: "plugins/Essentials.jar".to_owned(),
+        disabled: true,
+        size: bytes.len() as u64,
+        modified: 0,
+    };
+    let read = AtomicU64::new(0);
+    let on_bytes = |count: u64| {
+        read.fetch_add(count, Ordering::Relaxed);
+    };
+
+    let fingerprint =
+        fingerprint(&f.client, &file, &CancellationToken::new(), &on_bytes)
+            .await
+            .unwrap();
+
+    assert_eq!(
+        fingerprint.sha1,
+        sha1_smol::Sha1::from(&bytes[..]).hexdigest()
+    );
+    assert_eq!(
+        fingerprint.sha512,
+        crate::util::content_hash::encode_hex(
+            sha2::Sha512::digest(&bytes).as_slice()
+        )
+    );
+    assert_eq!(read.load(Ordering::Relaxed), bytes.len() as u64);
+    let embedded = fingerprint.embedded.unwrap();
+    assert_eq!(embedded.name.as_deref(), Some("Essentials"));
+    assert_eq!(embedded.version.as_deref(), Some("1.2.3"));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn fingerprinting_stops_when_cancelled() {
+    let f = Fixture::new().await;
+    f.write("mods/a.jar", &vec![7u8; 100_000]);
+    let file = ScannedFile {
+        kind: ContentKind::Mod,
+        path: "mods/a.jar".to_owned(),
+        disabled: false,
+        size: 100_000,
+        modified: 0,
+    };
+    let cancel = CancellationToken::new();
+    cancel.cancel();
+    assert!(matches!(
+        kind(fingerprint(&f.client, &file, &cancel, &|_| {}).await),
+        ErrorKind::SshCancelled
+    ));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn uploads_content_creating_folders_and_keeping_it_disabled() {
+    let f = Fixture::new().await;
+    let local = tempfile::NamedTempFile::new().unwrap();
+    std::fs::write(local.path(), b"new bytes").unwrap();
+    let reports: Arc<Mutex<Vec<TransferProgress>>> = Arc::default();
+    let sink = reports.clone();
+    let progress: ProgressCallback =
+        Arc::new(move |progress| sink.lock().push(progress.clone()));
+
+    let located = ops::put_file(
+        &f.client,
+        local.path(),
+        "My World/datapacks/vein.zip",
+        None,
+        progress,
+        &CancellationToken::new(),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(located.path, "My World/datapacks/vein.zip");
+    assert!(!located.disabled);
+    assert_eq!(f.read("My World/datapacks/vein.zip"), b"new bytes");
+    assert_eq!(reports.lock().last().unwrap().bytes_done, 9);
+
+    ops::set_disabled(&f.client, "My World/datapacks/vein.zip", true)
+        .await
+        .unwrap();
+    std::fs::write(local.path(), b"updated").unwrap();
+    let located = ops::put_file(
+        &f.client,
+        local.path(),
+        "My World/datapacks/vein.zip",
+        None,
+        silent(),
+        &CancellationToken::new(),
+    )
+    .await
+    .unwrap();
+
+    assert!(located.disabled);
+    assert_eq!(f.read("My World/datapacks/vein.zip.disabled"), b"updated");
+    assert!(!f.exists("My World/datapacks/vein.zip"));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn uploading_can_force_the_disabled_state() {
+    let f = Fixture::new().await;
+    f.write("mods/b.jar", b"old");
+    let local = tempfile::NamedTempFile::new().unwrap();
+    std::fs::write(local.path(), b"fresh").unwrap();
+
+    let located = ops::put_file(
+        &f.client,
+        local.path(),
+        "mods/a.jar",
+        Some(true),
+        silent(),
+        &CancellationToken::new(),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(located.path, "mods/a.jar.disabled");
+    assert_eq!(f.read("mods/a.jar.disabled"), b"fresh");
+}
+
+async fn open_computer(client: &SftpClient) -> Vec<Entry> {
+    let files = scan(client, "world").await.unwrap();
+    let remote = manifest::read(client).await.unwrap();
+    let manifest = match &remote {
+        RemoteManifest::Present(manifest) => Some(manifest),
+        _ => None,
+    };
+    merge_scan(files, Vec::new(), manifest).entries
+}
+
+async fn read_manifest(client: &SftpClient) -> Manifest {
+    let RemoteManifest::Present(manifest) =
+        manifest::read(client).await.unwrap()
+    else {
+        panic!("expected a manifest");
+    };
+    manifest
+}
+
+fn entry_mut<'a>(entries: &'a mut [Entry], path: &str) -> &'a mut Entry {
+    entries
+        .iter_mut()
+        .find(|entry| entry.file.path == path)
+        .unwrap()
+}
+
+fn choose(entries: &mut [Entry], path: &str, side: Side) -> String {
+    let row = &mut entry_mut(entries, path).row;
+    row.side = side;
+    row.side_locked = true;
+    path.to_owned()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_missing_manifest_is_written_from_the_file_names_only_with_content() {
+    let f = Fixture::new().await;
+    let mut entries = open_computer(&f.client).await;
+    assert!(
+        publish(&f.client, server(), &entries, &[])
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(!f.exists(MANIFEST_PATH));
+    assert!(!f.exists(".monolith"));
+
+    f.write("mods/a.jar", b"1");
+    f.write("mods/b.jar.disabled", b"2");
+    entries = open_computer(&f.client).await;
+    publish(&f.client, server(), &entries, &[]).await.unwrap();
+
+    let written = read_manifest(&f.client).await;
+    assert_eq!(written.revision, 1);
+    let flags: Vec<(&str, bool)> = written
+        .entries
+        .iter()
+        .map(|entry| (entry.path.as_str(), entry.enabled))
+        .collect();
+    assert_eq!(flags, [("mods/a.jar", true), ("mods/b.jar", false)]);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_damaged_manifest_is_written_again_from_the_file_names() {
+    let f = Fixture::new().await;
+    f.write("mods/a.jar", b"1");
+    f.write(MANIFEST_PATH, b"{\"format\": 1, \"rev");
+    assert_eq!(
+        manifest::read(&f.client).await.unwrap(),
+        RemoteManifest::Corrupt
+    );
+
+    let entries = open_computer(&f.client).await;
+    publish(&f.client, server(), &entries, &[]).await.unwrap();
+
+    let written = read_manifest(&f.client).await;
+    assert_eq!(written.revision, 1);
+    assert_eq!(written.entries[0].path, "mods/a.jar");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_manifest_of_a_newer_format_is_never_written() {
+    let f = Fixture::new().await;
+    f.write("mods/a.jar", b"1");
+    let newer = br#"{"format": 9, "anything": true}"#;
+    f.write(MANIFEST_PATH, newer);
+
+    let entries = open_computer(&f.client).await;
+    let written =
+        publish(&f.client, server(), &entries, &["mods/a.jar".to_owned()])
+            .await
+            .unwrap();
+
+    assert!(written.is_none());
+    assert_eq!(f.read(MANIFEST_PATH), newer);
+    assert_eq!(entries[0].row.side, Side::Both);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn two_computers_see_the_flags_the_server_holds() {
+    let f = Fixture::new().await;
+    f.write("mods/a.jar", b"1");
+    f.write("mods/b.jar", b"2");
+    let mut first = open_computer(&f.client).await;
+    publish(&f.client, server(), &first, &[]).await.unwrap();
+
+    let touched = [
+        choose(&mut first, "mods/a.jar", Side::Server),
+        choose(&mut first, "mods/b.jar", Side::Client),
+    ];
+    ops::set_disabled(&f.client, "mods/b.jar", true)
+        .await
+        .unwrap();
+    entry_mut(&mut first, "mods/b.jar").file.disabled = true;
+    publish(&f.client, server(), &first, &touched)
+        .await
+        .unwrap();
+
+    let second = open_computer(&f.client).await;
+    for path in ["mods/a.jar", "mods/b.jar"] {
+        let (seen, made) = (
+            &second.iter().find(|e| e.file.path == path).unwrap().row,
+            &first.iter().find(|e| e.file.path == path).unwrap().row,
+        );
+        assert_eq!(seen.state(), made.state());
+        assert!(seen.side_locked);
+    }
+    assert!(second.iter().all(|entry| entry.row.side != Side::Both));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_change_keeps_what_another_computer_changed_in_the_meantime() {
+    let f = Fixture::new().await;
+    f.write("mods/a.jar", b"1");
+    f.write("mods/b.jar", b"2");
+    let mut first = open_computer(&f.client).await;
+    publish(&f.client, server(), &first, &[]).await.unwrap();
+    let mut second = open_computer(&f.client).await;
+
+    let touched = [choose(&mut first, "mods/a.jar", Side::Server)];
+    publish(&f.client, server(), &first, &touched)
+        .await
+        .unwrap();
+    let touched = [choose(&mut second, "mods/b.jar", Side::Client)];
+    publish(&f.client, server(), &second, &touched)
+        .await
+        .unwrap();
+
+    let written = read_manifest(&f.client).await;
+    assert_eq!(written.revision, 3);
+    let sides: Vec<(&str, Side)> = written
+        .entries
+        .iter()
+        .map(|entry| (entry.path.as_str(), entry.side))
+        .collect();
+    assert_eq!(
+        sides,
+        [("mods/a.jar", Side::Server), ("mods/b.jar", Side::Client)]
+    );
+}

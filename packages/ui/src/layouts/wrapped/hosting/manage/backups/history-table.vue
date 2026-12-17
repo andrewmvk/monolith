@@ -25,8 +25,11 @@
 			</template>
 
 			<template #cell-createdBy="{ row: backup }">
+				<span v-if="sizes" class="whitespace-nowrap">
+					{{ formatBytes(sizes[backup.id] ?? 0) }}
+				</span>
 				<span
-					v-if="backup.creator"
+					v-else-if="backup.creator"
 					class="inline-flex min-w-0 max-w-full items-center gap-2 whitespace-nowrap text-primary"
 				>
 					<Avatar
@@ -105,6 +108,12 @@
 							{{ backup.name }}
 						</span>
 						<div class="flex min-w-0 items-center gap-1.5 text-sm text-secondary">
+							<template v-if="sizes">
+								<span class="shrink-0 whitespace-nowrap">
+									{{ formatBytes(sizes[backup.id] ?? 0) }}
+								</span>
+								<BulletDivider class="shrink-0" />
+							</template>
 							<span
 								v-if="backup.creator"
 								class="inline-flex min-w-0 items-center gap-1.5 text-primary"
@@ -189,6 +198,7 @@ import type { ButtonMenuOption } from '#ui/components/base/buttons'
 import { Button, IconButton, TeleportOverflowMenu } from '#ui/components/base/buttons'
 import Checkbox from '#ui/components/base/Checkbox.vue'
 import Table from '#ui/components/base/Table.vue'
+import { useFormatBytes } from '#ui/composables/format-bytes'
 import { useFormatDateTime } from '#ui/composables/format-date-time'
 import { useRelativeTime } from '#ui/composables/how-ago'
 import { defineMessages, useVIntl } from '#ui/composables/i18n'
@@ -205,6 +215,11 @@ const props = defineProps<{
 	showCopyIdAction?: boolean
 	showDebugInfo?: boolean
 	canDownload: boolean
+	/**
+	 * The size of each backup by id, for backups that are not hosted by Modrinth. The column that
+	 * names who created a backup shows it instead.
+	 */
+	sizes?: Record<string, number>
 }>()
 
 const emit = defineEmits<{
@@ -223,6 +238,7 @@ const tableSelectedIds = computed<unknown[]>({
 })
 
 const { formatMessage } = useVIntl()
+const formatBytes = useFormatBytes()
 const formatRelativeTime = useRelativeTime()
 const formatDateTime = useFormatDateTime({ dateStyle: 'long', timeStyle: 'short' })
 
@@ -238,6 +254,10 @@ const messages = defineMessages({
 	createdByColumn: {
 		id: 'servers.backups.history.column.created-by',
 		defaultMessage: 'Created by',
+	},
+	sizeColumn: {
+		id: 'servers.backups.history.column.size',
+		defaultMessage: 'Size',
 	},
 	autoBadge: {
 		id: 'servers.backups.history.auto-badge',
@@ -286,7 +306,7 @@ const columns = computed<TableColumn<'name' | 'created' | 'createdBy' | 'actions
 	},
 	{
 		key: 'createdBy',
-		label: formatMessage(messages.createdByColumn),
+		label: formatMessage(props.sizes ? messages.sizeColumn : messages.createdByColumn),
 		width: 'max(10rem, 22%)',
 		cellClass: 'pr-4',
 	},

@@ -108,6 +108,7 @@ import SharedInstanceModals from '@/features/library/shared-instances/shared-ins
 import { provideMinecraftAccounts } from '@/features/minecraft-accounts/context'
 import AppSettingsModal from '@/features/settings/app-settings-modal/index.vue'
 import { provideSettingsActions } from '@/features/settings/settings-actions'
+import DuplicateInstallPrompt from '@/features/ssh-servers/content/duplicate-install-prompt.vue'
 import NewUpdateModal from '@/features/updates/new-update-modal/index.vue'
 import { getAccountAppearance, rememberAccountAppearance } from '@/helpers/account-appearance.ts'
 import {
@@ -2288,6 +2289,7 @@ provideAppUpdateDownloadProgress(appUpdateDownload)
 		@go-to-instance="handleContentInstallModpackDuplicateGoToInstance"
 	/>
 	<ServerPlayHandler ref="serverPlayHandler" />
+	<DuplicateInstallPrompt />
 	<SharedInstanceInviteHandler ref="sharedInstanceInviteHandler" />
 	<InstallToPlayModal ref="installToPlayModal" :show-external-warnings="false" />
 	<UpdateToPlayModal ref="updateToPlayModal" :show-external-warnings="false" />

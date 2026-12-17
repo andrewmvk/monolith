@@ -1421,18 +1421,6 @@
   "files.conflict-modal.warning-header": {
     "defaultMessage": "I file verranno sovrascritti"
   },
-  "files.create-modal.create-button": {
-    "defaultMessage": "Crea"
-  },
-  "files.create-modal.header": {
-    "defaultMessage": "Crea {type}"
-  },
-  "files.create-modal.placeholder-directory": {
-    "defaultMessage": "es. la-mia-cartella"
-  },
-  "files.create-modal.placeholder-file": {
-    "defaultMessage": "es. config.yml"
-  },
   "files.create-zip-modal.already-exists": {
     "defaultMessage": "Esiste già un file con questo nome."
   },
@@ -1676,12 +1664,6 @@
   "files.operations.modpack-from-url": {
     "defaultMessage": "pacchetto di mod da URL"
   },
-  "files.rename-modal.header": {
-    "defaultMessage": "Rinomina {name}"
-  },
-  "files.rename-modal.new-name-label": {
-    "defaultMessage": "Nuovo nome"
-  },
   "files.row.create-zip": {
     "defaultMessage": "Crea ZIP"
   },
@@ -1744,12 +1726,6 @@
   },
   "files.upload.drag-and-drop.drop-to-upload": {
     "defaultMessage": "Trascina {type} qui"
-  },
-  "files.validation.name-invalid-directory": {
-    "defaultMessage": "Il nome può contenere solo lettere, numeri, spazi o trattini alti o bassi."
-  },
-  "files.validation.name-invalid-file": {
-    "defaultMessage": "Il nome può contenere solo lettere, numeri, punti, spazi o trattini alti o bassi."
   },
   "files.validation.name-label": {
     "defaultMessage": "Nome"

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\tUPDATE ssh_servers\n\t\tSET loader = ?, game_version = ?, loader_version = ?, modified = ?\n\t\tWHERE id = ?\n\t\t",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "d8aa9adbd1771c56b0815d1f828a77485d5508a034d3471ad8b4207f9e9cafb6"
+}

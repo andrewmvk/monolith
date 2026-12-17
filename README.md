@@ -4,13 +4,14 @@
 
 Monolith is an **unofficial, personal, non-commercial fork** of the [Modrinth](https://modrinth.com) desktop app. It is **not affiliated with, endorsed by or supported by Modrinth or Rinth, Inc.** It is built and shared by one person for personal use and for the players they invite, free of charge. Modrinth is the work of its authors; this fork would not exist without it, and all credit for the original app, its code and its design goes to them. The upstream project is [Modrinth/code](https://github.com/Modrinth/code).
 
-Only the desktop app is of interest to the fork: the Tauri shell (`apps/app`), the Vue frontend (`apps/app-frontend`), the core library (`packages/app-lib`, crate `theseus`) and the shared packages the app uses (`packages/ui`, `packages/api-client`, `packages/modrinth-content-management`). The website, the backend API and the documentation site of the original monorepo are present but untouched.
+Only the desktop app is of interest to the fork: the Tauri shell (`apps/app`), the Vue frontend (`apps/app-frontend`), the core library (`packages/app-lib`, crate `theseus`) and the shared packages the app uses (`packages/ui`, `packages/api-client`, `packages/modrinth-content-management`). The website, the backend API and the documentation site of the original monorepo are present but are not a goal of the fork.
 
 ### What is different from the original app
 
 - **Offline account.** Play with a username only, with no Microsoft, Mojang or Modrinth login. The Modrinth onboarding checklist is removed.
 - **CurseForge as a second content source.** Browse, search and install mods, modpacks, resource packs, shaders and data packs from CurseForge next to Modrinth. Optional, and it needs an API key at build time (see below).
-- **Shared UI additions.** Backward-compatible optional props, slots and providers in `packages/ui`. The website keeps working unchanged.
+- **Self-hosted servers over SSH.** Add your own Minecraft server and manage it with the same pages as Modrinth Hosting, without a Modrinth account: files, console, `server.properties`, content, backups, server software (Vanilla and Fabric) and modpack installation (Modrinth, CurseForge or a local file). The state of each file is kept on the server, so another computer sees the same state.
+- **Shared UI changes.** Props, slots and providers added to the built-in components of `packages/ui`, so a later rebrand reaches every screen. Keeping the website unchanged is not a requirement.
 - **Zero-telemetry direction.** The fork adds no telemetry of its own. Some upstream reporting and the ads window are still present.
 - **Still planned:** removing the remaining telemetry and ads, and a rebrand.
 

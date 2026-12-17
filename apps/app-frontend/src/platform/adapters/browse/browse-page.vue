@@ -6,6 +6,7 @@ import {
 	CompassIcon,
 	ExternalIcon,
 	GlobeIcon,
+	MinecraftServerIcon,
 	PlusIcon,
 	ServerStackIcon,
 	SpinnerIcon,
@@ -59,6 +60,11 @@ import {
 } from '@/features/curseforge/adapters'
 import { CURSEFORGE_UNSUPPORTED_FILTER_TYPES } from '@/features/curseforge/search'
 import { useCurseForgeBrowse } from '@/features/curseforge/use-curseforge-browse'
+import { parseSshBrowseServerId } from '@/features/ssh-servers/browse-context'
+import { findInstalledElsewhere } from '@/features/ssh-servers/content/installed-elsewhere'
+import SshInstallModpackModal from '@/features/ssh-servers/modpack/install-modpack-modal.vue'
+import { sshServerPath } from '@/features/ssh-servers/use-ssh-server-details'
+import { useSshServerIcon } from '@/features/ssh-servers/use-ssh-server-icon'
 import { get_project, get_search_results_v3, get_version_many } from '@/helpers/cache.js'
 import {
 	get_installed_project_ids as getInstalledProjectIds,
@@ -129,18 +135,22 @@ const breadcrumbLabel = computed(() => {
 const appSettings = useAppSettings()
 const browseRouteActive = computed(() => route.path.startsWith('/browse/'))
 const serverSetupModalRef = ref<InstanceType<typeof CreationFlowModal> | null>(null)
-const serverInstallContent = useServerInstallContent({ serverSetupModalRef })
+const sshModpackModalRef = ref<InstanceType<typeof SshInstallModpackModal> | null>(null)
+const serverInstallContent = useServerInstallContent({ serverSetupModalRef, sshModpackModalRef })
 provideServerInstallContent(serverInstallContent)
 const {
 	serverIdQuery,
 	serverFlowFrom,
 	isFromWorlds,
 	isServerContext,
+	isSshServer,
 	isSetupServerContext,
 	effectiveServerWorldId,
 	serverContextServerData,
+	serverContextHeaderIcon,
 	serverContextPlatform,
 	serverContentProjectIds,
+	serverInstalledIndex,
 	queuedServerInstallRootProjectIds,
 	queuedServerInstallProjectIds,
 	queuedServerInstallCount,
@@ -228,7 +238,18 @@ watch(serverBackUrl, (value) => {
 		serverBreadcrumbTo.value = value
 	}
 })
-const serverIcon = useCachedServerIcon(() => String(displayedBrowseRoute.value.query.sid ?? ''))
+const breadcrumbSshServerId = computed(() =>
+	parseSshBrowseServerId(String(displayedBrowseRoute.value.query.sid ?? '')),
+)
+const hostingServerIcon = useCachedServerIcon(() =>
+	breadcrumbSshServerId.value ? '' : String(displayedBrowseRoute.value.query.sid ?? ''),
+)
+const sshServerIcon = useSshServerIcon(breadcrumbSshServerId)
+const serverIcon = computed(() =>
+	breadcrumbSshServerId.value
+		? (sshServerIcon.value ?? MinecraftServerIcon)
+		: hostingServerIcon.value,
+)
 const serverBreadcrumbDefinition = {
 	slot: 'server',
 	id: () => `server:${String(displayedBrowseRoute.value.query.sid ?? '')}`,
@@ -528,7 +549,7 @@ const serverContextFilters = computed(() => {
 	}
 
 	if (pt === 'modpack') {
-		filters.push({ type: 'environment', option: 'server' })
+		if (!isSshServer.value) filters.push({ type: 'environment', option: 'server' })
 
 		if (hideInstalledModpacks.value && hiddenInstanceProjectIds.value.size > 0) {
 			for (const id of hiddenInstanceProjectIds.value) {
@@ -591,6 +612,10 @@ onBeforeUnmount(() => {
 })
 
 const messages = defineMessages({
+	installedFromOtherSource: {
+		id: 'app.browse.installed-from-other-source',
+		defaultMessage: 'Installed from {source}',
+	},
 	addServersToInstance: {
 		id: 'app.browse.add-servers-to-instance',
 		defaultMessage: 'Adding server to instance',
@@ -688,8 +713,12 @@ const messages = defineMessages({
 const projectType = ref<ProjectType>(route.params.projectType as ProjectType)
 const curseforge = useCurseForgeBrowse({
 	projectType,
-	hostingServerContext: computed(() => isServerContext.value),
+	hostingServerContext: computed(() => isServerContext.value && !isSshServer.value),
 })
+
+const showServerEnvironmentFilter = computed(
+	() => showServerEnvironment.value && !(isSshServer.value && projectType.value === 'modpack'),
+)
 
 function resetInstanceContext() {
 	debugLog('instance context removed, resetting')
@@ -722,7 +751,7 @@ watch(
 )
 
 watch(
-	[serverEnvironment, projectType, showServerEnvironment],
+	[serverEnvironment, projectType, showServerEnvironmentFilter],
 	([environment, type, show]) => {
 		if (!show || !browseRouteActive.value) return
 		if (type !== 'modpack' && isServerContentEnvironmentProjectType(environment, type)) return
@@ -802,6 +831,11 @@ const selectableProjectTypes = computed(() => {
 		const shownForEnvironment = (type: string) =>
 			isServerContentEnvironmentProjectType(serverEnvironment.value, type)
 		return [
+			{
+				label: formatMessage(messages.modpacksProjectType),
+				href: `/browse/modpack${suffix}`,
+				shown: isSshServer.value,
+			},
 			{ label: formatMessage(messages.modsProjectType), href: `/browse/mod${suffix}` },
 			{
 				label: formatMessage(messages.pluginsProjectType),
@@ -869,7 +903,7 @@ const installContext = computed(() => {
 			gameVersion: serverContextPlatform.value.gameVersion ?? '',
 			serverId: serverIdQuery.value,
 			upstream: serverContextServerData.value.upstream,
-			iconSrc: null as string | null,
+			...serverContextHeaderIcon.value,
 			isMedal: serverContextServerData.value.is_medal,
 			backUrl: serverBackUrl.value,
 			backLabel: serverBackLabel.value,
@@ -1011,12 +1045,24 @@ async function chooseFilterMatchingInstallVersion(
 	return { versionId: plan.versionId }
 }
 
+const SERVER_INSTALL_PROJECT_TYPES = [
+	'modpack',
+	'mod',
+	'plugin',
+	'datapack',
+	'resourcepack',
+	'shader',
+]
+
 function getCardActions(
 	result: Labrinth.Search.v3.ResultSearchProject,
 	currentProjectType: string,
 ): CardAction[] {
 	if (currentProjectType === 'server') {
 		return getServerCardActions(result)
+	}
+	if (isSshServer.value && !SERVER_INSTALL_PROJECT_TYPES.includes(currentProjectType)) {
+		return []
 	}
 
 	const projectResult = result as Labrinth.Search.v3.ResultSearchProject & {
@@ -1034,10 +1080,7 @@ function getCardActions(
 	const showAsInstalled =
 		isInstalled && currentProjectType !== 'modpack' && !isSetupServerContext.value
 
-	if (
-		isServerContext.value &&
-		['modpack', 'mod', 'plugin', 'datapack', 'resourcepack', 'shader'].includes(currentProjectType)
-	) {
+	if (isServerContext.value && SERVER_INSTALL_PROJECT_TYPES.includes(currentProjectType)) {
 		const isQueued =
 			!isSetupServerContext.value &&
 			queuedServerInstallProjectIds.value.has(projectResult.project_id)
@@ -1048,6 +1091,15 @@ function getCardActions(
 		const showAsInstalling = isInstalling || (isInstallingSelection && isQueuedRoot)
 		const validatingInstall =
 			isInstalling && currentProjectType !== 'modpack' && !isInstallingSelection
+		const installedElsewhere =
+			isSshServer.value && !showAsInstalled && !isQueued
+				? findInstalledElsewhere(serverInstalledIndex.value, {
+						project_id: projectResult.project_id,
+						slug: projectResult.slug,
+						title: projectResult.name,
+						author: projectResult.author,
+					})
+				: null
 		const installLabel = showAsInstalled
 			? commonMessages.installedLabel
 			: isQueued
@@ -1071,6 +1123,11 @@ function getCardActions(
 					showAsInstalled || isInstalling || isInstallingSelection || (isQueued && !isQueuedRoot),
 				color: isQueued && !showAsInstalling ? 'green' : 'brand',
 				type: 'outlined',
+				tooltip: installedElsewhere
+					? formatMessage(messages.installedFromOtherSource, {
+							source: installedElsewhere.source === 'curseforge' ? 'CurseForge' : 'Modrinth',
+						})
+					: undefined,
 				onClick: async () => {
 					if (isQueuedRoot) {
 						removeQueuedServerInstall(projectResult.project_id)
@@ -1259,7 +1316,7 @@ async function search(requestParams: string) {
 					providedFilters: combinedProvidedFilters.value,
 					overriddenTypes: searchState.overriddenProvidedFilterTypes.value,
 					serverEnvironment:
-						showServerEnvironment.value && projectType.value === 'mod'
+						showServerEnvironmentFilter.value && projectType.value === 'mod'
 							? serverEnvironment.value
 							: null,
 				}),
@@ -1522,9 +1579,9 @@ provideBrowseManager({
 	installContext,
 	providedFilters: combinedProvidedFilters,
 	serverEnvironment,
-	showServerEnvironment,
+	showServerEnvironment: showServerEnvironmentFilter,
 	hiddenFilterTypes: computed(() => [
-		...(showServerEnvironment.value ? ['environment'] : []),
+		...(showServerEnvironmentFilter.value ? ['environment'] : []),
 		...curseforge.hiddenFilterTypes.value,
 	]),
 	hideInstalled: computed({
@@ -1595,7 +1652,7 @@ provideBrowseManager({
 			</template>
 		</BrowsePageLayout>
 		<CreationFlowModal
-			v-if="isServerContext && serverFlowFrom !== 'onboarding'"
+			v-if="isServerContext && !isSshServer && serverFlowFrom !== 'onboarding'"
 			ref="serverSetupModalRef"
 			:type="serverFlowFrom === 'reset-server' ? 'reset-server' : 'server-onboarding'"
 			:available-loaders="['vanilla', 'fabric', 'neoforge', 'forge', 'quilt', 'paper', 'purpur']"
@@ -1606,6 +1663,12 @@ provideBrowseManager({
 			@hide="onServerFlowHide"
 			@browse-modpacks="() => {}"
 			@create="handleServerModpackFlowCreate"
+		/>
+		<SshInstallModpackModal
+			v-if="isSshServer"
+			ref="sshModpackModalRef"
+			:server-id="parseSshBrowseServerId(serverIdQuery)"
+			@installed="router.push(sshServerPath(parseSshBrowseServerId(serverIdQuery) ?? ''))"
 		/>
 		<Teleport v-if="browseRouteActive" to="#sidebar-teleport-target">
 			<BrowseSidebar />

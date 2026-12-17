@@ -254,6 +254,7 @@ pub(crate) async fn prepare_modpack(
     let prepared = curseforge::modpack::prepare(
         &state,
         &downloaded.path,
+        std::sync::Arc::new(|_| {}),
         &tokio_util::sync::CancellationToken::new(),
         progress,
     )

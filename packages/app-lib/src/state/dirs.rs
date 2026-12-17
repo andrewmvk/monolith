@@ -83,6 +83,12 @@ impl DirectoryInfo {
         self.config_dir.join(METADATA_FOLDER_NAME)
     }
 
+    /// Where the zip backups of saved SSH servers are kept, in a folder per
+    /// server.
+    pub fn ssh_backups_dir(&self) -> PathBuf {
+        self.config_dir.join("ssh-backups")
+    }
+
     pub fn install_backups_dir(&self) -> PathBuf {
         self.metadata_dir().join("install_job_backups")
     }

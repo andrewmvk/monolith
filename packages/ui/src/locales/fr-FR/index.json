@@ -1391,18 +1391,6 @@
   "files.conflict-modal.warning-header": {
     "defaultMessage": "Les fichiers seront écrasés"
   },
-  "files.create-modal.create-button": {
-    "defaultMessage": "Créer {type}"
-  },
-  "files.create-modal.header": {
-    "defaultMessage": "Crée un {type}"
-  },
-  "files.create-modal.placeholder-directory": {
-    "defaultMessage": "ex. mon-dossier"
-  },
-  "files.create-modal.placeholder-file": {
-    "defaultMessage": "ex. config.yml"
-  },
   "files.create-zip-modal.already-exists": {
     "defaultMessage": "Un fichier portant ce nom existe déjà."
   },
@@ -1643,12 +1631,6 @@
   "files.operations.modpack-from-url": {
     "defaultMessage": "modpack depuis URL"
   },
-  "files.rename-modal.header": {
-    "defaultMessage": "Renommer {name}"
-  },
-  "files.rename-modal.new-name-label": {
-    "defaultMessage": "Nouveau nom"
-  },
   "files.row.create-zip": {
     "defaultMessage": "Créer un ZIP"
   },
@@ -1711,12 +1693,6 @@
   },
   "files.upload.drag-and-drop.drop-to-upload": {
     "defaultMessage": "Déposez {type} ici pour téléverser"
-  },
-  "files.validation.name-invalid-directory": {
-    "defaultMessage": "Le nom ne doit contenir que des caractères alphanumériques, des tirets, des tirets bas, ou des espaces."
-  },
-  "files.validation.name-invalid-file": {
-    "defaultMessage": "Le nom ne doit contenir que des caractères alphanumériques, des tirets, des tirets bas, des points, ou des espaces."
   },
   "files.validation.name-label": {
     "defaultMessage": "Nom"

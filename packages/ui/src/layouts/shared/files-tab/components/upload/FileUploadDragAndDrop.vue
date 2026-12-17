@@ -40,6 +40,7 @@ const { formatMessage } = useVIntl()
 
 const emit = defineEmits<{
 	filesDropped: [files: File[]]
+	pathsDropped: [paths: string[]]
 	dropError: [error: unknown]
 }>()
 
@@ -47,6 +48,8 @@ const props = defineProps<{
 	disabled?: boolean
 	overlayClass?: string
 	type?: string
+	/** Emits `pathsDropped` for native drops, files and folders alike, instead of reading them. */
+	nativePaths?: boolean
 }>()
 
 const messages = defineMessages({
@@ -61,6 +64,9 @@ const { isDragging, dropTargetProps } = useFileDropTarget({
 	target: dropTargetRef,
 	disabled: computed(() => props.disabled ?? false),
 	onFiles: (files) => emit('filesDropped', files),
+	get onNativePaths() {
+		return props.nativePaths ? (paths: string[]) => emit('pathsDropped', paths) : undefined
+	},
 	onError: (error) => emit('dropError', error),
 })
 const showOverlay = computed(() => isDragging.value)

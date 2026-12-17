@@ -1,6 +1,6 @@
 # Monolith: fork guide
 
-Monolith is an unofficial, personal, non-commercial fork of the Modrinth desktop app (upstream: `Modrinth/code`). Only the desktop app matters: `apps/app` (Tauri shell, crate `theseus_gui`), `apps/app-frontend` (Vue), `packages/app-lib` (crate `theseus`) and the shared packages it uses (`packages/ui`, `packages/api-client`, `packages/modrinth-content-management`). The website, Labrinth and the docs site are untouched and must keep working.
+Monolith is an unofficial, personal, non-commercial fork of the Modrinth desktop app (upstream: `Modrinth/code`). Only the desktop app matters: `apps/app` (Tauri shell, crate `theseus_gui`), `apps/app-frontend` (Vue), `packages/app-lib` (crate `theseus`) and the shared packages it uses (`packages/ui`, `packages/api-client`, `packages/modrinth-content-management`). The website, Labrinth and the docs site are not a goal of the fork: a change in a shared package that also affects them is fine.
 
 This file is a jump start for developers and agents: what the fork adds, where it lives and how to work on it. The code is the source of truth for behavior. [`README.md`](README.md) is the short product overview.
 
@@ -8,10 +8,11 @@ This file is a jump start for developers and agents: what the fork adds, where i
 
 The fork is a stack of branches on top of `main`. Each branch holds one feature and builds on the branches above it in this table.
 
-| #   | Branch                 | Adds                                          | Start reading at                                                                                   |
-| --- | ---------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| 1   | `feat/offline-account` | Offline account, no Getting started checklist | `packages/app-lib/src/api/minecraft_auth.rs`, `apps/app-frontend/src/features/minecraft-accounts/` |
-| 2   | `feat/curseforge`      | CurseForge as a content source                | `packages/app-lib/src/curseforge/`, `apps/app-frontend/src/features/curseforge/`                   |
+| #   | Branch                    | Adds                                                                                 | Start reading at                                                                                             |
+| --- | ------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| 1   | `feat/offline-account`    | Offline account, no Getting started checklist                                        | `packages/app-lib/src/api/minecraft_auth.rs`, `apps/app-frontend/src/features/minecraft-accounts/`           |
+| 2   | `feat/curseforge`         | CurseForge as a content source                                                       | `packages/app-lib/src/curseforge/`, `apps/app-frontend/src/features/curseforge/`                             |
+| 3   | `feat/self-hosted-server` | Self-hosted servers over SSH: files, console, properties, content, backups, installs | `packages/app-lib/src/ssh/`, `packages/app-lib/src/api/ssh_*`, `apps/app-frontend/src/features/ssh-servers/` |
 
 ## Layout
 
@@ -24,19 +25,27 @@ packages/app-lib/src/state/  ssh_*.rs  server_invites.rs  modpack_history.rs
 packages/app-lib/migrations/ one migration per feature branch
 apps/app/src/api/            Tauri commands of the new modules
 apps/app-frontend/src/       features/<feature>/   platform/app-lib/<module>/ (invoke wrappers)
-packages/ui/                 optional props, slots and providers
+packages/ui/                 props, slots and providers of the shared components
 cloudflare/update-worker/    update service (Cloudflare Worker, no dependencies)
 ```
 
 ## Rules
 
 1. Self-hosted servers have their own routes and pages. They provide the same provider contracts (`files-tab`, `console`, `content-tab`, `server-settings`, `installation-settings`) as the Modrinth Hosting pages. The Archon types in `packages/api-client` are not changed.
-2. Reuse the original Modrinth UI. Shared layouts in `packages/ui` get optional hooks. Do not copy components.
-3. Every addition to `packages/ui` is optional and has a default that keeps the website's behavior.
+2. Reuse the built-in Modrinth components of `packages/ui`. Do not copy them. The fork will be rebranded and redesigned later, and targeting the shared components makes that change reach every screen.
+3. Change shared components and layouts in `packages/ui` when the app needs it. Nothing has to stay backward compatible for the website.
 4. Fork features work without a Modrinth or Microsoft account.
 5. Secrets stay out of the repo, logs and errors. SSH credentials and publishing keys are encrypted at rest. The CurseForge key is a build-time variable.
 6. Add no telemetry. Skip existing reporting for fork data (invite instances, offline accounts).
 7. Never edit a migration that is already applied on a user's database after release. Before release, each feature branch keeps exactly one migration.
+
+## Self-hosted servers
+
+- The state of a server lives on the server. The file name says whether the server uses a file (`.disabled` switches it off). The file `.monolith/manifest.json` keeps the side flags (server, players, both), the lock flag, what each file is and the modpack link. Every computer that connects to the server sees the same state. The manifest is read again before each write, and the last write wins.
+- The local database only caches what was learned about each file (hashes, project and version ids, requirements). It stores no flags and no revision numbers.
+- Backups are zip files on this computer. A backup holds the whole server folder without `logs`, `crash-reports` and `cache`. The user gives it a name and can restore, rename, export and delete it.
+- The loader and the Minecraft version are saved when a modpack is installed (Modrinth, CurseForge or a local file) or when the user sets them in the Installation tab. Monolith does not read them from the server files.
+- "Install on server" downloads Vanilla and Fabric jars. Paper, Purpur, Forge, NeoForge and Quilt can be chosen as the platform, but the user installs them. "Install from file" replaces the content with a local modpack.
 
 ## Build and check
 

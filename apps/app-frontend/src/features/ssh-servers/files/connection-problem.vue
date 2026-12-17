@@ -1,0 +1,151 @@
+<template>
+	<EmptyState
+		:type="unreachable ? 'no-connection' : 'error'"
+		:heading="heading"
+		:class="{ '!p-0': compact }"
+	>
+		<template #description>
+			<span class="block max-w-xl">{{ description }}</span>
+			<span v-if="reviewError" class="mt-2 block text-red">{{ reviewError }}</span>
+		</template>
+		<template #actions>
+			<Button
+				v-if="reviewsHostKey"
+				type="colored"
+				color="brand"
+				:disabled="reviewing"
+				@click="reviewHostKey"
+			>
+				<SpinnerIcon v-if="reviewing" class="animate-spin" aria-hidden="true" />
+				<ShieldCheckIcon v-else aria-hidden="true" />
+				{{ formatMessage(messages.reviewHostKey) }}
+			</Button>
+			<Button v-if="editsConnection" type="outlined" @click="serverPage.openSettings('advanced')">
+				<SettingsIcon aria-hidden="true" />
+				{{ formatMessage(messages.editConnection) }}
+			</Button>
+			<Button
+				:type="reviewsHostKey ? 'outlined' : 'colored'"
+				:color="reviewsHostKey ? undefined : 'brand'"
+				:disabled="retrying"
+				@click="emit('retry')"
+			>
+				<SpinnerIcon v-if="retrying" class="animate-spin" aria-hidden="true" />
+				<RefreshCwIcon v-else aria-hidden="true" />
+				{{ formatMessage(commonMessages.retryButton) }}
+			</Button>
+		</template>
+	</EmptyState>
+	<HostKeyPrompt ref="hostKeyPrompt" @trust="trust" />
+</template>
+
+<script setup lang="ts">
+import { RefreshCwIcon, SettingsIcon, ShieldCheckIcon, SpinnerIcon } from '@modrinth/assets'
+import { Button, commonMessages, defineMessages, EmptyState, useVIntl } from '@modrinth/ui'
+import { computed, ref } from 'vue'
+
+import { testSshConnection } from '@/platform/app-lib/ssh-servers/commands'
+import type { SshServer } from '@/platform/app-lib/ssh-servers/types'
+
+import { describeSshError, sshErrorCode, sshErrorGroup } from '../error-messages'
+import HostKeyPrompt from '../host-key-prompt.vue'
+import { hostKeyPromptRequest, serverDraft } from '../host-key-review'
+import { injectSshServerPage } from '../pages/context'
+import { useSshServerMutations } from '../use-ssh-server-mutations'
+
+const props = defineProps<{
+	server: SshServer
+	error: unknown
+	retrying: boolean
+	/** Drops the space above the illustration, for a screen that sits right under a title. */
+	compact?: boolean
+}>()
+
+const emit = defineEmits<{
+	retry: []
+}>()
+
+const { formatMessage } = useVIntl()
+const serverPage = injectSshServerPage()
+const { trustHostKey } = useSshServerMutations()
+
+const messages = defineMessages({
+	unknownHostKeyHeading: {
+		id: 'app.ssh-servers.files.problem.unknown-host-key-heading',
+		defaultMessage: 'Trust this server to continue',
+	},
+	changedHostKeyHeading: {
+		id: 'app.ssh-servers.files.problem.changed-host-key-heading',
+		defaultMessage: 'The host key of this server changed',
+	},
+	signInHeading: {
+		id: 'app.ssh-servers.files.problem.sign-in-heading',
+		defaultMessage: 'Could not sign in to the server',
+	},
+	unreachableHeading: {
+		id: 'app.ssh-servers.files.problem.unreachable-heading',
+		defaultMessage: 'Could not reach the server',
+	},
+	sftpHeading: {
+		id: 'app.ssh-servers.files.problem.sftp-heading',
+		defaultMessage: 'Files are not available on this server',
+	},
+	reviewHostKey: {
+		id: 'app.ssh-servers.files.problem.review-host-key',
+		defaultMessage: 'Review host key',
+	},
+	editConnection: {
+		id: 'app.ssh-servers.files.problem.edit-connection',
+		defaultMessage: 'Edit connection',
+	},
+})
+
+const hostKeyPrompt = ref<InstanceType<typeof HostKeyPrompt>>()
+const reviewing = ref(false)
+const reviewError = ref<string>()
+
+const code = computed(() => sshErrorCode(props.error))
+const group = computed(() => sshErrorGroup(props.error))
+const reviewsHostKey = computed(() => group.value === 'hostKey')
+const unreachable = computed(() => group.value === 'connection')
+const editsConnection = computed(() => code.value !== 'ssh_sftp_unavailable')
+
+const heading = computed(() => {
+	if (code.value === 'ssh_host_key_unknown') return formatMessage(messages.unknownHostKeyHeading)
+	if (code.value === 'ssh_host_key_changed') return formatMessage(messages.changedHostKeyHeading)
+	if (code.value === 'ssh_sftp_unavailable') return formatMessage(messages.sftpHeading)
+	if (unreachable.value) return formatMessage(messages.unreachableHeading)
+	return formatMessage(messages.signInHeading)
+})
+const description = computed(() => describeSshError(props.error, formatMessage))
+
+/**
+ * Asks the server for its host key and lets the user decide whether to trust it. Nothing secret
+ * is sent: a connection with an untrusted key stops before authenticating.
+ */
+async function reviewHostKey() {
+	reviewing.value = true
+	reviewError.value = undefined
+	try {
+		const result = await testSshConnection(props.server.id, serverDraft(props.server))
+		if (result.status === 'success') {
+			emit('retry')
+			return
+		}
+		hostKeyPrompt.value?.show(hostKeyPromptRequest(props.server.host, props.server.port, result))
+	} catch (error) {
+		reviewError.value = describeSshError(error, formatMessage)
+	} finally {
+		reviewing.value = false
+	}
+}
+
+async function trust(fingerprint: string) {
+	try {
+		await trustHostKey.mutateAsync({ id: props.server.id, fingerprint })
+		emit('retry')
+	} catch (error) {
+		reviewError.value = describeSshError(error, formatMessage)
+	}
+}
+</script>

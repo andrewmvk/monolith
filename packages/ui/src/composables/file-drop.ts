@@ -13,6 +13,11 @@ export interface UseFileDropTargetOptions {
 	onFiles: (files: File[]) => void | Promise<void>
 	/** Receives native drops as local files instead of reading them into memory, where supported. */
 	onLocalFiles?: (files: LocalFile[]) => void | Promise<void>
+	/**
+	 * Receives the paths of native drops as they are, files and folders alike, for uploads that
+	 * read from disk themselves. Takes precedence over `onLocalFiles` and `onFiles` for native drops.
+	 */
+	onNativePaths?: (paths: string[]) => void | Promise<void>
 	onError?: (error: unknown) => void
 }
 
@@ -109,9 +114,11 @@ export function useFileDropTarget(options: UseFileDropTargetOptions) {
 		nativeDragging.value = false
 		if (!canDrop || !fileDrop) return
 
-		const { onLocalFiles } = options
+		const { onLocalFiles, onNativePaths } = options
 		const { resolveLocalFiles } = fileDrop
-		if (onLocalFiles && resolveLocalFiles) {
+		if (onNativePaths) {
+			await processFiles(() => event.paths, onNativePaths)
+		} else if (onLocalFiles && resolveLocalFiles) {
 			await processFiles(() => resolveLocalFiles(event.paths), onLocalFiles)
 		} else {
 			await processFiles(() => fileDrop.createFilesFromNativePaths(event.paths), options.onFiles)

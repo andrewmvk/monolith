@@ -77,6 +77,9 @@ reqwest = { workspace = true, features = [
   "system-proxy",
 ] }
 rgb = { workspace = true }
+ring = { workspace = true }
+russh = { workspace = true }
+russh-sftp = { workspace = true }
 rustls = { workspace = true, features = ["logging", "ring", "std", "tls12"] }
 same-file = { workspace = true }
 secrecy = { workspace = true, features = ["serde"] }
@@ -124,6 +127,7 @@ urlencoding = { workspace = true }
 uuid = { workspace = true, features = ["serde", "v4"] }
 whoami = { workspace = true }
 zbus = { workspace = true }
+zeroize = { workspace = true }
 zip = { workspace = true }
 
 [build-dependencies]

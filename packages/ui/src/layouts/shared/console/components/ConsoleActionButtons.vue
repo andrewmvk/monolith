@@ -25,7 +25,7 @@
 			{{ formatMessage(commonMessages.deleteLabel) }}
 		</Button>
 		<Button
-			v-if="hasLogs"
+			v-if="hasLogs && showShare"
 			v-tooltip="shareDisabled ? shareDisabledTooltip : undefined"
 			type="quiet"
 			class="!text-sm !font-medium"
@@ -75,19 +75,23 @@ const messages = defineMessages({
 	},
 })
 
-defineProps<{
-	showClear?: boolean
-	hasLogs?: boolean
-	shareDisabled?: boolean
-	shareDisabledTooltip?: string
-	sharing?: boolean
-	fullscreen?: boolean
-	clearDisabled?: boolean
-	clearDisabledTooltip?: string
-	showDelete?: boolean
-	deleteDisabled?: boolean
-	deleteDisabledTooltip?: string
-}>()
+withDefaults(
+	defineProps<{
+		showClear?: boolean
+		hasLogs?: boolean
+		showShare?: boolean
+		shareDisabled?: boolean
+		shareDisabledTooltip?: string
+		sharing?: boolean
+		fullscreen?: boolean
+		clearDisabled?: boolean
+		clearDisabledTooltip?: string
+		showDelete?: boolean
+		deleteDisabled?: boolean
+		deleteDisabledTooltip?: string
+	}>(),
+	{ showShare: true },
+)
 
 const emit = defineEmits<{
 	clear: []

@@ -129,6 +129,8 @@ pub(crate) struct File {
     #[serde(default)]
     pub dependencies: Vec<FileDependency>,
     #[serde(default)]
+    pub file_fingerprint: u64,
+    #[serde(default)]
     pub is_available: Option<bool>,
 }
 
@@ -146,6 +148,18 @@ pub(crate) struct FileDependency {
     pub mod_id: u32,
     #[serde(default)]
     pub relation_type: u8,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct FingerprintMatches {
+    #[serde(default)]
+    pub exact_matches: Vec<FingerprintMatch>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct FingerprintMatch {
+    pub file: File,
 }
 
 pub(crate) const HASH_SHA1: u8 = 1;

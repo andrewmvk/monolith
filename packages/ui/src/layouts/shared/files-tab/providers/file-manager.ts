@@ -23,8 +23,18 @@ export interface FileManagerContext {
 	startEditing: (file: EditingFile) => void
 	stopEditing: () => void
 
+	/**
+	 * Names are typed in the files table, in a new first row or in the name cell, and are only
+	 * checked for what no file system accepts. A rejected promise keeps the row open so the name
+	 * can be corrected, and the implementation reports the failure itself, for example with a
+	 * notification.
+	 */
 	createItem: (name: string, type: 'file' | 'directory') => Promise<void>
 	renameItem: (path: string, newName: string) => Promise<void>
+	/** Confirms deletions with the default destructive confirmation, without a warning box. */
+	plainConfirmations?: boolean
+	/** Leaves the size of folders empty, for file systems that do not report an item count. */
+	hideFolderItemCount?: boolean
 	moveItem: (source: string, destination: string) => Promise<void>
 	deleteItem: (path: string, recursive: boolean) => Promise<void>
 
@@ -32,11 +42,21 @@ export interface FileManagerContext {
 	readFileAsBlob: (path: string) => Promise<Blob>
 	writeFile: (path: string, content: string) => Promise<void>
 	downloadFile: (path: string, fileName: string) => Promise<void>
+	/** Downloads a whole folder. Folders get a download action only when this is provided. */
+	downloadFolder?: (path: string, folderName: string) => Promise<void>
 	statFile?: (path: string) => Promise<Kyros.Files.v1.FileStatResponse>
 	zipFolder?: (path: string) => Promise<void>
 	zipPaths?: (parent: string, include: string[], target: string) => Promise<void>
 
-	uploadFiles: (files: File[]) => void
+	uploadFiles?: (files: File[]) => void
+	/**
+	 * Uploads local files and folders by their native path, so nothing is read into the webview.
+	 * Native drops and the pickers below use it instead of `uploadFiles` when it is provided, and
+	 * then `uploadFiles` can be left out.
+	 */
+	uploadPaths?: (paths: string[]) => void
+	/** Asks the user for local files or a folder to upload. Resolves to no paths when cancelled. */
+	pickUploadPaths?: (kind: 'files' | 'folder') => Promise<string[]>
 	cancelUpload?: () => void
 	uploadState?: Ref<UploadState> | ComputedRef<UploadState>
 

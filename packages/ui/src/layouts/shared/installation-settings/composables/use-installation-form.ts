@@ -58,9 +58,21 @@ export function useInstallationForm(
 
 	const formattedLoaderName = computed(() => formatLoaderLabel(selectedPlatform.value))
 
+	const hasLoaderVersion = computed(() =>
+		ctx.platformHasLoaderVersion
+			? ctx.platformHasLoaderVersion(selectedPlatform.value)
+			: selectedPlatform.value !== 'vanilla',
+	)
+
+	const selectedLoaderVersionId = computed(() =>
+		hasLoaderVersion.value
+			? (loaderVersionEntries.value[selectedLoaderVersion.value]?.id ?? null)
+			: null,
+	)
+
 	const isValid = computed(() => {
 		if (!selectedGameVersion.value) return false
-		if (selectedPlatform.value !== 'vanilla') {
+		if (hasLoaderVersion.value) {
 			return selectedLoaderVersion.value >= 0 && loaderVersionEntries.value.length > 0
 		}
 		return true
@@ -71,7 +83,7 @@ export function useInstallationForm(
 		if (selectedPlatform.value !== ctx.currentPlatform.value) return true
 		if (selectedGameVersion.value !== ctx.currentGameVersion.value) return true
 		if (
-			selectedPlatform.value !== 'vanilla' &&
+			hasLoaderVersion.value &&
 			loaderVersionEntries.value[selectedLoaderVersion.value]?.id !== ctx.currentLoaderVersion.value
 		) {
 			return true
@@ -168,10 +180,7 @@ export function useInstallationForm(
 				debug('save: previewSave start')
 				isVerifying.value = true
 				abortController = new AbortController()
-				const loaderVersionId =
-					selectedPlatform.value !== 'vanilla'
-						? (loaderVersionEntries.value[selectedLoaderVersion.value]?.id ?? null)
-						: null
+				const loaderVersionId = selectedLoaderVersionId.value
 
 				let preview: ContentDiffPreview | null
 				try {
@@ -220,10 +229,7 @@ export function useInstallationForm(
 			return
 		}
 		try {
-			const loaderVersionId =
-				selectedPlatform.value !== 'vanilla'
-					? (loaderVersionEntries.value[selectedLoaderVersion.value]?.id ?? null)
-					: null
+			const loaderVersionId = selectedLoaderVersionId.value
 			await ctx.save(selectedPlatform.value, selectedGameVersion.value, loaderVersionId)
 			if (ctx.afterSave) await ctx.afterSave()
 			isEditing.value = false
@@ -262,10 +268,7 @@ export function useInstallationForm(
 			if (ctx.previewSave) {
 				isVerifying.value = true
 				abortController = new AbortController()
-				const loaderVersionId =
-					selectedPlatform.value !== 'vanilla'
-						? (loaderVersionEntries.value[selectedLoaderVersion.value]?.id ?? null)
-						: null
+				const loaderVersionId = selectedLoaderVersionId.value
 
 				let preview: ContentDiffPreview | null
 				try {
@@ -318,10 +321,7 @@ export function useInstallationForm(
 
 			incompatibleContentVariant.value = null
 			if (ctx.saveWithoutAutoFix) {
-				const loaderVersionId =
-					selectedPlatform.value !== 'vanilla'
-						? (loaderVersionEntries.value[selectedLoaderVersion.value]?.id ?? null)
-						: null
+				const loaderVersionId = selectedLoaderVersionId.value
 				await ctx.saveWithoutAutoFix(
 					selectedPlatform.value,
 					selectedGameVersion.value,
@@ -556,6 +556,8 @@ export function useInstallationForm(
 		formattedLoaderName,
 		isValid,
 		hasChanges,
+		hasLoaderVersion,
+		selectedLoaderVersionId,
 		save,
 		pendingPreview,
 		incompatibleContentVariant,

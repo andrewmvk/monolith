@@ -1,0 +1,458 @@
+//! Connecting to, authenticating with and probing a user-owned SSH server.
+use crate::ErrorKind;
+use crate::ssh::fingerprint::fingerprint_of;
+use parking_lot::Mutex;
+use russh::client::{self, KeyboardInteractiveAuthResponse};
+use russh::keys::{
+    PrivateKey, PrivateKeyWithHashAlg, PublicKeyOrCertificate,
+    decode_secret_key,
+};
+use russh::{
+    Channel, ChannelMsg, ChannelOpenFailure, ChannelStream, Disconnect,
+    MethodKind,
+};
+use russh_sftp::client::{Config as SftpConfig, RawSftpSession, SftpSession};
+use russh_sftp::protocol::Version;
+use secrecy::{ExposeSecret, SecretString};
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::time::timeout;
+
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+const AUTH_TIMEOUT: Duration = Duration::from_secs(30);
+const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
+const CHANNEL_TIMEOUT: Duration = Duration::from_secs(15);
+const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(30);
+const KEEPALIVE_MAX: usize = 3;
+const CHANNEL_WINDOW_SIZE: u32 = 4 * 1024 * 1024;
+const KEYBOARD_INTERACTIVE_ROUNDS: usize = 4;
+const EXEC_PROBE_COMMAND: &str = "true";
+
+pub enum SshAuth {
+    Password(SecretString),
+    KeyFile {
+        path: PathBuf,
+        passphrase: Option<SecretString>,
+    },
+}
+
+pub struct SshConnectionParams {
+    pub host: String,
+    pub port: u16,
+    pub username: String,
+    pub auth: SshAuth,
+    /// The trusted host-key fingerprint. When `None`, no host key is trusted
+    /// and connecting fails with [`ErrorKind::SshHostKeyUnknown`] before any
+    /// credential is sent.
+    pub pinned_fingerprint: Option<String>,
+}
+
+/// A [`SshAuth`] with its key file already read, so a bad key fails before
+/// any network traffic.
+enum Credential {
+    Password(SecretString),
+    Key(Arc<PrivateKey>),
+}
+
+/// What a server offers, as seen by [`SshConnection::probe_capabilities`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SshCapabilities {
+    pub sftp: bool,
+    pub exec: bool,
+}
+
+/// Verifies the host key against the pinned fingerprint and records the one
+/// the server presented, so that a rejection can be explained to the user.
+struct HostKeyVerifier {
+    pinned: Option<String>,
+    presented: Arc<Mutex<Option<String>>>,
+}
+
+impl client::Handler for HostKeyVerifier {
+    type Error = russh::Error;
+
+    async fn check_server_key(
+        &mut self,
+        server_public_key: &PublicKeyOrCertificate,
+    ) -> Result<bool, Self::Error> {
+        let fingerprint = fingerprint_of(&server_public_key.public_key());
+        let trusted = self.pinned.as_deref() == Some(fingerprint.as_str());
+        *self.presented.lock() = Some(fingerprint);
+        Ok(trusted)
+    }
+}
+
+/// Why [`SshConnection::open_tunnel`] could not open a tunnel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TunnelError {
+    /// The SSH host forbids port forwarding.
+    Refused,
+    /// The host allows forwarding but nothing accepted the connection.
+    TargetUnreachable,
+    /// The SSH session ended.
+    Disconnected,
+}
+
+pub struct SshConnection {
+    handle: client::Handle<HostKeyVerifier>,
+    host_key_fingerprint: String,
+}
+
+fn connection_failed(error: impl std::fmt::Display) -> crate::Error {
+    ErrorKind::SshConnectionFailed(error.to_string()).into()
+}
+
+fn timed_out(what: &str) -> crate::Error {
+    connection_failed(format!("{what} timed out"))
+}
+
+fn host_key_error(
+    pinned: Option<&str>,
+    presented: Option<String>,
+) -> Option<crate::Error> {
+    match (pinned, presented) {
+        (None, Some(fingerprint)) => {
+            Some(ErrorKind::SshHostKeyUnknown { fingerprint }.into())
+        }
+        (Some(expected), Some(actual)) if expected != actual => Some(
+            ErrorKind::SshHostKeyChanged {
+                expected: expected.to_owned(),
+                actual,
+            }
+            .into(),
+        ),
+        _ => None,
+    }
+}
+
+async fn load_private_key(
+    path: PathBuf,
+    passphrase: Option<SecretString>,
+) -> crate::Result<PrivateKey> {
+    let contents = tokio::fs::read_to_string(&path).await.map_err(|error| {
+        ErrorKind::SshKeyFileUnreadable(match error.kind() {
+            std::io::ErrorKind::NotFound => "the file does not exist".into(),
+            std::io::ErrorKind::PermissionDenied => "permission denied".into(),
+            std::io::ErrorKind::InvalidData => {
+                "the file is not a text private key".into()
+            }
+            _ => error.to_string(),
+        })
+    })?;
+
+    let had_passphrase = passphrase.is_some();
+    let decoded = tokio::task::spawn_blocking(move || {
+        decode_secret_key(
+            &contents,
+            passphrase.as_ref().map(|value| value.expose_secret()),
+        )
+    })
+    .await?;
+
+    decoded.map_err(|error| match error {
+        russh::keys::Error::KeyIsEncrypted if !had_passphrase => {
+            ErrorKind::SshKeyPassphraseRequired.into()
+        }
+        _ => ErrorKind::SshKeyInvalid.into(),
+    })
+}
+
+async fn wait_for_channel_reply(channel: &mut Channel<client::Msg>) -> bool {
+    while let Some(message) = channel.wait().await {
+        match message {
+            ChannelMsg::Success => return true,
+            ChannelMsg::Failure | ChannelMsg::Close | ChannelMsg::Eof => {
+                return false;
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+impl SshConnection {
+    /// Connects, verifies the host key and authenticates.
+    ///
+    /// The host key is checked before any credential is sent. An unknown or
+    /// changed key aborts the connection with [`ErrorKind::SshHostKeyUnknown`]
+    /// or [`ErrorKind::SshHostKeyChanged`].
+    pub async fn connect(params: SshConnectionParams) -> crate::Result<Self> {
+        let SshConnectionParams {
+            host,
+            port,
+            username,
+            auth,
+            pinned_fingerprint,
+        } = params;
+
+        let credential = match auth {
+            SshAuth::Password(password) => Credential::Password(password),
+            SshAuth::KeyFile { path, passphrase } => Credential::Key(Arc::new(
+                load_private_key(path, passphrase).await?,
+            )),
+        };
+
+        let presented = Arc::new(Mutex::new(None));
+        let verifier = HostKeyVerifier {
+            pinned: pinned_fingerprint.clone(),
+            presented: presented.clone(),
+        };
+        let config = client::Config {
+            keepalive_interval: Some(KEEPALIVE_INTERVAL),
+            keepalive_max: KEEPALIVE_MAX,
+            window_size: CHANNEL_WINDOW_SIZE,
+            nodelay: true,
+            ..client::Config::default()
+        };
+
+        let connected = timeout(
+            CONNECT_TIMEOUT,
+            client::connect(Arc::new(config), (host.as_str(), port), verifier),
+        )
+        .await
+        .map_err(|_| timed_out("connecting"))?;
+
+        let presented_fingerprint = presented.lock().clone();
+        let mut handle = match connected {
+            Ok(handle) => handle,
+            Err(error) => {
+                return Err(host_key_error(
+                    pinned_fingerprint.as_deref(),
+                    presented_fingerprint,
+                )
+                .unwrap_or_else(|| connection_failed(error)));
+            }
+        };
+        let host_key_fingerprint = presented_fingerprint
+            .ok_or_else(|| connection_failed("the server sent no host key"))?;
+
+        let authenticated = timeout(
+            AUTH_TIMEOUT,
+            Self::authenticate(&mut handle, &username, &credential),
+        )
+        .await
+        .map_err(|_| timed_out("authenticating"))??;
+        if !authenticated {
+            return Err(ErrorKind::SshAuthFailed.into());
+        }
+
+        Ok(Self {
+            handle,
+            host_key_fingerprint,
+        })
+    }
+
+    async fn authenticate(
+        handle: &mut client::Handle<HostKeyVerifier>,
+        username: &str,
+        credential: &Credential,
+    ) -> crate::Result<bool> {
+        match credential {
+            Credential::Password(password) => {
+                Self::authenticate_password(handle, username, password).await
+            }
+            Credential::Key(key) => {
+                let hash_alg = if key.algorithm().is_rsa() {
+                    handle
+                        .best_supported_rsa_hash()
+                        .await
+                        .map_err(connection_failed)?
+                        .flatten()
+                } else {
+                    None
+                };
+                let result = handle
+                    .authenticate_publickey(
+                        username,
+                        PrivateKeyWithHashAlg::new(key.clone(), hash_alg),
+                    )
+                    .await
+                    .map_err(connection_failed)?;
+                Ok(result.success())
+            }
+        }
+    }
+
+    /// Tries the `password` method, then falls back to `keyboard-interactive`
+    /// (answering every prompt with the password) for servers that only
+    /// offer the latter.
+    async fn authenticate_password(
+        handle: &mut client::Handle<HostKeyVerifier>,
+        username: &str,
+        password: &SecretString,
+    ) -> crate::Result<bool> {
+        let result = handle
+            .authenticate_password(username, password.expose_secret())
+            .await
+            .map_err(connection_failed)?;
+        let client::AuthResult::Failure {
+            remaining_methods, ..
+        } = result
+        else {
+            return Ok(true);
+        };
+        if !remaining_methods.contains(&MethodKind::KeyboardInteractive) {
+            return Ok(false);
+        }
+
+        let mut response = handle
+            .authenticate_keyboard_interactive_start(username, None)
+            .await
+            .map_err(connection_failed)?;
+        for _ in 0..KEYBOARD_INTERACTIVE_ROUNDS {
+            match response {
+                KeyboardInteractiveAuthResponse::Success => return Ok(true),
+                KeyboardInteractiveAuthResponse::Failure { .. } => {
+                    return Ok(false);
+                }
+                KeyboardInteractiveAuthResponse::InfoRequest {
+                    prompts,
+                    ..
+                } => {
+                    let answers = prompts
+                        .iter()
+                        .map(|_| password.expose_secret().to_owned())
+                        .collect();
+                    response = handle
+                        .authenticate_keyboard_interactive_respond(answers)
+                        .await
+                        .map_err(connection_failed)?;
+                }
+            }
+        }
+        Ok(false)
+    }
+
+    pub fn host_key_fingerprint(&self) -> &str {
+        &self.host_key_fingerprint
+    }
+
+    /// Whether the underlying SSH session has ended, for example because the
+    /// server went away or keepalives stopped being answered.
+    pub fn is_closed(&self) -> bool {
+        self.handle.is_closed()
+    }
+
+    async fn open_sftp_stream(
+        &self,
+    ) -> crate::Result<ChannelStream<client::Msg>> {
+        let open = async {
+            let mut channel = self
+                .handle
+                .channel_open_session()
+                .await
+                .map_err(|_| ErrorKind::SshDisconnected)?;
+            channel
+                .request_subsystem(true, "sftp")
+                .await
+                .map_err(|_| ErrorKind::SshDisconnected)?;
+            if !wait_for_channel_reply(&mut channel).await {
+                return Err(ErrorKind::SshSftpUnavailable.into());
+            }
+            Ok(channel.into_stream())
+        };
+        timeout(CHANNEL_TIMEOUT, open)
+            .await
+            .map_err(|_| timed_out("opening the SFTP channel"))?
+    }
+
+    /// Opens the SFTP subsystem on a new channel.
+    pub async fn open_sftp(&self) -> crate::Result<SftpSession> {
+        self.open_sftp_with_config(SftpConfig::default()).await
+    }
+
+    /// Opens the SFTP subsystem on a new channel with custom packet sizes,
+    /// pipelining depth and request timeout.
+    pub async fn open_sftp_with_config(
+        &self,
+        config: SftpConfig,
+    ) -> crate::Result<SftpSession> {
+        let stream = self.open_sftp_stream().await?;
+        timeout(
+            CHANNEL_TIMEOUT,
+            SftpSession::new_with_config(stream, config),
+        )
+        .await
+        .map_err(|_| timed_out("starting SFTP"))?
+        .map_err(|_| ErrorKind::SshSftpUnavailable.into())
+    }
+
+    /// Opens the SFTP subsystem on a new channel without the high-level
+    /// session, for protocol extensions it does not expose. Returns the
+    /// extensions the server advertised along with the session.
+    pub async fn open_raw_sftp(
+        &self,
+        config: SftpConfig,
+    ) -> crate::Result<(RawSftpSession, Version)> {
+        let stream = self.open_sftp_stream().await?;
+        let session = RawSftpSession::new_with_config(stream, config);
+        let version = timeout(CHANNEL_TIMEOUT, session.init())
+            .await
+            .map_err(|_| timed_out("starting SFTP"))?
+            .map_err(|_| ErrorKind::SshSftpUnavailable)?;
+        Ok((session, version))
+    }
+
+    /// Opens a `direct-tcpip` tunnel from the SSH host to `host:port`, as
+    /// `ssh -L` does, and returns it as a byte stream.
+    pub async fn open_tunnel(
+        &self,
+        host: &str,
+        port: u16,
+    ) -> Result<ChannelStream<client::Msg>, TunnelError> {
+        match self
+            .handle
+            .channel_open_direct_tcpip(host, u32::from(port), "127.0.0.1", 0)
+            .await
+        {
+            Ok(channel) => Ok(channel.into_stream()),
+            Err(russh::Error::ChannelOpenFailure(
+                ChannelOpenFailure::ConnectFailed,
+            )) => Err(TunnelError::TargetUnreachable),
+            Err(russh::Error::ChannelOpenFailure(_)) => {
+                Err(TunnelError::Refused)
+            }
+            Err(_) => Err(TunnelError::Disconnected),
+        }
+    }
+
+    async fn probe_exec(&self) -> bool {
+        let Ok(mut channel) = self.handle.channel_open_session().await else {
+            return false;
+        };
+        let accepted = channel.exec(true, EXEC_PROBE_COMMAND).await.is_ok()
+            && wait_for_channel_reply(&mut channel).await;
+        let _ = channel.close().await;
+        accepted
+    }
+
+    /// Reports whether SFTP and command execution are available. Neither
+    /// probe changes anything on the server: the exec probe runs `true`.
+    pub async fn probe_capabilities(&self) -> SshCapabilities {
+        let sftp = async {
+            match self.open_sftp().await {
+                Ok(sftp) => {
+                    let _ = sftp.close().await;
+                    true
+                }
+                Err(_) => false,
+            }
+        };
+
+        SshCapabilities {
+            sftp: timeout(PROBE_TIMEOUT, sftp).await.unwrap_or(false),
+            exec: timeout(PROBE_TIMEOUT, self.probe_exec())
+                .await
+                .unwrap_or(false),
+        }
+    }
+
+    pub async fn disconnect(&self) {
+        let _ = self
+            .handle
+            .disconnect(Disconnect::ByApplication, "", "en")
+            .await;
+    }
+}

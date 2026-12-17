@@ -9,14 +9,20 @@ export const fileValidationMessages = defineMessages({
 		id: 'files.validation.name-required',
 		defaultMessage: 'Name is required.',
 	},
-	nameInvalidFile: {
-		id: 'files.validation.name-invalid-file',
-		defaultMessage:
-			'Name must contain only alphanumeric characters, dashes, underscores, dots, or spaces.',
+	nameHasSlash: {
+		id: 'files.validation.name-has-slash',
+		defaultMessage: 'Name cannot contain a slash.',
 	},
-	nameInvalidDirectory: {
-		id: 'files.validation.name-invalid-directory',
-		defaultMessage:
-			'Name must contain only alphanumeric characters, dashes, underscores, or spaces.',
+	nameReserved: {
+		id: 'files.validation.name-reserved',
+		defaultMessage: '"." and ".." cannot be used as names.',
+	},
+	nameInvalid: {
+		id: 'files.validation.name-invalid',
+		defaultMessage: 'This name is not valid.',
+	},
+	nameExists: {
+		id: 'files.validation.name-exists',
+		defaultMessage: 'A file or folder named "{name}" already exists here.',
 	},
 })

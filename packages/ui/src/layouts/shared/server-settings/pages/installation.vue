@@ -53,25 +53,23 @@
 </template>
 
 <script setup lang="ts">
-import type { Archon, Labrinth, UploadProgress } from '@modrinth/api-client'
+import type { Archon, UploadProgress } from '@modrinth/api-client'
 import { ArrowLeftRightIcon, RotateCounterClockwiseIcon } from '@modrinth/assets'
 import {
 	commonMessages,
 	defineMessages,
 	formatLoaderLabel,
-	type GameVersionOption,
 	injectModrinthClient,
 	injectModrinthServerContext,
 	injectNotificationManager,
 	injectServerSettings,
-	injectTags,
 	InstallationSettingsLayout,
-	type LoaderVersionEntry,
 	provideInstallationSettings,
 	ServerSetupModal,
 	useDebugLogger,
 	useModrinthServersConsole,
 	useServerPermissions,
+	useServerPlatformCatalog,
 	useVIntl,
 } from '@modrinth/ui'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
@@ -95,7 +93,6 @@ const { addNotification } = injectNotificationManager()
 const queryClient = useQueryClient()
 const serverDetailQueryKey = ['servers', 'detail', serverId] as const
 const addonsQueryKey = ['content', 'list', 'v1', serverId] as const
-const tags = injectTags()
 const { formatMessage } = useVIntl()
 const serverSettings = injectServerSettings()
 const modrinthServersConsole = useModrinthServersConsole()
@@ -225,136 +222,15 @@ const modpackVersionsQuery = useQuery({
 const editingPlatform = ref(server.value?.loader?.toLowerCase() ?? 'vanilla')
 const editingGameVersion = ref(server.value?.mc_version ?? '')
 
-const modLoaders = ['fabric', 'forge', 'quilt', 'neoforge']
-const loaderGameVersionPlaceholder = '${modrinth.gameVersion}'
-const minecraftServerDownloadsStartTime = Date.parse('2012-04-04T00:00:00Z')
-
-function toApiLoaderName(loader: string): string {
-	return loader === 'neoforge' ? 'neo' : loader
-}
-
-const apiLoaderName = computed(() =>
-	modLoaders.includes(editingPlatform.value) ? toApiLoaderName(editingPlatform.value) : null,
-)
-const manifestFormatVersion = computed(() => (apiLoaderName.value === 'quilt' ? 1 : 0))
-
-const manifestQuery = useQuery({
-	queryKey: computed(
-		() => ['loader-manifest', apiLoaderName.value, manifestFormatVersion.value] as const,
-	),
-	queryFn: () =>
-		client.launchermeta.manifest_v0.getManifest(apiLoaderName.value!, manifestFormatVersion.value),
-	enabled: computed(() => !!apiLoaderName.value),
-	staleTime: 5 * 60 * 1000,
-})
-
-const paperBuildsQuery = useQuery({
-	queryKey: computed(() => ['paper-builds', editingGameVersion.value] as const),
-	queryFn: () => client.paper.versions_v3.getBuilds(editingGameVersion.value),
-	enabled: computed(() => editingPlatform.value === 'paper' && !!editingGameVersion.value),
-	staleTime: 5 * 60 * 1000,
-})
-
-const purpurBuildsQuery = useQuery({
-	queryKey: computed(() => ['purpur-builds', editingGameVersion.value] as const),
-	queryFn: () => client.purpur.versions_v2.getBuilds(editingGameVersion.value),
-	enabled: computed(() => editingPlatform.value === 'purpur' && !!editingGameVersion.value),
-	staleTime: 5 * 60 * 1000,
-})
-
-const paperSupportedVersionsQuery = useQuery({
-	queryKey: ['paper-supported-versions'] as const,
-	queryFn: async () => {
-		const project = await client.paper.versions_v3.getProject()
-		return new Set(Object.values(project.versions).flat())
+const platformCatalog = useServerPlatformCatalog({
+	platform: editingPlatform,
+	gameVersion: editingGameVersion,
+	manifestSource: {
+		key: 'launcher-meta',
+		fetch: (apiLoader, formatVersion) =>
+			client.launchermeta.manifest_v0.getManifest(apiLoader, formatVersion),
 	},
-	enabled: computed(() => editingPlatform.value === 'paper'),
-	staleTime: 5 * 60 * 1000,
 })
-
-const purpurSupportedVersionsQuery = useQuery({
-	queryKey: ['purpur-supported-versions'] as const,
-	queryFn: async () => {
-		const project = await client.purpur.versions_v2.getProject()
-		return new Set(project.versions)
-	},
-	enabled: computed(() => editingPlatform.value === 'purpur'),
-	staleTime: 5 * 60 * 1000,
-})
-
-function handleGameVersionHover(option: GameVersionOption) {
-	if (editingPlatform.value === 'paper') {
-		void queryClient.prefetchQuery({
-			queryKey: ['paper-builds', option.value] as const,
-			queryFn: () => client.paper.versions_v3.getBuilds(option.value),
-			staleTime: 5 * 60 * 1000,
-		})
-	} else if (editingPlatform.value === 'purpur') {
-		void queryClient.prefetchQuery({
-			queryKey: ['purpur-builds', option.value] as const,
-			queryFn: () => client.purpur.versions_v2.getBuilds(option.value),
-			staleTime: 5 * 60 * 1000,
-		})
-	}
-}
-
-function getLoaderVersionsForGameVersion(
-	loader: string,
-	gameVersion: string,
-): LoaderVersionEntry[] {
-	if (loader === 'paper') {
-		return (paperBuildsQuery.data.value?.builds ?? [])
-			.toSorted((a, b) => b.id - a.id)
-			.map((b): LoaderVersionEntry => {
-				const u = String(b.channel).toUpperCase()
-				let channelTag: LoaderVersionEntry['channelTag'] | undefined
-				if (u === 'ALPHA' || u === 'BETA') channelTag = u
-				return {
-					id: String(b.id),
-					stable: b.channel === 'STABLE',
-					label: `Build ${b.id}`,
-					channelTag,
-				}
-			})
-	}
-	if (loader === 'purpur') {
-		return (purpurBuildsQuery.data.value?.builds.all ?? [])
-			.toSorted((a, b) => parseInt(b) - parseInt(a))
-			.map((b) => ({ id: b, stable: true }))
-	}
-
-	const manifest = manifestQuery.data.value?.gameVersions
-	const versionGroups = manifestQuery.data.value?.versionGroups
-	if (!manifest) return []
-
-	const entry = manifest.find((x) => x.id === gameVersion)
-	if (!entry) return []
-	if (entry?.versionGroup) {
-		return versionGroups?.find((group) => group.id === entry.versionGroup)?.loaders ?? []
-	}
-
-	const placeholder = manifest.find((x) => x.id === loaderGameVersionPlaceholder)
-	if (placeholder) return placeholder.loaders
-
-	return entry?.loaders ?? []
-}
-
-function supportsMinecraftServer(version: Labrinth.Tags.v2.GameVersion): boolean {
-	return Date.parse(version.date) >= minecraftServerDownloadsStartTime
-}
-
-function getSupportedManifestGameVersions(): Set<string> | null {
-	const manifest = manifestQuery.data.value?.gameVersions
-	if (!manifest) return null
-
-	const hasPlaceholder = manifest.some((entry) => entry.id === loaderGameVersionPlaceholder)
-	return new Set(
-		manifest
-			.filter((entry) => entry.id !== loaderGameVersionPlaceholder)
-			.filter((entry) => hasPlaceholder || entry.loaders.length > 0 || !!entry.versionGroup)
-			.map((entry) => entry.id),
-	)
-}
 
 function toApiLoader(loader: string): Archon.Content.v1.Modloader {
 	if (loader === 'neoforge') return 'neo_forge'
@@ -492,7 +368,7 @@ provideInstallationSettings({
 	afterSave: async () => {
 		serverSettings.closeModal?.()
 	},
-	onGameVersionHover: handleGameVersionHover,
+	onGameVersionHover: platformCatalog.onGameVersionHover,
 	loading: computed(() => !server.value || addonsQuery.isLoading.value),
 	installationInfo: computed(() => {
 		const addons = addonsQuery.data.value
@@ -573,62 +449,9 @@ provideInstallationSettings({
 	editingPlatformRef: editingPlatform,
 	editingGameVersionRef: editingGameVersion,
 
-	resolveGameVersions(loader, showSnapshots) {
-		const serverVersions = tags.gameVersions.value.filter(supportsMinecraftServer)
-		const versions = showSnapshots
-			? serverVersions
-			: serverVersions.filter((v) => v.version_type === 'release')
-
-		if (loader && loader !== 'vanilla') {
-			if (loader === 'paper') {
-				const supported = paperSupportedVersionsQuery.data.value
-				if (!supported) return []
-				return versions
-					.filter((v) => supported.has(v.version))
-					.map((v) => ({ value: v.version, label: v.version }))
-			} else if (loader === 'purpur') {
-				const supported = purpurSupportedVersionsQuery.data.value
-				if (!supported) return []
-				return versions
-					.filter((v) => supported.has(v.version))
-					.map((v) => ({ value: v.version, label: v.version }))
-			} else {
-				const supportedVersions = getSupportedManifestGameVersions()
-				if (!supportedVersions) return []
-				return versions
-					.filter((v) => supportedVersions.has(v.version))
-					.map((v) => ({ value: v.version, label: v.version }))
-			}
-		}
-
-		return versions.map((v) => ({ value: v.version, label: v.version }))
-	},
-
-	resolveLoaderVersions(loader, gameVersion) {
-		if (loader === 'vanilla' || !gameVersion) return []
-		return getLoaderVersionsForGameVersion(loader, gameVersion)
-	},
-
-	resolveHasSnapshots(loader) {
-		const serverVersions = tags.gameVersions.value.filter(supportsMinecraftServer)
-		if (loader === 'vanilla') {
-			return serverVersions.some((v) => v.version_type !== 'release')
-		}
-		if (loader === 'paper') {
-			const supported = paperSupportedVersionsQuery.data.value
-			if (!supported) return false
-			return serverVersions.some((v) => v.version_type !== 'release' && supported.has(v.version))
-		}
-		if (loader === 'purpur') {
-			const supported = purpurSupportedVersionsQuery.data.value
-			if (!supported) return false
-			return serverVersions.some((v) => v.version_type !== 'release' && supported.has(v.version))
-		}
-		const supportedVersions = getSupportedManifestGameVersions()
-		if (!supportedVersions) return false
-		const supported = serverVersions.filter((v) => supportedVersions.has(v.version))
-		return supported.some((v) => v.version_type !== 'release')
-	},
+	resolveGameVersions: platformCatalog.resolveGameVersions,
+	resolveLoaderVersions: platformCatalog.resolveLoaderVersions,
+	resolveHasSnapshots: platformCatalog.resolveHasSnapshots,
 
 	async save(platform, gameVersion, loaderVersionId) {
 		if (setupActionDisabled.value) return
@@ -644,7 +467,7 @@ provideInstallationSettings({
 
 		let resolvedLoaderVersion = loaderVersionId
 		if (!resolvedLoaderVersion && platform !== 'vanilla') {
-			const versions = getLoaderVersionsForGameVersion(platform, gameVersion)
+			const versions = platformCatalog.resolveLoaderVersions(platform, gameVersion)
 			resolvedLoaderVersion = versions[0]?.id ?? null
 		}
 
@@ -933,7 +756,7 @@ provideInstallationSettings({
 		debug('saveWithoutAutoFix: called with', { platform, gameVersion, loaderVersionId })
 		let resolvedLoaderVersion = loaderVersionId
 		if (!resolvedLoaderVersion && platform !== 'vanilla') {
-			const versions = getLoaderVersionsForGameVersion(platform, gameVersion)
+			const versions = platformCatalog.resolveLoaderVersions(platform, gameVersion)
 			resolvedLoaderVersion = versions[0]?.id ?? null
 		}
 		const snapshot = await applyOptimisticInstallation(platform, gameVersion, resolvedLoaderVersion)

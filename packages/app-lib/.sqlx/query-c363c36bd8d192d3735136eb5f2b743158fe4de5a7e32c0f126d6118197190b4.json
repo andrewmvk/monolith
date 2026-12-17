@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\tUPDATE ssh_servers\n\t\tSET host_key_fingerprint = ?, modified = ?\n\t\tWHERE id = ?\n\t\t",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "c363c36bd8d192d3735136eb5f2b743158fe4de5a7e32c0f126d6118197190b4"
+}

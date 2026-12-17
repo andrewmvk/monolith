@@ -1,0 +1,524 @@
+//! Moving the files of a pack between a server and this computer: listing
+//! what can be shared, writing the archive, and putting an imported pack's
+//! files on the server.
+use super::model::ContentKind;
+use super::ops::{self, Located};
+use super::pack::{
+    ExportPlan, ExtraFile, INDEX_ENTRY, ImportContent, ImportPlan,
+    ImportSource, is_shareable_file, is_shareable_folder,
+};
+use super::progress::TransferReporter;
+use crate::api::instance::{
+    ExportSelection, PackExportCandidate, PackExportCandidateType,
+    ensure_standard_zip_file_size, write_mrpack_archive,
+};
+use crate::api::pack::install_from::{PackFile, PackFormat};
+use crate::api::pack::install_mrpack::MrpackZipReader;
+use crate::error::input_error;
+use crate::ssh::remote_path::join;
+use crate::ssh::sftp::{
+    EntryKind, ProgressCallback, RemoteEntry, SftpClient, check_cancelled,
+    local_error,
+};
+use crate::state::content_store::ReadableContent;
+use crate::util::fetch::IoSemaphore;
+use async_trait::async_trait;
+use path_util::SafeRelativeUtf8UnixPathBuf;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use tokio_util::sync::CancellationToken;
+
+/// Most extra files one pack may carry, so that a stray selection of a huge
+/// folder fails early instead of filling the disk.
+const MAX_EXTRA_FILES: usize = 20_000;
+const MAX_FOLDERS: usize = 5_000;
+const MAX_INDEX_BYTES: u64 = 16 * 1024 * 1024;
+
+/// Folders chosen by default in the export tree.
+const DEFAULT_SELECTED: [&str; 6] = [
+    "mods",
+    "plugins",
+    "datapacks",
+    "resourcepacks",
+    "shaderpacks",
+    "config",
+];
+
+fn candidate(
+    path: &str,
+    kind: PackExportCandidateType,
+    entry: Option<&RemoteEntry>,
+    default_selected: bool,
+) -> Option<PackExportCandidate> {
+    Some(PackExportCandidate {
+        path: SafeRelativeUtf8UnixPathBuf::try_from(path.to_owned()).ok()?,
+        kind,
+        size: entry
+            .filter(|entry| entry.kind != EntryKind::Directory)
+            .and_then(|entry| entry.size),
+        modified: entry.map(|entry| entry.modified).filter(|time| *time > 0),
+        count: None,
+        disabled: false,
+        default_selected,
+    })
+}
+
+/// Whether a folder at the top of the server holds the world or one kind of
+/// content, which the pack carries as content instead of as extra files.
+fn is_content_root(name: &str, level_name: &str) -> bool {
+    name == level_name
+        || ContentKind::ALL
+            .iter()
+            .any(|kind| kind.pack_folder() == name)
+}
+
+/// The content files of one folder, under the name they have when active.
+async fn content_candidates(
+    client: &SftpClient,
+    kind: ContentKind,
+    level_name: &str,
+) -> crate::Result<Vec<PackExportCandidate>> {
+    let mut seen = HashSet::new();
+    let mut found = Vec::new();
+    for entry in client.list_if_exists(&kind.folder(level_name)).await? {
+        if !entry.is_file() {
+            continue;
+        }
+        let Some((name, _)) = kind.split_file_name(&entry.name) else {
+            continue;
+        };
+        if !seen.insert(name.to_owned()) {
+            continue;
+        }
+        found.extend(candidate(
+            &join(kind.pack_folder(), name),
+            PackExportCandidateType::File,
+            Some(&entry),
+            false,
+        ));
+    }
+    Ok(found)
+}
+
+/// What the export tree shows inside `parent`, which is a path of the pack
+/// and `None` for its top. The tree follows the layout of the pack: the
+/// content folders hold only content, `datapacks` stands for the folder of
+/// data packs in the world, and the world itself is not offered.
+pub async fn list_candidates(
+    client: &SftpClient,
+    level_name: &str,
+    parent: Option<&str>,
+) -> crate::Result<Vec<PackExportCandidate>> {
+    let parent = parent.unwrap_or_default().trim_matches('/');
+    if let Some(kind) = ContentKind::ALL
+        .into_iter()
+        .find(|kind| kind.pack_folder() == parent)
+    {
+        return content_candidates(client, kind, level_name).await;
+    }
+    let at_top = parent.is_empty();
+    if !at_top {
+        let first = parent.split('/').next().unwrap_or(parent);
+        if is_content_root(first, level_name) || !is_shareable_folder(parent) {
+            return Ok(Vec::new());
+        }
+    }
+
+    let mut found = Vec::new();
+    for entry in client.list_if_exists(parent).await? {
+        if at_top && (entry.name == level_name || entry.name == "datapacks") {
+            continue;
+        }
+        let path = join(parent, &entry.name);
+        let (kind, default_selected) = match entry.kind {
+            EntryKind::Directory if is_shareable_folder(&path) => (
+                PackExportCandidateType::Directory,
+                at_top && DEFAULT_SELECTED.contains(&entry.name.as_str()),
+            ),
+            EntryKind::File if is_shareable_file(&path) => {
+                (PackExportCandidateType::File, false)
+            }
+            _ => continue,
+        };
+        found.extend(candidate(&path, kind, Some(&entry), default_selected));
+    }
+    if at_top
+        && !content_candidates(client, ContentKind::Datapack, level_name)
+            .await?
+            .is_empty()
+    {
+        found.extend(candidate(
+            "datapacks",
+            PackExportCandidateType::Directory,
+            None,
+            true,
+        ));
+    }
+    Ok(found)
+}
+
+/// The files that are not content which the selection includes. The content
+/// folders and the world are left to the content itself.
+pub async fn collect_extras(
+    client: &SftpClient,
+    selection: &ExportSelection,
+    level_name: &str,
+) -> crate::Result<Vec<ExtraFile>> {
+    let mut extras = Vec::new();
+    let mut folders = vec![String::new()];
+    let mut visited = 0;
+    while let Some(folder) = folders.pop() {
+        visited += 1;
+        if visited > MAX_FOLDERS {
+            return Err(input_error("too many folders were selected to share"));
+        }
+        for entry in client.list_if_exists(&folder).await? {
+            if folder.is_empty() && is_content_root(&entry.name, level_name) {
+                continue;
+            }
+            let path = join(&folder, &entry.name);
+            let Ok(logical) =
+                SafeRelativeUtf8UnixPathBuf::try_from(path.clone())
+            else {
+                continue;
+            };
+            match entry.kind {
+                EntryKind::Directory => {
+                    if is_shareable_folder(&path)
+                        && selection.should_visit_directory(&logical)
+                    {
+                        folders.push(path);
+                    }
+                }
+                EntryKind::File => {
+                    if is_shareable_file(&path)
+                        && selection.is_included(&logical)
+                    {
+                        if extras.len() >= MAX_EXTRA_FILES {
+                            return Err(input_error(
+                                "too many files were selected to share",
+                            ));
+                        }
+                        extras.push(ExtraFile {
+                            path,
+                            size: entry.size.unwrap_or(0),
+                        });
+                    }
+                }
+                EntryKind::Symlink => {}
+            }
+        }
+    }
+    extras.sort_by(|a, b| a.path.cmp(&b.path));
+    Ok(extras)
+}
+
+/// Copies the files the pack carries from the server, then writes the
+/// archive at `destination` in one step, so a failed or cancelled export
+/// leaves nothing behind.
+pub async fn write_pack(
+    client: &SftpClient,
+    plan: &ExportPlan,
+    destination: &Path,
+    progress: ProgressCallback,
+    cancel: &CancellationToken,
+) -> crate::Result<()> {
+    let parent = destination
+        .parent()
+        .ok_or_else(|| input_error("the export destination is not valid"))?;
+    let staging = tempfile::tempdir().map_err(local_error)?;
+    let total: u64 = plan.overrides.iter().map(|file| file.size).sum();
+    let report = TransferReporter::new(
+        progress,
+        total.max(1),
+        plan.overrides.len() as u64,
+    );
+
+    let mut staged = Vec::new();
+    for (position, file) in plan.overrides.iter().enumerate() {
+        check_cancelled(cancel)?;
+        report.file_started(&file.entry_name);
+        let local = staging.path().join(position.to_string());
+        client
+            .download(
+                &file.remote_path,
+                &local,
+                report.file_callback(0),
+                cancel,
+            )
+            .await?;
+        let size = tokio::fs::metadata(&local)
+            .await
+            .map_err(local_error)?
+            .len();
+        ensure_standard_zip_file_size(size)?;
+        report.file_done(file.size);
+        staged.push((
+            ReadableContent::Local(local),
+            file.entry_name.clone(),
+            size,
+        ));
+    }
+
+    check_cancelled(cancel)?;
+    let data = serde_json::to_vec_pretty(&plan.index)?;
+    let parent = parent.to_path_buf();
+    let destination = destination.to_path_buf();
+    tokio::task::spawn_blocking(move || -> crate::Result<()> {
+        let mut file =
+            tempfile::NamedTempFile::new_in(&parent).map_err(local_error)?;
+        write_mrpack_archive(file.as_file_mut(), staged, &[], &data, |_| {
+            Ok(())
+        })?;
+        file.persist(&destination)
+            .map_err(|error| local_error(error.error))?;
+        Ok(())
+    })
+    .await??;
+    Ok(())
+}
+
+/// A file of a pack that is fetched instead of read from the archive.
+pub struct FetchedFile {
+    pub path: PathBuf,
+    /// Keeps the file at `path` alive until it has been put on the server.
+    pub keep_alive: Box<dyn Send + Sync>,
+}
+
+/// Where the files an index lists are fetched from. The app downloads them
+/// through its content cache.
+#[async_trait]
+pub trait PackDownloads: Send + Sync {
+    async fn fetch(
+        &self,
+        file: &PackFile,
+        on_bytes: &(dyn Fn(u64) + Send + Sync),
+        cancel: &CancellationToken,
+    ) -> crate::Result<FetchedFile>;
+}
+
+/// A piece of content that is now on the server.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImportedContent {
+    pub item: ImportContent,
+    /// The path of the file when active, relative to the server's root.
+    pub path: String,
+    /// Whether the file on the server has the disabled name.
+    pub disabled: bool,
+    pub size: u64,
+    pub modified: u64,
+}
+
+#[derive(Debug, Default)]
+pub struct ImportOutcome {
+    pub content: Vec<ImportedContent>,
+    pub files: usize,
+}
+
+pub struct ImportContext<'a> {
+    pub client: &'a SftpClient,
+    pub downloads: &'a dyn PackDownloads,
+    pub level_name: &'a str,
+    /// The sha1 of the content the server already has, by active path. It
+    /// is not transferred again.
+    pub present: &'a HashMap<String, String>,
+    /// A folder for the files taken out of the archive.
+    pub work_dir: &'a Path,
+    pub io: &'a IoSemaphore,
+    pub progress: Arc<TransferReporter>,
+    pub cancel: &'a CancellationToken,
+}
+
+struct Local {
+    path: PathBuf,
+    keep_alive: Option<Box<dyn Send + Sync>>,
+}
+
+async fn obtain(
+    ctx: &ImportContext<'_>,
+    index: &PackFormat,
+    reader: &mut MrpackZipReader,
+    source: ImportSource,
+    slot: usize,
+    size: u64,
+) -> crate::Result<Local> {
+    match source {
+        ImportSource::Download(position) => {
+            let file = index
+                .files
+                .get(position)
+                .ok_or_else(|| input_error("the pack is damaged"))?;
+            let progress = ctx.progress.clone();
+            let fetched = ctx
+                .downloads
+                .fetch(
+                    file,
+                    &move |bytes| progress.emit(bytes, false),
+                    ctx.cancel,
+                )
+                .await?;
+            Ok(Local {
+                path: fetched.path,
+                keep_alive: Some(fetched.keep_alive),
+            })
+        }
+        ImportSource::Entry(position) => {
+            let path = ctx.work_dir.join(slot.to_string());
+            reader.extract_entry(position, &path, ctx.io, None).await?;
+            ctx.progress.emit(size, false);
+            Ok(Local {
+                path,
+                keep_alive: None,
+            })
+        }
+    }
+}
+
+/// Removes a file taken out of the archive. Fetched files belong to their
+/// `keep_alive`.
+async fn remove_extracted(local: &Local) {
+    if local.keep_alive.is_none() {
+        let _ = tokio::fs::remove_file(&local.path).await;
+    }
+}
+
+/// Puts the content of the plan on the server, one file at a time, and then
+/// the extra files. Content keeps the name state its side asks for: content
+/// the server does not use is stored with the disabled name. What was
+/// finished stays recorded in `outcome` when a later file fails.
+pub async fn apply_import(
+    ctx: &ImportContext<'_>,
+    index: &PackFormat,
+    reader: &mut MrpackZipReader,
+    plan: &ImportPlan,
+    outcome: &mut ImportOutcome,
+) -> crate::Result<()> {
+    for (slot, item) in plan.content.iter().enumerate() {
+        check_cancelled(ctx.cancel)?;
+        ctx.progress.file_started(&item.file_name);
+        let path = content_path(item, ctx.level_name);
+        let disabled = !item.state.file_active(item.kind);
+
+        let present = is_present(item, ctx.level_name, ctx.present);
+        let located = if present {
+            ops::set_disabled(ctx.client, &path, disabled).await?;
+            Located::new(&path, disabled)
+        } else {
+            let before = ops::locate(ctx.client, &path).await.ok();
+            let local =
+                obtain(ctx, index, reader, item.source, slot, item.size)
+                    .await?;
+            let located = ops::put_file(
+                ctx.client,
+                &local.path,
+                &path,
+                Some(disabled),
+                ctx.progress.file_callback(item.size),
+                ctx.cancel,
+            )
+            .await;
+            remove_extracted(&local).await;
+            let located = located?;
+            if let Some(before) = before
+                && before.disabled != located.disabled
+            {
+                ops::delete_file(ctx.client, &before.path).await?;
+            }
+            located
+        };
+        let status = ctx.client.file_status(&located.path).await?;
+        outcome.content.push(ImportedContent {
+            item: item.clone(),
+            path,
+            disabled: located.disabled,
+            size: status.map_or(item.size, |status| status.size),
+            modified: status.map_or(0, |status| status.modified),
+        });
+        ctx.progress
+            .file_done(if present { 0 } else { item.size * 2 });
+    }
+
+    let mut made_parents = HashSet::new();
+    for (position, file) in plan.files.iter().enumerate() {
+        check_cancelled(ctx.cancel)?;
+        ctx.progress.file_started(&file.path);
+        let slot = plan.content.len() + position;
+        let local =
+            obtain(ctx, index, reader, file.source, slot, file.size).await?;
+        let result = async {
+            if let Some((parent, _)) = file.path.rsplit_once('/')
+                && made_parents.insert(parent)
+            {
+                ops::ensure_parents(ctx.client, &file.path).await?;
+            }
+            ctx.client
+                .upload_file_as(
+                    &local.path,
+                    &file.path,
+                    ctx.progress.file_callback(file.size),
+                    ctx.cancel,
+                )
+                .await
+        }
+        .await;
+        remove_extracted(&local).await;
+        result?;
+        outcome.files += 1;
+        ctx.progress.file_done(file.size * 2);
+    }
+    Ok(())
+}
+
+fn content_path(item: &ImportContent, level_name: &str) -> String {
+    format!("{}/{}", item.kind.folder(level_name), item.file_name)
+}
+
+/// Whether the server already has this very file, so it need not be sent.
+fn is_present(
+    item: &ImportContent,
+    level_name: &str,
+    present: &HashMap<String, String>,
+) -> bool {
+    item.sha1.as_ref().is_some_and(|sha1| {
+        present.get(&content_path(item, level_name)) == Some(sha1)
+    })
+}
+
+/// The total bytes an import transfers, counting each file twice: once to
+/// get it and once to put it on the server.
+pub fn import_bytes(
+    plan: &ImportPlan,
+    present: &HashMap<String, String>,
+    level_name: &str,
+) -> u64 {
+    let content: u64 = plan
+        .content
+        .iter()
+        .filter(|item| !is_present(item, level_name, present))
+        .map(|item| item.size * 2)
+        .sum();
+    let files: u64 = plan.files.iter().map(|file| file.size * 2).sum();
+    content + files
+}
+
+/// Reads the index of a pack, which every pack must have.
+pub async fn read_index(
+    reader: &mut MrpackZipReader,
+) -> crate::Result<PackFormat> {
+    let position = reader
+        .entries()
+        .iter()
+        .position(|entry| entry.name == INDEX_ENTRY)
+        .ok_or_else(|| input_error("this file is not a modpack"))?;
+    if reader.entries()[position].size > MAX_INDEX_BYTES {
+        return Err(input_error("this modpack is damaged"));
+    }
+    let text = reader.read_entry_to_string(position).await?;
+    let index: PackFormat = serde_json::from_str(&text)
+        .map_err(|_| input_error("this modpack is damaged"))?;
+    if index.game != "minecraft" {
+        return Err(input_error("this modpack is not for Minecraft"));
+    }
+    Ok(index)
+}

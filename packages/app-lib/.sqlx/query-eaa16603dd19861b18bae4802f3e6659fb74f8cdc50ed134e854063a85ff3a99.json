@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\tINSERT INTO ssh_server_backups (id, server_id, name, created)\n\t\tVALUES (?, ?, ?, ?)\n\t\t",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "eaa16603dd19861b18bae4802f3e6659fb74f8cdc50ed134e854063a85ff3a99"
+}

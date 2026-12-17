@@ -21,7 +21,7 @@ export function useInlineBackup(backupName: string | (() => string)) {
 
 			return {
 				available: true as const,
-				isServer: false as const,
+				isServer: appBackup.isServer === true,
 				isBackingUp,
 				isCancelling: ref(false),
 				backupFailed,

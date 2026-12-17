@@ -64,26 +64,43 @@ onMounted(() => {
 	isClient.value = true
 })
 
-const { serverId } = injectModrinthServerContext()
-const { featureFlags } = injectPageContext()
+const serverContext = injectModrinthServerContext(null)
+const pageContext = injectPageContext(null)
 
 const props = withDefaults(
 	defineProps<{
 		data?: ServerStats
 		loading?: boolean
 		showMemoryAsBytes?: boolean
+		/** The server the stats are about. Defaults to the server of the surrounding context. */
+		serverId?: string
+		/**
+		 * Where the storage card leads. Defaults to the files tab of the Modrinth server; `null`
+		 * leaves the card without a link.
+		 */
+		storageLink?: string | null
 	}>(),
 	{
 		data: undefined,
 		loading: false,
 		showMemoryAsBytes: false,
+		serverId: undefined,
+		storageLink: undefined,
 	},
+)
+
+const serverId = computed(() => props.serverId ?? serverContext?.serverId ?? 'unknown')
+const featureFlags = pageContext?.featureFlags
+const storageLink = computed(() =>
+	props.storageLink === undefined
+		? `/hosting/manage/${encodeURIComponent(serverId.value)}/files`
+		: props.storageLink,
 )
 
 const formatBytes = useFormatBytes()
 
 const chartsReady = ref(new Set<number>())
-const userPreferences = useServerPreferences(serverId || 'unknown')
+const userPreferences = useServerPreferences(serverId.value)
 const isRamAsBytesForcedByFeatureFlag = computed(
 	() => featureFlags?.serverRamAsBytesAlwaysOn?.value ?? false,
 )
@@ -176,7 +193,7 @@ const metrics = computed(() => {
 		showGraph: false,
 		chartOptions: null as ReturnType<typeof buildChartOptions> | null,
 		series: null as { name: string; data: number[] }[] | null,
-		link: `/hosting/manage/${encodeURIComponent(serverId)}/files`,
+		link: storageLink.value,
 	}
 
 	if (props.loading) {

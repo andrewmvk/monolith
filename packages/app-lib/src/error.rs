@@ -269,8 +269,119 @@ pub enum ErrorKind {
     #[error("{0}")]
     InvalidPack(InvalidPack),
 
+    #[error("invalid SSH server {field}: {reason}")]
+    SshInvalidInput {
+        field: &'static str,
+        reason: &'static str,
+    },
+
+    #[error("SSH server not found: {0}")]
+    SshServerNotFound(String),
+
+    #[error("could not connect to the SSH server: {0}")]
+    SshConnectionFailed(String),
+
+    #[error(
+        "the server presented a host key that has not been trusted yet ({fingerprint})"
+    )]
+    SshHostKeyUnknown { fingerprint: String },
+
+    #[error(
+        "the host key of this server changed (trusted {expected}, server presented {actual}); someone may be intercepting the connection"
+    )]
+    SshHostKeyChanged { expected: String, actual: String },
+
+    #[error("the server rejected the credentials")]
+    SshAuthFailed,
+
+    #[error("no password is saved for this SSH server")]
+    SshSecretMissing,
+
+    #[error(
+        "the saved SSH credentials cannot be decrypted on this device; enter them again"
+    )]
+    SshSecretUnreadable,
+
+    #[error("could not read the private key file: {0}")]
+    SshKeyFileUnreadable(String),
+
+    #[error("the private key is encrypted and needs a passphrase")]
+    SshKeyPassphraseRequired,
+
+    #[error("the private key is invalid or the passphrase is wrong")]
+    SshKeyInvalid,
+
+    #[error("the server does not provide SFTP")]
+    SshSftpUnavailable,
+
+    #[error("the connection to the server was lost")]
+    SshDisconnected,
+
+    #[error("{0} was not found on the server")]
+    SshPathNotFound(String),
+
+    #[error("the server denied access to {0}")]
+    SshPermissionDenied(String),
+
+    #[error("{0} already exists on the server")]
+    SshPathExists(String),
+
+    #[error("{0} is not a folder")]
+    SshNotADirectory(String),
+
+    #[error("the server has no space left or the account is over its quota")]
+    SshNoSpace,
+
+    #[error("invalid path: {0}")]
+    SshInvalidPath(&'static str),
+
+    #[error("the file is too large to open ({size} bytes, the limit is {max})")]
+    SshFileTooLarge { size: u64, max: u64 },
+
+    #[error("the file is not valid UTF-8 text")]
+    SshNotUtf8,
+
     #[error("the transfer was cancelled")]
     SshCancelled,
+
+    #[error("the server reported an SFTP error: {0}")]
+    SshSftpFailed(String),
+
+    #[error("could not access the local file: {0}")]
+    SshLocalFile(String),
+
+    #[error("could not read the archive: {0}")]
+    SshArchiveInvalid(String),
+
+    #[error(
+        "RCON is not enabled on this server; set enable-rcon=true and an rcon.password in server.properties"
+    )]
+    SshRconDisabled,
+
+    #[error("the server rejected the RCON password")]
+    SshRconAuthFailed,
+
+    #[error("could not reach the RCON port of the server: {0}")]
+    SshRconUnreachable(String),
+
+    #[error(
+        "the SSH host does not allow port forwarding, which RCON needs to stay encrypted"
+    )]
+    SshRconTunnelRefused,
+
+    #[error("the RCON command failed: {0}")]
+    SshRconFailed(String),
+
+    #[error("{0} cannot be installed from here")]
+    SshInstallUnsupported(String),
+
+    #[error("there is no server download for {0}")]
+    SshInstallUnavailable(String),
+
+    #[error(
+        "the downloaded server file is damaged: its {algorithm} checksum does not match"
+    )]
+    SshInstallChecksum { algorithm: &'static str },
 
     #[error(
         "CurseForge is not set up in this build; add CURSEFORGE_API_KEY to packages/app-lib/.env and rebuild"
@@ -288,6 +399,9 @@ pub enum ErrorKind {
 
     #[error("CurseForge could not be reached: {0}")]
     CurseForgeRequest(String),
+
+    #[error("{items} looks already installed")]
+    SshContentDuplicate { items: String },
 
     #[error("needs manual download from CurseForge: {items}")]
     CurseForgeManualDownload { items: String },
@@ -347,6 +461,26 @@ fn format_duration(duration: Duration) -> String {
 pub type Error = anyhow::Error;
 
 impl ErrorKind {
+    /// Whether an SSH operation that failed with this error fails again until
+    /// the user changes something, so retrying it only adds load.
+    pub fn is_permanent_ssh_failure(&self) -> bool {
+        matches!(
+            self,
+            Self::SshHostKeyUnknown { .. }
+                | Self::SshHostKeyChanged { .. }
+                | Self::SshAuthFailed
+                | Self::SshSecretMissing
+                | Self::SshSecretUnreadable
+                | Self::SshKeyFileUnreadable(_)
+                | Self::SshKeyPassphraseRequired
+                | Self::SshKeyInvalid
+                | Self::SshSftpUnavailable
+                | Self::SshServerNotFound(_)
+                | Self::SshNotADirectory(_)
+                | Self::SshPermissionDenied(_)
+        )
+    }
+
     fn code(&self) -> &'static str {
         match self {
             Self::SharedInstanceUnavailable(reason) => match reason {
@@ -373,12 +507,45 @@ impl ErrorKind {
             Self::NoMinecraftProfile => "minecraft_auth_no_profile",
             Self::InvalidOfflineUsername => "offline_account_invalid_username",
             Self::OfflineAccountUnsupported => "offline_account_unsupported",
+            Self::SshInvalidInput { .. } => "ssh_invalid_input",
+            Self::SshServerNotFound(_) => "ssh_server_not_found",
+            Self::SshConnectionFailed(_) => "ssh_connection_failed",
+            Self::SshHostKeyUnknown { .. } => "ssh_host_key_unknown",
+            Self::SshHostKeyChanged { .. } => "ssh_host_key_changed",
+            Self::SshAuthFailed => "ssh_auth_failed",
+            Self::SshSecretMissing => "ssh_secret_missing",
+            Self::SshSecretUnreadable => "ssh_secret_unreadable",
+            Self::SshKeyFileUnreadable(_) => "ssh_key_file_unreadable",
+            Self::SshKeyPassphraseRequired => "ssh_key_passphrase_required",
+            Self::SshKeyInvalid => "ssh_key_invalid",
+            Self::SshSftpUnavailable => "ssh_sftp_unavailable",
+            Self::SshDisconnected => "ssh_disconnected",
+            Self::SshPathNotFound(_) => "ssh_path_not_found",
+            Self::SshPermissionDenied(_) => "ssh_permission_denied",
+            Self::SshPathExists(_) => "ssh_path_exists",
+            Self::SshNotADirectory(_) => "ssh_not_a_directory",
+            Self::SshNoSpace => "ssh_no_space",
+            Self::SshInvalidPath(_) => "ssh_invalid_path",
+            Self::SshFileTooLarge { .. } => "ssh_file_too_large",
+            Self::SshNotUtf8 => "ssh_not_utf8",
             Self::SshCancelled => "ssh_cancelled",
+            Self::SshSftpFailed(_) => "ssh_sftp_failed",
+            Self::SshLocalFile(_) => "ssh_local_file",
+            Self::SshArchiveInvalid(_) => "ssh_archive_invalid",
+            Self::SshRconDisabled => "ssh_rcon_disabled",
+            Self::SshRconAuthFailed => "ssh_rcon_auth_failed",
+            Self::SshRconUnreachable(_) => "ssh_rcon_unreachable",
+            Self::SshRconTunnelRefused => "ssh_rcon_tunnel_refused",
+            Self::SshRconFailed(_) => "ssh_rcon_failed",
+            Self::SshInstallUnsupported(_) => "ssh_install_unsupported",
+            Self::SshInstallUnavailable(_) => "ssh_install_unavailable",
+            Self::SshInstallChecksum { .. } => "ssh_install_checksum",
             Self::CurseForgeUnavailable => "curseforge_unavailable",
             Self::CurseForgeKeyRejected => "curseforge_key_rejected",
             Self::CurseForgeNotFound(_) => "curseforge_not_found",
             Self::CurseForgeRateLimited => "curseforge_rate_limited",
             Self::CurseForgeRequest(_) => "curseforge_request",
+            Self::SshContentDuplicate { .. } => "ssh_content_duplicate",
             Self::CurseForgeManualDownload { .. } => {
                 "curseforge_manual_download"
             }

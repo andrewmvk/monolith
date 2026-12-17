@@ -59,7 +59,7 @@ const props = withDefaults(
 		disableInputTooltip?: string
 		disabledInputPlaceholder?: string
 		fullscreen?: boolean
-		emptyStateType?: 'server' | 'instance'
+		emptyStateType?: 'server' | 'instance' | 'self-hosted'
 		loading?: boolean
 	}>(),
 	{
@@ -92,6 +92,12 @@ const EMPTY_STATE_BUBBLES: Record<string, string[]> = {
 		' /  Welcome to your \x1B[32mModrinth Server\x1B[37m!                  \\',
 		'|   Press the green start button to start your server! |',
 		' \\____________________________________________________/',
+	],
+	'self-hosted': [
+		'   _____________________________________________________________',
+		' /  No log output yet. Once your server is running, its         \\',
+		'|   latest.log will show up here. Start it from your host.      |',
+		' \\_____________________________________________________________/',
 	],
 	instance: [
 		'   _____________________________________________________________',

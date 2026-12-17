@@ -11,11 +11,13 @@
 pub(crate) mod client;
 pub(crate) mod convert;
 pub(crate) mod download;
+pub(crate) mod fingerprint;
 pub(crate) mod key;
 pub(crate) mod manifest;
 pub(crate) mod model;
 pub(crate) mod modpack;
 pub(crate) mod provider;
+pub(crate) mod updates;
 
 pub(crate) use key::available;
 

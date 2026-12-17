@@ -7,6 +7,7 @@ import {
 	MinecraftServerIcon,
 	PauseIcon,
 	PlayIcon,
+	ServerStackIcon,
 	TrashIcon,
 	UpdatedIcon,
 	UploadIcon,
@@ -77,7 +78,9 @@ const cancelLabel = computed(() =>
 	formatMessage(
 		needsAttention.value
 			? messages.dismiss
-			: props.job.kind === 'external-file' || props.job.kind === 'debug-export'
+			: props.job.kind === 'external-file' ||
+				  props.job.kind === 'debug-export' ||
+				  props.job.kind === 'server-operation'
 				? commonMessages.cancelButton
 				: messages.cancel,
 	),
@@ -122,7 +125,9 @@ const instanceLink = computed(() =>
 								? UploadIcon
 								: job.kind === 'external-file' || job.kind === 'debug-export'
 									? DownloadIcon
-									: BoxIcon
+									: job.kind === 'server-operation'
+										? ServerStackIcon
+										: BoxIcon
 						"
 						class="size-6 text-primary"
 						aria-hidden="true"
@@ -137,7 +142,12 @@ const instanceLink = computed(() =>
 						{{ job.title }}
 					</span>
 					<span
-						v-if="job.kind !== 'external-file' && job.taskType && job.taskType !== job.text"
+						v-if="
+							job.kind !== 'external-file' &&
+							job.kind !== 'server-operation' &&
+							job.taskType &&
+							job.taskType !== job.text
+						"
 						class="truncate text-xs font-medium leading-4 text-primary"
 					>
 						{{ job.taskType }}
@@ -153,7 +163,11 @@ const instanceLink = computed(() =>
 						"
 					>
 						<template
-							v-if="job.kind === 'external-file' && job.taskType && job.taskType !== job.text"
+							v-if="
+								(job.kind === 'external-file' || job.kind === 'server-operation') &&
+								job.taskType &&
+								job.taskType !== job.text
+							"
 						>
 							<span class="min-w-0 truncate text-primary">{{ job.taskType }}</span>
 							<BulletDivider class="shrink-0 text-primary" />

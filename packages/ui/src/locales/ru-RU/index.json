@@ -1358,12 +1358,6 @@
   "files.conflict-modal.warning-header": {
     "defaultMessage": "Файлы будут перезаписаны"
   },
-  "files.create-modal.placeholder-directory": {
-    "defaultMessage": "Например: my-folder"
-  },
-  "files.create-modal.placeholder-file": {
-    "defaultMessage": "Например: config.yml"
-  },
   "files.create-zip-modal.already-exists": {
     "defaultMessage": "Файл с этим именем уже существует."
   },
@@ -1601,12 +1595,6 @@
   "files.operations.modpack-from-url": {
     "defaultMessage": "сборки из URL"
   },
-  "files.rename-modal.header": {
-    "defaultMessage": "Переименование {name}"
-  },
-  "files.rename-modal.new-name-label": {
-    "defaultMessage": "Новое имя"
-  },
   "files.row.create-zip": {
     "defaultMessage": "Создать архив"
   },
@@ -1669,12 +1657,6 @@
   },
   "files.upload.drag-and-drop.drop-to-upload": {
     "defaultMessage": "Перетащите {type} сюда, чтобы загрузить"
-  },
-  "files.validation.name-invalid-directory": {
-    "defaultMessage": "Имя должно содержать только буквенные символы, дефисы, подчеркивания или пробелы."
-  },
-  "files.validation.name-invalid-file": {
-    "defaultMessage": "Имя должно содержать только буквенные символы, дефисы, подчёркивания, точки или пробелы."
   },
   "files.validation.name-label": {
     "defaultMessage": "Имя"

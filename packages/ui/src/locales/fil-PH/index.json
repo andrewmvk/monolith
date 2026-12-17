@@ -359,9 +359,6 @@
   "files.navbar.new-file": {
     "defaultMessage": "Bagong talaksan"
   },
-  "files.rename-modal.new-name-label": {
-    "defaultMessage": "Bagong pangalan"
-  },
   "files.table-header.created": {
     "defaultMessage": "Linikha"
   },
@@ -2670,4 +2667,3 @@
     "defaultMessage": "Uri"
   }
 }
-

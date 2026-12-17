@@ -1,0 +1,163 @@
+import {
+	defineMessages,
+	injectNotificationManager,
+	type MessageDescriptor,
+	useVIntl,
+} from '@modrinth/ui'
+
+import type { SshEventError } from '@/platform/app-lib/ssh-console/types'
+
+export type SshErrorGroup =
+	| 'connection'
+	| 'hostKey'
+	| 'login'
+	| 'access'
+	| 'file'
+	| 'rcon'
+	| 'cancelled'
+	| 'other'
+
+const messages: Record<SshErrorGroup, MessageDescriptor> = defineMessages({
+	connection: {
+		id: 'app.ssh-servers.error.connection',
+		defaultMessage: 'Could not reach the server. Check the host and the port, and that SSH is on.',
+	},
+	hostKey: {
+		id: 'app.ssh-servers.error.host-key',
+		defaultMessage:
+			'The host key of this server is not trusted yet, or it changed. Review the host key before you continue.',
+	},
+	login: {
+		id: 'app.ssh-servers.error.login',
+		defaultMessage:
+			'Could not sign in. Check the username, the password or key, and the key passphrase.',
+	},
+	access: {
+		id: 'app.ssh-servers.error.access',
+		defaultMessage:
+			'The server does not allow this. It may not offer SFTP, or this account may not have the rights.',
+	},
+	file: {
+		id: 'app.ssh-servers.error.file',
+		defaultMessage:
+			'The file or folder could not be used. It may be missing, already exist, be too large, have an invalid name or path, or the server may be out of space.',
+	},
+	rcon: {
+		id: 'app.ssh-servers.error.rcon',
+		defaultMessage:
+			'The server could not run the command. Check that RCON is on, the RCON password and that SSH port forwarding is allowed.',
+	},
+	cancelled: {
+		id: 'app.ssh-servers.error.cancelled',
+		defaultMessage: 'The transfer was cancelled.',
+	},
+	other: {
+		id: 'app.ssh-servers.error.other',
+		defaultMessage: 'The action failed.',
+	},
+})
+
+const groupByCode: Record<string, SshErrorGroup | undefined> = {
+	ssh_connection_failed: 'connection',
+	ssh_disconnected: 'connection',
+	ssh_host_key_unknown: 'hostKey',
+	ssh_host_key_changed: 'hostKey',
+	ssh_auth_failed: 'login',
+	ssh_secret_missing: 'login',
+	ssh_secret_unreadable: 'login',
+	ssh_key_file_unreadable: 'login',
+	ssh_key_passphrase_required: 'login',
+	ssh_key_invalid: 'login',
+	ssh_sftp_unavailable: 'access',
+	ssh_permission_denied: 'access',
+	ssh_path_not_found: 'file',
+	ssh_path_exists: 'file',
+	ssh_not_a_directory: 'file',
+	ssh_no_space: 'file',
+	ssh_invalid_path: 'file',
+	ssh_file_too_large: 'file',
+	ssh_not_utf8: 'file',
+	ssh_local_file: 'file',
+	ssh_archive_invalid: 'file',
+	ssh_rcon_disabled: 'rcon',
+	ssh_rcon_auth_failed: 'rcon',
+	ssh_rcon_unreachable: 'rcon',
+	ssh_rcon_tunnel_refused: 'rcon',
+	ssh_rcon_failed: 'rcon',
+	ssh_cancelled: 'cancelled',
+	ssh_sftp_failed: 'other',
+	ssh_install_unsupported: 'other',
+	ssh_install_unavailable: 'other',
+	ssh_install_checksum: 'other',
+	ssh_invalid_input: 'other',
+	ssh_server_not_found: 'other',
+	ssh_content_duplicate: 'other',
+}
+
+const groupsWithoutDetail: readonly SshErrorGroup[] = ['hostKey', 'cancelled']
+
+/** What the app's errors carry: the stable `ssh_*` code and the backend message. */
+interface ErrorFields {
+	code?: string
+	message?: string
+}
+
+/** Narrows a caught value, which can be anything, to the fields an app error carries. */
+function errorFields(error: unknown): ErrorFields {
+	if (typeof error !== 'object' || error === null) return {}
+	const code: unknown = Reflect.get(error, 'code')
+	const message: unknown = Reflect.get(error, 'message')
+	return {
+		code: typeof code === 'string' ? code : undefined,
+		message: typeof message === 'string' ? message : undefined,
+	}
+}
+
+export function sshErrorCode(error: unknown): string | undefined {
+	return errorFields(error).code
+}
+
+/** Narrows a caught value to an error that has both a code and a message. */
+export function toSshEventError(error: unknown): SshEventError | null {
+	const { code, message } = errorFields(error)
+	return code !== undefined && message !== undefined ? { code, message } : null
+}
+
+/** The group of messages a caught value belongs to, if its code is known. */
+export function sshErrorGroup(error: unknown): SshErrorGroup | undefined {
+	const code = sshErrorCode(error)
+	return code === undefined ? undefined : groupByCode[code]
+}
+
+/** Whether the server cannot be reached or used at all, rather than one operation failing. */
+export function isSshConnectionProblem(error: unknown): boolean {
+	const group = sshErrorGroup(error)
+	return (
+		group === 'connection' ||
+		group === 'hostKey' ||
+		group === 'login' ||
+		sshErrorCode(error) === 'ssh_sftp_unavailable'
+	)
+}
+
+/** The localized message for the group of an error code, or the backend message if unknown. */
+export function describeSshError(
+	error: unknown,
+	formatMessage: (message: MessageDescriptor) => string,
+): string {
+	const { message } = errorFields(error)
+	const group = sshErrorGroup(error)
+	if (!group) return message ?? String(error)
+	const detail = message && !groupsWithoutDetail.includes(group) ? ` (${message})` : ''
+	return formatMessage(messages[group]) + detail
+}
+
+/** Returns a function that reports a failed action with a notification, unless it was cancelled. */
+export function useSshFailureNotifier() {
+	const { formatMessage } = useVIntl()
+	const { addNotification } = injectNotificationManager()
+	return (title: string, error: unknown) => {
+		if (sshErrorCode(error) === 'ssh_cancelled') return
+		addNotification({ title, text: describeSshError(error, formatMessage), type: 'error' })
+	}
+}

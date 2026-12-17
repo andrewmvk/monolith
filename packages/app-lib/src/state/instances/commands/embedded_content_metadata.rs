@@ -71,7 +71,7 @@ fn inspect_content_file(
     inspect_content_archive(file, Some(loader))
 }
 
-fn inspect_content_archive<R: Read + Seek>(
+pub(crate) fn inspect_content_archive<R: Read + Seek>(
     reader: R,
     loader: Option<ModLoader>,
 ) -> crate::Result<ArchiveInspection> {

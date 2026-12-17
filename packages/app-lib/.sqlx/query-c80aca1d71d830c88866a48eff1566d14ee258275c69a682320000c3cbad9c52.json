@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\tUPDATE ssh_servers\n\t\tSET name = ?, host = ?, port = ?, username = ?, auth_method = ?,\n\t\t\tprivate_key_path = ?, encrypted_secret = ?,\n\t\t\thost_key_fingerprint = ?, remote_root = ?, capabilities = ?,\n\t\t\tjoin_address = ?, game_version = ?, loader = ?,\n\t\t\tloader_version = ?, modified = ?\n\t\tWHERE id = ?\n\t\t",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 16
+    },
+    "nullable": []
+  },
+  "hash": "c80aca1d71d830c88866a48eff1566d14ee258275c69a682320000c3cbad9c52"
+}

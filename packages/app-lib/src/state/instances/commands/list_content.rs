@@ -1066,15 +1066,16 @@ async fn content_files_to_content_items(
     Ok(items)
 }
 
-struct ResolvedMetadata {
-    projects: Vec<Project>,
-    versions: Vec<Version>,
-    versions_v3: Vec<VersionV3>,
-    teams: Vec<Vec<TeamMember>>,
-    organizations: Vec<Organization>,
+#[derive(Default)]
+pub(crate) struct ResolvedMetadata {
+    pub(crate) projects: Vec<Project>,
+    pub(crate) versions: Vec<Version>,
+    pub(crate) versions_v3: Vec<VersionV3>,
+    pub(crate) teams: Vec<Vec<TeamMember>>,
+    pub(crate) organizations: Vec<Organization>,
 }
 
-async fn resolve_metadata(
+pub(crate) async fn resolve_metadata(
     project_ids: &HashSet<String>,
     version_ids: &HashSet<String>,
     cache_behaviour: Option<CacheBehaviour>,
@@ -1184,7 +1185,7 @@ async fn resolve_metadata(
     })
 }
 
-fn resolve_environment(
+pub(crate) fn resolve_environment(
     version_id: Option<&str>,
     versions: &[VersionV3],
 ) -> Option<VersionEnvironment> {
@@ -1195,7 +1196,7 @@ fn resolve_environment(
         .and_then(|version| version.environment)
 }
 
-fn resolve_owner(
+pub(crate) fn resolve_owner(
     project: &Project,
     teams: &[Vec<TeamMember>],
     organizations: &[Organization],
@@ -1227,7 +1228,7 @@ fn resolve_owner(
     }
 }
 
-fn content_item_project(project: &Project) -> ContentItemProject {
+pub(crate) fn content_item_project(project: &Project) -> ContentItemProject {
     ContentItemProject {
         id: project.id.clone(),
         slug: project.slug.clone(),

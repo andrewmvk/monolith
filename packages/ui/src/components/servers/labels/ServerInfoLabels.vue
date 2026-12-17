@@ -27,6 +27,11 @@
 			:no-separator="column || (!showLoaderLabel && !showGameLabel)"
 			:is-link="linked"
 		/>
+		<ServerSubdomainLabel
+			v-if="serverData.address"
+			:address="serverData.address"
+			:no-separator="column || (!showLoaderLabel && !showGameLabel)"
+		/>
 		<ServerUptimeLabel
 			v-if="uptimeSeconds"
 			:uptime-seconds="uptimeSeconds"

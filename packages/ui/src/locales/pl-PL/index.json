@@ -1388,18 +1388,6 @@
   "files.conflict-modal.warning-header": {
     "defaultMessage": "Pliki zostaną nadpisane"
   },
-  "files.create-modal.create-button": {
-    "defaultMessage": "Utwórz {type}"
-  },
-  "files.create-modal.header": {
-    "defaultMessage": "Utwórz {type}"
-  },
-  "files.create-modal.placeholder-directory": {
-    "defaultMessage": "np. mój-folder"
-  },
-  "files.create-modal.placeholder-file": {
-    "defaultMessage": "np. config.yml"
-  },
   "files.create-zip-modal.already-exists": {
     "defaultMessage": "Plik o tej nazwie już istnieje."
   },
@@ -1643,12 +1631,6 @@
   "files.operations.modpack-from-url": {
     "defaultMessage": "paczka modów z adresu URL"
   },
-  "files.rename-modal.header": {
-    "defaultMessage": "Zmień nazwę {name}"
-  },
-  "files.rename-modal.new-name-label": {
-    "defaultMessage": "Nowa nazwa"
-  },
   "files.row.create-zip": {
     "defaultMessage": "Utwórz ZIP"
   },
@@ -1708,12 +1690,6 @@
   },
   "files.upload.drag-and-drop.drop-to-upload": {
     "defaultMessage": "Upuść tutaj {type} do przesłania"
-  },
-  "files.validation.name-invalid-directory": {
-    "defaultMessage": "Nazwa powinna zawierać tylko znaki alfanumeryczne, myślniki, znaki podkreślenia lub spacje."
-  },
-  "files.validation.name-invalid-file": {
-    "defaultMessage": "Nazwa powinna zawierać tylko znaki alfanumeryczne, myślniki, znaki podkreślenia, kropki lub spacje."
   },
   "files.validation.name-label": {
     "defaultMessage": "Nazwa"
