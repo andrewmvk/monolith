@@ -10,14 +10,14 @@ id = "REPLACE_WITH_KV_NAMESPACE_ID"
 name = "RATE_WRITE"
 namespace_id = "1001"
 
-  [ratelimits.simple]
-  limit = 10
-  period = 60
+[ratelimits.simple]
+limit = 10
+period = 60
 
 [[ratelimits]]
 name = "RATE_READ"
 namespace_id = "1002"
 
-  [ratelimits.simple]
-  limit = 120
-  period = 60
+[ratelimits.simple]
+limit = 120
+period = 60
