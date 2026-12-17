@@ -1,5 +1,5 @@
 <template>
-	<div v-if="accounts.length === 0" class="flex flex-col gap-3 bg-surface-2 rounded-xl p-3 mt-2">
+	<div v-if="accounts.length === 0" class="flex flex-col gap-3 bg-surface-2 rounded-lg p-3 mt-2">
 		<span>{{ formatMessage(messages.notSignedIn) }}</span>
 		<Button
 			type="colored"
@@ -14,7 +14,7 @@
 	</div>
 	<Accordion
 		v-else
-		class="w-full mt-2 bg-surface-2 rounded-xl overflow-clip"
+		class="w-full mt-2 bg-surface-2 rounded-lg overflow-clip"
 		button-class="button-base w-full bg-transparent px-3 py-2 border-0 cursor-pointer"
 		:open-by-default="false"
 	>
