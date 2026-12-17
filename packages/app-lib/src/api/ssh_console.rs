@@ -11,7 +11,7 @@ use crate::api::ssh_files::with_client;
 use crate::api::ssh_properties;
 use crate::api::ssh_servers;
 use crate::api::worlds::get_server_status;
-use crate::ssh::log_tail::{LOG_FILE, LogTailer, TailUpdate};
+use crate::ssh::log_tail::{LOG_FILE, LogTailer, TailUpdate, last_lines};
 use crate::ssh::manager::{Retry, SshSessions, TailRegistration};
 use crate::ssh::properties::PropertiesFile;
 use crate::ssh::rcon::{
@@ -26,6 +26,7 @@ use tokio::time::sleep;
 use tokio_util::sync::CancellationToken;
 
 const POLL_INTERVAL: Duration = Duration::from_secs(1);
+const SNAPSHOT_LINES: usize = 40;
 const RETRY_DELAYS: [Duration; 4] = [
     Duration::from_secs(1),
     Duration::from_secs(2),
@@ -217,6 +218,18 @@ pub async fn status(
         version: None,
         latency_ms: None,
     })
+}
+
+/// The last lines of a server's log, read once. It is empty when the log does
+/// not exist. The console uses it to show why a server stopped, which does
+/// not depend on a tail that was running at the time.
+#[tracing::instrument]
+pub async fn log_snapshot(id: &str) -> crate::Result<Vec<String>> {
+    let lines = with_client(id, Retry::Safe, |client| async move {
+        last_lines(&client, SNAPSHOT_LINES).await
+    })
+    .await?;
+    Ok(lines.unwrap_or_default())
 }
 
 /// Starts following the log of a server for `owner` and reports through

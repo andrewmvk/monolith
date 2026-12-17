@@ -213,7 +213,7 @@ function formatLog4jLines(event: Log4jEvent): LogLine[] {
 	return lines
 }
 
-function textToLogLine(text: string): LogLine {
+export function textToLogLine(text: string): LogLine {
 	return { text, level: detectLogLevel(text) }
 }
 

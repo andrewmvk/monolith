@@ -12,6 +12,7 @@ use crate::ssh::sftp::{FileStatus, SftpClient};
 pub const LOG_FILE: &str = "logs/latest.log";
 
 const INITIAL_BYTES: u64 = 64 * 1024;
+const SNAPSHOT_BYTES: u64 = 16 * 1024;
 const ANCHOR_BYTES: usize = 64;
 const MAX_READ_PER_POLL: u64 = 4 * 1024 * 1024;
 const MAX_PARTIAL_LINE: usize = 1024 * 1024;
@@ -160,6 +161,40 @@ impl LogTailer {
         let excess = self.anchor.len().saturating_sub(ANCHOR_BYTES);
         self.anchor.drain(..excess);
     }
+}
+
+/// The last `max_lines` lines of the log, or `None` when the file does not
+/// exist. It reads the file once and does not follow it.
+pub async fn last_lines(
+    client: &SftpClient,
+    max_lines: usize,
+) -> crate::Result<Option<Vec<String>>> {
+    let Some(status) = client.file_status(LOG_FILE).await? else {
+        return Ok(None);
+    };
+    let start = status.size.saturating_sub(SNAPSHOT_BYTES);
+    let data = client
+        .read_range(LOG_FILE, start, status.size - start)
+        .await?;
+    Ok(Some(tail_lines(&data, start > 0, max_lines)))
+}
+
+/// The last `max_lines` lines of `data`. A cut start means the first line
+/// may be incomplete, so it is dropped.
+fn tail_lines(data: &[u8], cut_start: bool, max_lines: usize) -> Vec<String> {
+    let data: &[u8] = match data.iter().position(|byte| *byte == b'\n') {
+        Some(newline) if cut_start => &data[newline + 1..],
+        None if cut_start => &[],
+        _ => data,
+    };
+    let data = data.strip_suffix(b"\n").unwrap_or(data);
+    if data.is_empty() {
+        return Vec::new();
+    }
+    let lines: Vec<String> =
+        data.split(|byte| *byte == b'\n').map(decode_line).collect();
+    let skipped = lines.len().saturating_sub(max_lines);
+    lines.into_iter().skip(skipped).collect()
 }
 
 fn decode_line(bytes: &[u8]) -> String {
@@ -348,6 +383,33 @@ eeeeeeeeeeee
         }
         assert_eq!(received, total);
         assert!(polls > 1);
+    }
+
+    #[test]
+    fn the_last_lines_are_kept() {
+        let log = b"one\r\ntwo\nthree\nfour\n";
+        assert_eq!(tail_lines(log, false, 2), ["three", "four"]);
+        assert_eq!(tail_lines(log, false, 10), ["one", "two", "three", "four"]);
+        assert!(tail_lines(b"", false, 5).is_empty());
+    }
+
+    #[test]
+    fn a_line_cut_at_the_start_is_dropped() {
+        assert_eq!(tail_lines(b"rt of a line\nnext\n", true, 5), ["next"]);
+        assert!(tail_lines(b"no newline at all", true, 5).is_empty());
+        assert_eq!(tail_lines(b"whole\nlines\n", false, 5), ["whole", "lines"]);
+    }
+
+    #[tokio::test]
+    async fn the_last_lines_of_a_log_are_read_once() {
+        let fixture = Fixture::new().await;
+        assert_eq!(last_lines(&fixture.client, 5).await.unwrap(), None);
+
+        fixture.write(b"a\nb\nc\n");
+        assert_eq!(
+            last_lines(&fixture.client, 2).await.unwrap(),
+            Some(vec!["b".to_owned(), "c".to_owned()])
+        );
     }
 
     #[tokio::test]

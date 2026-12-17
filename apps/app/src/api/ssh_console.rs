@@ -31,6 +31,7 @@ pub fn init<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
             ssh_console_metrics,
             ssh_console_tail_start,
             ssh_console_tail_stop,
+            ssh_console_log_snapshot,
             ssh_console_send_command,
         ])
         .build()
@@ -78,6 +79,11 @@ pub async fn ssh_console_tail_start<R: Runtime>(
 pub async fn ssh_console_tail_stop(server_id: &str) -> Result<()> {
     theseus::ssh_console::stop_tail(server_id);
     Ok(())
+}
+
+#[tauri::command]
+pub async fn ssh_console_log_snapshot(server_id: &str) -> Result<Vec<String>> {
+    Ok(theseus::ssh_console::log_snapshot(server_id).await?)
 }
 
 #[tauri::command]

@@ -69,7 +69,9 @@ import { computed, watch } from 'vue'
 import { sendSshCommand } from '@/platform/app-lib/ssh-console/commands'
 
 import { transitionMessages, useSshPowerTransition } from '../console/power-transition'
+import { useSshEulaHint } from '../console/use-ssh-eula-hint'
 import { useSshHostTerminal } from '../console/use-ssh-host-terminal'
+import { useSshLogHistory } from '../console/use-ssh-log-history'
 import { useSshLogTail } from '../console/use-ssh-log-tail'
 import { useSshServerState } from '../console/use-ssh-server-state'
 import { useSshServerStats } from '../console/use-ssh-server-stats'
@@ -120,6 +122,13 @@ const tail = useSshLogTail({
 	enabled: computed(() => server.value !== undefined),
 })
 const { consoleState } = tail
+const { links: eulaLinks } = useSshEulaHint({
+	serverId: () => server.value?.id ?? '',
+	lines: consoleState.output,
+	addLines: consoleState.addLines,
+})
+const { loadHistory, links: historyLinks } = useSshLogHistory(() => server.value?.id ?? '')
+const links = [...eulaLinks, ...historyLinks]
 
 const emDash = '—'
 
@@ -217,7 +226,8 @@ provideConsoleManager({
 	disableCommandInput: computed(() => !canSendCommands.value),
 	disableCommandInputTooltip: commandInputTooltip,
 	loading: computed(() => !showTerminal.value && tail.state.value === 'connecting'),
-	hostTerminal: { active: showTerminal, ...hostTerminal },
+	hostTerminal: { active: showTerminal, ...hostTerminal, loadHistory },
+	links,
 	onClear: () => consoleState.clear(),
 	hideShare: true,
 	emptyStateType: 'self-hosted',
