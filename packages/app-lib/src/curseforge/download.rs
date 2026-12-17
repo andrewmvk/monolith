@@ -40,6 +40,17 @@ pub(crate) fn is_allowed_download_address(address: &str) -> bool {
     })
 }
 
+/// Whether `address` is a page of the CurseForge website.
+pub(crate) fn is_page_address(address: &str) -> bool {
+    Url::parse(address).is_ok_and(|url| {
+        url.scheme() == "https"
+            && matches!(
+                url.host_str(),
+                Some("www.curseforge.com" | "curseforge.com")
+            )
+    })
+}
+
 static DOWNLOAD_CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| {
     download_client(true).expect("client configuration should be valid")
 });

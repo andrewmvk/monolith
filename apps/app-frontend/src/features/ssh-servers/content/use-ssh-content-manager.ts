@@ -1,21 +1,22 @@
-import { CheckIcon, ClipboardCopyIcon, FolderOpenIcon, SlashIcon } from '@modrinth/assets'
+import { CheckIcon, ClipboardCopyIcon, FolderOpenIcon } from '@modrinth/assets'
 import {
 	type ButtonMenuOption,
 	commonMessages,
 	type ConfirmEnvironmentModal,
-	type ContentDependencyWarning,
+	type ContentDependencyChain,
 	type ContentItem,
 	type ContentManagerContext,
 	type ContentSide,
 	type ContentWarningType,
 	defineMessages,
+	type DependencyNode,
 	enabledForMessages,
-	formatContentTypeSentence,
 	hasDetectedEnvironment,
 	isIncompatibleEnvironment,
 	isRequiredEnvironment,
 	type ManagedContentData,
 	type ManagedContentModal,
+	resolveDependencyChain,
 	type ShareModal,
 	summarizeManagedContent,
 	useVIntl,
@@ -38,6 +39,10 @@ import {
 } from '@/platform/app-lib/ssh-content/commands'
 import type { SshContentItem, SshContentKind } from '@/platform/app-lib/ssh-content/types'
 import type { SshServer } from '@/platform/app-lib/ssh-servers/types'
+import {
+	type ContentRelationEntries,
+	NO_RELATION_ENTRIES,
+} from '@/shared/components/content-relations/types'
 
 import { SSH_BROWSE_WORLD_ID, toSshBrowseServerId } from '../browse-context'
 import { describeSshError, isSshConnectionProblem, useSshFailureNotifier } from '../error-messages'
@@ -47,11 +52,8 @@ import { sshServerPath } from '../use-ssh-server-details'
 import {
 	affectedDependents,
 	buildContentRelations,
-	type ContentRelationEntries,
 	type ContentSideLoss,
-	lossOfAllSides,
 	nameFromFile,
-	NO_RELATION_ENTRIES,
 	toRelationEntries,
 } from './content-relations'
 import { requestContentRefresh, sshContentKeys, sshContentQueryOptions } from './queries'
@@ -83,15 +85,6 @@ const messages = defineMessages({
 	failedToUpdate: {
 		id: 'app.ssh-servers.content.failed-to-update',
 		defaultMessage: 'Failed to update content',
-	},
-	disableTitle: {
-		id: 'app.ssh-servers.content.disable-title',
-		defaultMessage: 'Disable {itemType}',
-	},
-	disableDescription: {
-		id: 'app.ssh-servers.content.disable-description',
-		defaultMessage:
-			'Disabling content that other enabled content needs can stop that content from working or prevent the server from starting.',
 	},
 	changeSidesTitle: {
 		id: 'app.ssh-servers.content.change-sides-title',
@@ -301,13 +294,6 @@ export function useSshContentManager(
 		return relationEntries.value.get(path) ?? NO_RELATION_ENTRIES
 	}
 
-	function lossesOf(items: ContentItem[]): ContentSideLoss[] {
-		return items.flatMap((item) => {
-			const raw = itemsByPath.value.get(item.id)
-			return raw ? [lossOfAllSides(raw)] : []
-		})
-	}
-
 	function dependentEntries(losses: ContentSideLoss[]) {
 		return toRelationEntries(affectedDependents(relations.value, losses), listedPaths.value)
 	}
@@ -432,39 +418,33 @@ export function useSshContentManager(
 	}
 
 	/**
-	 * The enabled content that needs what is being deleted, from the links recorded when it was
-	 * installed. The layout shows the shared dependency warning for it before it asks to delete.
+	 * The content that has to follow when `items` are switched off or removed: what needs them, and
+	 * what only they needed, from the links recorded when the content was installed.
 	 */
-	function getDeleteDependencyWarning(items: ContentItem[]): ContentDependencyWarning | null {
+	function getDependencyChain(
+		items: ContentItem[],
+		action: 'disable' | 'remove',
+	): ContentDependencyChain | null {
 		if (appSettings.skipNonEssentialWarnings) return null
-		const dependents = affectedDependents(relations.value, lossesOf(items))
-		if (dependents.length === 0) return null
-		return {
-			items,
-			dependents: dependents.map((dependent) => ({
-				item: toContentItem(dependent),
-				dependencies: items.filter((item) =>
-					relations.value.get(item.id)?.requiredBy.some((other) => other.path === dependent.path),
-				),
-			})),
-		}
-	}
-
-	/** Disabling asks first only when enabled content that needs what is switched off would be left behind. */
-	async function confirmAction(action: 'enable' | 'disable', items: ContentItem[]) {
-		if (action === 'enable' || appSettings.skipNonEssentialWarnings) return true
-		const requiredBy = dependentEntries(lossesOf(items))
-		if (requiredBy.length === 0) return true
-		return confirmation.ask({
-			title: formatMessage(messages.disableTitle, {
-				itemType: formatContentTypeSentence(formatMessage, type.value, items.length),
-			}),
-			description: formatMessage(messages.disableDescription),
-			proceedLabel: formatMessage(commonMessages.disableButton),
-			proceedIcon: SlashIcon,
-			danger: false,
-			requiredBy,
-		})
+		const nodes: DependencyNode[] = allItems.value.map((item) => ({
+			id: item.path,
+			enabled: item.enabled,
+			requires: (relations.value.get(item.path)?.requires ?? []).map((target) => target.path),
+		}))
+		const chain = resolveDependencyChain(
+			nodes,
+			items.map((item) => item.id),
+			action,
+		)
+		const itemsById = new Map(contentItems.value.map((item) => [item.id, item]))
+		const resolve = (ids: string[]) =>
+			ids.flatMap((id) => {
+				const item = itemsById.get(id)
+				return item ? [item] : []
+			})
+		const dependents = resolve(chain.dependents)
+		const orphans = resolve(chain.orphans)
+		return dependents.length > 0 || orphans.length > 0 ? { dependents, orphans } : null
 	}
 
 	async function runOperation<T>(run: (operationId: string) => Promise<T>) {
@@ -594,8 +574,7 @@ export function useSshContentManager(
 		bulkDeleteItems: deleteItems,
 		bulkEnableItems: (items) => setEnabled(items, true),
 		bulkDisableItems: (items) => setEnabled(items, false),
-		getDeleteDependencyWarning,
-		confirmAction,
+		getDependencyChain,
 		refresh: async () => {
 			requestContentRefresh(toValue(serverId))
 			await contentQuery.refetch()

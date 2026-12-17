@@ -1,6 +1,6 @@
 import { defineMessages, useVIntl } from '@modrinth/ui'
 
-import type { RelationEntry } from './content-relations'
+import type { RelationEntry } from './types'
 
 export type RelationDirection = 'requiredBy' | 'requires'
 

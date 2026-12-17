@@ -106,9 +106,13 @@ mod modern {
         original_address: (&str, u16),
         protocol_version: Option<u32>,
     ) -> crate::Result<ServerStatus> {
-        let mut stream = TcpStream::connect(address)
-            .await
-            .context("connecting to server")?;
+        let mut stream =
+            TcpStream::connect(address).await.with_context(|| {
+                format!(
+                    "connecting to server {}:{}",
+                    original_address.0, original_address.1
+                )
+            })?;
         stream.set_nodelay(true)?;
         handshake(&mut stream, original_address, protocol_version)
             .await
@@ -316,9 +320,13 @@ mod legacy {
             );
         }
 
-        let mut stream = TcpStream::connect(address)
-            .await
-            .context("connecting to server")?;
+        let mut stream =
+            TcpStream::connect(address).await.with_context(|| {
+                format!(
+                    "connecting to server {}:{}",
+                    original_address.0, original_address.1
+                )
+            })?;
         stream
             .write_all(&packet)
             .await

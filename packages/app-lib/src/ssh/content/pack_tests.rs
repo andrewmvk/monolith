@@ -2,11 +2,11 @@
 use super::model::{EntryState, Side};
 use super::pack::{
     ExportMeta, ExportPlan, HostedFile, ImportPlan, pick_loader_version,
-    plan_export, plan_import, select_items,
+    pin_extras, plan_export, plan_import, select_items,
 };
 use super::pack_io::{
     FetchedFile, ImportContext, ImportOutcome, PackDownloads, apply_import,
-    collect_extras, import_bytes, read_index, write_pack,
+    collect_extras, import_bytes, pinned_extras, read_index, write_pack,
 };
 use super::progress::TransferReporter;
 use super::reconcile::{Entry, merge_scan};
@@ -25,7 +25,7 @@ use crate::util::fetch::IoSemaphore;
 use async_trait::async_trait;
 use parking_lot::Mutex;
 use sha2::Digest;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -139,6 +139,7 @@ fn meta() -> ExportMeta {
         summary: None,
         game_version: "1.21.1".to_owned(),
         loader: Some((PackDependency::FabricLoader, "0.16.0".to_owned())),
+        player_only: false,
     }
 }
 
@@ -475,4 +476,227 @@ fn the_newest_stable_loader_version_is_picked_for_a_game_version() {
         Some("21.1.1")
     );
     assert_eq!(pick_loader_version(&placeholder, "1.19"), None);
+}
+fn invite_manifest(revision: u64) -> crate::invite::manifest::InviteManifest {
+    crate::invite::manifest::InviteManifest {
+        format: crate::invite::manifest::MANIFEST_FORMAT,
+        server_name: "My server".to_owned(),
+        address: "play.example.com".to_owned(),
+        game_version: Some("1.21.1".to_owned()),
+        loader: Some("fabric".to_owned()),
+        loader_version: Some("0.16.0".to_owned()),
+        invite_id: "0123456789abcdef".to_owned(),
+        revision,
+        icon_url: None,
+        update_service: None,
+        embedded: std::collections::BTreeMap::new(),
+        curseforge: Vec::new(),
+        links: std::collections::BTreeMap::new(),
+    }
+}
+
+async fn invite_pack(
+    a: &Fixture,
+    hosted_files: &HashMap<&str, HostedFile>,
+    pinned: &[String],
+) -> PathBuf {
+    let entries = sample_entries(a).await;
+    let everything = ExportSelection::new(
+        [
+            "mods",
+            "plugins",
+            "datapacks",
+            "config",
+            "server.properties",
+        ]
+        .map(str::to_owned)
+        .to_vec(),
+        Vec::new(),
+    );
+    let items = select_items(&entries, &everything, |row| {
+        hosted_files.get(row.path.as_str()).cloned()
+    });
+    let found = collect_extras(&a.client, &everything, LEVEL).await.unwrap();
+    let chosen = pinned_extras(&a.client, pinned).await.unwrap();
+    let extras = pin_extras(found, chosen);
+    let mut export_meta = meta();
+    export_meta.player_only = true;
+    let mut plan = plan_export(&export_meta, &items, &extras).unwrap();
+    plan.invite = Some(invite_manifest(4));
+    let (dir, pack) = export(&a.client, &plan).await;
+    let _kept = dir.keep();
+    pack
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_invite_also_carries_the_files_the_owner_chose() {
+    let a = sample_server().await;
+    a.write("config/bot-token.toml", b"x = 1");
+    a.write("config/rcon.password", b"hunter2");
+    a.write("config/server.key", b"key");
+    let pinned = [
+        "config/bot-token.toml",
+        "config/a.toml",
+        "config/sub/b.toml",
+        "config/gone.toml",
+        "config/run.bat",
+    ]
+    .map(str::to_owned);
+
+    let pack = invite_pack(&a, &HashMap::new(), &pinned).await;
+
+    let names = zip_names(&pack);
+    let carried = |name: &str| names.iter().filter(|n| *n == name).count();
+    assert_eq!(carried("overrides/config/bot-token.toml"), 1);
+    assert_eq!(carried("overrides/config/a.toml"), 1);
+    assert_eq!(carried("overrides/config/sub/b.toml"), 1);
+    assert_eq!(carried("overrides/config/gone.toml"), 0);
+    assert_eq!(carried("overrides/config/run.bat"), 0);
+    assert_eq!(carried("overrides/config/rcon.password"), 0);
+    assert_eq!(carried("overrides/config/server.key"), 0);
+    let unique: HashSet<&String> = names.iter().collect();
+    assert_eq!(unique.len(), names.len());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_invite_holds_only_what_players_need() {
+    let a = sample_server().await;
+    a.write("config/bot-token.toml", b"token = 'secret'");
+    a.write("config/rcon.password", b"hunter2");
+    a.write("config/server.key", b"key");
+    let hosted_files = HashMap::from([(
+        "mods/hosted.jar",
+        hosted("hosted.jar", b"hosted bytes"),
+    )]);
+
+    let pack = invite_pack(&a, &hosted_files, &[]).await;
+
+    let names = zip_names(&pack);
+    assert!(names.contains(&"monolith-server.json".to_owned()));
+    assert!(names.contains(&"modrinth.index.json".to_owned()));
+    assert!(names.contains(&"overrides/config/a.toml".to_owned()));
+    assert!(names.contains(&"client-overrides/mods/clientonly.jar".to_owned()));
+    for name in &names {
+        assert!(!name.starts_with("server-overrides/"), "{name}");
+    }
+    let joined = names.join("\n");
+    for hidden in [
+        "serveronly",
+        "Essentials",
+        "server.properties",
+        "token",
+        "rcon",
+        "server.key",
+        "off.jar",
+        ".monolith",
+    ] {
+        assert!(!joined.contains(hidden), "{hidden} leaked into {joined}");
+    }
+
+    let read = crate::invite::read::read_invite(&pack)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(read.manifest.revision, 4);
+    assert_eq!(read.manifest.address, "play.example.com");
+    let embedded: Vec<&str> = read
+        .installed
+        .files
+        .iter()
+        .filter(|file| file.embedded)
+        .map(|file| file.path.as_str())
+        .collect();
+    assert!(embedded.contains(&"mods/clientonly.jar"));
+    assert!(read.manifest.embedded.len() >= embedded.len());
+    let side_of = |path: &str| {
+        read.installed
+            .files
+            .iter()
+            .find(|file| file.path == path)
+            .map(|file| file.server_side)
+    };
+    assert_eq!(side_of("mods/clientonly.jar"), Some(false));
+    assert_eq!(side_of("config/a.toml"), Some(true));
+    assert!(
+        read.installed
+            .files
+            .iter()
+            .filter(|file| !file.embedded && file.kind.is_some())
+            .all(|file| file.server_side)
+    );
+    let linked = read
+        .installed
+        .files
+        .iter()
+        .find(|file| file.path == "mods/hosted.jar")
+        .unwrap();
+    assert_eq!(linked.host.as_deref(), Some("cdn.modrinth.com"));
+    assert!(!linked.embedded);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_invite_that_links_to_a_host_that_is_not_allowed_is_refused() {
+    let a = sample_server().await;
+    let mut file = hosted("hosted.jar", b"hosted bytes");
+    file.url = "https://example.com/hosted.jar".to_owned();
+    let hosted_files = HashMap::from([("mods/hosted.jar", file)]);
+
+    let pack = invite_pack(&a, &hosted_files, &[]).await;
+
+    let error = crate::invite::read::read_invite(&pack)
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("not allowed"), "{error}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_plain_modpack_is_not_an_invite() {
+    let a = sample_server().await;
+    let entries = sample_entries(&a).await;
+    let items = select_items(&entries, &selection(), |_| None);
+    let plan = plan_export(&meta(), &items, &[]).unwrap();
+    let (_dir, pack) = export(&a.client, &plan).await;
+
+    assert!(!crate::invite::read::is_invite(&pack).await.unwrap());
+    assert!(
+        crate::invite::read::read_invite(&pack)
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_invite_leaves_out_stopped_and_server_only_content() {
+    let a = sample_server().await;
+    let entries = sample_entries(&a).await;
+    let linked =
+        |row: &crate::state::ssh_content::ContentRow| match row.path.as_str() {
+            "mods/clientonly.jar" => {
+                Some(hosted("clientonly.jar", b"client only bytes"))
+            }
+            _ => None,
+        };
+    let items = select_items(&entries, &selection(), linked);
+
+    let mut for_players = meta();
+    for_players.player_only = true;
+    let invite = plan_export(&for_players, &items, &[]).unwrap();
+    let names: Vec<&str> = invite
+        .index
+        .files
+        .iter()
+        .map(|file| file.path.as_str())
+        .chain(invite.overrides.iter().map(|file| file.entry_name.as_str()))
+        .collect();
+    assert!(names.contains(&"mods/clientonly.jar"), "{names:?}");
+    assert!(
+        names.iter().all(|name| !name.contains("off.jar")),
+        "{names:?}"
+    );
+    assert!(
+        names.iter().all(|name| !name.contains("serveronly")),
+        "{names:?}"
+    );
 }

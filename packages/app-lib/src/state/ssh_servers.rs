@@ -52,6 +52,12 @@ pub struct SshServer {
     pub loader_version: Option<String>,
     /// The modpack the server was set up from, while it is still linked.
     pub modpack: Option<SshServerModpack>,
+    /// Identifies the invites of this server, so players who joined one are
+    /// recognised when they open another. Made when the first one is.
+    #[serde(skip_serializing)]
+    pub invite_id: Option<String>,
+    /// The content revision of the update that was published last.
+    pub published_revision: Option<u64>,
     pub created: DateTime<Utc>,
     pub modified: DateTime<Utc>,
 }
@@ -127,6 +133,8 @@ struct SshServerRow {
     modpack_name: Option<String>,
     modpack_version: Option<String>,
     modpack_file_name: Option<String>,
+    invite_id: Option<String>,
+    published_revision: Option<i64>,
     created: i64,
     modified: i64,
 }
@@ -167,6 +175,10 @@ impl From<SshServerRow> for SshServerRecord {
                         version_number: row.modpack_version,
                         file_name: row.modpack_file_name,
                     }),
+                invite_id: row.invite_id,
+                published_revision: row
+                    .published_revision
+                    .and_then(|value| u64::try_from(value).ok()),
                 created: timestamp(row.created),
                 modified: timestamp(row.modified),
             },
@@ -205,6 +217,8 @@ async fn select(
 			modpack_name,
 			modpack_version,
 			modpack_file_name,
+			invite_id,
+			published_revision,
 			created AS \"created!: i64\",
 			modified AS \"modified!: i64\"
 		FROM ssh_servers
@@ -433,6 +447,103 @@ pub(crate) async fn set_modpack(
     .await?;
 
     Ok(result.rows_affected() > 0)
+}
+
+/// The id that tells the invites of a server apart from those of others,
+/// made the first time it is needed.
+pub(crate) async fn ensure_invite_id(
+    id: &str,
+    pool: &SqlitePool,
+) -> crate::Result<String> {
+    let fresh = uuid::Uuid::new_v4().simple().to_string();
+    sqlx::query!(
+        "
+		UPDATE ssh_servers SET invite_id = COALESCE(invite_id, ?)
+		WHERE id = ?
+		RETURNING invite_id AS \"invite_id!: String\"
+		",
+        fresh,
+        id,
+    )
+    .fetch_optional(pool)
+    .await?
+    .map(|row| row.invite_id)
+    .ok_or_else(|| crate::ErrorKind::SshServerNotFound(id.to_owned()).into())
+}
+
+/// Records the content revision of the update that was published last.
+pub(crate) async fn set_published_revision(
+    id: &str,
+    revision: u64,
+    pool: &SqlitePool,
+) -> crate::Result<()> {
+    let revision = i64::try_from(revision).unwrap_or(i64::MAX);
+    sqlx::query!(
+        "UPDATE ssh_servers SET published_revision = ? WHERE id = ?",
+        revision,
+        id,
+    )
+    .execute(pool)
+    .await?;
+
+    Ok(())
+}
+
+pub(crate) async fn publish_key(
+    id: &str,
+    pool: &SqlitePool,
+) -> crate::Result<Option<Vec<u8>>> {
+    Ok(
+        sqlx::query!("SELECT publish_key FROM ssh_servers WHERE id = ?", id)
+            .fetch_optional(pool)
+            .await?
+            .and_then(|row| row.publish_key),
+    )
+}
+
+pub(crate) async fn set_publish_key(
+    id: &str,
+    key: &[u8],
+    pool: &SqlitePool,
+) -> crate::Result<()> {
+    sqlx::query!(
+        "UPDATE ssh_servers SET publish_key = ? WHERE id = ?",
+        key,
+        id,
+    )
+    .execute(pool)
+    .await?;
+
+    Ok(())
+}
+
+pub(crate) async fn config_selection(
+    id: &str,
+    pool: &SqlitePool,
+) -> crate::Result<Option<String>> {
+    Ok(sqlx::query!(
+        "SELECT config_selection FROM ssh_servers WHERE id = ?",
+        id
+    )
+    .fetch_optional(pool)
+    .await?
+    .and_then(|row| row.config_selection))
+}
+
+pub(crate) async fn set_config_selection(
+    id: &str,
+    selection: &str,
+    pool: &SqlitePool,
+) -> crate::Result<()> {
+    sqlx::query!(
+        "UPDATE ssh_servers SET config_selection = ? WHERE id = ?",
+        selection,
+        id,
+    )
+    .execute(pool)
+    .await?;
+
+    Ok(())
 }
 
 #[cfg(test)]

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM server_invites WHERE instance_id = ? AND invite_id != ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "65f803f157ed091b6570cdbbf3dd0054c3dc7c3886454e301b989db9a135cc56"
+}

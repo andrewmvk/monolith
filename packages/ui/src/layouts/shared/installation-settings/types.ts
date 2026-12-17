@@ -54,6 +54,8 @@ export interface ContentDiffItem {
 	fileNames?: string[]
 	disabled?: boolean
 	external?: boolean
+	/** Marks an added item that is only there because another item of the change needs it. */
+	dependency?: boolean
 }
 
 export interface ContentDiffPreview {

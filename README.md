@@ -9,8 +9,9 @@ Only the desktop app is of interest to the fork: the Tauri shell (`apps/app`), t
 ### What is different from the original app
 
 - **Offline account.** Play with a username only, with no Microsoft, Mojang or Modrinth login. The Modrinth onboarding checklist is removed.
-- **CurseForge as a second content source.** Browse, search and install mods, modpacks, resource packs, shaders and data packs from CurseForge next to Modrinth. Optional, and it needs an API key at build time (see below).
+- **CurseForge as a second content source.** Browse, search and install mods, modpacks, resource packs, shaders and data packs from CurseForge next to Modrinth.
 - **Self-hosted servers over SSH.** Add your own Minecraft server and manage it with the same pages as Modrinth Hosting, without a Modrinth account: files, console, `server.properties`, content, backups, server software (Vanilla and Fabric) and modpack installation (Modrinth, CurseForge or a local file). The state of each file is kept on the server, so another computer sees the same state.
+- **Invites and updates.** Share a server with players as an invite file. An invited player joins from the file and gets a normal game instance, then receives your updates, including chosen config files. Updates go through a small Cloudflare Worker that you deploy yourself.
 - **Shared UI changes.** Props, slots and providers added to the built-in components of `packages/ui`, so a later rebrand reaches every screen. Keeping the website unchanged is not a requirement.
 - **Zero-telemetry direction.** The fork adds no telemetry of its own. Some upstream reporting and the ads window are still present.
 - **Still planned:** removing the remaining telemetry and ads, and a rebrand.
@@ -21,15 +22,18 @@ A guide for developers and agents is in [`FORK.md`](FORK.md).
 
 The fork is meant to follow newer Modrinth commits without losing its features. [`FORK.md`](FORK.md) lists where the fork touches upstream code and how to regenerate generated files.
 
-### CurseForge API key (optional)
+### CurseForge (optional)
 
-CurseForge support is switched off unless the build has an API key.
+CurseForge support is switched off unless the build knows a CurseForge proxy. The API key is not in the app: it is a secret of a small Cloudflare Worker that you deploy yourself (`cloudflare/curseforge-proxy`, steps in [`FORK.md`](FORK.md)), and the app asks that worker instead of CurseForge.
 
-1. Get your own key from CurseForge for this app. Do not reuse a key that belongs to another application.
-2. Put `CURSEFORGE_API_KEY=<your key>` on its own line in `packages/app-lib/.env`. That file is gitignored. **Never commit the key or paste it into an issue, a log or a document.**
-3. Rebuild. The key is compiled into the binary, so share builds only with people you trust. If cargo does not notice an edit to `.env`, touch the file to force a rebuild.
+1. Get your own key from CurseForge for this app. The key goes to the worker with `wrangler secret put` and nowhere else. **Never commit the key or paste it into an issue, a log or a document.**
+2. Put the address of the worker in `packages/app-lib/.env` as `MONOLITH_CURSEFORGE_URL=<address>` and rebuild.
 
-Without the key the app builds and runs normally, and the CurseForge source is disabled with an explanation.
+Without the address the app builds and runs normally, and the CurseForge source is disabled with an explanation. For local development only, a debug build also accepts `CURSEFORGE_API_KEY='<your key>'` in `.env` (in single quotes, the key contains `$` characters) and then talks to CurseForge directly. Release builds ignore that variable.
+
+### Update service (optional)
+
+Invite updates need a Cloudflare Worker that you deploy once (`cloudflare/update-worker`, steps in [`FORK.md`](FORK.md)). Put its address in `packages/app-lib/.env` as `MONOLITH_UPDATE_URL=<address>` and rebuild. Without it the app builds and runs normally, and publishing updates is switched off.
 
 ## About the original project
 

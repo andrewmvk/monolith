@@ -8,11 +8,12 @@ This file is a jump start for developers and agents: what the fork adds, where i
 
 The fork is a stack of branches on top of `main`. Each branch holds one feature and builds on the branches above it in this table.
 
-| #   | Branch                    | Adds                                                                                 | Start reading at                                                                                             |
-| --- | ------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
-| 1   | `feat/offline-account`    | Offline account, no Getting started checklist                                        | `packages/app-lib/src/api/minecraft_auth.rs`, `apps/app-frontend/src/features/minecraft-accounts/`           |
-| 2   | `feat/curseforge`         | CurseForge as a content source                                                       | `packages/app-lib/src/curseforge/`, `apps/app-frontend/src/features/curseforge/`                             |
-| 3   | `feat/self-hosted-server` | Self-hosted servers over SSH: files, console, properties, content, backups, installs | `packages/app-lib/src/ssh/`, `packages/app-lib/src/api/ssh_*`, `apps/app-frontend/src/features/ssh-servers/` |
+| #   | Branch                     | Adds                                                                                 | Start reading at                                                                                              |
+| --- | -------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| 1   | `feat/offline-account`     | Offline account, no Getting started checklist                                        | `packages/app-lib/src/api/minecraft_auth.rs`, `apps/app-frontend/src/features/minecraft-accounts/`            |
+| 2   | `feat/curseforge`          | CurseForge as a content source                                                       | `packages/app-lib/src/curseforge/`, `apps/app-frontend/src/features/curseforge/`                              |
+| 3   | `feat/self-hosted-server`  | Self-hosted servers over SSH: files, console, properties, content, backups, installs | `packages/app-lib/src/ssh/`, `packages/app-lib/src/api/ssh_*`, `apps/app-frontend/src/features/ssh-servers/`  |
+| 4   | `feat/invites-and-updates` | Invite files, Play tab, update service, config bundle                                | `packages/app-lib/src/invite/`, `cloudflare/update-worker/`, `apps/app-frontend/src/features/server-invites/` |
 
 ## Layout
 
@@ -27,6 +28,7 @@ apps/app/src/api/            Tauri commands of the new modules
 apps/app-frontend/src/       features/<feature>/   platform/app-lib/<module>/ (invoke wrappers)
 packages/ui/                 props, slots and providers of the shared components
 cloudflare/update-worker/    update service (Cloudflare Worker, no dependencies)
+cloudflare/curseforge-proxy/ CurseForge proxy that holds the API key (Cloudflare Worker, no dependencies)
 ```
 
 ## Rules
@@ -35,7 +37,7 @@ cloudflare/update-worker/    update service (Cloudflare Worker, no dependencies)
 2. Reuse the built-in Modrinth components of `packages/ui`. Do not copy them. The fork will be rebranded and redesigned later, and targeting the shared components makes that change reach every screen.
 3. Change shared components and layouts in `packages/ui` when the app needs it. Nothing has to stay backward compatible for the website.
 4. Fork features work without a Modrinth or Microsoft account.
-5. Secrets stay out of the repo, logs and errors. SSH credentials and publishing keys are encrypted at rest. The CurseForge key is a build-time variable.
+5. Secrets stay out of the repo, logs and errors. SSH credentials and publishing keys are encrypted at rest. The CurseForge key is a secret of the proxy worker.
 6. Add no telemetry. Skip existing reporting for fork data (invite instances, offline accounts).
 7. Never edit a migration that is already applied on a user's database after release. Before release, each feature branch keeps exactly one migration.
 
@@ -47,6 +49,18 @@ cloudflare/update-worker/    update service (Cloudflare Worker, no dependencies)
 - The loader and the Minecraft version are saved when a modpack is installed (Modrinth, CurseForge or a local file) or when the user sets them in the Installation tab. Monolith does not read them from the server files.
 - "Install on server" downloads Vanilla and Fabric jars. Paper, Purpur, Forge, NeoForge and Quilt can be chosen as the platform, but the user installs them. "Install from file" replaces the content with a local modpack.
 
+## Invites and updates
+
+- An invite is a player-only modpack with a `monolith-server.json` entry. The CurseForge content it cannot link is listed for the players to get by hand.
+- The content revision of an invite or an update is the `revision` of the manifest on the server. An update is pending while that revision is above the one published last. Publishing with nothing changed raises the manifest revision first, so players still see the update (for example after a config file changed).
+
+## Content dependencies
+
+- Switching content off or removing it changes what has to follow, and asks first (`resolveDependencyChain`, the `getDependencyChain` hook of the content manager context, `ContentDependencyChainModal`). Content that needs it is switched off or removed with it, and content that only it needed (nothing else that is on needs it) is switched off. Switching off asks once. Removing offers to remove the content that needs it or to switch that off instead.
+- Servers take the links from `requires` of each file. Instances take them from the required dependencies of the Modrinth version of each item, so rows show the same "requires" and "required by" pills as servers.
+- On an invited instance, content that only the player runs and content the server runs do not follow each other. Content the invite locks never changes with a chain and keeps what it needs on.
+- "Skip non-essential warnings" turns the chain off.
+
 ## Build and check
 
 | Task                    | Command                                                                                                     |
@@ -55,6 +69,8 @@ cloudflare/update-worker/    update service (Cloudflare Worker, no dependencies)
 | Frontend lint and types | `pnpm prepr:frontend:app`, `pnpm prepr:frontend:lib`                                                        |
 | Rust lint               | `cargo clippy -p theseus -p theseus_gui --all-targets` (after `pnpm --filter @modrinth/app-frontend build`) |
 | Rust tests              | `cargo test -p theseus --lib`                                                                               |
+| Update worker tests     | `node --test "cloudflare/update-worker/*.test.js"`                                                          |
+| CurseForge proxy tests  | `node --test "cloudflare/curseforge-proxy/*.test.js"`                                                       |
 
 Toolchain: Rust `1.95.0` (`rust-toolchain.toml`), `pnpm@12.11.2`.
 
@@ -74,11 +90,42 @@ The Tauri command lists in `apps/app/build.rs` and `apps/app/capabilities/plugin
 
 ## Build variables
 
-Both are optional, live in `packages/app-lib/.env` (gitignored) and are read by `packages/app-lib/build.rs` without `$` expansion. Adding a variable is a user step. Touch `.env` if cargo does not notice an edit.
+All are optional, live in `packages/app-lib/.env` (gitignored) and are read by `packages/app-lib/build.rs`. Put a value that contains `$` in single quotes. Adding a variable is a user step. Touch `.env` if cargo does not notice an edit.
 
-| Variable             | Feature    | Without it        |
-| -------------------- | ---------- | ----------------- |
-| `CURSEFORGE_API_KEY` | CurseForge | CurseForge is off |
+| Variable                  | Feature            | Without it                                       |
+| ------------------------- | ------------------ | ------------------------------------------------ |
+| `MONOLITH_CURSEFORGE_URL` | CurseForge         | CurseForge is off                                |
+| `MONOLITH_UPDATE_URL`     | Update service     | Publishing and update checks are off             |
+| `CURSEFORGE_API_KEY`      | CurseForge (debug) | Debug builds use the proxy, or CurseForge is off |
+
+`CURSEFORGE_API_KEY` is read by debug builds only (`cfg(debug_assertions)` in `curseforge/key.rs`), so a release build never contains the key. When both variables are set, the proxy wins.
+
+## Update service setup
+
+Done once by the owner:
+
+1. `pnpm dlx wrangler login`
+2. `pnpm dlx wrangler kv namespace create UPDATES`, then set the returned id as `id` of the `UPDATES` KV namespace in `cloudflare/update-worker/wrangler.toml`.
+3. Set `namespace_id` of the two `[[ratelimits]]` blocks to two different positive integers, as strings, that no other rate limit of your account uses.
+4. In `cloudflare/update-worker`: `pnpm dlx wrangler deploy`.
+5. Put the printed `https://...workers.dev` address in `.env` as `MONOLITH_UPDATE_URL`, then rebuild.
+
+The worker address is public. Anyone who finds it can register ids until the daily caps of the worker are used, which blocks new publishing until the next UTC day.
+
+## CurseForge proxy setup
+
+Done once by the owner. The worker passes only the requests the app makes (a fixed list of routes and query parameters, `gameId` 432, bodies rebuilt from checked ids) to `api.curseforge.com` with the key added, and limits callers by address and in total (`RATE_IP`, `RATE_ALL`). Anyone who finds its address can still use it, within those limits, but cannot read the key or reach any other route.
+
+1. `pnpm dlx wrangler login` (once per computer).
+2. Set `namespace_id` of the two `[[ratelimits]]` blocks of `cloudflare/curseforge-proxy/wrangler.toml` to two different positive integers, as strings, that no other rate limit of your account uses (the update worker uses 1001 and 1002; the file starts with 1003 and 1004).
+3. In `cloudflare/curseforge-proxy`: `pnpm dlx wrangler deploy`.
+4. In the same folder: `pnpm dlx wrangler secret put CURSEFORGE_API_KEY`, then paste the key when asked (input is hidden, it is not written to any file).
+5. Put the printed `https://...workers.dev` address in `.env` as `MONOLITH_CURSEFORGE_URL`, then rebuild.
+6. Check the worker: `curl "https://<address>/v1/categories?gameId=432&classId=6"` must answer with JSON. A `503` means the secret is missing, a `502` that CurseForge refused the key.
+
+Rotating the key means `wrangler secret put` again. No rebuild and no new release of the app are needed.
+
+Answers are kept in the Workers cache for 5 to 60 minutes, which only works on a custom domain. On a `workers.dev` address every request that the app does not answer from its own short cache reaches CurseForge, so watch the quota of the key, or put the worker on a domain of yours.
 
 ## Keeping up with upstream
 

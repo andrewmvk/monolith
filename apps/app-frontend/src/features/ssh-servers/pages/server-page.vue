@@ -113,12 +113,14 @@ import {
 	MinecraftServerIcon,
 	MoreVerticalIcon,
 	PackageIcon,
+	PlayIcon,
 	ServerStackIcon,
 	SettingsIcon,
 } from '@modrinth/assets'
 import {
 	ButtonLink,
 	type ButtonMenuOption,
+	commonMessages,
 	defineMessages,
 	EmptyState,
 	formatLoaderLabel,
@@ -229,6 +231,7 @@ const capabilities = computed(() => (server.value ? describeCapabilities(server.
 const iconSrc = useSshServerIcon(serverId)
 
 const settingsModal = ref<InstanceType<typeof SshServerSettingsModal>>()
+
 const exportModal = ref<InstanceType<typeof ExportModal>>()
 const packTransfer = useSshPackTransfer()
 
@@ -274,6 +277,12 @@ const navLinks = computed(() => {
 			label: formatMessage(messages.overviewTab),
 			href: base,
 			icon: LayoutTemplateIcon,
+			subpages: [],
+		},
+		{
+			label: formatMessage(commonMessages.playButton),
+			href: `${base}/play`,
+			icon: PlayIcon,
 			subpages: [],
 		},
 		{

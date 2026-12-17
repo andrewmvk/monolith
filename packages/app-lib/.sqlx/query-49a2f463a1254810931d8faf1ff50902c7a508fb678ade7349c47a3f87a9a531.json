@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "\n\t\tSELECT\n\t\t\tid AS \"id!: String\",\n\t\t\tname AS \"name!: String\",\n\t\t\thost AS \"host!: String\",\n\t\t\tport AS \"port!: i64\",\n\t\t\tusername AS \"username!: String\",\n\t\t\tauth_method AS \"auth_method!: String\",\n\t\t\tprivate_key_path,\n\t\t\tencrypted_secret,\n\t\t\thost_key_fingerprint,\n\t\t\tremote_root AS \"remote_root!: String\",\n\t\t\tcapabilities,\n\t\t\tjoin_address,\n\t\t\tgame_version,\n\t\t\tloader,\n\t\t\tloader_version,\n\t\t\tmodpack_source,\n\t\t\tmodpack_project_id,\n\t\t\tmodpack_version_id,\n\t\t\tmodpack_name,\n\t\t\tmodpack_version,\n\t\t\tmodpack_file_name,\n\t\t\tcreated AS \"created!: i64\",\n\t\t\tmodified AS \"modified!: i64\"\n\t\tFROM ssh_servers\n\t\tWHERE ?1 IS NULL OR id = ?1\n\t\tORDER BY name COLLATE NOCASE, created\n\t\t",
+  "query": "\n\t\tSELECT\n\t\t\tid AS \"id!: String\",\n\t\t\tname AS \"name!: String\",\n\t\t\thost AS \"host!: String\",\n\t\t\tport AS \"port!: i64\",\n\t\t\tusername AS \"username!: String\",\n\t\t\tauth_method AS \"auth_method!: String\",\n\t\t\tprivate_key_path,\n\t\t\tencrypted_secret,\n\t\t\thost_key_fingerprint,\n\t\t\tremote_root AS \"remote_root!: String\",\n\t\t\tcapabilities,\n\t\t\tjoin_address,\n\t\t\tgame_version,\n\t\t\tloader,\n\t\t\tloader_version,\n\t\t\tmodpack_source,\n\t\t\tmodpack_project_id,\n\t\t\tmodpack_version_id,\n\t\t\tmodpack_name,\n\t\t\tmodpack_version,\n\t\t\tmodpack_file_name,\n\t\t\tinvite_id,\n\t\t\tpublished_revision,\n\t\t\tcreated AS \"created!: i64\",\n\t\t\tmodified AS \"modified!: i64\"\n\t\tFROM ssh_servers\n\t\tWHERE ?1 IS NULL OR id = ?1\n\t\tORDER BY name COLLATE NOCASE, created\n\t\t",
   "describe": {
     "columns": [
       {
@@ -235,8 +235,30 @@
         }
       },
       {
-        "name": "created!: i64",
+        "name": "invite_id",
         "ordinal": 21,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ssh_servers",
+            "name": "invite_id"
+          }
+        }
+      },
+      {
+        "name": "published_revision",
+        "ordinal": 22,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "ssh_servers",
+            "name": "published_revision"
+          }
+        }
+      },
+      {
+        "name": "created!: i64",
+        "ordinal": 23,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -247,7 +269,7 @@
       },
       {
         "name": "modified!: i64",
-        "ordinal": 22,
+        "ordinal": 24,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -282,9 +304,11 @@
       true,
       true,
       true,
+      true,
+      true,
       false,
       false
     ]
   },
-  "hash": "1e7bd6aad888edec44c518578cc891bb0fb344e1c3d270a356b953d12466edfa"
+  "hash": "49a2f463a1254810931d8faf1ff50902c7a508fb678ade7349c47a3f87a9a531"
 }

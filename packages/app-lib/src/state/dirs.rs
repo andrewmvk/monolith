@@ -83,6 +83,12 @@ impl DirectoryInfo {
         self.config_dir.join(METADATA_FOLDER_NAME)
     }
 
+    /// Where the copies of invites are kept while they are reviewed and
+    /// installed.
+    pub fn invites_dir(&self) -> PathBuf {
+        self.config_dir.join("invites")
+    }
+
     /// Where the zip backups of saved SSH servers are kept, in a folder per
     /// server.
     pub fn ssh_backups_dir(&self) -> PathBuf {

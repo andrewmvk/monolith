@@ -7,6 +7,7 @@ use super::identify::{
     CurseForgeMeta, derive_sides, hash_missing, identify, metadata,
 };
 use super::install::{download_meta, download_progress};
+use super::invite;
 use super::refresh::{
     commit, commit_or_warn, level_name, load_server, lock, paths_at, put_entry,
     refresh, store_rows,
@@ -19,14 +20,16 @@ use crate::api::pack::install_mrpack::MrpackZipReader;
 use crate::api::ssh_files::with_client;
 use crate::curseforge::download::is_allowed_download_address;
 use crate::error::input_error;
+use crate::invite::update::UpdateDescriptor;
 use crate::ssh::content::model::SOURCE_MODRINTH;
 use crate::ssh::content::pack::{
-    self, ExportMeta, HostedFile, PackPreview, pack_dependency_for,
+    self, ExportMeta, HostedFile, PackPreview, pack_dependency_for, pin_extras,
     select_items,
 };
 use crate::ssh::content::pack_io::{
     FetchedFile, ImportContext, ImportOutcome, PackDownloads, apply_import,
-    collect_extras, import_bytes, list_candidates, read_index, write_pack,
+    collect_extras, import_bytes, list_candidates, pinned_extras, read_index,
+    write_pack,
 };
 use crate::ssh::content::progress::TransferReporter;
 use crate::ssh::content::reconcile::{Entry, new_row};
@@ -60,8 +63,9 @@ pub(crate) const ALLOWED_DOWNLOAD_PREFIXES: [&str; 4] = [
 
 #[derive(Debug, Deserialize)]
 pub struct ExportRequest {
-    /// Where to write the `.mrpack` on this computer.
-    pub destination: PathBuf,
+    /// Where to write the `.mrpack` on this computer. An invite may leave it
+    /// out to only work out what the pack holds, as a publication needs.
+    pub destination: Option<PathBuf>,
     /// Paths of the pack that are shared, as the export tree lists them.
     #[serde(default)]
     pub included: Vec<String>,
@@ -70,6 +74,29 @@ pub struct ExportRequest {
     pub name: Option<String>,
     pub version_id: Option<String>,
     pub summary: Option<String>,
+    /// Leaves out what players do not use, so the pack has no
+    /// `server-overrides`.
+    #[serde(default)]
+    pub player_only: bool,
+    /// Makes the pack an invite to this server: player only, with the
+    /// `monolith-server.json` entry, and CurseForge content linked.
+    #[serde(default)]
+    pub invite: bool,
+    /// Makes sure the content revision is newer than the one published
+    /// last, so that an update can be published even when nothing that is
+    /// tracked changed.
+    #[serde(default)]
+    pub new_revision: bool,
+    #[serde(skip)]
+    pub pinned_files: Vec<String>,
+}
+
+/// What an export made, for the invites that need to know it.
+#[derive(Debug, Clone)]
+pub struct ExportedPack {
+    pub revision: u64,
+    /// What the pack holds as an `update.json`, for invites.
+    pub descriptor: Option<UpdateDescriptor>,
 }
 
 pub(super) struct ImportReport {
@@ -141,14 +168,15 @@ async fn pack_loader(
 
 /// Writes the content of the server, as chosen in the export tree, to a
 /// `.mrpack`. Content Modrinth hosts is listed with its download, the rest
-/// is carried in the archive.
+/// is carried in the archive. An invite is a pack for players only whose
+/// CurseForge content is linked instead of carried.
 #[tracing::instrument(skip(progress, cancel))]
 pub async fn export_pack(
     id: &str,
     request: ExportRequest,
     progress: ProgressCallback,
     cancel: &CancellationToken,
-) -> crate::Result<()> {
+) -> crate::Result<ExportedPack> {
     let state = State::get().await?;
     let server = load_server(&state, id).await?;
     let game_version = server.game_version.clone().ok_or_else(|| {
@@ -156,12 +184,15 @@ pub async fn export_pack(
             "set the Minecraft version of this server before sharing it",
         )
     })?;
+    if request.destination.is_none() && !request.invite {
+        return Err(input_error("choose where to write the modpack"));
+    }
 
     let selection = ExportSelection::new(
         request.included.clone(),
         request.excluded.clone(),
     );
-    let (items, level) = {
+    let (items, linked, stored, revision, level) = {
         let _guard = lock(id).await;
         let mut refreshed = refresh(&state, id).await?;
         let hashed = hash_missing(
@@ -196,47 +227,87 @@ pub async fn export_pack(
             )
             .await;
         }
+        let (revision, linked, stored) = if request.invite {
+            (
+                invite::settle_revision(&server, request.new_revision).await?,
+                invite::curseforge_entries(&refreshed.entries).await,
+                invite::stored_links(&refreshed.entries),
+            )
+        } else {
+            (0, HashMap::new(), HashMap::new())
+        };
         let items = select_items(&refreshed.entries, &selection, |row| {
             hosted_file(row, &meta)
+                .or_else(|| linked.get(&row.path).and_then(invite::hosted))
         });
-        (items, refreshed.level_name)
+        (items, linked, stored, revision, refreshed.level_name)
     };
 
-    let extras = with_client(id, Retry::Safe, |client| {
-        let selection = &selection;
-        let level = level.as_str();
-        async move { collect_extras(&client, selection, level).await }
-    })
-    .await?;
-    if items.is_empty() && extras.is_empty() {
+    let (items, manual) = invite::split_manual(items, &linked);
+    let extras = if request.destination.is_some() {
+        with_client(id, Retry::Safe, |client| {
+            let selection = &selection;
+            let level = level.as_str();
+            let pinned = request.pinned_files.as_slice();
+            async move {
+                let found = collect_extras(&client, selection, level).await?;
+                let chosen = pinned_extras(&client, pinned).await?;
+                Ok(pin_extras(found, chosen))
+            }
+        })
+        .await?
+    } else {
+        Vec::new()
+    };
+    if items.is_empty() && extras.is_empty() && manual.is_empty() {
         return Err(input_error("nothing is selected to share"));
     }
 
+    let player_only = request.player_only || request.invite;
     let export = ExportMeta {
         name: request
             .name
             .clone()
             .filter(|name| !name.trim().is_empty())
             .unwrap_or_else(|| server.name.clone()),
-        version_id: request
-            .version_id
-            .clone()
-            .filter(|version| !version.trim().is_empty())
-            .unwrap_or_else(|| DEFAULT_VERSION_ID.to_owned()),
+        version_id: if request.invite {
+            format!("r{revision}")
+        } else {
+            request
+                .version_id
+                .clone()
+                .filter(|version| !version.trim().is_empty())
+                .unwrap_or_else(|| DEFAULT_VERSION_ID.to_owned())
+        },
         summary: request.summary.clone(),
         loader: pack_loader(&server, &game_version).await,
         game_version,
+        player_only,
     };
-    let plan = pack::plan_export(&export, &items, &extras)?;
-    let destination = request.destination.as_path();
-    with_client(id, Retry::Safe, |client| {
-        let plan = &plan;
-        let progress = progress.clone();
-        async move {
-            write_pack(&client, plan, destination, progress, cancel).await
-        }
+    let mut plan = pack::plan_export(&export, &items, &extras)?;
+    let mut descriptor = None;
+    if request.invite {
+        let (manifest, update) = invite::describe(
+            &state, &server, &plan, &linked, &stored, manual, revision,
+        )
+        .await?;
+        plan.invite = Some(manifest);
+        descriptor = Some(update);
+    }
+    if let Some(destination) = request.destination.as_deref() {
+        with_client(id, Retry::Safe, |client| {
+            let plan = &plan;
+            let progress = progress.clone();
+            async move {
+                write_pack(&client, plan, destination, progress, cancel).await
+            }
+        })
+        .await?;
+    }
+    Ok(ExportedPack {
+        revision,
+        descriptor,
     })
-    .await
 }
 
 /// What a pack holds, before importing it.

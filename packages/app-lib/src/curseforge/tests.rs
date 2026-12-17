@@ -339,6 +339,28 @@ async fn requests_carry_the_key_in_the_header_only() {
 }
 
 #[tokio::test]
+async fn a_proxied_client_sends_no_key_and_still_reads_answers() {
+    crate::install_crypto_provider();
+    let mock = serve(|request| match request.path.as_str() {
+        "/v1/mods/7" => Reply::json(200, r#"{"data":{"id":7,"name":"Seven"}}"#),
+        _ => Reply::json(403, r#"{"error":"nope"}"#),
+    })
+    .await;
+    let proxied =
+        CurseForgeClient::proxied(&mock.url(), false, fast_retry()).unwrap();
+
+    assert_eq!(proxied.get_mod(7).await.unwrap().name, "Seven");
+    assert!(!mock.requests.lock()[0].headers.contains_key("x-api-key"));
+
+    let error = proxied.get_mod(8).await.unwrap_err();
+    assert!(matches!(
+        error.downcast::<ErrorKind>().unwrap(),
+        ErrorKind::CurseForgeKeyRejected
+    ));
+    assert!(format!("{proxied:?}").contains("key: None"));
+}
+
+#[tokio::test]
 async fn identical_reads_are_answered_from_memory() {
     let mock = serve(|_| Reply::json(200, r#"{"data":{"id":7}}"#)).await;
     let client = client(&mock.url());

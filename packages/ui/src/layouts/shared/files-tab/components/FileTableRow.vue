@@ -1,5 +1,6 @@
 <template>
 	<li
+		v-tooltip="selectDisabledTooltip"
 		:role="editing ? undefined : 'button'"
 		:class="[containerClasses, isDragSource ? 'opacity-50' : '']"
 		:tabindex="editing ? undefined : 0"
@@ -19,7 +20,8 @@
 				class="pointer-events-auto"
 				:class="isNew ? 'invisible' : ''"
 				:model-value="selected"
-				:disabled="isNew"
+				:indeterminate="indeterminate"
+				:disabled="isNew || selectDisabled"
 				@click.stop
 				@update:model-value="emit('toggle-select')"
 			/>
@@ -46,6 +48,12 @@
 					{{ name }}
 				</span>
 			</div>
+			<div
+				v-if="$slots.meta && !editing"
+				class="pointer-events-auto flex shrink-0 items-center gap-1.5"
+			>
+				<slot name="meta" />
+			</div>
 		</div>
 		<span
 			class="hidden min-w-[100px] flex-[0.5_1_0%] text-nowrap text-sm text-secondary @[640px]:block"
@@ -53,16 +61,21 @@
 			{{ isNew ? '' : formattedSize }}
 		</span>
 		<span
+			v-if="!hideDates"
 			class="hidden min-w-[160px] flex-[0.6_1_0%] @[900px]:ml-8 text-nowrap text-sm text-secondary @[900px]:block"
 		>
 			{{ isNew ? '' : formattedCreationDate }}
 		</span>
 		<span
+			v-if="!hideDates"
 			class="hidden min-w-[160px] flex-[0.6_1_0%] @[900px]:ml-8 text-nowrap text-sm text-secondary @[500px]:block"
 		>
 			{{ isNew ? '' : formattedModifiedDate }}
 		</span>
-		<div class="grid min-w-[51px] shrink-0 items-center justify-items-end @[900px]:ml-8">
+		<div
+			v-if="!hideActions"
+			class="grid min-w-[51px] shrink-0 items-center justify-items-end @[900px]:ml-8"
+		>
 			<span aria-hidden="true" class="invisible col-start-1 row-start-1 text-nowrap font-semibold">
 				{{ formatMessage(commonMessages.actionsLabel) }}
 			</span>
@@ -131,7 +144,7 @@ import FileNameEditor from './FileNameEditor.vue'
 
 const { formatMessage } = useVIntl()
 const { addNotification } = injectNotificationManager()
-const ctx = injectFileManager()
+const ctx = injectFileManager(null)
 
 const messages = defineMessages({
 	itemCount: {
@@ -157,6 +170,12 @@ const props = defineProps<
 		isNew?: boolean
 		editError?: string
 		editPending?: boolean
+		hideActions?: boolean
+		hideDates?: boolean
+		disableDrag?: boolean
+		indeterminate?: boolean
+		selectDisabled?: boolean
+		selectDisabledTooltip?: string
 	}
 >()
 
@@ -221,10 +240,10 @@ const containerClasses = computed(() => {
 
 const fileExtension = computed(() => getFileExtension(props.name))
 
-const canExtract = computed(() => fileExtension.value === 'zip' && !!ctx.extractFile)
+const canExtract = computed(() => fileExtension.value === 'zip' && !!ctx?.extractFile)
 
 function getFullPath() {
-	return joinDisplayPath(ctx.basePath?.value, props.path)
+	return joinDisplayPath(ctx?.basePath?.value, props.path)
 }
 
 const menuOptions = computed<ButtonMenuOption[]>(() => {
@@ -257,8 +276,8 @@ const menuOptions = computed<ButtonMenuOption[]>(() => {
 			id: 'open-in-folder',
 			label: formatMessage(commonMessages.openInFolderButton),
 			icon: FolderOpenIcon,
-			shown: !!ctx.openInFolder,
-			action: () => ctx.openInFolder?.(getFullPath()),
+			shown: !!ctx?.openInFolder,
+			action: () => ctx?.openInFolder?.(getFullPath()),
 		},
 		{ type: 'divider' },
 		{
@@ -275,12 +294,12 @@ const menuOptions = computed<ButtonMenuOption[]>(() => {
 			id: 'zip',
 			label: formatMessage(messages.createZip),
 			icon: FolderArchiveIcon,
-			shown: props.type === 'directory' && !!ctx.zipFolder,
+			shown: props.type === 'directory' && !!ctx?.zipFolder,
 			disabled: wd,
 			tooltip: wd ? wdTooltip : undefined,
 			action: () => emit('zip', item),
 		},
-		{ type: 'divider', shown: props.type === 'directory' && !!ctx.zipFolder },
+		{ type: 'divider', shown: props.type === 'directory' && !!ctx?.zipFolder },
 		{
 			id: 'rename',
 			label: formatMessage(commonMessages.renameButton),
@@ -299,10 +318,10 @@ const menuOptions = computed<ButtonMenuOption[]>(() => {
 		},
 		{
 			id: 'download',
-			label: ctx.downloadButtonLabel ?? formatMessage(commonMessages.downloadButton),
+			label: ctx?.downloadButtonLabel ?? formatMessage(commonMessages.downloadButton),
 			icon: DownloadIcon,
 			action: () => emit('download', item),
-			shown: props.type !== 'directory' || !!ctx.downloadFolder,
+			shown: props.type !== 'directory' || !!ctx?.downloadFolder,
 		},
 		{
 			id: 'delete',
@@ -349,7 +368,7 @@ const isEditableFile = computed(() => {
 
 const formattedSize = computed(() => {
 	if (props.type === 'directory') {
-		if (ctx.hideFolderItemCount) return ''
+		if (ctx?.hideFolderItemCount) return ''
 		return formatMessage(messages.itemCount, { count: props.count ?? 0 })
 	}
 
@@ -358,7 +377,7 @@ const formattedSize = computed(() => {
 })
 
 function openContextMenu(event: MouseEvent) {
-	if (props.editing) return
+	if (props.editing || props.hideActions) return
 	event.preventDefault()
 	emit('contextmenu', event, menuOptions.value)
 }
@@ -387,7 +406,7 @@ function selectItem() {
 }
 
 function handlePointerDown(e: PointerEvent) {
-	if (props.editing || e.button !== 0) return
+	if (props.editing || props.disableDrag || e.button !== 0) return
 	startFileDrag(
 		{ name: props.name, type: props.type, path: props.path },
 		e,

@@ -27,6 +27,14 @@ export interface ContentDependencyWarning {
 	}>
 }
 
+/** The other content that has to change with what is being switched off or removed. */
+export interface ContentDependencyChain {
+	/** Content that needs what is changing. */
+	dependents: ContentItem[]
+	/** Content that only what is changing needed, which is switched off. */
+	orphans: ContentItem[]
+}
+
 /**
  * Where the versions of content that is not on Modrinth come from. The update flows ask it first
  * and ask Modrinth about everything it does not handle.
@@ -82,6 +90,15 @@ export interface ContentManagerContext {
 	getDeleteDependencyWarning?: (
 		items: ContentItem[],
 	) => ContentDependencyWarning | null | Promise<ContentDependencyWarning | null>
+	/**
+	 * The content that has to change with `items` when they are switched off (`disable`) or deleted
+	 * (`remove`), or `null` for none. When it is provided it replaces the dependency warning of a
+	 * deletion, and the layout asks before it changes anything beyond what was selected.
+	 */
+	getDependencyChain?: (
+		items: ContentItem[],
+		action: 'disable' | 'remove',
+	) => ContentDependencyChain | null | Promise<ContentDependencyChain | null>
 
 	// Update support (optional per-platform)
 	hasUpdateSupport: boolean

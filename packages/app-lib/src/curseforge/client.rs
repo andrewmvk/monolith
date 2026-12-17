@@ -1,7 +1,9 @@
 //! The CurseForge API client: typed calls, retry with backoff and error
-//! mapping. The key goes into a request header and nowhere else.
+//! mapping. It talks to the CurseForge API with a key, which goes into a
+//! request header and nowhere else, or to a proxy worker that holds the key
+//! and needs none.
 use super::MINECRAFT_GAME_ID;
-use super::key::ApiKey;
+use super::key::{Access, ApiKey};
 use super::model::{
     Category, Envelope, File, FingerprintMatches, Mod, Pagination,
 };
@@ -133,7 +135,7 @@ enum Failure {
 pub(crate) struct CurseForgeClient {
     http: reqwest::Client,
     base_url: String,
-    key: ApiKey,
+    key: Option<ApiKey>,
     retry: RetryPolicy,
     limiter: Semaphore,
     responses: TtlCache<String, Bytes>,
@@ -151,14 +153,22 @@ impl fmt::Debug for CurseForgeClient {
 }
 
 static SHARED: LazyLock<Option<Arc<CurseForgeClient>>> = LazyLock::new(|| {
-    let key = ApiKey::from_build()?;
-    CurseForgeClient::new(API_BASE_URL, key, true, RetryPolicy::default())
-        .ok()
-        .map(Arc::new)
+    let client = match Access::from_build()? {
+        Access::Proxy(url) => {
+            CurseForgeClient::proxied(&url, true, RetryPolicy::default())
+        }
+        Access::Key(key) => CurseForgeClient::new(
+            API_BASE_URL,
+            key,
+            true,
+            RetryPolicy::default(),
+        ),
+    };
+    client.ok().map(Arc::new)
 });
 
 /// The client of this build, or [`ErrorKind::CurseForgeUnavailable`] when the
-/// build has no key.
+/// build has neither a proxy nor a key.
 pub(crate) fn shared() -> crate::Result<Arc<CurseForgeClient>> {
     SHARED
         .clone()
@@ -180,9 +190,28 @@ pub(crate) struct SearchParams {
 }
 
 impl CurseForgeClient {
+    /// A client that sends `key` to the CurseForge API at `base_url`.
     pub(crate) fn new(
         base_url: &str,
         key: ApiKey,
+        https_only: bool,
+        retry: RetryPolicy,
+    ) -> crate::Result<Self> {
+        Self::build(base_url, Some(key), https_only, retry)
+    }
+
+    /// A client for the proxy worker at `base_url`, which adds the key.
+    pub(crate) fn proxied(
+        base_url: &str,
+        https_only: bool,
+        retry: RetryPolicy,
+    ) -> crate::Result<Self> {
+        Self::build(base_url, None, https_only, retry)
+    }
+
+    fn build(
+        base_url: &str,
+        key: Option<ApiKey>,
         https_only: bool,
         retry: RetryPolicy,
     ) -> crate::Result<Self> {
@@ -233,7 +262,9 @@ impl CurseForgeClient {
     }
 
     fn describe(&self, text: &str) -> String {
-        self.key.redact(text)
+        self.key
+            .as_ref()
+            .map_or_else(|| text.to_owned(), |key| key.redact(text))
     }
 
     /// One request. It holds a slot of the limiter only while it runs.
@@ -256,9 +287,11 @@ impl CurseForgeClient {
         let mut request = self
             .http
             .request(method.clone(), format!("{}{path}", self.base_url))
-            .header("x-api-key", self.key.expose())
             .header(header::ACCEPT, "application/json")
             .query(query);
+        if let Some(key) = &self.key {
+            request = request.header("x-api-key", key.expose());
+        }
         if let Some(body) = body {
             request = request
                 .header(header::CONTENT_TYPE, "application/json")

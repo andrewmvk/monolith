@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT config_selection FROM ssh_servers WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "config_selection",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ssh_servers",
+            "name": "config_selection"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "efbf483aeda27970c86820c145f932ce14a9708eeaef88bd238c99bcf7938bd0"
+}

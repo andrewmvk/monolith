@@ -15,6 +15,7 @@ pub mod pack;
 pub mod process;
 pub mod reports;
 pub mod server_address;
+pub mod server_invite;
 pub mod settings;
 pub mod ssh_backups;
 pub mod ssh_console;

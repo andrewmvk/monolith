@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE ssh_servers SET published_revision = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "814054395e33a203b8a0c75b9108621000c6eca5ff43e1b12f3d534d48a6ac4a"
+}

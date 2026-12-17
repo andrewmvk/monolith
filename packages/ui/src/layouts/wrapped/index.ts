@@ -1,6 +1,7 @@
 export { default as ServersManageAccessPage } from './hosting/manage/[id]/access/access.vue'
 export { default as ServerOnboardingPanelPage } from './hosting/manage/[id]/onboarding.vue'
 export { default as ServersManagePlayPage } from './hosting/manage/[id]/play/play.vue'
+export { default as ServerPlayCard } from './hosting/manage/[id]/play/ServerPlayCard.vue'
 export { default as BackupHistoryTable } from './hosting/manage/backups/history-table.vue'
 export { default as ServersManageBackupsPage } from './hosting/manage/backups/index.vue'
 export { default as ServersManageContentPage } from './hosting/manage/content.vue'

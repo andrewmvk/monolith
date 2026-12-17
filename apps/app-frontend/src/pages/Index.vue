@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { PlayIcon, PlusIcon } from '@modrinth/assets'
+import { PlayIcon, PlusIcon, ServerStackIcon } from '@modrinth/assets'
 import {
 	ContextMenu,
 	defineMessages,
@@ -20,6 +20,7 @@ import RecentWorldsList from '@/components/ui/world/RecentWorldsList.vue'
 import { useAppSettings } from '@/composables/use-app-settings.ts'
 import { useHiddenInstances } from '@/features/library/hidden-instances/use-hidden-instances'
 import { prefetchSharedInstanceLibrary } from '@/features/library/shared-instances/queries'
+import { injectServerInvites } from '@/features/server-invites/context'
 import { traceStartupStep } from '@/helpers/startup-debug'
 import { instanceListQueryOptions } from '@/pages/instance/query-options'
 import { useRootBreadcrumb } from '@/shared/breadcrumbs'
@@ -31,6 +32,7 @@ defineOptions({
 const { formatMessage } = useVIntl()
 const { handleError } = injectNotificationManager()
 const showCreationModal = inject<() => void>('showCreationModal')
+const serverInvites = injectServerInvites()
 const pageOptions = ref<InstanceType<typeof ContextMenu>>()
 const appSettings = useAppSettings()
 const { hiddenIds: hiddenInstanceIds } = useHiddenInstances()
@@ -49,6 +51,10 @@ const messages = defineMessages({
 	newInstance: {
 		id: 'app.library.context-menu.create-instance',
 		defaultMessage: 'New instance',
+	},
+	joinServer: {
+		id: 'app.library.context-menu.join-server',
+		defaultMessage: 'Join a server',
 	},
 	libraryActionsLabel: {
 		id: 'app.library.actions.label',
@@ -106,6 +112,12 @@ function openPageContextMenu(event: MouseEvent) {
 			label: formatMessage(messages.newInstance),
 			icon: PlusIcon,
 			action: () => showCreationModal?.(),
+		},
+		{
+			id: 'join_server',
+			label: formatMessage(messages.joinServer),
+			icon: ServerStackIcon,
+			action: () => serverInvites.pickAndJoin(),
 		},
 	])
 }

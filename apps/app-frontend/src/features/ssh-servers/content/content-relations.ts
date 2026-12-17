@@ -1,4 +1,5 @@
 import type { SshContentItem } from '@/platform/app-lib/ssh-content/types'
+import type { RelationEntry } from '@/shared/components/content-relations/types'
 
 /** The installed content a piece of content is tied to, from what was recorded when it was installed. */
 export interface ContentRelations {
@@ -14,25 +15,6 @@ export interface ContentSideLoss {
 	server: boolean
 	player: boolean
 }
-
-/** One installed item as the relation lists show it. */
-export interface RelationEntry {
-	/** The item's path, which is the row id in the content table. */
-	path: string
-	title: string
-	iconUrl: string | undefined
-	enabled: boolean
-	/** Whether the content table has a row for it. Modpack content is not listed while a pack is linked. */
-	listed: boolean
-}
-
-/** The linked installed content of one item, as lists ordered by title. */
-export interface ContentRelationEntries {
-	requiredBy: RelationEntry[]
-	requires: RelationEntry[]
-}
-
-export const NO_RELATION_ENTRIES: ContentRelationEntries = { requiredBy: [], requires: [] }
 
 const titleCollator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
 

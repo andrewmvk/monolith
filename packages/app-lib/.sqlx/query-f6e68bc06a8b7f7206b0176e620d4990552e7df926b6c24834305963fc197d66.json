@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\tINSERT INTO server_invites (\n\t\t\tinvite_id, instance_id, server_name, address, service_id,\n\t\t\tservice_key, revision, auto_update, installed, config_state,\n\t\t\tcreated\n\t\t)\n\t\tVALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)\n\t\tON CONFLICT (invite_id) DO UPDATE SET\n\t\t\tconfig_state = CASE\n\t\t\t\tWHEN server_invites.instance_id != excluded.instance_id\n\t\t\t\tTHEN excluded.config_state\n\t\t\t\tELSE server_invites.config_state\n\t\t\tEND,\n\t\t\tinstance_id = excluded.instance_id,\n\t\t\tserver_name = excluded.server_name,\n\t\t\taddress = excluded.address,\n\t\t\tservice_id = COALESCE(excluded.service_id, service_id),\n\t\t\tservice_key = COALESCE(excluded.service_key, service_key),\n\t\t\trevision = excluded.revision,\n\t\t\tinstalled = excluded.installed\n\t\t",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 11
+    },
+    "nullable": []
+  },
+  "hash": "f6e68bc06a8b7f7206b0176e620d4990552e7df926b6c24834305963fc197d66"
+}

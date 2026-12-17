@@ -2,9 +2,8 @@ import { TrashIcon } from '@modrinth/assets'
 import type { ConfirmModal } from '@modrinth/ui'
 import { type Component, nextTick, ref } from 'vue'
 
+import type { RelationEntry } from '@/shared/components/content-relations/types'
 import { createConfirmation } from '@/shared/composables/create-confirmation'
-
-import type { RelationEntry } from './content-relations'
 
 /** What the plain confirmation modal of the content tab shows for one question. */
 export interface ConfirmationContent {

@@ -28,6 +28,8 @@ export interface SshServer {
 	loader_version: string | null
 	/** The modpack the server was set up from, while it is still linked. */
 	modpack: SshServerModpack | null
+	/** The content revision of the update that was published last. */
+	published_revision: number | null
 	created: string
 	modified: string
 }

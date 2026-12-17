@@ -153,6 +153,7 @@ import EditWorldModal from '@/components/ui/world/modal/EditSingleplayerWorldMod
 import WorldItem from '@/components/ui/world/WorldItem.vue'
 import { useAppEvent } from '@/composables/use-app-event'
 import { handleSevereError } from '@/composables/use-error.js'
+import { injectServerInvites } from '@/features/server-invites/context'
 import { trackEvent } from '@/helpers/analytics'
 import { get_project, get_project_v3 } from '@/helpers/cache.js'
 import { set_synced_option } from '@/helpers/instance'
@@ -236,6 +237,7 @@ const messages = defineMessages({
 const { formatMessage } = useVIntl()
 const { handleError } = injectNotificationManager()
 const { playServerProject } = injectServerInstall()
+const serverInvites = injectServerInvites()
 const route = useRoute()
 const instancePage = injectInstancePage()
 
@@ -586,7 +588,11 @@ async function joinWorld(world: World) {
 			startingInstance.value = false
 			return
 		}
-		await start_join_server(instance.value.id, world.address).catch(handleJoinError)
+		const instanceId = instance.value.id
+		const joinServer = () => start_join_server(instanceId, world.address)
+		if (await serverInvites.beforePlay(instanceId, joinServer)) {
+			await joinServer().catch(handleJoinError)
+		}
 		trackEvent('InstanceStart', {
 			loader: instance.value.loader,
 			game_version: instance.value.game_version,

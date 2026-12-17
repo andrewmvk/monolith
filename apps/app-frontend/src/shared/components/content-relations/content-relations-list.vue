@@ -32,7 +32,7 @@
 <script setup lang="ts">
 import { Avatar, commonMessages, ScrollablePanel, useVIntl } from '@modrinth/ui'
 
-import type { RelationEntry } from './content-relations'
+import type { RelationEntry } from './types'
 import { relationMessages } from './use-relation-text'
 
 withDefaults(

@@ -2,6 +2,8 @@ import { reactive, ref } from 'vue'
 
 import type { ExternalFileProgress } from '@/platform/app-lib/files/commands'
 
+import { createRateTracker } from './download-transfer'
+
 export interface ExternalFileDownloadTask {
 	id: string
 	filename: string
@@ -52,8 +54,7 @@ export function trackExternalFileDownload(
 		},
 	})
 	externalFileDownloads.value.set(id, task)
-	let previousBytes = 0
-	let previousTime = performance.now()
+	const speed = createRateTracker()
 
 	function finish(status: ExternalFileDownloadTask['status']) {
 		task.status = status
@@ -64,20 +65,10 @@ export function trackExternalFileDownload(
 	return {
 		update(progress: ExternalFileProgress) {
 			if (task.status !== 'running' || task.canceling) return
-			const now = performance.now()
-			if (progress.stage !== 'downloading' || progress.downloadedBytes < previousBytes) {
-				task.rate = 0
-			} else if (progress.downloadedBytes > previousBytes) {
-				const rate =
-					((progress.downloadedBytes - previousBytes) * 1000) / Math.max(1, now - previousTime)
-				task.rate = task.rate ? task.rate * 0.6 + rate * 0.4 : rate
-				task.lastRead = now
-			}
+			Object.assign(task, speed.update(progress.downloadedBytes, progress.stage === 'downloading'))
 			task.stage = progress.stage
 			task.downloadedBytes = progress.downloadedBytes
 			task.totalBytes = progress.totalBytes
-			previousBytes = progress.downloadedBytes
-			previousTime = now
 		},
 		succeed(filename: string) {
 			task.filename = filename

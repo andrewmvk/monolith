@@ -301,6 +301,8 @@ pub async fn create(draft: SshServerDraft) -> crate::Result<SshServer> {
             loader,
             loader_version,
             modpack: None,
+            invite_id: None,
+            published_revision: None,
             created: now,
             modified: now,
         },

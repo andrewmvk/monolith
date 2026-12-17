@@ -56,6 +56,8 @@
 				:minecraft-server="minecraftServer"
 				:can-hide-from-library="canHideInstance"
 				:hidden-from-library="hiddenFromLibrary"
+				:can-check-for-updates="!!inviteLink?.service_id"
+				:checking-for-updates="checkingInviteUpdate"
 				@repair="() => repairInstance()"
 				@stop="() => stopInstance('InstancePage')"
 				@play="() => startInstance('InstancePage')"
@@ -65,6 +67,7 @@
 				@export="() => !instance?.quarantined && exportModal?.show()"
 				@create-shortcut="() => createShortcut()"
 				@toggle-hidden="() => toggleHiddenFromLibrary()"
+				@check-for-updates="() => instance && serverInvites.checkForUpdate(instance.id)"
 				@report="reportSharedInstance"
 			/>
 		</div>
@@ -145,7 +148,9 @@ import { injectInstanceLaunchState } from '@/features/instances/launch-state'
 import { useLinkedServer } from '@/features/instances/linked-server/use-linked-server'
 import InstanceSettingsModal from '@/features/instances/settings-modal/index.vue'
 import { useHiddenInstances } from '@/features/library/hidden-instances/use-hidden-instances'
-import { serverStatusQueryOptions } from '@/features/servers/queries'
+import { injectServerInvites } from '@/features/server-invites/context'
+import { serverInviteLinkQueryOptions } from '@/features/server-invites/queries'
+import { serverStatusQueryOptions, serverStatusRefetchInterval } from '@/features/servers/queries'
 import { trackEvent } from '@/helpers/analytics'
 import { toError } from '@/helpers/errors'
 import {
@@ -341,8 +346,22 @@ const linkedProjectQuery = useQuery(
 )
 const linkedProjectV3 = computed(() => linkedProjectQuery.data.value ?? undefined)
 const hosting = useLinkedServer(instance, offline)
+const inviteLinkQuery = useQuery(
+	computed(() => ({
+		...serverInviteLinkQueryOptions(instance.value?.id ?? ''),
+		enabled: !!instance.value,
+	})),
+)
+const inviteLink = computed(() => inviteLinkQuery.data.value ?? undefined)
+const serverInvites = injectServerInvites()
+const checkingInviteUpdate = computed(
+	() => !!instance.value && serverInvites.isChecking(instance.value.id),
+)
 const isServerInstance = computed(
-	() => hosting.isHostingInstance.value || linkedProjectV3.value?.minecraft_server != null,
+	() =>
+		hosting.isHostingInstance.value ||
+		!!inviteLink.value ||
+		linkedProjectV3.value?.minecraft_server != null,
 )
 const processesQuery = useQuery(
 	computed(() => ({
@@ -430,7 +449,9 @@ useLoadingBarToken(computed(() => instanceQuery.isPending.value && !instance.val
 const minecraftServer = computed(() =>
 	hosting.isHostingInstance.value
 		? { region: hosting.region.value }
-		: linkedProjectV3.value?.minecraft_server,
+		: inviteLink.value
+			? {}
+			: linkedProjectV3.value?.minecraft_server,
 )
 const javaServerPingData = computed(() => linkedProjectV3.value?.minecraft_java_server?.ping?.data)
 const sharedInstanceState = createSharedInstanceContext(
@@ -464,13 +485,17 @@ const sharedInstanceUpdateAvailable = computed(
 const serverAddress = computed(() =>
 	hosting.isHostingInstance.value
 		? hosting.address.value
-		: linkedProjectV3.value?.minecraft_java_server?.address,
+		: (inviteLink.value?.address ?? linkedProjectV3.value?.minecraft_java_server?.address),
+)
+const inviteInstalling = computed(
+	() => !!inviteLink.value && instance.value?.install_stage !== 'installed',
 )
 const serverStatusQuery = useQuery(
 	computed(() => ({
 		...serverStatusQueryOptions(serverAddress.value ?? ''),
-		enabled: isServerInstance.value && !!serverAddress.value && !offline.value,
-		refetchInterval: 30_000,
+		enabled:
+			isServerInstance.value && !!serverAddress.value && !offline.value && !inviteInstalling.value,
+		refetchInterval: serverStatusRefetchInterval,
 	})),
 )
 const serverStatus = computed(() =>
@@ -699,10 +724,16 @@ async function launchDespiteOfflineServer() {
 	await startInstance(pending.context, pending.address, true)
 }
 
-const startInstance = async (context: string, address?: string, skipOfflineWarning = false) => {
+const startInstance = async (
+	context: string,
+	address?: string,
+	skipOfflineWarning = false,
+	skipInviteCheck = false,
+) => {
 	if (!instance.value || instance.value.quarantined) return
 	if (
 		checkingSharedInstanceLaunch.value ||
+		checkingInviteUpdate.value ||
 		loading.value ||
 		playing.value ||
 		instanceLaunch.isStarting(instance.value.id)
@@ -710,6 +741,21 @@ const startInstance = async (context: string, address?: string, skipOfflineWarni
 		return
 
 	const instanceId = instance.value.id
+	if (!skipInviteCheck && inviteLink.value) {
+		let mayLaunch = false
+		loading.value = true
+		try {
+			mayLaunch = await serverInvites.beforePlay(instanceId, () =>
+				startInstance(context, address, skipOfflineWarning, true),
+			)
+		} catch (error) {
+			handleSevereError(error, { instanceId })
+			return
+		} finally {
+			loading.value = false
+		}
+		if (!mayLaunch || instance.value?.id !== instanceId) return
+	}
 	if (hosting.isHostingInstance.value && !skipOfflineWarning) {
 		checkingSharedInstanceLaunch.value = true
 		let status: Awaited<ReturnType<typeof hosting.refreshOnlineStatus>> = null
@@ -786,7 +832,7 @@ const stopInstance = async (context: string) => {
 }
 
 const handlePlayServer = async () => {
-	if (hosting.isHostingInstance.value) {
+	if (hosting.isHostingInstance.value || inviteLink.value) {
 		if (serverAddress.value) await startInstance('InstancePage', serverAddress.value)
 		return
 	}

@@ -118,6 +118,17 @@
 					<DownloadIcon />
 					{{ formatMessage(messages.repair) }}
 				</Button>
+				<Button
+					v-else-if="checkingForUpdates"
+					type="colored"
+					color="brand"
+					size="xl"
+					native-type="button"
+					disabled
+				>
+					<SpinnerIcon class="animate-spin" />
+					{{ formatMessage(messages.checkingForUpdates) }}
+				</Button>
 				<SplitButton
 					v-else-if="!loading && isServerInstance"
 					type="colored"
@@ -181,8 +192,10 @@ import {
 	MoreVerticalIcon,
 	PackageIcon,
 	PlayIcon,
+	RefreshCwIcon,
 	ReportIcon,
 	SettingsIcon,
+	SpinnerIcon,
 	StopCircleIcon,
 	TimerIcon,
 	UnknownIcon,
@@ -212,6 +225,18 @@ import type { GameInstance } from '@/helpers/types'
 import InstanceHeaderServerMetadata from './instance-page-header-server-metadata.vue'
 
 const messages = defineMessages({
+	checkForUpdates: {
+		id: 'instance.action.check-for-updates',
+		defaultMessage: 'Check for updates',
+	},
+	checkingForUpdates: {
+		id: 'instance.action.checking-for-updates',
+		defaultMessage: 'Checking for updates...',
+	},
+	stopToUpdate: {
+		id: 'instance.action.check-for-updates.playing',
+		defaultMessage: 'Stop the game to update.',
+	},
 	createShortcut: {
 		id: 'instance.action.create-shortcut',
 		defaultMessage: 'Create shortcut',
@@ -288,6 +313,8 @@ const props = withDefaults(
 		minecraftServer?: Labrinth.Projects.v3.Project['minecraft_server']
 		canHideFromLibrary?: boolean
 		hiddenFromLibrary?: boolean
+		canCheckForUpdates?: boolean
+		checkingForUpdates?: boolean
 	}>(),
 	{
 		iconSrc: null,
@@ -305,6 +332,8 @@ const props = withDefaults(
 		minecraftServer: undefined,
 		canHideFromLibrary: false,
 		hiddenFromLibrary: false,
+		canCheckForUpdates: false,
+		checkingForUpdates: false,
 	},
 )
 
@@ -318,6 +347,7 @@ const emit = defineEmits<{
 	export: []
 	createShortcut: []
 	toggleHidden: []
+	checkForUpdates: []
 	report: [event?: MouseEvent]
 }>()
 
@@ -365,14 +395,30 @@ const serverPlayOptions = computed<ButtonMenuOption[]>(() => [
 	},
 ])
 const moreActions = computed<ButtonMenuOption[]>(() => {
-	const actions: ButtonMenuOption[] = [
-		{
-			id: 'open-folder',
-			label: formatMessage(messages.openFolder),
-			icon: FolderOpenIcon,
-			action: () => emit('openFolder'),
-		},
-	]
+	const actions: ButtonMenuOption[] = []
+
+	if (props.canCheckForUpdates && !props.instance.quarantined) {
+		const disabled =
+			props.playing || props.loading || props.checkingForUpdates || isInstalling.value
+		actions.push(
+			{
+				id: 'check-for-updates',
+				label: formatMessage(messages.checkForUpdates),
+				icon: RefreshCwIcon,
+				disabled,
+				tooltip: props.playing ? formatMessage(messages.stopToUpdate) : undefined,
+				action: () => emit('checkForUpdates'),
+			},
+			{ type: 'divider' },
+		)
+	}
+
+	actions.push({
+		id: 'open-folder',
+		label: formatMessage(messages.openFolder),
+		icon: FolderOpenIcon,
+		action: () => emit('openFolder'),
+	})
 
 	if (!props.instance.quarantined) {
 		actions.push(

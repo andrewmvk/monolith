@@ -5,10 +5,10 @@
 		<div class="flex flex-col gap-8 md:flex-row md:items-center">
 			<div class="flex min-w-0 flex-1 flex-col gap-0.5">
 				<h2 class="m-0 text-xl font-semibold text-contrast">
-					{{ formatMessage(messages.playWithAppTitle) }}
+					{{ playTitle ?? formatMessage(messages.playWithAppTitle) }}
 				</h2>
 				<p class="m-0 text-base leading-6 text-primary">
-					{{ formatMessage(messages.playWithAppDescription) }}
+					{{ playDescription ?? formatMessage(messages.playWithAppDescription) }}
 				</p>
 			</div>
 			<div class="flex shrink-0 flex-col items-start gap-2">
@@ -24,10 +24,10 @@
 			<div class="h-px w-full bg-surface-4"></div>
 			<div class="flex flex-col gap-0.5">
 				<h2 class="m-0 text-xl font-semibold text-contrast">
-					{{ formatMessage(messages.differentLauncherTitle) }}
+					{{ launcherTitle ?? formatMessage(messages.differentLauncherTitle) }}
 				</h2>
 				<p class="m-0 text-base leading-6 text-primary">
-					{{ formatMessage(messages.differentLauncherDescription) }}
+					{{ launcherDescription ?? formatMessage(messages.differentLauncherDescription) }}
 				</p>
 			</div>
 			<div class="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -38,7 +38,7 @@
 						aria-hidden="true"
 					/>
 					<DownloadIcon v-else aria-hidden="true" />
-					{{ formatMessage(messages.downloadModpackButton) }}
+					{{ downloadLabel ?? formatMessage(messages.downloadModpackButton) }}
 				</Button>
 				<Button
 					v-tooltip="formatMessage(copied ? messages.copiedAddress : messages.copyAddress)"
@@ -68,6 +68,13 @@ const props = defineProps<{
 	address: string
 	disabled?: boolean
 	pendingAction?: string
+	/** Replaces the title of the play section. */
+	playTitle?: string
+	playDescription?: string
+	/** Replaces the title and text of the section for other launchers, and its button. */
+	launcherTitle?: string
+	launcherDescription?: string
+	downloadLabel?: string
 }>()
 
 const emit = defineEmits<{

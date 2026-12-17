@@ -1,3 +1,5 @@
+use crate::state::content_store::adapters::filesystem::symlink_metadata_if_exists;
+use crate::state::content_store::model::InstancePathContent;
 use parking_lot::Mutex;
 use sha2::{Digest, Sha512};
 use std::collections::HashMap;
@@ -92,6 +94,19 @@ impl VerifiedFiles {
             tokio::task::spawn_blocking(move || cache.hash(&path, &|_| {}))
                 .await??,
         )
+    }
+
+    pub(in crate::state::content_store) async fn inspect(
+        &self,
+        path: &Path,
+    ) -> crate::Result<InstancePathContent> {
+        Ok(match symlink_metadata_if_exists(path).await? {
+            None => InstancePathContent::Missing,
+            Some(metadata) if metadata.is_file() => {
+                InstancePathContent::File(self.hash_file(path).await?)
+            }
+            Some(_) => InstancePathContent::Conflict,
+        })
     }
 
     fn hash(&self, path: &Path, on_read: &dyn Fn(u64)) -> io::Result<String> {
@@ -235,5 +250,36 @@ mod tests {
                 Sha512::digest(&changed).as_slice(),
             )
         );
+    }
+
+    #[tokio::test]
+    async fn paths_are_classified_by_their_cached_content_hash() {
+        let directory = tempfile::tempdir().unwrap();
+        let cache = VerifiedFiles::default();
+        let file = directory.path().join("mod.jar");
+        fs::write(&file, b"jar bytes").unwrap();
+        let expected = crate::util::content_hash::encode_hex(
+            Sha512::digest(b"jar bytes").as_slice(),
+        );
+
+        assert!(matches!(
+            cache.inspect(&file).await.unwrap(),
+            InstancePathContent::File(hash) if hash == expected
+        ));
+        assert!(matches!(
+            cache.inspect(&file).await.unwrap(),
+            InstancePathContent::File(hash) if hash == expected
+        ));
+        assert!(matches!(
+            cache
+                .inspect(&directory.path().join("absent.jar"))
+                .await
+                .unwrap(),
+            InstancePathContent::Missing
+        ));
+        assert!(matches!(
+            cache.inspect(directory.path()).await.unwrap(),
+            InstancePathContent::Conflict
+        ));
     }
 }

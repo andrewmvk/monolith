@@ -55,16 +55,9 @@ impl ContentStore {
             .instance_path(&instance.path, &content_file_path(file))
             .await?;
         if use_cached_hash {
-            let content = match symlink_metadata_if_exists(&path).await? {
-                None => InstancePathContent::Missing,
-                Some(metadata) if metadata.is_file() => {
-                    InstancePathContent::File(
-                        self.verified_files.hash_file(&path).await?,
-                    )
-                }
-                Some(_) => InstancePathContent::Conflict,
-            };
-            return Ok(content.status(&binding.blob_sha512));
+            return self
+                .check_instance_path_cached(&path, &binding.blob_sha512)
+                .await;
         }
         self.check_instance_path(&path, &binding.blob_sha512).await
     }
@@ -161,6 +154,14 @@ impl ContentStore {
         sha512: &str,
     ) -> crate::Result<InstanceFileStatus> {
         Ok(self.inspect_instance_path(path).await?.status(sha512))
+    }
+
+    pub(in crate::state::content_store) async fn check_instance_path_cached(
+        &self,
+        path: &Path,
+        sha512: &str,
+    ) -> crate::Result<InstanceFileStatus> {
+        Ok(self.verified_files.inspect(path).await?.status(sha512))
     }
 
     pub(in crate::state::content_store) async fn instance_files_with_storage(

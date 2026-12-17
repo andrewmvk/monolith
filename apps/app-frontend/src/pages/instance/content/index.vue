@@ -1,6 +1,9 @@
 <template>
 	<ReadyTransition :pending="loading">
 		<ContentPageLayout :highlighted-item-id="highlightedItemId">
+			<template #itemTitleBadges="{ item }">
+				<ContentRelationsBadge :relations="relationEntriesOf(item.id)" @reveal="reveal" />
+			</template>
 			<template #modals>
 				<SyncedContentModal ref="syncedContentModal" />
 				<UnknownFileWarningModal
@@ -131,8 +134,10 @@ import { useManagedContentPolicy } from '@/composables/instances/use-managed-con
 import { useSyncedPackActions } from '@/composables/instances/use-synced-pack-actions'
 import { useAppEvent } from '@/composables/use-app-event'
 import { useAppSettings } from '@/composables/use-app-settings.ts'
+import { useInstanceContentDependencies } from '@/features/content-dependencies/use-instance-content-dependencies'
+import { useInviteLockedContent } from '@/features/server-invites/use-invite-locked-content'
 import { trackEvent } from '@/helpers/analytics'
-import { get_project_versions, get_version, get_version_many } from '@/helpers/cache.js'
+import { get_project_versions, get_version } from '@/helpers/cache.js'
 import { install_bulk_update_content } from '@/helpers/install'
 import {
 	add_project_from_path,
@@ -153,6 +158,8 @@ import { set_synced_pack_enabled, syncedPackKeys } from '@/helpers/synced-packs'
 import type { CacheBehaviour } from '@/helpers/types'
 import { highlightModInInstance } from '@/helpers/utils.js'
 import { injectContentInstall } from '@/providers/content-install'
+import ContentRelationsBadge from '@/shared/components/content-relations/content-relations-badge.vue'
+import { useRevealContentRow } from '@/shared/components/content-relations/use-reveal-content-row'
 import { useUnknownFileWarning } from '@/shared/composables/use-unknown-file-warning'
 
 import { injectInstancePage } from '../instance-context'
@@ -232,6 +239,7 @@ const instance = instancePage.instance
 const isServerInstance = instancePage.isServerInstance
 const openSettings = () => instancePage.openSettings(1)
 const managedContentPolicy = useManagedContentPolicy(computed(() => instance.value))
+const inviteLocked = useInviteLockedContent(() => instancePage.instanceId.value)
 const {
 	isManagedModpack: isSharedMember,
 	isQuarantined,
@@ -288,11 +296,13 @@ const mergedProjects = computed<ContentItem[]>(() => {
 	return placeholders.length > 0 ? [...displayProjects, ...placeholders] : displayProjects
 })
 
-const highlightedItemId = computed(() => {
+const routeHighlightedItemId = computed(() => {
 	const path = route.query.highlight
 	if (typeof path !== 'string') return undefined
 	return mergedProjects.value.find(matchesHighlightedFile)?.file_path ?? path
 })
+const { highlightedItemId: revealedItemId, reveal } = useRevealContentRow()
+const highlightedItemId = computed(() => revealedItemId.value ?? routeHighlightedItemId.value)
 
 function matchesHighlightedFile(item: ContentItem) {
 	const path = route.query.highlight
@@ -591,15 +601,15 @@ function hasContentOperation(item: ContentItem) {
 }
 
 function canDeleteContent(item: ContentItem) {
-	return canMutateContent(item)
+	return canMutateContent(item) && !inviteLocked.isLocked(item)
 }
 
 function canToggleContent(item: ContentItem) {
-	return canMutateContent(item)
+	return canMutateContent(item) && !inviteLocked.isLocked(item)
 }
 
 function canChangeContentVersion(item: ContentItem) {
-	return canMutateContent(item) && !item.locked
+	return canMutateContent(item) && !item.locked && !inviteLocked.isLocked(item)
 }
 
 async function reconcileSharedInstancePublishState() {
@@ -952,62 +962,14 @@ async function removeMod(mod: ContentItem) {
 	}
 }
 
-function isBreakingDependency(dependency: Labrinth.Versions.v2.Dependency) {
-	return dependency.dependency_type === 'required' || dependency.dependency_type === 'embedded'
-}
-
-function dependencyTargetsItem(dependency: Labrinth.Versions.v2.Dependency, item: ContentItem) {
-	return (
-		(!!dependency.project_id && dependency.project_id === item.project?.id) ||
-		('version_id' in dependency &&
-			!!dependency.version_id &&
-			dependency.version_id === item.version?.id)
-	)
-}
-
-async function getDeleteDependencyWarning(items: ContentItem[]) {
-	if (isServerInstance.value) return null
-
-	const deletingIds = new Set(items.map(getContentItemId))
-	const remainingItems = projects.value.filter((item) => !deletingIds.has(getContentItemId(item)))
-	const versionIds = [
-		...new Set(remainingItems.map((item) => item.version?.id).filter((id): id is string => !!id)),
-	]
-
-	if (versionIds.length === 0) return null
-
-	const versions = (await get_version_many(versionIds).catch((err) => {
-		handleError(err as Error)
-		return null
-	})) as Labrinth.Versions.v2.Version[] | null
-
-	if (!versions) return null
-
-	const versionsById = new Map(versions.map((version) => [version.id, version]))
-
-	const dependents = remainingItems
-		.map((candidate) => {
-			const version = candidate.version?.id ? versionsById.get(candidate.version.id) : null
-			if (!version) return null
-
-			const dependencies = items.filter((item) => {
-				if (!item.project?.id && !item.version?.id) return false
-
-				return version.dependencies?.some(
-					(dependency) =>
-						isBreakingDependency(dependency) && dependencyTargetsItem(dependency, item),
-				)
-			})
-
-			return dependencies.length > 0 ? { item: candidate, dependencies } : null
-		})
-		.filter(
-			(dependent): dependent is { item: ContentItem; dependencies: ContentItem[] } =>
-				dependent !== null,
-		)
-
-	return dependents.length > 0 ? { items, dependents } : null
-}
+const { getDependencyChain, relationEntriesOf } = useInstanceContentDependencies({
+	items: () => projects.value,
+	itemId: getContentItemId,
+	enabled: () => !isServerInstance.value,
+	invited: () => inviteLocked.isInvite.value,
+	canToggle: canToggleContent,
+	canDelete: canDeleteContent,
+})
 
 const bulkUpdateMutation = useMutation({
 	mutationFn: ({
@@ -1696,7 +1658,7 @@ provideContentManager({
 	getDisableWarning: managedContentPolicy.disableWarning,
 	confirmAction: packActions.confirmAction,
 	confirmDeleteItems: packActions.confirmDeleteItems,
-	getDeleteDependencyWarning,
+	getDependencyChain,
 	refresh: () => initProjects('must_revalidate'),
 	browse: handleBrowseContent,
 	uploadFiles: handleUploadFiles,
@@ -1752,11 +1714,12 @@ provideContentManager({
 		enabled: canMutateContent(item) ? item.enabled : undefined,
 		synced: !!item.synced_pack,
 		syncUpdatePending: item.synced_pack?.update_pending,
-		locked: item.locked,
+		locked: item.locked || inviteLocked.isLocked(item),
+		required: inviteLocked.isLocked(item),
 		installing: item.installing,
 		hideDelete: !canDeleteContent(item),
 		hideSwitchVersion: !canChangeContentVersion(item) || !item.project?.id || !item.version?.id,
-		hasUpdate: canUpdateProject(item) && !item.locked,
+		hasUpdate: canUpdateProject(item) && !item.locked && !inviteLocked.isLocked(item),
 	}),
 	showSharedContentFilter,
 	filterPersistKey: instance.value.id,

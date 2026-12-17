@@ -24,7 +24,7 @@ import {
 import WorldItem from '@/components/ui/world/WorldItem.vue'
 import { useAppEvent } from '@/composables/use-app-event'
 import { useAppSettings } from '@/composables/use-app-settings.ts'
-import { handleSevereError } from '@/composables/use-error.js'
+import { injectServerInvites } from '@/features/server-invites/context'
 import { serverStatusQueryOptions } from '@/features/servers/queries'
 import { trackEvent } from '@/helpers/analytics'
 import { kill, run } from '@/helpers/instance'
@@ -45,6 +45,7 @@ import {
 } from '@/helpers/worlds.ts'
 
 const { handleError } = injectNotificationManager()
+const serverInvites = injectServerInvites()
 const { formatMessage } = useVIntl()
 const messages = defineMessages({
 	jumpIn: { id: 'app.home.jump-back-in.title', defaultMessage: 'Jump in' },
@@ -377,7 +378,9 @@ async function joinWorld(world: WorldWithInstance, instance?: GameInstance) {
 	if (instance?.quarantined) return
 	console.log(`Joining world ${getWorldIdentifier(world)}`)
 	if (world.type === 'server') {
-		await start_join_server(world.instance_id, world.address).catch(handleError)
+		await serverInvites.playInstance(world.instance_id, () =>
+			start_join_server(world.instance_id, world.address),
+		)
 		if (instance) {
 			trackEvent('InstanceStart', {
 				loader: instance.loader,
@@ -392,8 +395,8 @@ async function joinWorld(world: WorldWithInstance, instance?: GameInstance) {
 
 async function playInstance(instance: GameInstance) {
 	if (instance.quarantined) return
-	await run(instance.id)
-		.catch((err) => handleSevereError(err, { instanceId: instance.id }))
+	await serverInvites
+		.playInstance(instance.id, () => run(instance.id))
 		.finally(() => {
 			trackEvent('InstanceStart', {
 				loader: instance.loader,

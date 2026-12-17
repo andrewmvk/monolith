@@ -46,6 +46,9 @@ import ManagedContentCard from './components/managed-content-card/index.vue'
 import ConfirmDeletionModal from './components/modals/ConfirmDeletionModal.vue'
 import ConfirmDisableModal from './components/modals/ConfirmDisableModal.vue'
 import ConfirmUnlinkModal from './components/modals/ConfirmUnlinkModal.vue'
+import ContentDependencyChainModal, {
+	type ContentDependencyChainChoice,
+} from './components/modals/ContentDependencyChainModal.vue'
 import ContentDependencyWarningModal from './components/modals/ContentDependencyWarningModal.vue'
 import {
 	type ContentMetadataFilterValue,
@@ -442,6 +445,54 @@ const pendingDependencyWarningDependents = ref<
 	}>
 >([])
 const pendingDependencyWarningDisableTargets = ref<ContentItem[]>([])
+const dependencyChainModal = ref<InstanceType<typeof ContentDependencyChainModal>>()
+const dependencyChainState = ref<{
+	mode: 'disable' | 'remove'
+	items: ContentCardTableItem[]
+	dependents: ContentCardTableItem[]
+	orphans: ContentCardTableItem[]
+}>({ mode: 'disable', items: [], dependents: [], orphans: [] })
+let answerDependencyChain: ((choice: ContentDependencyChainChoice | null) => void) | null = null
+
+async function findDependencyChain(items: ContentItem[], action: 'disable' | 'remove') {
+	if (!ctx.getDependencyChain || skipNonEssentialWarnings.value) return null
+	const chain = await Promise.resolve()
+		.then(() => ctx.getDependencyChain!(items, action))
+		.catch(() => null)
+	return chain && (chain.dependents.length > 0 || chain.orphans.length > 0) ? chain : null
+}
+
+function askDependencyChain(
+	mode: 'disable' | 'remove',
+	items: ContentItem[],
+	chain: { dependents: ContentItem[]; orphans: ContentItem[] },
+) {
+	answerDependencyChain?.(null)
+	dependencyChainState.value = {
+		mode,
+		items: items.map(mapToDisplayItem),
+		dependents: chain.dependents.map(mapToDisplayItem),
+		orphans: chain.orphans.map(mapToDisplayItem),
+	}
+	return new Promise<ContentDependencyChainChoice | null>((resolve) => {
+		answerDependencyChain = resolve
+		dependencyChainModal.value?.show()
+	})
+}
+
+function chooseDependencyChain(choice: ContentDependencyChainChoice) {
+	answerDependencyChain?.(choice)
+	answerDependencyChain = null
+}
+
+function closeDependencyChain() {
+	answerDependencyChain?.(null)
+	answerDependencyChain = null
+}
+
+function uniqueItems(items: ContentItem[]) {
+	return [...new Map(items.map((item) => [getItemId(item), item])).values()]
+}
 
 function mapToDisplayItem(item: ContentItem) {
 	return {
@@ -473,6 +524,27 @@ async function promptDeleteItems(items: ContentItem[], event?: MouseEvent) {
 	pendingDependencyWarningDependents.value = []
 	pendingDependencyWarningDisableTargets.value = []
 	const deletingIds = new Set(deletableItems.map(getItemId))
+
+	if (ctx.getDependencyChain) {
+		const chain = await findDependencyChain(deletableItems, 'remove')
+		if (chain) {
+			const choice = await askDependencyChain('remove', deletableItems, chain)
+			if (!choice) return
+			const removing = choice === 'remove'
+			const removable = removing ? chain.dependents.filter(canDeleteItem) : []
+			const switchedOff = [
+				...(removing ? chain.dependents.filter((item) => !canDeleteItem(item)) : chain.dependents),
+				...chain.orphans,
+			]
+			pendingDeletionItems.value = uniqueItems([...deletableItems, ...removable])
+			pendingDeletionWarning.value = ctx.getDeleteWarning?.(pendingDeletionItems.value) ?? null
+			pendingDependencyWarningDisableTargets.value = uniqueItems(switchedOff).filter(
+				(item) => item.enabled && canToggleItem(item),
+			)
+		}
+		await showDeletionConfirmation(event)
+		return
+	}
 
 	const warning = ctx.getDeleteDependencyWarning
 		? await Promise.resolve()
@@ -573,7 +645,7 @@ async function disablePendingDependencyWarningDependents() {
 	pendingDependencyWarningDisableTargets.value = []
 	if (items.length === 0) return
 
-	await promptDisableItems(items)
+	await promptDisableItems(items, { skipChain: true })
 }
 
 async function disableItemsWithoutWarning(items: ContentItem[]) {
@@ -647,9 +719,19 @@ async function confirmDelete() {
 	await disablePendingDependencyWarningDependents()
 }
 
-async function promptDisableItems(items: ContentItem[]) {
-	const toggleableItems = items.filter(canToggleItem)
+async function promptDisableItems(items: ContentItem[], options?: { skipChain?: boolean }) {
+	let toggleableItems = items.filter(canToggleItem)
 	if (toggleableItems.length === 0) return
+	const chain = options?.skipChain ? null : await findDependencyChain(toggleableItems, 'disable')
+	if (chain) {
+		const choice = await askDependencyChain('disable', toggleableItems, chain)
+		if (!choice) return
+		toggleableItems = uniqueItems([
+			...toggleableItems,
+			...chain.dependents,
+			...chain.orphans,
+		]).filter((item) => canToggleItem(item) && item.enabled)
+	}
 	if (ctx.confirmAction && !(await ctx.confirmAction('disable', toggleableItems))) return
 	pendingDisableItems.value = toggleableItems
 	const warning = ctx.getDisableWarning?.(toggleableItems) ?? null
@@ -1431,6 +1513,17 @@ const confirmUnlinkModal = ref<InstanceType<typeof ConfirmUnlinkModal>>()
 			:action-disabled="ctx.isBusy.value"
 			:action-disabled-tooltip="ctx.busyMessage?.value ?? undefined"
 			@delete="confirmDependencyWarningDelete"
+		/>
+		<ContentDependencyChainModal
+			ref="dependencyChainModal"
+			:mode="dependencyChainState.mode"
+			:items="dependencyChainState.items"
+			:dependents="dependencyChainState.dependents"
+			:orphans="dependencyChainState.orphans"
+			:action-disabled="ctx.isBusy.value"
+			:action-disabled-tooltip="ctx.busyMessage?.value ?? undefined"
+			@choose="chooseDependencyChain"
+			@closed="closeDependencyChain"
 		/>
 		<UpdateAllModal
 			v-if="hasBulkUpdateSupport"

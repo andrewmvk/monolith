@@ -416,6 +416,9 @@
   "content.card.override-file": {
     "defaultMessage": "Override file"
   },
+  "content.card.required": {
+    "defaultMessage": "Required by the server"
+  },
   "content.card.select-project": {
     "defaultMessage": "Select {project}"
   },
@@ -520,6 +523,60 @@
   },
   "content.confirm-unlink.unlink-button": {
     "defaultMessage": "Unlink"
+  },
+  "content.dependency-chain.affected-label": {
+    "defaultMessage": "Also affected ({count, number})"
+  },
+  "content.dependency-chain.choice-label": {
+    "defaultMessage": "What to do with the content that depends on it"
+  },
+  "content.dependency-chain.dependent-reason": {
+    "defaultMessage": "Depends on it"
+  },
+  "content.dependency-chain.disable-confirm": {
+    "defaultMessage": "Disable {count, number} {count, plural, one {item} other {items}}"
+  },
+  "content.dependency-chain.disable-header-named": {
+    "defaultMessage": "Disable {count, plural, one {{name}} other {# items}}"
+  },
+  "content.dependency-chain.disable-intro": {
+    "defaultMessage": "Other content depends on what you are disabling, or is only there because of it. It is switched off too so nothing is left without what it needs."
+  },
+  "content.dependency-chain.keep-disabled-description": {
+    "defaultMessage": "It stays installed but disabled."
+  },
+  "content.dependency-chain.keep-disabled-title": {
+    "defaultMessage": "Keep it, switched off"
+  },
+  "content.dependency-chain.orphan-reason": {
+    "defaultMessage": "Nothing else needs it"
+  },
+  "content.dependency-chain.orphans-intro": {
+    "defaultMessage": "Other content is only there because of what you are removing. It is switched off."
+  },
+  "content.dependency-chain.remove-and-disable-confirm": {
+    "defaultMessage": "Remove and disable"
+  },
+  "content.dependency-chain.remove-confirm": {
+    "defaultMessage": "Remove {count, number} {count, plural, one {item} other {items}}"
+  },
+  "content.dependency-chain.remove-header-named": {
+    "defaultMessage": "Remove {count, plural, one {{name}} other {# items}}"
+  },
+  "content.dependency-chain.remove-intro": {
+    "defaultMessage": "Other content depends on what you are removing. Choose what happens to it."
+  },
+  "content.dependency-chain.remove-them-description": {
+    "defaultMessage": "It is deleted along with what you are removing."
+  },
+  "content.dependency-chain.remove-them-title": {
+    "defaultMessage": "Remove it too"
+  },
+  "content.dependency-chain.will-disable": {
+    "defaultMessage": "Disabled"
+  },
+  "content.dependency-chain.will-remove": {
+    "defaultMessage": "Removed"
   },
   "content.dependency-warning.admonition-header": {
     "defaultMessage": "This content is required by other content"

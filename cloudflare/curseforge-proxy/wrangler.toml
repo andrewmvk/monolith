@@ -1,0 +1,22 @@
+name = "monolith-curseforge-proxy"
+main = "worker.js"
+compatibility_date = "2026-11-30"
+
+# The API key is a secret, set with `wrangler secret put CURSEFORGE_API_KEY`.
+# It is never written in this file.
+
+[[ratelimits]]
+name = "RATE_IP"
+namespace_id = "1003"
+
+[ratelimits.simple]
+limit = 240
+period = 60
+
+[[ratelimits]]
+name = "RATE_ALL"
+namespace_id = "1004"
+
+[ratelimits.simple]
+limit = 2000
+period = 60

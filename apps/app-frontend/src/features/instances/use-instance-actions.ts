@@ -3,7 +3,7 @@ import { computed, type MaybeRefOrGetter, onMounted, ref, toValue } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { useAppEvent } from '@/composables/use-app-event'
-import { handleSevereError } from '@/composables/use-error.js'
+import { injectServerInvites } from '@/features/server-invites/context'
 import { trackEvent } from '@/helpers/analytics'
 import { kill, run } from '@/helpers/instance'
 import { get_by_instance_id } from '@/helpers/process'
@@ -27,6 +27,7 @@ export function useInstanceActions(
 	options: { beforeNavigate?: () => boolean } = {},
 ) {
 	const { handleError } = injectNotificationManager()
+	const serverInvites = injectServerInvites()
 	const router = useRouter()
 	const instance = computed(() => toValue(instanceSource))
 
@@ -55,8 +56,9 @@ export function useInstanceActions(
 		event?.stopPropagation()
 		if (instance.value.quarantined || installing.value || modLoading.value) return
 		loading.value = true
-		await run(instance.value.id)
-			.catch((err) => handleSevereError(err, { instanceId: instance.value.id }))
+		const instanceId = instance.value.id
+		await serverInvites
+			.playInstance(instanceId, () => run(instanceId))
 			.finally(() => {
 				trackEvent('InstanceStart', {
 					loader: instance.value.loader,

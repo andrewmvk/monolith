@@ -384,11 +384,11 @@ pub enum ErrorKind {
     SshInstallChecksum { algorithm: &'static str },
 
     #[error(
-        "CurseForge is not set up in this build; add CURSEFORGE_API_KEY to packages/app-lib/.env and rebuild"
+        "CurseForge is not set up in this build; add MONOLITH_CURSEFORGE_URL to packages/app-lib/.env and rebuild"
     )]
     CurseForgeUnavailable,
 
-    #[error("CurseForge rejected the API key of this build")]
+    #[error("CurseForge refused access for this build")]
     CurseForgeKeyRejected,
 
     #[error("{0} was not found on CurseForge")]
@@ -410,6 +410,15 @@ pub enum ErrorKind {
         "the file downloaded from CurseForge is damaged: its {algorithm} checksum does not match"
     )]
     CurseForgeChecksum { algorithm: &'static str },
+
+    #[error("{0}")]
+    InviteInvalid(String),
+
+    #[error("{0}")]
+    InviteUpdateFailed(String),
+
+    #[error("{0}")]
+    InviteConfigReviewRequired(String),
 }
 
 #[derive(Debug, derive_more::Display)]
@@ -550,6 +559,11 @@ impl ErrorKind {
                 "curseforge_manual_download"
             }
             Self::CurseForgeChecksum { .. } => "curseforge_checksum",
+            Self::InviteInvalid(_) => "invite_invalid",
+            Self::InviteUpdateFailed(_) => "invite_update_failed",
+            Self::InviteConfigReviewRequired(_) => {
+                "invite_config_review_required"
+            }
             Self::LauncherError(_) => "launcher_error",
             Self::JREError(_) => "java_error",
             Self::NoValueFor(_) | Self::MetadataError(_) => "metadata_error",
