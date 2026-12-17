@@ -5,6 +5,7 @@ use std::{env, fs};
 
 fn main() {
     println!("cargo::rerun-if-changed=.env");
+    println!("cargo::rerun-if-env-changed=CURSEFORGE_API_KEY");
     println!("cargo::rerun-if-changed=java/gradle");
     println!("cargo::rerun-if-changed=java/src");
     println!("cargo::rerun-if-changed=java/build.gradle.kts");
@@ -15,17 +16,48 @@ fn main() {
     build_java_jars();
 }
 
+const CURSEFORGE_API_KEY: &str = "CURSEFORGE_API_KEY";
+
 fn set_env() {
     for (var_name, var_value) in
         dotenvy::dotenv_iter().into_iter().flatten().flatten()
     {
-        if var_name == "DATABASE_URL" {
+        if var_name == "DATABASE_URL" || var_name == CURSEFORGE_API_KEY {
             // The sqlx database URL is a build-time detail that should not be exposed to the crate
             continue;
         }
 
         println!("cargo::rustc-env={var_name}={var_value}");
     }
+
+    for name in [CURSEFORGE_API_KEY] {
+        if let Some(value) = raw_env_value(name) {
+            println!("cargo::rustc-env={name}={value}");
+        }
+    }
+}
+
+/// The value of `name` in `.env` exactly as written. CurseForge keys start
+/// with `$2a$10$`, which `dotenvy` expands as variables to an empty string,
+/// so these are read without any expansion.
+fn raw_env_value(name: &str) -> Option<String> {
+    let path = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR")?).join(".env");
+    let contents = fs::read_to_string(path).ok()?;
+    let value = contents
+        .trim_start_matches('\u{feff}')
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.starts_with('#'))
+        .map(|line| line.strip_prefix("export ").unwrap_or(line))
+        .find_map(|line| {
+            let (key, value) = line.split_once('=')?;
+            (key.trim() == name).then(|| value.trim())
+        })?;
+    let unquoted = ['"', '\'']
+        .into_iter()
+        .find_map(|quote| value.strip_prefix(quote)?.strip_suffix(quote))
+        .unwrap_or(value);
+    (!unquoted.is_empty()).then(|| unquoted.to_owned())
 }
 
 fn build_java_jars() {

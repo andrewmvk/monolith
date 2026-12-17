@@ -103,6 +103,14 @@ pub enum CreatePackLocation {
     FromFile {
         path: PathBuf,
     },
+    // Create a pack from a CurseForge modpack, which is downloaded and made ready by the install job
+    #[serde(rename = "fromCurseForge")]
+    FromCurseForge {
+        project_id: String,
+        version_id: String,
+        title: String,
+        icon_url: Option<String>,
+    },
 }
 
 #[derive(Serialize, Deserialize)]
@@ -193,6 +201,13 @@ pub async fn get_instance_from_pack(
                 project_id,
                 version_id,
             }),
+            ..Default::default()
+        }),
+        CreatePackLocation::FromCurseForge {
+            title, icon_url, ..
+        } => Ok(CreatePackInstance {
+            name: title,
+            icon_url,
             ..Default::default()
         }),
         CreatePackLocation::FromFile { path } => {
@@ -484,6 +499,59 @@ pub(crate) async fn generate_pack_from_version_id_with_reporter(
             source_filename: None,
         },
     })
+}
+
+/// Downloads a CurseForge modpack with every file it lists and stores the
+/// pack that lists them. The file counter is reported to `reporter`.
+#[tracing::instrument(skip(reporter))]
+pub(crate) async fn generate_pack_from_curseforge_with_reporter(
+    project_id: String,
+    version_id: String,
+    title: String,
+    instance_id: String,
+    reporter: InstallProgressReporter,
+) -> crate::Result<CreatePack> {
+    let details = InstallPhaseDetails::Modpack {
+        project_id: Some(project_id.clone()),
+        version_id: Some(version_id.clone()),
+        title: Some(title.clone()),
+    };
+    let mut progress =
+        |current: u64,
+         total: u64|
+         -> Pin<Box<dyn Future<Output = crate::Result<()>> + Send>> {
+            let reporter = reporter.clone();
+            let details = details.clone();
+            Box::pin(async move {
+                reporter
+                    .update(
+                        InstallPhaseId::DownloadingContent,
+                        Some(InstallProgress {
+                            current,
+                            total,
+                            secondary: None,
+                        }),
+                        details,
+                    )
+                    .await
+            })
+        };
+    let prepared = crate::api::curseforge_content::prepare_modpack(
+        &project_id,
+        &version_id,
+        Some(&mut progress as &mut FetchProgressFn<'_>),
+    )
+    .await?;
+    let mut create_pack =
+        generate_pack_from_file(prepared.mrpack.to_path_buf(), instance_id)
+            .await?;
+    create_pack.description.override_title =
+        Some(if prepared.manifest.name.is_empty() {
+            title
+        } else {
+            prepared.manifest.name.clone()
+        });
+    Ok(create_pack)
 }
 
 #[tracing::instrument]

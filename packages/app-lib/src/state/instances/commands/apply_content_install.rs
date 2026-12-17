@@ -99,7 +99,7 @@ fn resolve_provider_error(error: crate::Error) -> ResolveError {
     ResolveError::Provider(error.to_string())
 }
 
-fn resolver_error(error: ResolveError) -> crate::Error {
+pub(crate) fn resolver_error(error: ResolveError) -> crate::Error {
     crate::ErrorKind::InputError(error.to_string()).into()
 }
 
@@ -123,7 +123,7 @@ fn version_to_resolver(
     }
 }
 
-fn release_channel_to_resolver(
+pub(crate) fn release_channel_to_resolver(
     channel: ReleaseChannel,
 ) -> modrinth_content_management::VersionType {
     match channel {
@@ -161,7 +161,7 @@ fn dependency_to_resolver(
     }
 }
 
-fn target_preferences(
+pub(crate) fn target_preferences(
     game_version: String,
     loader: ModLoader,
     content_type: ContentType,

@@ -189,6 +189,16 @@
 					</button>
 				</div>
 			</div>
+			<div v-if="showDownloads">
+				<DownloadIcon aria-hidden="true" />
+				<div>
+					{{
+						capitalizeString(
+							formatMessage(commonMessages.projectDownloads, { count: project.downloads }),
+						)
+					}}
+				</div>
+			</div>
 			<div v-if="showFollowers">
 				<HeartIcon aria-hidden="true" />
 				<div>
@@ -247,6 +257,7 @@ import {
 	BrainCogIcon,
 	CalendarIcon,
 	CircleDollarSignIcon,
+	DownloadIcon,
 	DropdownIcon,
 	ExternalIcon,
 	EyeIcon,
@@ -289,6 +300,9 @@ const props = defineProps<{
 	linkTarget: string
 	hideLicense?: boolean
 	showFollowers?: boolean
+	showDownloads?: boolean
+	/** Skips the disclosures Modrinth keeps, for projects of another source. */
+	hideDisclosures?: boolean
 }>()
 
 const modalLicense = useTemplateRef('modalLicense')
@@ -357,6 +371,7 @@ const messages = defineMessages({
 const { data: disclosuresResponse } = useQuery({
 	queryKey: computed(() => ['project', 'disclosures', 'v3', props.project.id] as const),
 	queryFn: () => labrinth.projects_v3.getDisclosures(props.project.id),
+	enabled: computed(() => !props.hideDisclosures),
 	staleTime: DISCLOSURE_STALE_TIME,
 })
 

@@ -1,0 +1,463 @@
+//! CurseForge modpacks. The pack is turned into a Modrinth pack (`.mrpack`)
+//! so that installing it goes through the code that already installs those,
+//! for servers and for instances alike.
+//!
+//! Every file the pack lists is downloaded from CurseForge here and checked
+//! against the hashes the API gives, then kept in the content store. The
+//! pack that is written lists those files by the hashes of the store, so
+//! the install that follows finds them there. Files whose author only
+//! allows downloads from the CurseForge site are not part of that pack: they
+//! are reported, with the page to download them from.
+use super::ProjectKind;
+use super::client::{self, CurseForgeClient};
+use super::convert::{environment_hint, project_kind};
+use super::download::{self, file_page_url};
+use super::manifest::{self, MANIFEST_NAME, PackManifest, invalid};
+use super::model::{File, Mod};
+use crate::ErrorKind;
+use crate::api::pack::install_from::{
+    EnvType, PackDependency, PackFile, PackFileHash, PackFormat,
+};
+use crate::state::{SideType, State};
+use crate::util::fetch::FetchProgressFn;
+use futures::StreamExt;
+use path_util::SafeRelativeUtf8UnixPathBuf;
+use serde::Serialize;
+use std::collections::HashMap;
+use std::io::{BufReader, Read, Seek, Write};
+use std::path::Path;
+use std::sync::Arc;
+
+/// The pack dependency that a loader name stands for.
+fn dependency_of(loader: &str) -> Option<PackDependency> {
+    [
+        (PackDependency::FabricLoader, "fabric"),
+        (PackDependency::QuiltLoader, "quilt"),
+        (PackDependency::NeoForge, "neoforge"),
+        (PackDependency::Forge, "forge"),
+    ]
+    .into_iter()
+    .find(|(_, name)| name.eq_ignore_ascii_case(loader))
+    .map(|(dependency, _)| dependency)
+}
+use tokio_util::sync::CancellationToken;
+
+const MODRINTH_INDEX: &str = "modrinth.index.json";
+const OVERRIDES: &str = "overrides";
+const MAX_MANIFEST_BYTES: u64 = 8 * 1024 * 1024;
+const LOOKUP_CHUNK: usize = 100;
+const DOWNLOAD_CONCURRENCY: usize = 4;
+
+/// A file that has to be downloaded from CurseForge by hand.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ManualDownload {
+    pub name: String,
+    pub url: String,
+}
+
+pub(crate) struct PreparedPack {
+    /// The pack in the form the existing installers read.
+    pub mrpack: tempfile::TempPath,
+    pub manifest: PackManifest,
+    pub manual: Vec<ManualDownload>,
+}
+
+fn open_archive(
+    path: &Path,
+) -> crate::Result<zip::ZipArchive<BufReader<std::fs::File>>> {
+    let file = std::fs::File::open(path)?;
+    zip::ZipArchive::new(BufReader::new(file))
+        .map_err(|_| invalid("the file is not a zip archive"))
+}
+
+fn read_entry<R: Read + Seek>(
+    archive: &mut zip::ZipArchive<R>,
+    name: &str,
+    limit: u64,
+) -> crate::Result<Option<Vec<u8>>> {
+    let Ok(entry) = archive.by_name(name) else {
+        return Ok(None);
+    };
+    let mut bytes = Vec::new();
+    entry.take(limit + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > limit {
+        return Err(invalid("a file inside it is too large"));
+    }
+    Ok(Some(bytes))
+}
+
+async fn read_manifest(path: &Path) -> crate::Result<PackManifest> {
+    let path = path.to_path_buf();
+    tokio::task::spawn_blocking(move || {
+        let mut archive = open_archive(&path)?;
+        let bytes =
+            read_entry(&mut archive, MANIFEST_NAME, MAX_MANIFEST_BYTES)?
+                .ok_or_else(|| invalid("it has no manifest.json"))?;
+        manifest::parse(&bytes)
+    })
+    .await?
+}
+
+/// The folder of a pack content of `kind` goes in.
+fn folder_of(kind: ProjectKind) -> &'static str {
+    match kind {
+        ProjectKind::Mod | ProjectKind::Modpack => "mods",
+        ProjectKind::ResourcePack => "resourcepacks",
+        ProjectKind::Shader => "shaderpacks",
+        ProjectKind::DataPack => "datapacks",
+        ProjectKind::Plugin => "plugins",
+    }
+}
+
+fn env_of(file: &File) -> Option<HashMap<EnvType, SideType>> {
+    use crate::state::VersionEnvironment::{ClientOnly, ServerOnly};
+    match environment_hint(file) {
+        Some(ClientOnly) => Some(HashMap::from([
+            (EnvType::Client, SideType::Required),
+            (EnvType::Server, SideType::Unsupported),
+        ])),
+        Some(ServerOnly) => Some(HashMap::from([
+            (EnvType::Client, SideType::Unsupported),
+            (EnvType::Server, SideType::Required),
+        ])),
+        _ => None,
+    }
+}
+
+async fn look_up(
+    client: &CurseForgeClient,
+    manifest: &PackManifest,
+) -> crate::Result<(HashMap<u32, File>, HashMap<u32, Mod>)> {
+    let mut files = HashMap::new();
+    let file_ids: Vec<u32> =
+        manifest.files.iter().map(|file| file.file_id).collect();
+    for chunk in file_ids.chunks(LOOKUP_CHUNK) {
+        for file in client.get_files_by_ids(chunk).await? {
+            files.insert(file.id, file);
+        }
+    }
+    let mut mod_ids: Vec<u32> =
+        manifest.files.iter().map(|file| file.project_id).collect();
+    mod_ids.sort_unstable();
+    mod_ids.dedup();
+    let mut projects = HashMap::new();
+    for chunk in mod_ids.chunks(LOOKUP_CHUNK) {
+        for project in client.get_mods(chunk).await? {
+            projects.insert(project.id, project);
+        }
+    }
+    Ok((files, projects))
+}
+
+enum Outcome {
+    Listed(Box<PackFile>),
+    Manual(ManualDownload),
+}
+
+fn missing(project_id: u32, file_id: u32) -> Outcome {
+    Outcome::Manual(ManualDownload {
+        name: format!("project {project_id}, file {file_id}"),
+        url: format!("https://www.curseforge.com/projects/{project_id}"),
+    })
+}
+
+async fn fetch_one(
+    state: &State,
+    client: &CurseForgeClient,
+    file: Option<&File>,
+    project: Option<&Mod>,
+    ids: (u32, u32),
+) -> crate::Result<Outcome> {
+    let (Some(file), Some(project)) = (file, project) else {
+        return Ok(missing(ids.0, ids.1));
+    };
+    let kind = project_kind(project).unwrap_or(ProjectKind::Mod);
+    let manual = || {
+        Outcome::Manual(ManualDownload {
+            name: project.name.clone(),
+            url: file_page_url(project, file.id),
+        })
+    };
+    if kind == ProjectKind::Modpack
+        || !path_util::is_safe_file_name(&file.file_name)
+    {
+        return Ok(manual());
+    }
+    let downloaded = match download::download(client, file, project, None).await
+    {
+        Ok(downloaded) => downloaded,
+        Err(error) => {
+            return match error.downcast_ref::<ErrorKind>() {
+                Some(ErrorKind::CurseForgeManualDownload { .. }) => {
+                    Ok(manual())
+                }
+                _ => Err(error),
+            };
+        }
+    };
+    let stored = state
+        .content_store
+        .import_file(&downloaded.path, state)
+        .await?;
+    let path = SafeRelativeUtf8UnixPathBuf::try_from(format!(
+        "{}/{}",
+        folder_of(kind),
+        file.file_name
+    ))
+    .map_err(|_| invalid("a file has a name that cannot be used"))?;
+    Ok(Outcome::Listed(Box::new(PackFile {
+        path,
+        hashes: HashMap::from([
+            (PackFileHash::Sha1, downloaded.sha1.clone()),
+            (PackFileHash::Sha512, stored.metadata.sha512),
+        ]),
+        env: env_of(file),
+        downloads: vec![downloaded.url.clone()],
+        file_size: u32::try_from(downloaded.size).unwrap_or(u32::MAX),
+    })))
+}
+
+fn index_of(manifest: &PackManifest, files: Vec<PackFile>) -> PackFormat {
+    let mut dependencies = HashMap::from([(
+        PackDependency::Minecraft,
+        manifest.game_version.clone(),
+    )]);
+    if let Some(loader) = &manifest.loader
+        && let Some(dependency) = dependency_of(&loader.name)
+    {
+        dependencies.insert(dependency, loader.version.clone());
+    }
+    PackFormat {
+        game: "minecraft".to_owned(),
+        format_version: 1,
+        version_id: if manifest.version.is_empty() {
+            "1.0.0".to_owned()
+        } else {
+            manifest.version.clone()
+        },
+        name: if manifest.name.is_empty() {
+            "CurseForge modpack".to_owned()
+        } else {
+            manifest.name.clone()
+        },
+        summary: None,
+        files,
+        dependencies,
+    }
+}
+
+/// Writes the Modrinth pack: the index, and the contents of the overrides
+/// folder of the CurseForge pack under `overrides`.
+fn write_pack(
+    source: &Path,
+    manifest: &PackManifest,
+    index: &PackFormat,
+) -> crate::Result<tempfile::TempPath> {
+    let mut archive = open_archive(source)?;
+    let output = tempfile::Builder::new().suffix(".mrpack").tempfile()?;
+    let mut writer = zip::ZipWriter::new(std::io::BufWriter::new(
+        output.reopen().map_err(crate::Error::from)?,
+    ));
+    let options = zip::write::SimpleFileOptions::default();
+    writer.start_file(MODRINTH_INDEX, options)?;
+    writer.write_all(&serde_json::to_vec(index)?)?;
+
+    let prefix = format!("{}/", manifest.overrides.trim_end_matches('/'));
+    for position in 0..archive.len() {
+        let entry = archive.by_index_raw(position)?;
+        if entry.is_dir() {
+            continue;
+        }
+        let name = entry.name()?.into_owned();
+        let Some(rest) = name.strip_prefix(&prefix) else {
+            continue;
+        };
+        if rest.is_empty() {
+            continue;
+        }
+        writer.raw_copy_file_rename(entry, format!("{OVERRIDES}/{rest}"))?;
+    }
+    writer.finish()?;
+    Ok(output.into_temp_path())
+}
+
+/// Downloads the files of the pack at `source` and writes the Modrinth
+/// pack that lists them. `progress` is told how many of the files of the pack
+/// are done out of how many there are. When this runs inside an install job,
+/// cancelling the job stops it.
+pub(crate) async fn prepare(
+    state: &Arc<State>,
+    source: &Path,
+    cancel: &CancellationToken,
+    mut progress: Option<&mut FetchProgressFn<'_>>,
+) -> crate::Result<PreparedPack> {
+    let client = client::shared()?;
+    let manifest = read_manifest(source).await?;
+    let (files, projects) = look_up(&client, &manifest).await?;
+
+    let total = manifest.files.len() as u64;
+    let listed: Vec<_> = manifest
+        .files
+        .iter()
+        .enumerate()
+        .map(|(position, listed)| {
+            (
+                position,
+                (listed.project_id, listed.file_id),
+                files.get(&listed.file_id).cloned(),
+                projects.get(&listed.project_id).cloned(),
+            )
+        })
+        .collect();
+    let (state, client) = (&**state, &*client);
+    let mut downloads = futures::stream::iter(listed)
+        .map(|(position, ids, file, project)| async move {
+            if cancel.is_cancelled() {
+                return (position, Err(ErrorKind::SshCancelled.into()));
+            }
+            let outcome =
+                fetch_one(state, client, file.as_ref(), project.as_ref(), ids)
+                    .await;
+            (position, outcome)
+        })
+        .buffer_unordered(DOWNLOAD_CONCURRENCY);
+    let mut outcomes = Vec::new();
+    while let Some((position, outcome)) = downloads.next().await {
+        outcomes.push((position, outcome?));
+        if let Some(progress) = progress.as_mut() {
+            progress(outcomes.len() as u64, total).await?;
+        }
+    }
+    drop(downloads);
+    outcomes.sort_by_key(|(position, _)| *position);
+
+    let mut listed = Vec::new();
+    let mut manual = Vec::new();
+    for (_, outcome) in outcomes {
+        match outcome {
+            Outcome::Listed(file) => listed.push(*file),
+            Outcome::Manual(item) => manual.push(item),
+        }
+    }
+    let index = index_of(&manifest, listed);
+    let source = source.to_path_buf();
+    let manifest_for_pack = manifest.clone();
+    let mrpack = tokio::task::spawn_blocking(move || {
+        write_pack(&source, &manifest_for_pack, &index)
+    })
+    .await??;
+    Ok(PreparedPack {
+        mrpack,
+        manifest,
+        manual,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn write_zip(entries: &[(&str, &[u8])]) -> tempfile::TempPath {
+        let output =
+            tempfile::Builder::new().suffix(".zip").tempfile().unwrap();
+        let mut writer = zip::ZipWriter::new(output.reopen().unwrap());
+        for (name, bytes) in entries {
+            writer
+                .start_file(*name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            writer.write_all(bytes).unwrap();
+        }
+        writer.finish().unwrap();
+        output.into_temp_path()
+    }
+
+    const MANIFEST: &[u8] = br#"{
+        "minecraft": {"version": "1.20.1", "modLoaders": [{"id": "fabric-0.15.7", "primary": true}]},
+        "manifestType": "minecraftModpack", "name": "Pack", "version": "2.0",
+        "files": [{"projectID": 1, "fileID": 2, "required": true}],
+        "overrides": "overrides"
+    }"#;
+
+    #[test]
+    fn the_written_pack_lists_the_files_and_carries_the_overrides() {
+        let source = write_zip(&[
+            ("manifest.json", MANIFEST),
+            ("overrides/config/a.toml", b"a = 1"),
+            ("overrides/mods/local.jar", b"jar"),
+            ("elsewhere/ignored.txt", b"x"),
+        ]);
+        let manifest = manifest::parse(MANIFEST).unwrap();
+        let path =
+            SafeRelativeUtf8UnixPathBuf::try_from("mods/some.jar".to_owned())
+                .unwrap();
+        let index = index_of(
+            &manifest,
+            vec![PackFile {
+                path,
+                hashes: HashMap::from([(PackFileHash::Sha1, "a".repeat(40))]),
+                env: None,
+                downloads: vec![
+                    "https://edge.forgecdn.net/files/1/some.jar".to_owned(),
+                ],
+                file_size: 3,
+            }],
+        );
+
+        let pack = write_pack(&source, &manifest, &index).unwrap();
+
+        let mut archive = open_archive(&pack).unwrap();
+        let written: PackFormat = serde_json::from_slice(
+            &read_entry(&mut archive, MODRINTH_INDEX, 1 << 20)
+                .unwrap()
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(written.name, "Pack");
+        assert_eq!(written.version_id, "2.0");
+        assert_eq!(written.files.len(), 1);
+        assert_eq!(
+            written.dependencies.get(&PackDependency::Minecraft),
+            Some(&"1.20.1".to_owned())
+        );
+        assert_eq!(
+            written.dependencies.get(&PackDependency::FabricLoader),
+            Some(&"0.15.7".to_owned())
+        );
+        let mut names: Vec<String> = archive
+            .file_names()
+            .map(|name| name.unwrap().into_owned())
+            .collect();
+        names.sort();
+        assert_eq!(
+            names,
+            vec![
+                "modrinth.index.json",
+                "overrides/config/a.toml",
+                "overrides/mods/local.jar"
+            ]
+        );
+        assert_eq!(
+            read_entry(&mut archive, "overrides/config/a.toml", 100)
+                .unwrap()
+                .unwrap(),
+            b"a = 1"
+        );
+    }
+
+    #[test]
+    fn files_go_to_the_folder_of_their_kind() {
+        assert_eq!(folder_of(ProjectKind::Mod), "mods");
+        assert_eq!(folder_of(ProjectKind::ResourcePack), "resourcepacks");
+        assert_eq!(folder_of(ProjectKind::Shader), "shaderpacks");
+        assert_eq!(folder_of(ProjectKind::DataPack), "datapacks");
+    }
+
+    #[test]
+    fn a_missing_file_is_reported_with_where_to_look() {
+        let Outcome::Manual(item) = missing(10, 20) else {
+            panic!("a missing file is reported");
+        };
+        assert!(item.name.contains("10"));
+        assert_eq!(item.url, "https://www.curseforge.com/projects/10");
+    }
+}

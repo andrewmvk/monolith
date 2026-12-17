@@ -1,4 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
+
+import { redirectToCurseForgeProject } from '@/features/curseforge/adapters'
 /**
  * Loads each page when its route is visited.
  */
@@ -86,6 +88,10 @@ export default new createRouter({
 			},
 		},
 		{
+			path: '/project/:id(cf:[0-9]+|cf%3A[0-9]+)/:rest(.*)*',
+			redirect: redirectToCurseForgeProject,
+		},
+		{
 			path: '/project/:id',
 			name: 'Project',
 			component: () => import('@/pages/project/Index.vue'),
@@ -113,6 +119,11 @@ export default new createRouter({
 					component: () => import('@/pages/project/Gallery.vue'),
 				},
 			],
+		},
+		{
+			path: '/curseforge/project/:id',
+			name: 'CurseForgeProject',
+			component: () => import('@/features/curseforge/project-page.vue'),
 		},
 		{
 			path: '/instance/:id',

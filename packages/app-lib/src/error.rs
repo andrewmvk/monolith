@@ -268,6 +268,34 @@ pub enum ErrorKind {
 
     #[error("{0}")]
     InvalidPack(InvalidPack),
+
+    #[error("the transfer was cancelled")]
+    SshCancelled,
+
+    #[error(
+        "CurseForge is not set up in this build; add CURSEFORGE_API_KEY to packages/app-lib/.env and rebuild"
+    )]
+    CurseForgeUnavailable,
+
+    #[error("CurseForge rejected the API key of this build")]
+    CurseForgeKeyRejected,
+
+    #[error("{0} was not found on CurseForge")]
+    CurseForgeNotFound(String),
+
+    #[error("CurseForge is limiting requests, try again in a moment")]
+    CurseForgeRateLimited,
+
+    #[error("CurseForge could not be reached: {0}")]
+    CurseForgeRequest(String),
+
+    #[error("needs manual download from CurseForge: {items}")]
+    CurseForgeManualDownload { items: String },
+
+    #[error(
+        "the file downloaded from CurseForge is damaged: its {algorithm} checksum does not match"
+    )]
+    CurseForgeChecksum { algorithm: &'static str },
 }
 
 #[derive(Debug, derive_more::Display)]
@@ -345,6 +373,16 @@ impl ErrorKind {
             Self::NoMinecraftProfile => "minecraft_auth_no_profile",
             Self::InvalidOfflineUsername => "offline_account_invalid_username",
             Self::OfflineAccountUnsupported => "offline_account_unsupported",
+            Self::SshCancelled => "ssh_cancelled",
+            Self::CurseForgeUnavailable => "curseforge_unavailable",
+            Self::CurseForgeKeyRejected => "curseforge_key_rejected",
+            Self::CurseForgeNotFound(_) => "curseforge_not_found",
+            Self::CurseForgeRateLimited => "curseforge_rate_limited",
+            Self::CurseForgeRequest(_) => "curseforge_request",
+            Self::CurseForgeManualDownload { .. } => {
+                "curseforge_manual_download"
+            }
+            Self::CurseForgeChecksum { .. } => "curseforge_checksum",
             Self::LauncherError(_) => "launcher_error",
             Self::JREError(_) => "java_error",
             Self::NoValueFor(_) | Self::MetadataError(_) => "metadata_error",
@@ -367,6 +405,10 @@ impl ErrorKind {
             _ => "internal_error",
         }
     }
+}
+
+pub(crate) fn input_error(message: impl Into<String>) -> Error {
+    ErrorKind::InputError(message.into()).into()
 }
 
 /// `downcast_ref` stops at the outermost kind, so this also yields kinds

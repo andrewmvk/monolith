@@ -15,6 +15,11 @@ import { nextTick, type Ref, ref } from 'vue'
 import type { Router } from 'vue-router'
 
 import { useAppSettings } from '@/composables/use-app-settings.ts'
+import {
+	curseForgeVersionSource,
+	isCurseForgeId,
+	projectPagePath,
+} from '@/features/curseforge/adapters'
 import { trackEvent } from '@/helpers/analytics'
 import {
 	get_organization,
@@ -24,6 +29,7 @@ import {
 	get_version_many,
 } from '@/helpers/cache.js'
 import {
+	type CreatePackLocation,
 	install_create_instance,
 	install_create_modpack_instance,
 	installJobInstanceId,
@@ -84,6 +90,41 @@ const RESOLVABLE_PROJECT_TYPES = new Set<Labrinth.Content.v3.ContentType>([
 
 function resolveContentType(projectType?: Labrinth.Projects.v2.ProjectType) {
 	return projectType && RESOLVABLE_PROJECT_TYPES.has(projectType) ? projectType : 'mod'
+}
+
+/** Splits ids into those the predicate rejects and those it accepts. */
+function partition(ids: string[], predicate: (id: string) => boolean): [string[], string[]] {
+	return [ids.filter((id) => !predicate(id)), ids.filter(predicate)]
+}
+
+async function loadProject(projectId: string): Promise<Labrinth.Projects.v2.Project> {
+	return isCurseForgeId(projectId)
+		? await curseForgeVersionSource.getProject(projectId)
+		: await get_project(projectId, 'must_revalidate')
+}
+
+async function loadProjectVersions(
+	project: Labrinth.Projects.v2.Project,
+	cacheBehaviour?: 'must_revalidate',
+): Promise<Labrinth.Versions.v2.Version[]> {
+	return isCurseForgeId(project.id)
+		? await curseForgeVersionSource.getProjectVersions(project.id)
+		: ((await get_version_many(project.versions, cacheBehaviour)) as Labrinth.Versions.v2.Version[])
+}
+
+function modpackLocation(
+	project: Labrinth.Projects.v2.Project,
+	versionId: string,
+): CreatePackLocation {
+	return isCurseForgeId(project.id)
+		? curseForgeVersionSource.modpackLocation(project, versionId)
+		: {
+				type: 'fromVersionId',
+				project_id: project.id,
+				version_id: versionId,
+				title: project.title,
+				icon_url: project.raw_icon_url,
+			}
 }
 
 function isVersionCompatible(
@@ -357,15 +398,28 @@ export function createContentInstall(opts: {
 			[primaryVersion.id, primaryVersion],
 		])
 
-		const [projects, versions] = await Promise.all([
-			get_project_many(projectIds, 'bypass').catch(() => []),
-			get_version_many(versionIds, 'bypass').catch(() => []),
+		const [modrinthIds, curseForgeIds] = partition(projectIds, isCurseForgeId)
+		const [modrinthVersionIds, curseForgeVersionIds] = partition(versionIds, isCurseForgeId)
+		const [projects, versions, curseForgeProjects, curseForgeVersions] = await Promise.all([
+			modrinthIds.length ? get_project_many(modrinthIds, 'bypass').catch(() => []) : [],
+			modrinthVersionIds.length
+				? get_version_many(modrinthVersionIds, 'bypass').catch(() => [])
+				: [],
+			Promise.all(
+				curseForgeIds.map((id) => curseForgeVersionSource.getProject(id).catch(() => null)),
+			),
+			curseForgeVersionIds.length
+				? curseForgeVersionSource.getVersions(curseForgeVersionIds).catch(() => [])
+				: [],
 		])
 
-		for (const project of projects as InstallingProjectDisplay[]) {
+		for (const project of [...(projects as InstallingProjectDisplay[]), ...curseForgeProjects]) {
 			if (project?.id) projectMap.set(project.id, project)
 		}
-		for (const version of versions as Labrinth.Versions.v2.Version[]) {
+		for (const version of [
+			...(versions as Labrinth.Versions.v2.Version[]),
+			...curseForgeVersions,
+		]) {
 			if (version?.id) versionMap.set(version.id, version)
 		}
 
@@ -494,7 +548,7 @@ export function createContentInstall(opts: {
 			projectInfo.value = {
 				title: project.title,
 				iconUrl: project.icon_url,
-				link: `/project/${project.slug ?? project.id}`,
+				link: projectPagePath(project.id, project.slug ?? project.id),
 			}
 			if (project.organization) {
 				projectInfoPromise = get_organization(project.organization)
@@ -772,7 +826,16 @@ export function createContentInstall(opts: {
 		incompatibilityWarningInstalling.value = true
 		addInstallingItem(incompatibilityWarningInstance.id, incompatibilityWarningProject, version)
 		try {
-			await add_project_from_version(incompatibilityWarningInstance.id, version.id, 'standalone')
+			if (isCurseForgeId(version.id)) {
+				await install_project_with_dependencies(incompatibilityWarningInstance.id, {
+					project_id: incompatibilityWarningProject.id,
+					version_id: version.id,
+					content_type: resolveContentType(incompatibilityWarningProject.project_type),
+					selected: { game_versions: version.game_versions, loaders: version.loaders },
+				})
+			} else {
+				await add_project_from_version(incompatibilityWarningInstance.id, version.id, 'standalone')
+			}
 		} catch (err) {
 			opts.handleError(err)
 			incompatibilityWarningInstalling.value = false
@@ -887,7 +950,7 @@ export function createContentInstall(opts: {
 		createInstanceCallback: (instanceId: string) => void = () => {},
 		hints?: { preferredLoader?: string; preferredGameVersion?: string; showProjectInfo?: boolean },
 	) {
-		const project: Labrinth.Projects.v2.Project = await get_project(projectId, 'must_revalidate')
+		const project = await loadProject(projectId)
 
 		if (!project) {
 			opts.handleError(`Project not found: '${projectId}'`)
@@ -899,17 +962,20 @@ export function createContentInstall(opts: {
 			if (!version) {
 				const hasHints = !!(hints?.preferredGameVersion || hints?.preferredLoader)
 				if (hasHints) {
-					const versions = (await get_version_many(
-						project.versions,
-						'must_revalidate',
-					)) as Labrinth.Versions.v2.Version[]
+					const versions = await loadProjectVersions(project, 'must_revalidate')
 					const matching = getLatestMatchingInstallVersion(versions, {
 						gameVersions: hints?.preferredGameVersion ? [hints.preferredGameVersion] : undefined,
 						loaders: hints?.preferredLoader ? [hints.preferredLoader] : undefined,
 					})
 					version = matching?.id ?? null
 				}
-				version ??= project.versions[project.versions.length - 1]
+				version ??= isCurseForgeId(project.id)
+					? (await loadProjectVersions(project))[0]?.id
+					: project.versions[project.versions.length - 1]
+			}
+			if (!version) {
+				opts.handleError(`Project has no version to install: '${projectId}'`)
+				return
 			}
 			const packs = await list()
 			const existingPack = packs.find((pack) => pack.link?.project_id === project.id)
@@ -920,13 +986,7 @@ export function createContentInstall(opts: {
 				return
 			}
 
-			const job = await install_create_modpack_instance({
-				type: 'fromVersionId',
-				project_id: project.id,
-				version_id: version,
-				title: project.title,
-				icon_url: project.raw_icon_url,
-			})
+			const job = await install_create_modpack_instance(modpackLocation(project, version))
 			const instanceId = installJobInstanceId(job)
 			if (instanceId) {
 				createInstanceCallback(instanceId)
@@ -942,9 +1002,7 @@ export function createContentInstall(opts: {
 			const [instanceOrNull, instanceProjects, versions] = await Promise.all([
 				get(instanceId),
 				get_projects(instanceId),
-				get_version_many(project.versions, 'must_revalidate') as Promise<
-					Labrinth.Versions.v2.Version[]
-				>,
+				loadProjectVersions(project, 'must_revalidate'),
 			])
 			if (!instanceOrNull) return
 
@@ -1009,9 +1067,9 @@ export function createContentInstall(opts: {
 				await showIncompatibilityWarning(instance, project, projectVersions, version, callback)
 			}
 		} else {
-			let versions = (
-				(await get_version_many(project.versions)) as Labrinth.Versions.v2.Version[]
-			).sort((a, b) => dayjs(b.date_published).valueOf() - dayjs(a.date_published).valueOf())
+			let versions = (await loadProjectVersions(project)).sort(
+				(a, b) => dayjs(b.date_published).valueOf() - dayjs(a.date_published).valueOf(),
+			)
 			if (versionId) versions = versions.filter((v) => v.id === versionId)
 			await showModInstallModal(project, versions, callback, hints)
 		}
@@ -1042,13 +1100,7 @@ export function createContentInstall(opts: {
 			if (!pendingModpackInstall) return
 			const { project, version, source, callback, createInstanceCallback } = pendingModpackInstall
 			pendingModpackInstall = null
-			const job = await install_create_modpack_instance({
-				type: 'fromVersionId',
-				project_id: project.id,
-				version_id: version,
-				title: project.title,
-				icon_url: project.raw_icon_url,
-			})
+			const job = await install_create_modpack_instance(modpackLocation(project, version))
 			const instanceId = installJobInstanceId(job)
 			if (instanceId) {
 				createInstanceCallback(instanceId)

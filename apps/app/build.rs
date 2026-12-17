@@ -52,6 +52,22 @@ fn main() {
                     ),
             )
             .plugin(
+                "curseforge",
+                InlinedPlugin::new()
+                    .commands(&[
+                        "curseforge_available",
+                        "curseforge_search",
+                        "curseforge_get_project",
+                        "curseforge_get_description",
+                        "curseforge_get_files",
+                        "curseforge_get_files_by_ids",
+                        "curseforge_get_categories",
+                    ])
+                    .default_permission(
+                        DefaultPermissionRule::AllowAllCommands,
+                    ),
+            )
+            .plugin(
                 "import",
                 InlinedPlugin::new()
                     .commands(&[
