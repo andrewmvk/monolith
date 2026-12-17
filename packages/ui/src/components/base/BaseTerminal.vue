@@ -34,7 +34,7 @@
 				:icon="TerminalSquareIcon"
 				:placeholder="disableInput ? disabledInputPlaceholder : 'Send a command'"
 				:disabled="disableInput"
-				wrapper-class="w-full"
+				wrapper-class="w-full !border-surface-4 !bg-surface-1"
 				size="medium"
 				@keydown.enter="submitCommand"
 			/>
@@ -297,6 +297,11 @@ defineExpose({
 
 .xterm-viewport {
 	background-color: var(--surface-2) !important;
+	scrollbar-width: none !important;
+}
+
+.xterm-viewport::-webkit-scrollbar {
+	display: none !important;
 }
 
 .xterm .xterm-screen {
