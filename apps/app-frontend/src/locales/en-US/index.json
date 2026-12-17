@@ -3936,7 +3936,19 @@
     "message": "The action failed."
   },
   "app.ssh-servers.error.rcon": {
-    "message": "The server could not run the command. Check that RCON is on, the RCON password and that SSH port forwarding is allowed."
+    "message": "The server could not run the command."
+  },
+  "app.ssh-servers.error.rcon-auth": {
+    "message": "The server rejected the RCON password. Check rcon.password in the server properties. The server only reads a changed password when it starts."
+  },
+  "app.ssh-servers.error.rcon-disabled": {
+    "message": "RCON is off on this server. Set enable-rcon=true and an rcon.password in the server properties, then restart the server."
+  },
+  "app.ssh-servers.error.rcon-tunnel": {
+    "message": "The SSH host does not allow port forwarding, which Monolith needs to reach RCON safely. Allow it on the host (AllowTcpForwarding yes in sshd_config), or publish the RCON port on a local network."
+  },
+  "app.ssh-servers.error.rcon-unreachable": {
+    "message": "Could not reach the RCON port. Check that the server is running and that rcon.port matches the port it listens on."
   },
   "app.ssh-servers.error.server-process": {
     "message": "The server could not be started or stopped."

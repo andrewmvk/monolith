@@ -14,6 +14,10 @@ export type SshErrorGroup =
 	| 'access'
 	| 'file'
 	| 'rcon'
+	| 'rconDisabled'
+	| 'rconAuth'
+	| 'rconTunnel'
+	| 'rconUnreachable'
 	| 'shell'
 	| 'serverProcess'
 	| 'cancelled'
@@ -46,8 +50,27 @@ const messages: Record<SshErrorGroup, MessageDescriptor> = defineMessages({
 	},
 	rcon: {
 		id: 'app.ssh-servers.error.rcon',
+		defaultMessage: 'The server could not run the command.',
+	},
+	rconDisabled: {
+		id: 'app.ssh-servers.error.rcon-disabled',
 		defaultMessage:
-			'The server could not run the command. Check that RCON is on, the RCON password and that SSH port forwarding is allowed.',
+			'RCON is off on this server. Set enable-rcon=true and an rcon.password in the server properties, then restart the server.',
+	},
+	rconAuth: {
+		id: 'app.ssh-servers.error.rcon-auth',
+		defaultMessage:
+			'The server rejected the RCON password. Check rcon.password in the server properties. The server only reads a changed password when it starts.',
+	},
+	rconTunnel: {
+		id: 'app.ssh-servers.error.rcon-tunnel',
+		defaultMessage:
+			'The SSH host does not allow port forwarding, which Monolith needs to reach RCON safely. Allow it on the host (AllowTcpForwarding yes in sshd_config), or publish the RCON port on a local network.',
+	},
+	rconUnreachable: {
+		id: 'app.ssh-servers.error.rcon-unreachable',
+		defaultMessage:
+			'Could not reach the RCON port. Check that the server is running and that rcon.port matches the port it listens on.',
 	},
 	shell: {
 		id: 'app.ssh-servers.error.shell',
@@ -90,10 +113,10 @@ const groupByCode: Record<string, SshErrorGroup | undefined> = {
 	ssh_not_utf8: 'file',
 	ssh_local_file: 'file',
 	ssh_archive_invalid: 'file',
-	ssh_rcon_disabled: 'rcon',
-	ssh_rcon_auth_failed: 'rcon',
-	ssh_rcon_unreachable: 'rcon',
-	ssh_rcon_tunnel_refused: 'rcon',
+	ssh_rcon_disabled: 'rconDisabled',
+	ssh_rcon_auth_failed: 'rconAuth',
+	ssh_rcon_unreachable: 'rconUnreachable',
+	ssh_rcon_tunnel_refused: 'rconTunnel',
 	ssh_rcon_failed: 'rcon',
 	ssh_shell_unavailable: 'shell',
 	ssh_exec_unavailable: 'shell',
@@ -116,7 +139,13 @@ const groupByCode: Record<string, SshErrorGroup | undefined> = {
 	ssh_content_duplicate: 'other',
 }
 
-const groupsWithoutDetail: readonly SshErrorGroup[] = ['hostKey', 'cancelled']
+const groupsWithoutDetail: readonly SshErrorGroup[] = [
+	'hostKey',
+	'cancelled',
+	'rconDisabled',
+	'rconAuth',
+	'rconTunnel',
+]
 
 /** What the app's errors carry: the stable `ssh_*` code and the backend message. */
 interface ErrorFields {

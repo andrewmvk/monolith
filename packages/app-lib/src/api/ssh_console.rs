@@ -3,9 +3,10 @@
 //! The log is followed over SFTP. Commands go through RCON, which the
 //! Minecraft server offers on a TCP port; RCON is not encrypted, so it is
 //! reached through an SSH tunnel to the server's own loopback. A host that
-//! forbids forwarding cannot be used for commands, so the password is never
-//! sent in the clear. The RCON password is read from `server.properties` when
-//! a connection is made and is never stored, logged or returned.
+//! forbids forwarding is only used when its RCON port is on a local network,
+//! so the password is never sent over the internet in the clear. The RCON
+//! password is read from `server.properties` when a connection is made and is
+//! never stored, logged or returned.
 use crate::ErrorKind;
 use crate::api::ssh_files::with_client;
 use crate::api::ssh_properties;
@@ -380,14 +381,16 @@ fn command_too_long() -> crate::Error {
 }
 
 async fn connect_rcon(id: &str) -> crate::Result<RconClient<BoxedStream>> {
+    let server = ssh_servers::require(id).await?;
     let file = ssh_properties::load(id).await?;
     let settings = RconSettings::from_properties(file.as_ref())?;
     drop(file);
 
     let stream = with_client(id, Retry::Safe, |client| {
-        let settings = &settings;
+        let (host, settings) = (&server.host, &settings);
         async move {
-            rcon::open_stream(&client, &settings.target, settings.port).await
+            rcon::open_stream(&client, host, &settings.target, settings.port)
+                .await
         }
     })
     .await?;
