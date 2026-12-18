@@ -3,6 +3,7 @@ import {
 	defineMessages,
 	injectNotificationManager,
 	useFormatBytes,
+	useFormatNumber,
 	useVIntl,
 } from '@modrinth/ui'
 import { convertFileSrc } from '@tauri-apps/api/core'
@@ -129,6 +130,7 @@ export function useDownloadManager() {
 	const display = useInstallJobDisplay()
 	const { formatMessage } = useVIntl()
 	const formatBytes = useFormatBytes()
+	const formatNumber = useFormatNumber()
 	const jobs = ref(new Map<string, InstallJobSnapshot>())
 	const initialized = ref(false)
 	const instances = ref(new Map<string, { name: string; icon: string | null }>())
@@ -353,8 +355,9 @@ export function useDownloadManager() {
 
 	function buildServerOperationRow(task: ServerOperationTask): DownloadManagerJob {
 		const rate = getServerOperationRate(task, now.value)
-		const known = task.totalBytes > 0
-		const progress = known ? Math.min(0.99, task.doneBytes / task.totalBytes) : 0
+		const known = task.total > 0
+		const progress = known ? Math.min(0.99, task.done / task.total) : 0
+		const counting = task.unit === 'files'
 		return {
 			id: task.id,
 			kind: 'server-operation',
@@ -375,14 +378,16 @@ export function useDownloadManager() {
 			progressLabel:
 				task.status === 'running' && known
 					? [
-							`${formatBytes(task.doneBytes)} / ${formatBytes(task.totalBytes)}`,
+							counting
+								? `${formatNumber(task.done)} / ${formatNumber(task.total)}`
+								: `${formatBytes(task.done)} / ${formatBytes(task.total)}`,
 							display.formatRate(rate),
 						]
 							.filter(Boolean)
 							.join(' · ')
 					: '',
 			waiting: !known,
-			eta: rate && known ? display.formatEta((task.totalBytes - task.doneBytes) / rate) : '',
+			eta: rate && known ? display.formatEta((task.total - task.done) / rate) : '',
 			canRetry: false,
 			canCopyDetails: !!task.error,
 			copied: copiedJobs.value.has(task.id),

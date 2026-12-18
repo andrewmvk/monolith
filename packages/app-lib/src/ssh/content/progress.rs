@@ -1,5 +1,7 @@
 //! Progress of an operation that puts several files on a server.
-use crate::ssh::sftp::{PROGRESS_INTERVAL, ProgressCallback, TransferProgress};
+use crate::ssh::sftp::{
+    PROGRESS_INTERVAL, ProgressCallback, ProgressUnit, TransferProgress,
+};
 use parking_lot::Mutex;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -50,6 +52,7 @@ impl TransferReporter {
             *last = Some(now);
         }
         (self.callback)(&TransferProgress {
+            unit: ProgressUnit::Bytes,
             bytes_done: self.done.load(Ordering::Relaxed) + in_flight,
             bytes_total: self.bytes_total,
             files_done: self.files_done.load(Ordering::Relaxed),

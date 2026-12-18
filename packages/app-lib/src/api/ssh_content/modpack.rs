@@ -258,13 +258,11 @@ async fn prepare_curseforge_file(
 ) -> crate::Result<Prepared> {
     let report: Arc<dyn Fn(curseforge_pack::PrepareProgress) + Send + Sync> =
         Arc::new(move |update| {
-            progress(&TransferProgress {
-                bytes_done: update.files_done,
-                bytes_total: update.files_total.max(1),
-                files_done: update.files_done,
-                files_total: update.files_total,
-                current_file: update.current,
-            });
+            progress(&TransferProgress::counting_files(
+                update.files_done,
+                update.files_total,
+                update.current,
+            ));
         });
     let prepared = curseforge_pack::prepare(
         state,
@@ -1079,6 +1077,25 @@ mod tests {
         .unwrap();
         assert!(matches!(request.source, ModpackSourceRequest::File { .. }));
         assert!(request.install_server);
+    }
+
+    #[test]
+    fn fetching_the_files_of_a_pack_is_counted_in_files() {
+        let progress =
+            TransferProgress::counting_files(321, 498, Some("a".to_owned()));
+        let sent = serde_json::to_value(&progress).unwrap();
+        assert_eq!(sent["unit"], "files");
+        assert_eq!(sent["files_done"], 321);
+        assert_eq!(sent["files_total"], 498);
+        assert_eq!(sent["bytes_done"], 321);
+        assert_eq!(sent["bytes_total"], 498);
+
+        let empty = TransferProgress::counting_files(0, 0, None);
+        assert_eq!(empty.bytes_total, 1);
+
+        let transfer =
+            serde_json::to_value(TransferProgress::default()).unwrap();
+        assert_eq!(transfer["unit"], "bytes");
     }
 
     #[test]
