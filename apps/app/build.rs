@@ -432,6 +432,7 @@ fn main() {
                         "ssh_console_metrics",
                         "ssh_console_tail_start",
                         "ssh_console_tail_stop",
+                        "ssh_console_log_snapshot",
                         "ssh_console_send_command",
                     ])
                     .default_permission(

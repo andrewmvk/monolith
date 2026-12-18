@@ -46,6 +46,16 @@ const requestedPath = computed(() => {
 })
 watch(requestedPath, (path) => path && context.navigateTo(path), { immediate: true })
 
+const requestedFile = computed(() => {
+	const raw = route.query.editing
+	return typeof raw === 'string' && raw ? raw : null
+})
+watch(
+	requestedFile,
+	(path) => path && context.startEditing({ name: path.split('/').pop() ?? path, path }),
+	{ immediate: true },
+)
+
 const { problem } = useQueryConnectionProblem(directoryQuery, serverId)
 
 const initialLoad = ref(true)

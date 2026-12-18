@@ -11,8 +11,10 @@
 use crate::ErrorKind;
 use crate::ssh::connection::TunnelError;
 use crate::ssh::sftp::SftpClient;
+use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use tokio::net::{TcpStream, lookup_host};
 use tokio::time::timeout;
 
 #[cfg(test)]
@@ -31,6 +33,7 @@ const FRAGMENT_LEN: usize = 4096;
 pub const MAX_COMMAND_BYTES: usize = 1446;
 
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(5);
+const DIRECT_CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const RESPONSE_TIMEOUT: Duration = Duration::from_secs(10);
 /// How long to wait for more fragments after a full fragment, which a
 /// response of exactly that size is not followed by.
@@ -43,11 +46,18 @@ impl<T: AsyncRead + AsyncWrite + Unpin + Send> AsyncStream for T {}
 pub type BoxedStream = Box<dyn AsyncStream>;
 
 /// Opens the byte stream to the RCON port `port` through an SSH tunnel to
-/// `target`, an address as seen from the SSH host. RCON is not encrypted, so
-/// a host that refuses port forwarding is an error: the password is never
-/// sent over the network in the clear.
+/// `target`, an address as seen from the SSH host `ssh_host`.
+///
+/// RCON is not encrypted, so the password only travels where it cannot be
+/// read. When the host refuses port forwarding, the port is contacted
+/// directly on `ssh_host` if that address is on a local network (see
+/// [`is_local_network`]), which is how a server in a container whose SSH
+/// daemon forbids forwarding but whose RCON port is published is reached.
+/// Any other host is an error: the password is never sent over the internet
+/// in the clear.
 pub async fn open_stream(
     client: &SftpClient,
+    ssh_host: &str,
     target: &str,
     port: u16,
 ) -> crate::Result<BoxedStream> {
@@ -62,7 +72,71 @@ pub async fn open_stream(
             ))
             .into())
         }
-        Err(TunnelError::Refused) => Err(ErrorKind::SshRconTunnelRefused.into()),
+        Err(TunnelError::Failed(reason)) => {
+            Err(ErrorKind::SshRconUnreachable(format!(
+                "the SSH host could not open a tunnel to RCON port {port}: {reason}"
+            ))
+            .into())
+        }
+        Err(TunnelError::Refused) => connect_directly(ssh_host, port).await,
+    }
+}
+
+/// Whether traffic to `address` stays on a local network: loopback, private,
+/// link-local, unique-local and shared (carrier-grade NAT, as VPNs use)
+/// addresses.
+fn is_local_network(address: IpAddr) -> bool {
+    match address {
+        IpAddr::V4(address) => {
+            address.is_loopback()
+                || address.is_private()
+                || address.is_link_local()
+                || (address.octets()[0] == 100
+                    && (64..128).contains(&address.octets()[1]))
+        }
+        IpAddr::V6(address) => match address.to_ipv4_mapped() {
+            Some(mapped) => is_local_network(IpAddr::V4(mapped)),
+            None => {
+                address.is_loopback()
+                    || address.is_unique_local()
+                    || address.is_unicast_link_local()
+            }
+        },
+    }
+}
+
+/// Connects to the RCON port on the SSH host itself, without a tunnel, when
+/// every address of the host is on a local network.
+async fn connect_directly(
+    ssh_host: &str,
+    port: u16,
+) -> crate::Result<BoxedStream> {
+    let refused = || crate::Error::from(ErrorKind::SshRconTunnelRefused);
+    let addresses: Vec<SocketAddr> = lookup_host((ssh_host, port))
+        .await
+        .map_err(|_| refused())?
+        .collect();
+    if addresses.is_empty()
+        || !addresses
+            .iter()
+            .all(|address| is_local_network(address.ip()))
+    {
+        return Err(refused());
+    }
+    tracing::warn!(
+        "the SSH host does not allow port forwarding, so RCON port {port} is contacted directly on its local network"
+    );
+    match timeout(
+        DIRECT_CONNECT_TIMEOUT,
+        TcpStream::connect(addresses.as_slice()),
+    )
+    .await
+    {
+        Ok(Ok(stream)) => {
+            let _ = stream.set_nodelay(true);
+            Ok(Box::new(stream))
+        }
+        _ => Err(refused()),
     }
 }
 
@@ -415,7 +489,9 @@ mod tests {
             }
         });
         let (server, client) = ssh_client(Behavior::default()).await;
-        let stream = open_stream(&client, "127.0.0.1", port).await.unwrap();
+        let stream = open_stream(&client, "127.0.0.1", "127.0.0.1", port)
+            .await
+            .unwrap();
         let mut rcon = RconClient::login(stream, PASSWORD).await.unwrap();
 
         assert_eq!(rcon.command("quit").await.unwrap(), "Stopping the server");
@@ -451,7 +527,9 @@ mod tests {
             let _ = sent.send(command.payload);
         });
         let (_server, client) = ssh_client(Behavior::default()).await;
-        let stream = open_stream(&client, "127.0.0.1", port).await.unwrap();
+        let stream = open_stream(&client, "127.0.0.1", "127.0.0.1", port)
+            .await
+            .unwrap();
         let mut rcon = RconClient::login(stream, PASSWORD).await.unwrap();
 
         let result = rcon.command("stop").await;
@@ -506,7 +584,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_refused_tunnel_is_an_error_even_when_the_port_is_open() {
+    async fn a_refused_tunnel_is_an_error_for_a_host_outside_the_local_network()
+    {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         let (_server, client) = ssh_client(Behavior {
@@ -515,14 +594,94 @@ mod tests {
         })
         .await;
 
-        let error = open_stream(&client, "127.0.0.1", port)
+        let error = open_stream(&client, "203.0.113.7", "127.0.0.1", port)
             .await
             .err()
             .expect("forwarding is refused");
         assert!(
             matches!(error_kind(error), ErrorKind::SshRconTunnelRefused),
-            "the password must not be sent without the tunnel"
+            "the password must not cross the internet in the clear"
         );
+    }
+
+    #[tokio::test]
+    async fn a_refused_tunnel_falls_back_to_the_port_on_a_local_network_host() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (commands, mut received) = tokio::sync::mpsc::unbounded_channel();
+        tokio::spawn(async move {
+            while let Ok((socket, _)) = listener.accept().await {
+                tokio::spawn(serve_strictly(
+                    socket,
+                    b"done".to_vec(),
+                    commands.clone(),
+                ));
+            }
+        });
+        let (server, client) = ssh_client(Behavior {
+            allow_tcpip: false,
+            ..Behavior::default()
+        })
+        .await;
+
+        let stream = open_stream(&client, "127.0.0.1", "127.0.0.1", port)
+            .await
+            .unwrap();
+        let mut rcon = RconClient::login(stream, PASSWORD).await.unwrap();
+
+        assert_eq!(rcon.command("list").await.unwrap(), "done");
+        assert_eq!(received.recv().await.unwrap(), b"list");
+        assert_eq!(
+            server.tunnels.lock().len(),
+            1,
+            "the tunnel was tried first"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_refused_tunnel_and_a_closed_port_is_still_reported_as_refused() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        drop(listener);
+        let (_server, client) = ssh_client(Behavior {
+            allow_tcpip: false,
+            ..Behavior::default()
+        })
+        .await;
+
+        let error = open_stream(&client, "127.0.0.1", "127.0.0.1", port)
+            .await
+            .err()
+            .expect("neither way works");
+        assert!(matches!(error_kind(error), ErrorKind::SshRconTunnelRefused));
+    }
+
+    #[test]
+    fn only_addresses_on_a_local_network_may_be_contacted_in_the_clear() {
+        for local in [
+            "127.0.0.1",
+            "10.1.2.3",
+            "172.17.0.2",
+            "192.168.1.20",
+            "169.254.3.4",
+            "100.100.1.1",
+            "::1",
+            "fd12::1",
+            "fe80::1",
+            "::ffff:192.168.0.9",
+        ] {
+            assert!(is_local_network(local.parse().unwrap()), "{local}");
+        }
+        for public in [
+            "203.0.113.7",
+            "8.8.8.8",
+            "100.128.0.1",
+            "172.32.0.1",
+            "2001:db8::1",
+            "::ffff:8.8.8.8",
+        ] {
+            assert!(!is_local_network(public.parse().unwrap()), "{public}");
+        }
     }
 
     #[tokio::test]
@@ -532,7 +691,7 @@ mod tests {
         drop(listener);
         let (_server, client) = ssh_client(Behavior::default()).await;
 
-        let error = open_stream(&client, "127.0.0.1", port)
+        let error = open_stream(&client, "127.0.0.1", "127.0.0.1", port)
             .await
             .err()
             .expect("nothing listens on the port");

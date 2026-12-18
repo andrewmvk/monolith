@@ -42,6 +42,11 @@ export function stopSshLogTail(serverId: string): Promise<void> {
 	return invoke('plugin:ssh-console|ssh_console_tail_stop', { serverId })
 }
 
+/** The last lines of the server's log, read once. Empty when the log does not exist. */
+export function getSshLogSnapshot(serverId: string): Promise<string[]> {
+	return invoke('plugin:ssh-console|ssh_console_log_snapshot', { serverId })
+}
+
 /** Runs a command through RCON and resolves to its output. */
 export function sendSshCommand(serverId: string, command: string): Promise<string> {
 	return invoke('plugin:ssh-console|ssh_console_send_command', { serverId, command })

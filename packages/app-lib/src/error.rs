@@ -365,7 +365,7 @@ pub enum ErrorKind {
     SshRconUnreachable(String),
 
     #[error(
-        "the SSH host does not allow port forwarding, which RCON needs to stay encrypted"
+        "the SSH host does not allow port forwarding, which RCON needs to stay encrypted, and its RCON port cannot be reached directly on a local network"
     )]
     SshRconTunnelRefused,
 

@@ -115,14 +115,39 @@ impl client::Handler for HostKeyVerifier {
 }
 
 /// Why [`SshConnection::open_tunnel`] could not open a tunnel.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TunnelError {
     /// The SSH host forbids port forwarding.
     Refused,
     /// The host allows forwarding but nothing accepted the connection.
     TargetUnreachable,
+    /// The host did not open the tunnel for another reason, which is
+    /// described.
+    Failed(String),
     /// The SSH session ended.
     Disconnected,
+}
+
+impl TunnelError {
+    /// What a host that rejects a `direct-tcpip` channel open says. Only a
+    /// rejection that says forwarding is not allowed is [`Self::Refused`].
+    fn from_open_failure(failure: ChannelOpenFailure) -> Self {
+        match failure {
+            ChannelOpenFailure::AdministrativelyProhibited
+            | ChannelOpenFailure::UnknownChannelType => Self::Refused,
+            ChannelOpenFailure::ConnectFailed => Self::TargetUnreachable,
+            ChannelOpenFailure::ResourceShortage => Self::Failed(
+                "the SSH host has no resources left to open it".to_owned(),
+            ),
+            ChannelOpenFailure::Other { code, reason } => {
+                Self::Failed(if reason.is_empty() {
+                    format!("the SSH host refused it with code {code}")
+                } else {
+                    reason
+                })
+            }
+        }
+    }
 }
 
 pub struct SshConnection {
@@ -475,11 +500,8 @@ impl SshConnection {
             .await
         {
             Ok(channel) => Ok(channel.into_stream()),
-            Err(russh::Error::ChannelOpenFailure(
-                ChannelOpenFailure::ConnectFailed,
-            )) => Err(TunnelError::TargetUnreachable),
-            Err(russh::Error::ChannelOpenFailure(_)) => {
-                Err(TunnelError::Refused)
+            Err(russh::Error::ChannelOpenFailure(failure)) => {
+                Err(TunnelError::from_open_failure(failure))
             }
             Err(_) => Err(TunnelError::Disconnected),
         }
@@ -678,5 +700,38 @@ impl SshConnection {
             .handle
             .disconnect(Disconnect::ByApplication, "", "en")
             .await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_prohibition_is_reported_as_refused_forwarding() {
+        use ChannelOpenFailure::*;
+        assert_eq!(
+            TunnelError::from_open_failure(AdministrativelyProhibited),
+            TunnelError::Refused
+        );
+        assert_eq!(
+            TunnelError::from_open_failure(UnknownChannelType),
+            TunnelError::Refused
+        );
+        assert_eq!(
+            TunnelError::from_open_failure(ConnectFailed),
+            TunnelError::TargetUnreachable
+        );
+        assert!(matches!(
+            TunnelError::from_open_failure(ResourceShortage),
+            TunnelError::Failed(_)
+        ));
+        assert_eq!(
+            TunnelError::from_open_failure(Other {
+                code: 99,
+                reason: "too many tunnels".to_owned()
+            }),
+            TunnelError::Failed("too many tunnels".to_owned())
+        );
     }
 }

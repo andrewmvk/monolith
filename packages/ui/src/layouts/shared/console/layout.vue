@@ -101,7 +101,7 @@
 
 <script setup lang="ts">
 import { TrashIcon, XIcon } from '@modrinth/assets'
-import type { Terminal } from '@xterm/xterm'
+import type { ILink, Terminal } from '@xterm/xterm'
 import { computed, isRef, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import Admonition from '#ui/components/base/Admonition.vue'
@@ -282,8 +282,59 @@ const resolvedClearDisabledTooltip = computed(() =>
 	resolvedClearDisabled.value ? unwrapMaybeRef(ctx.clearDisabledTooltip) : undefined,
 )
 
+let hostAttached = false
+
+/**
+ * Opens the host terminal below the last lines of the log, so that the output that led to the
+ * switch (a crash, a stop) stays readable. The lines are read when the terminal opens instead of
+ * taken from the live log, which may not have received them.
+ */
+async function attachHostTerminal(term: Terminal) {
+	if (hostAttached) return
+	hostAttached = true
+	const lines = (await ctx.hostTerminal?.loadHistory?.().catch(() => [])) ?? []
+	if (!hostAttached) return
+	if (lines.length > 0) {
+		term.write(lines.map((line) => colorize(line)).join('\r\n') + '\r\n\r\n')
+	}
+	ctx.hostTerminal?.attach(term)
+}
+
+function detachHostTerminal() {
+	if (!hostAttached) return
+	hostAttached = false
+	ctx.hostTerminal?.detach()
+}
+
+function registerLinks(term: Terminal) {
+	term.registerLinkProvider({
+		provideLinks(row, callback) {
+			const links = ctx.links ?? []
+			const text = term.buffer.active.getLine(row - 1)?.translateToString(true)
+			if (!text || links.length === 0) return callback(undefined)
+			const found: ILink[] = []
+			for (const link of links) {
+				let from = text.indexOf(link.text)
+				while (from !== -1) {
+					found.push({
+						range: {
+							start: { x: from + 1, y: row },
+							end: { x: from + link.text.length, y: row },
+						},
+						text: link.text,
+						activate: () => link.onActivate(),
+					})
+					from = text.indexOf(link.text, from + link.text.length)
+				}
+			}
+			callback(found.length > 0 ? found : undefined)
+		},
+	})
+}
+
 function handleTerminalReady(terminal: Terminal) {
-	if (hostActive.value) ctx.hostTerminal?.attach(terminal)
+	registerLinks(terminal)
+	if (hostActive.value) attachHostTerminal(terminal)
 	else rewriteFiltered()
 }
 
@@ -294,9 +345,9 @@ watch(hostActive, (active) => {
 	terminalRef.value?.reset()
 	lastWrittenIndex = 0
 	if (active) {
-		ctx.hostTerminal?.attach(term)
+		attachHostTerminal(term)
 	} else {
-		ctx.hostTerminal?.detach()
+		detachHostTerminal()
 		rewriteFiltered()
 	}
 	nextTick(() => terminalRef.value?.fit())
@@ -418,7 +469,7 @@ watch(searchQuery, () => {
 })
 
 watch(resolvedLoading, (loading) => {
-	if (!loading) {
+	if (!loading && !hostActive.value) {
 		rewriteFiltered()
 	}
 })

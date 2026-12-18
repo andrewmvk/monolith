@@ -10,8 +10,16 @@ export interface ConsoleHostTerminal {
 	active: Ref<boolean> | ComputedRef<boolean>
 	attach: (terminal: Terminal) => void
 	detach: () => void
+	/** The last lines of the log, written above the host terminal when it opens. */
+	loadHistory?: () => Promise<LogLine[]>
 	onData: (data: string) => void
 	onResize: (cols: number, rows: number) => void
+}
+
+export interface ConsoleLink {
+	/** The text in the log that becomes clickable wherever it shows up. */
+	text: string
+	onActivate: () => void
 }
 
 export interface ConsoleManagerContext {
@@ -41,6 +49,8 @@ export interface ConsoleManagerContext {
 	emptyStateType?: 'server' | 'instance' | 'self-hosted'
 
 	hostTerminal?: ConsoleHostTerminal
+
+	links?: ConsoleLink[]
 
 	crashAnalysis?: Ref<Mclogs.Insights.v1.InsightsResponse | null>
 	onDismissCrash?: () => void

@@ -5,6 +5,7 @@ use crate::api::ssh_capabilities::{
 };
 use crate::api::ssh_console;
 use crate::api::ssh_files::with_client;
+use crate::api::ssh_properties;
 use crate::ssh::manager::Retry;
 use crate::ssh::process::{
     self, Signal, StartProgress, StopMethod, Targets, eula_refused,
@@ -207,6 +208,12 @@ pub async fn start(id: &str) -> crate::Result<()> {
         }
         if current_targets(id).await?.is_running() {
             return Err(ErrorKind::SshServerRunning.into());
+        }
+        if let Err(error) = ssh_properties::ensure_rcon_on_first_start(id).await
+        {
+            tracing::warn!(
+                "could not set an RCON password on {id} before its first start: {error}"
+            );
         }
         note_launch(id).await;
         with_client(id, Retry::Never, |client| async move {

@@ -3752,6 +3752,12 @@
   "app.ssh-servers.console.cancel-start-title": {
     "message": "Cancel the start?"
   },
+  "app.ssh-servers.console.eula-hint": {
+    "message": "The Minecraft EULA is not accepted yet. Open {file} and set eula=true to start the server."
+  },
+  "app.ssh-servers.console.history-note": {
+    "message": "Last lines of {file}. Open it to read the whole log."
+  },
   "app.ssh-servers.console.kill-description": {
     "message": "{name} did not stop in time. Force stopping ends it at once, and the latest changes to the world can be lost."
   },
@@ -3930,10 +3936,22 @@
     "message": "The action failed."
   },
   "app.ssh-servers.error.rcon": {
-    "message": "The server could not run the command. Check that RCON is on, the RCON password and that SSH port forwarding is allowed."
+    "message": "The server could not run the command."
+  },
+  "app.ssh-servers.error.rcon-auth": {
+    "message": "The server rejected the RCON password. Check rcon.password in the server properties. The server only reads a changed password when it starts."
+  },
+  "app.ssh-servers.error.rcon-disabled": {
+    "message": "RCON is off on this server. Set enable-rcon=true and an rcon.password in the server properties, then restart the server."
+  },
+  "app.ssh-servers.error.rcon-tunnel": {
+    "message": "The SSH host does not allow port forwarding, which Monolith needs to reach RCON safely. Allow it on the host (AllowTcpForwarding yes in sshd_config), or publish the RCON port on a local network."
+  },
+  "app.ssh-servers.error.rcon-unreachable": {
+    "message": "Could not reach the RCON port. Check that the server is running and that rcon.port matches the port it listens on."
   },
   "app.ssh-servers.error.server-process": {
-    "message": "The server could not be started or stopped. Check that the folder has a start.sh, a run.sh or a server jar, that eula.txt says eula=true, and that the server is not already running or being set up from a modpack."
+    "message": "The server could not be started or stopped."
   },
   "app.ssh-servers.error.shell": {
     "message": "This SSH account is not allowed to run commands or open a terminal, so those features are off."
