@@ -8,8 +8,8 @@ use crate::api::ssh_files::with_client;
 use crate::api::ssh_properties;
 use crate::ssh::manager::Retry;
 use crate::ssh::process::{
-    self, Signal, StartProgress, StopMethod, Targets, eula_refused,
-    stop_method, wait_until_gone,
+    self, Signal, StartProgress, StartSearch, StopMethod, Targets,
+    eula_refused, stop_method, wait_until_gone,
 };
 use crate::state::State;
 use dashmap::{DashMap, DashSet};
@@ -217,10 +217,17 @@ pub async fn start(id: &str) -> crate::Result<()> {
         }
         note_launch(id).await;
         with_client(id, Retry::Never, |client| async move {
-            let file =
-                process::find_start_file(&client).await?.ok_or_else(|| {
-                    crate::Error::from(ErrorKind::SshStartFileMissing)
-                })?;
+            let file = match process::find_start_file(&client).await? {
+                StartSearch::Found(file) => file,
+                StartSearch::InstallerOnly(installer) => {
+                    return Err(
+                        ErrorKind::SshStartInstallerOnly { installer }.into()
+                    );
+                }
+                StartSearch::Nothing => {
+                    return Err(ErrorKind::SshStartFileMissing.into());
+                }
+            };
             process::launch(&client, &file).await
         })
         .await?;

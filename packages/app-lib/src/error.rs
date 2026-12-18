@@ -400,6 +400,11 @@ pub enum ErrorKind {
     )]
     SshStartFileMissing,
 
+    #[error(
+        "the folder only has the installer {installer}, which sets a server up and does not start one: run it, or add a start.sh, a run.sh or a server jar"
+    )]
+    SshStartInstallerOnly { installer: String },
+
     #[error("the server stopped right after it was started{}", output_suffix(.output))]
     SshServerStartFailed { output: String },
 
@@ -630,6 +635,7 @@ impl ErrorKind {
             Self::SshExecTimedOut { .. } => "ssh_exec_timed_out",
             Self::SshCommandFailed { .. } => "ssh_command_failed",
             Self::SshStartFileMissing => "ssh_start_file_missing",
+            Self::SshStartInstallerOnly { .. } => "ssh_start_installer_only",
             Self::SshServerStartFailed { .. } => "ssh_server_start_failed",
             Self::SshServerEulaNotAccepted => "ssh_server_eula_not_accepted",
             Self::SshServerRunning => "ssh_server_running",

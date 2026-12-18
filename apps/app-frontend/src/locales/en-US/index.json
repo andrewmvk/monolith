@@ -3944,6 +3944,9 @@
   "app.ssh-servers.error.other": {
     "message": "The action failed."
   },
+  "app.ssh-servers.error.output-hint": {
+    "message": "The full output is in logs/monolith.out."
+  },
   "app.ssh-servers.error.rcon": {
     "message": "The server could not run the command."
   },
