@@ -128,12 +128,23 @@ pub async fn ensure_start_script(
     Ok(true)
 }
 
+/// The shell commands that make a script run on Unix when it was saved with
+/// Windows line endings, which a shell reads as part of each command.
+fn strip_carriage_returns(path: &str) -> String {
+    format!(
+        "if grep -q \"$(printf '\\r')\" {path} 2>/dev/null; then \
+         tr -d '\\r' < {path} > {path}.lf 2>/dev/null && cat {path}.lf > {path} 2>/dev/null; \
+         rm -f {path}.lf; fi"
+    )
+}
+
 fn run_command(start: &StartFile) -> String {
     let inner = match start {
         StartFile::Script(name) => {
             let path = quote(&format!("./{name}"));
             format!(
-                "if [ -x {path} ]; then exec {path}; else exec sh {path}; fi"
+                "{}; if [ -x {path} ]; then exec {path}; else exec sh {path}; fi",
+                strip_carriage_returns(&path)
             )
         }
         StartFile::Jar(name) => jar_command(name),
@@ -560,6 +571,23 @@ mod tests {
         assert!(script.contains("echo $! > '.monolith/server.pid'"));
         assert!(script.contains("'./start.sh'"));
         assert!(script.contains("login=\"${SHELL:-sh}\""));
+    }
+
+    #[test]
+    fn a_script_with_windows_line_endings_is_repaired_before_it_runs() {
+        let script = launch_script(&StartFile::Script("start.sh".into()));
+        assert!(script.contains("tr -d"));
+        let inner = unquote(
+            run_command(&StartFile::Script("start.sh".into()))
+                .strip_prefix("exec sh -c ")
+                .unwrap(),
+        );
+        assert!(inner.contains("grep -q \"$(printf '\\r')\" './start.sh'"));
+        assert!(inner.contains("tr -d '\\r' < './start.sh' > './start.sh'.lf"));
+        assert!(inner.contains("cat './start.sh'.lf > './start.sh'"));
+        assert!(inner.ends_with(
+            "if [ -x './start.sh' ]; then exec './start.sh'; else exec sh './start.sh'; fi"
+        ));
     }
 
     #[test]
