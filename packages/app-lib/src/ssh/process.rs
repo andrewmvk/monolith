@@ -1,5 +1,6 @@
 use crate::ErrorKind;
-use crate::ssh::exec::{ExecLimits, ExecOutput, tail_lines};
+use crate::ssh::exec::{ExecLimits, ExecOutput};
+use crate::ssh::install::start_script::InstallerScript;
 use crate::ssh::sftp::SftpClient;
 use crate::ssh::shell::{failure_detail, quote, run_script};
 use std::time::Duration;
@@ -11,8 +12,10 @@ pub const OUTPUT_FILE: &str = "logs/monolith.out";
 pub const START_SCRIPT: &str = "start.sh";
 pub const START_SCRIPT_MODE: u32 = 0o755;
 const START_SCRIPT_MAX_BYTES: u64 = 4096;
+pub const OUTPUT_HEAD_LINES: u32 = 5;
 pub const OUTPUT_TAIL_LINES: u32 = 20;
-const OUTPUT_TAIL_CHARS: usize = 1200;
+const OUTPUT_LINE_CHARS: usize = 240;
+const OUTPUT_SKIPPED: &str = "...";
 const OUTPUT_MARKER: &str = "MONOLITH-OUTPUT";
 const OUTPUT_CAP_KIB: u32 = 1024;
 const BOOTED_LINE: &str = "Done (";
@@ -35,10 +38,14 @@ pub enum StartFile {
     Jar(String),
 }
 
+fn is_installer_jar(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.ends_with(".jar") && lower.contains("installer")
+}
+
 /// Whether `name` can be a server jar: any jar that is not an installer.
 fn is_server_jar(name: &str) -> bool {
-    let lower = name.to_ascii_lowercase();
-    lower.ends_with(".jar") && !lower.contains("installer")
+    name.to_ascii_lowercase().ends_with(".jar") && !is_installer_jar(name)
 }
 
 /// What starts the server: a start script, else a jar that Monolith installs
@@ -64,17 +71,41 @@ pub fn pick_start_file(names: &[String]) -> Option<StartFile> {
         })
 }
 
-pub async fn find_start_file(
-    client: &SftpClient,
-) -> crate::Result<Option<StartFile>> {
-    let names: Vec<String> = client
+/// What the server folder offers to start the server with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StartSearch {
+    Found(StartFile),
+    /// Only an installer jar, which sets a server up and does not start one.
+    InstallerOnly(String),
+    Nothing,
+}
+
+pub fn search_start_file(names: &[String]) -> StartSearch {
+    match pick_start_file(names) {
+        Some(file) => StartSearch::Found(file),
+        None => names
+            .iter()
+            .find(|name| is_installer_jar(name))
+            .map_or(StartSearch::Nothing, |installer| {
+                StartSearch::InstallerOnly(installer.clone())
+            }),
+    }
+}
+
+async fn file_names(client: &SftpClient) -> crate::Result<Vec<String>> {
+    Ok(client
         .list("/")
         .await?
         .into_iter()
         .filter(|entry| entry.is_file())
         .map(|entry| entry.name)
-        .collect();
-    Ok(pick_start_file(&names))
+        .collect())
+}
+
+pub async fn find_start_file(
+    client: &SftpClient,
+) -> crate::Result<StartSearch> {
+    Ok(search_start_file(&file_names(client).await?))
 }
 
 fn jar_command(jar_name: &str) -> String {
@@ -88,23 +119,54 @@ pub fn start_script_text(jar_name: &str) -> String {
     )
 }
 
-/// Whether `text` is a start script that [`start_script_text`] wrote, for
-/// whatever jar.
-fn is_generated_start_script(text: &str) -> bool {
-    text.split_once("exec java -jar '")
-        .and_then(|(_, rest)| rest.strip_suffix("' nogui\n"))
-        .is_some_and(|jar_name| text == start_script_text(jar_name))
+/// A `start.sh` that Monolith writes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StartScript {
+    Jar(String),
+    Installer(InstallerScript),
 }
 
-/// Writes `start.sh` for a server jar. A `start.sh` that Monolith wrote for
-/// another jar is replaced, so that a changed loader starts the new jar; one
-/// that the owner wrote or edited is never touched. Returns whether it was
-/// written.
+impl StartScript {
+    pub fn text(&self) -> String {
+        match self {
+            Self::Jar(jar_name) => start_script_text(jar_name),
+            Self::Installer(script) => script.text(),
+        }
+    }
+
+    /// The script that `text` is, when Monolith wrote it, for whatever jar
+    /// or installer.
+    fn written_by_monolith(text: &str) -> Option<Self> {
+        InstallerScript::parse(text)
+            .map(Self::Installer)
+            .or_else(|| {
+                let jar_name = text
+                    .split_once("exec java -jar '")?
+                    .1
+                    .strip_suffix("' nogui\n")?;
+                (text == start_script_text(jar_name))
+                    .then(|| Self::Jar(jar_name.to_owned()))
+            })
+    }
+}
+
+/// Writes `start.sh` for a server jar. See [`ensure_script`].
 pub async fn ensure_start_script(
     client: &SftpClient,
     jar_name: &str,
 ) -> crate::Result<bool> {
-    let wanted = start_script_text(jar_name);
+    ensure_script(client, &StartScript::Jar(jar_name.to_owned())).await
+}
+
+/// Writes `start.sh`, executable, with Unix line endings. A `start.sh` that
+/// Monolith wrote for another jar or loader is replaced, so that a changed
+/// loader starts the new one; one that the owner wrote or edited is never
+/// touched. Returns whether it was written.
+pub async fn ensure_script(
+    client: &SftpClient,
+    script: &StartScript,
+) -> crate::Result<bool> {
+    let wanted = script.text();
     if client.file_status(START_SCRIPT).await?.is_some() {
         let replaceable = client
             .read_limited(START_SCRIPT, START_SCRIPT_MAX_BYTES)
@@ -112,7 +174,8 @@ pub async fn ensure_start_script(
             .ok()
             .and_then(|bytes| String::from_utf8(bytes).ok())
             .is_some_and(|text| {
-                text != wanted && is_generated_start_script(&text)
+                text != wanted
+                    && StartScript::written_by_monolith(&text).is_some()
             });
         if !replaceable {
             return Ok(false);
@@ -128,12 +191,23 @@ pub async fn ensure_start_script(
     Ok(true)
 }
 
+/// The shell commands that make a script run on Unix when it was saved with
+/// Windows line endings, which a shell reads as part of each command.
+fn strip_carriage_returns(path: &str) -> String {
+    format!(
+        "if grep -q \"$(printf '\\r')\" {path} 2>/dev/null; then \
+         tr -d '\\r' < {path} > {path}.lf 2>/dev/null && cat {path}.lf > {path} 2>/dev/null; \
+         rm -f {path}.lf; fi"
+    )
+}
+
 fn run_command(start: &StartFile) -> String {
     let inner = match start {
         StartFile::Script(name) => {
             let path = quote(&format!("./{name}"));
             format!(
-                "if [ -x {path} ]; then exec {path}; else exec sh {path}; fi"
+                "{}; if [ -x {path} ]; then exec {path}; else exec sh {path}; fi",
+                strip_carriage_returns(&path)
             )
         }
         StartFile::Jar(name) => jar_command(name),
@@ -217,13 +291,30 @@ pub fn scan_script() -> String {
         .replace("__OUTPUT_CAP__", &OUTPUT_CAP_KIB.to_string())
 }
 
+/// Prints what the server printed: all of it when it is short, else its first
+/// [`OUTPUT_HEAD_LINES`] lines, a line with [`OUTPUT_SKIPPED`], and its last
+/// [`OUTPUT_TAIL_LINES`] lines. The first lines are what a script that fails
+/// at once prints, and the last ones what a server that crashes prints.
+fn output_script() -> String {
+    let log = quote(OUTPUT_FILE);
+    let kept = OUTPUT_HEAD_LINES + OUTPUT_TAIL_LINES;
+    format!(
+        "lines=$(wc -l 2>/dev/null < {log} | tr -d ' ' || echo 0)\n\
+         if [ \"${{lines:-0}}\" -gt {kept} ] 2>/dev/null; then\n\
+         head -n {OUTPUT_HEAD_LINES} {log} 2>/dev/null\n\
+         printf '%s\\n' '{OUTPUT_SKIPPED}'\n\
+         tail -n {OUTPUT_TAIL_LINES} {log} 2>/dev/null\n\
+         else\n\
+         cat {log} 2>/dev/null\n\
+         fi\n"
+    )
+}
+
 pub fn start_probe_script() -> String {
     format!(
-        "{}printf '%s\\n' '{OUTPUT_MARKER}'\n\
-         tail -n {OUTPUT_TAIL_LINES} {} 2>/dev/null\n\
-         true\n",
+        "{}printf '%s\\n' '{OUTPUT_MARKER}'\n{}true\n",
         scan_script(),
-        quote(OUTPUT_FILE)
+        output_script()
     )
 }
 
@@ -296,16 +387,27 @@ impl StartProbe {
     }
 }
 
+/// The lines of `output` without blank ones and with long lines cut, so that
+/// one runaway line cannot hide the rest.
+fn tidy_output(output: &str) -> String {
+    output
+        .lines()
+        .map(str::trim_end)
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| match line.char_indices().nth(OUTPUT_LINE_CHARS) {
+            Some((end, _)) => format!("{}...", &line[..end]),
+            None => line.to_owned(),
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 pub fn parse_start_probe(text: &str) -> StartProbe {
     let (scan_text, output) =
         text.split_once(OUTPUT_MARKER).unwrap_or((text, ""));
     StartProbe {
         targets: targets_of(&parse_scan(scan_text)),
-        output: tail_lines(
-            output,
-            OUTPUT_TAIL_LINES as usize,
-            OUTPUT_TAIL_CHARS,
-        ),
+        output: tidy_output(output),
     }
 }
 
@@ -472,6 +574,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ssh::install::installer::Installer;
 
     fn unquote(text: &str) -> String {
         let mut out = String::new();
@@ -551,6 +654,30 @@ mod tests {
     }
 
     #[test]
+    fn a_lone_installer_is_named_and_does_not_start_the_server() {
+        assert_eq!(
+            search_start_file(&names(&[
+                "mods",
+                "neoforge-21.1.268-installer.jar"
+            ])),
+            StartSearch::InstallerOnly(
+                "neoforge-21.1.268-installer.jar".into()
+            )
+        );
+        assert_eq!(
+            search_start_file(&names(&["notes.txt"])),
+            StartSearch::Nothing
+        );
+        assert_eq!(
+            search_start_file(&names(&[
+                "neoforge-21.1.268-installer.jar",
+                "start.sh"
+            ])),
+            StartSearch::Found(StartFile::Script("start.sh".into()))
+        );
+    }
+
+    #[test]
     fn a_script_is_run_directly_or_through_sh() {
         let script = launch_script(&StartFile::Script("start.sh".into()));
         assert!(script.contains("command -v setsid"));
@@ -560,6 +687,23 @@ mod tests {
         assert!(script.contains("echo $! > '.monolith/server.pid'"));
         assert!(script.contains("'./start.sh'"));
         assert!(script.contains("login=\"${SHELL:-sh}\""));
+    }
+
+    #[test]
+    fn a_script_with_windows_line_endings_is_repaired_before_it_runs() {
+        let script = launch_script(&StartFile::Script("start.sh".into()));
+        assert!(script.contains("tr -d"));
+        let inner = unquote(
+            run_command(&StartFile::Script("start.sh".into()))
+                .strip_prefix("exec sh -c ")
+                .unwrap(),
+        );
+        assert!(inner.contains("grep -q \"$(printf '\\r')\" './start.sh'"));
+        assert!(inner.contains("tr -d '\\r' < './start.sh' > './start.sh'.lf"));
+        assert!(inner.contains("cat './start.sh'.lf > './start.sh'"));
+        assert!(inner.ends_with(
+            "if [ -x './start.sh' ]; then exec './start.sh'; else exec sh './start.sh'; fi"
+        ));
     }
 
     #[test]
@@ -706,11 +850,51 @@ mod tests {
     }
 
     #[test]
-    fn the_start_probe_reads_the_scan_and_the_end_of_the_output() {
+    fn the_start_probe_reads_the_scan_and_the_ends_of_the_output() {
         let script = start_probe_script();
         assert!(script.starts_with(&scan_script()));
         assert!(script.contains("MONOLITH-OUTPUT"));
+        assert!(script.contains("head -n 5 'logs/monolith.out'"));
         assert!(script.contains("tail -n 20 'logs/monolith.out'"));
+        assert!(script.contains("-gt 25"));
+    }
+
+    #[test]
+    fn the_output_keeps_its_first_lines_and_cuts_only_long_lines() {
+        let long = "x".repeat(OUTPUT_LINE_CHARS + 50);
+        let probe = parse_start_probe(&format!(
+            "MONOLITH-OUTPUT\n./start.sh: 2: set: Illegal option -\n\n{long}\n...\nlast\n"
+        ));
+        let lines: Vec<&str> = probe.output.lines().collect();
+        assert_eq!(lines[0], "./start.sh: 2: set: Illegal option -");
+        assert_eq!(lines[1], format!("{}...", "x".repeat(OUTPUT_LINE_CHARS)));
+        assert_eq!(lines[2..], ["...", "last"]);
+    }
+
+    #[test]
+    fn a_script_monolith_wrote_is_told_from_one_the_owner_wrote() {
+        let installer = InstallerScript::new(
+            Installer::NeoForge,
+            "1.21.1",
+            "21.1.268",
+            "neoforge-21.1.268-installer.jar",
+        )
+        .unwrap();
+        let script = StartScript::Installer(installer);
+        assert_eq!(
+            StartScript::written_by_monolith(&script.text()),
+            Some(script)
+        );
+        assert_eq!(
+            StartScript::written_by_monolith(&start_script_text("server.jar")),
+            Some(StartScript::Jar("server.jar".into()))
+        );
+        assert_eq!(
+            StartScript::written_by_monolith(
+                "#!/bin/sh\nexec java -jar a.jar\n"
+            ),
+            None
+        );
     }
 
     #[test]

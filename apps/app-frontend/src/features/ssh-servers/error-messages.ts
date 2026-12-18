@@ -81,6 +81,10 @@ const messages: Record<SshErrorGroup, MessageDescriptor> = defineMessages({
 		id: 'app.ssh-servers.error.server-process',
 		defaultMessage: 'The server could not be started or stopped.',
 	},
+	outputHint: {
+		id: 'app.ssh-servers.error.output-hint',
+		defaultMessage: 'The full output is in logs/monolith.out.',
+	},
 	cancelled: {
 		id: 'app.ssh-servers.error.cancelled',
 		defaultMessage: 'The transfer was cancelled.',
@@ -122,6 +126,7 @@ const groupByCode: Record<string, SshErrorGroup | undefined> = {
 	ssh_exec_unavailable: 'shell',
 	ssh_pty_unavailable: 'shell',
 	ssh_start_file_missing: 'serverProcess',
+	ssh_start_installer_only: 'serverProcess',
 	ssh_server_start_failed: 'serverProcess',
 	ssh_server_eula_not_accepted: 'serverProcess',
 	ssh_server_running: 'serverProcess',
@@ -199,6 +204,29 @@ export function isSshConnectionProblem(error: unknown): boolean {
 	)
 }
 
+const MAX_DETAIL_LENGTH = 200
+const KEY_LINE = /caused by|exception|error|fatal|illegal|not found|no such|cannot|failed/i
+const STACK_FRAME = /^\s*(at |\.\.\. \d+ more)/
+
+/**
+ * Shortens a message that carries the output of a process to its introduction and the one line
+ * that says what went wrong: the last line that names an error, else the last line. A notification
+ * has no room for a whole stack trace. Returns `undefined` when the message is already short.
+ */
+function condenseProcessOutput(message: string): string | undefined {
+	if (!message.includes('\n') && message.length <= MAX_DETAIL_LENGTH) return undefined
+	const [first, ...rest] = message.split('\n')
+	const split = first.indexOf(': ')
+	const intro = split === -1 ? first : first.slice(0, split)
+	const lines = [split === -1 ? '' : first.slice(split + 2), ...rest]
+		.map((line) => line.trim())
+		.filter((line) => line && !STACK_FRAME.test(line))
+	const key = [...lines].reverse().find((line) => KEY_LINE.test(line)) ?? lines[lines.length - 1]
+	if (!key) return intro
+	const shown = key.length > MAX_DETAIL_LENGTH ? `${key.slice(0, MAX_DETAIL_LENGTH)}…` : key
+	return `${intro}: ${shown}`
+}
+
 /** The localized message for the group of an error code, or the backend message if unknown. */
 export function describeSshError(
 	error: unknown,
@@ -207,8 +235,10 @@ export function describeSshError(
 	const { message } = errorFields(error)
 	const group = sshErrorGroup(error)
 	if (!group) return message ?? String(error)
-	const detail = message && !groupsWithoutDetail.includes(group) ? ` (${message})` : ''
-	return formatMessage(messages[group]) + detail
+	if (!message || groupsWithoutDetail.includes(group)) return formatMessage(messages[group])
+	const condensed = condenseProcessOutput(message)
+	if (condensed === undefined) return `${formatMessage(messages[group])} (${message})`
+	return `${formatMessage(messages[group])} (${condensed}) ${formatMessage(messages.outputHint)}`
 }
 
 /** Returns a function that reports a failed action with a notification, unless it was cancelled. */

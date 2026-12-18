@@ -609,6 +609,7 @@ async fn change_server(
         files: applied.files,
         server_jar: platform.server_jar,
         installer_jar: platform.installer_jar,
+        start_script: platform.start_script,
         backup: None,
         loader_unsupported: platform.loader_unsupported,
         manual_downloads: run.prepared.manual.clone(),

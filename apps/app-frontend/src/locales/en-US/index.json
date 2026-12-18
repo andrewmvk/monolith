@@ -3834,7 +3834,16 @@
     "message": "Another change to this server's content is still running."
   },
   "app.ssh-servers.content.change-sides-description": {
-    "message": "Other content that needs this is still enabled where you are turning it off, and may stop working or prevent the server from starting."
+    "message": "Other content needs this where you are turning it off. It is turned off there too, so nothing is left without what it needs."
+  },
+  "app.ssh-servers.content.change-sides-offer-description": {
+    "message": "Nothing else that is enabled there needs the content below any more. You can change it too, or leave it as it is."
+  },
+  "app.ssh-servers.content.change-sides-offered-checkbox": {
+    "message": "Turn {count, plural, one {it} other {them}} off there too"
+  },
+  "app.ssh-servers.content.change-sides-offered-label": {
+    "message": "{count, plural, one {# project is} other {# projects are}} no longer needed by anything else"
   },
   "app.ssh-servers.content.change-sides-title": {
     "message": "Change where {name} is enabled"
@@ -3934,6 +3943,9 @@
   },
   "app.ssh-servers.error.other": {
     "message": "The action failed."
+  },
+  "app.ssh-servers.error.output-hint": {
+    "message": "The full output is in logs/monolith.out."
   },
   "app.ssh-servers.error.rcon": {
     "message": "The server could not run the command."
@@ -4170,7 +4182,7 @@
     "message": "Install"
   },
   "app.ssh-servers.install-server.installer-description": {
-    "message": "The official {platform} installer will be downloaded to {server}. You run it on your host."
+    "message": "The official {platform} installer will be downloaded to {server}, with a start.sh that runs it on the first start. Forge before 1.17 has to be installed on your host."
   },
   "app.ssh-servers.install-server.script": {
     "message": "A start.sh that runs the jar is added unless the server has one."
@@ -4216,6 +4228,9 @@
   },
   "app.ssh-servers.installation.installer-downloaded-title": {
     "message": "{platform} installer downloaded"
+  },
+  "app.ssh-servers.installation.installer-with-script-text": {
+    "message": "{file} and a start.sh that runs it are in the folder of {server}. The first start installs the server."
   },
   "app.ssh-servers.installation.installing": {
     "message": "Installing {platform}"
@@ -4264,6 +4279,9 @@
   },
   "app.ssh-servers.modpack.installer-downloaded": {
     "message": " The installer {file} is in the server folder: run it on your host."
+  },
+  "app.ssh-servers.modpack.installer-with-script": {
+    "message": " The installer {file} and a start.sh that runs it are in the server folder: the first start installs the server."
   },
   "app.ssh-servers.modpack.installing": {
     "message": "Installing {name}"

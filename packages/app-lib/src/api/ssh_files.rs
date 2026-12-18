@@ -6,6 +6,7 @@
 use crate::api::ssh_servers::connect_sftp;
 use crate::ssh::manager::{Retry, SshSessions};
 use crate::ssh::sftp::SftpClient;
+use crate::ssh::shell::with_script_line_endings;
 use serde::Serialize;
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -158,7 +159,8 @@ pub(crate) async fn read_bytes_limited(
     .await
 }
 
-/// Replaces a file's text. The write is atomic and keeps the permissions.
+/// Replaces a file's text. The write is atomic and keeps the permissions. A
+/// `.sh` file is saved with Unix line endings, whatever the editor sent.
 #[tracing::instrument(skip(content))]
 pub async fn write_text(
     id: &str,
@@ -174,8 +176,10 @@ pub async fn write_bytes(
     path: &str,
     contents: &[u8],
 ) -> crate::Result<()> {
-    with_client(id, Retry::Safe, |client| async move {
-        client.write_file(path, contents).await
+    let contents = with_script_line_endings(path, contents);
+    with_client(id, Retry::Safe, |client| {
+        let contents = &contents;
+        async move { client.write_file(path, contents).await }
     })
     .await?;
     note_written(id, &[path]).await;

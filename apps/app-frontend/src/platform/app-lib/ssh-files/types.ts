@@ -21,7 +21,13 @@ export interface SshTextFile {
 	size: number
 }
 
+/**
+ * How far a transfer is. `unit` says what the counters count: with `files`, the phase counts the
+ * files it handles, and `bytes_done` and `bytes_total` hold the same file counts as
+ * `files_done` and `files_total` so that a bar can still be drawn from them.
+ */
 export interface SshTransferProgress {
+	unit: 'bytes' | 'files'
 	bytes_done: number
 	bytes_total: number
 	files_done: number

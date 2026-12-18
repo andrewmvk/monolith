@@ -1,9 +1,12 @@
+use super::install::installer::Installer;
+use super::install::start_script::InstallerScript;
 #[cfg(unix)]
 use super::process::scan_script;
 use super::process::{
-    PID_FILE, Signal, StartFile, StartProgress, Targets, ensure_start_script,
-    find_start_file, launch, launch_script, probe_start, scan, send_signal,
-    signal_script, start_script_text, targets,
+    PID_FILE, Signal, StartFile, StartProgress, StartScript, StartSearch,
+    Targets, ensure_script, ensure_start_script, find_start_file, launch,
+    launch_script, probe_start, scan, send_signal, signal_script,
+    start_script_text, targets,
 };
 use super::shell::in_directory;
 use super::test_sftp::CWD;
@@ -35,25 +38,28 @@ fn read(server: &TestServer, name: &str) -> Vec<u8> {
 async fn the_start_file_is_the_best_one_in_the_server_folder() {
     let server = start_server(Behavior::default()).await;
     let client = connected_client(&server).await.unwrap();
-    assert_eq!(find_start_file(&client).await.unwrap(), None);
+    assert_eq!(
+        find_start_file(&client).await.unwrap(),
+        StartSearch::Nothing
+    );
 
     write(&server, "server.jar", b"jar");
     assert_eq!(
         find_start_file(&client).await.unwrap(),
-        Some(StartFile::Jar("server.jar".into()))
+        StartSearch::Found(StartFile::Jar("server.jar".into()))
     );
 
     write(&server, "fabric-server-launch.jar", b"jar");
     assert_eq!(
         find_start_file(&client).await.unwrap(),
-        Some(StartFile::Jar("fabric-server-launch.jar".into()))
+        StartSearch::Found(StartFile::Jar("fabric-server-launch.jar".into()))
     );
 
     write(&server, "run.sh", b"#!/bin/sh");
     write(&server, "start.sh", b"#!/bin/sh");
     assert_eq!(
         find_start_file(&client).await.unwrap(),
-        Some(StartFile::Script("start.sh".into()))
+        StartSearch::Found(StartFile::Script("start.sh".into()))
     );
 }
 
@@ -64,7 +70,10 @@ async fn a_folder_named_like_a_start_file_does_not_count() {
     std::fs::create_dir(server.fs.host_path(&format!("{CWD}/start.sh")))
         .unwrap();
 
-    assert_eq!(find_start_file(&client).await.unwrap(), None);
+    assert_eq!(
+        find_start_file(&client).await.unwrap(),
+        StartSearch::Nothing
+    );
 }
 
 #[tokio::test]
@@ -76,7 +85,19 @@ async fn a_lone_hand_downloaded_jar_is_the_start_file() {
 
     assert_eq!(
         find_start_file(&client).await.unwrap(),
-        Some(StartFile::Jar("paper-1.21.1-123.jar".into()))
+        StartSearch::Found(StartFile::Jar("paper-1.21.1-123.jar".into()))
+    );
+}
+
+#[tokio::test]
+async fn a_folder_with_only_an_installer_says_so() {
+    let server = start_server(Behavior::default()).await;
+    let client = connected_client(&server).await.unwrap();
+    write(&server, "neoforge-21.1.268-installer.jar", b"jar");
+
+    assert_eq!(
+        find_start_file(&client).await.unwrap(),
+        StartSearch::InstallerOnly("neoforge-21.1.268-installer.jar".into())
     );
 }
 
@@ -267,6 +288,78 @@ async fn an_existing_start_script_is_never_overwritten() {
     assert!(!ensure_start_script(&client, "server.jar").await.unwrap());
 
     assert_eq!(read(&server, "start.sh"), b"my own script");
+}
+
+fn neoforge_script(version: &str) -> StartScript {
+    StartScript::Installer(
+        InstallerScript::new(
+            Installer::NeoForge,
+            "1.21.1",
+            version,
+            &format!("neoforge-{version}-installer.jar"),
+        )
+        .unwrap(),
+    )
+}
+
+#[tokio::test]
+async fn an_installer_script_is_written_executable_with_unix_line_endings() {
+    let server = start_server(Behavior::default()).await;
+    let client = connected_client(&server).await.unwrap();
+    let script = neoforge_script("21.1.268");
+
+    assert!(ensure_script(&client, &script).await.unwrap());
+
+    let written = read(&server, "start.sh");
+    assert_eq!(written, script.text().into_bytes());
+    assert!(!written.contains(&b'\r'));
+    assert_eq!(server.fs.mode("/srv/minecraft/start.sh"), Some(0o755));
+}
+
+#[tokio::test]
+async fn an_installer_script_follows_a_new_loader_version_but_not_an_edit() {
+    let server = start_server(Behavior::default()).await;
+    let client = connected_client(&server).await.unwrap();
+    write(
+        &server,
+        "start.sh",
+        neoforge_script("21.1.200").text().as_bytes(),
+    );
+
+    let newer = neoforge_script("21.1.268");
+    assert!(ensure_script(&client, &newer).await.unwrap());
+    assert_eq!(read(&server, "start.sh"), newer.text().into_bytes());
+    assert!(!ensure_script(&client, &newer).await.unwrap());
+
+    let edited = newer.text().replace("nogui", "nogui --universe worlds");
+    write(&server, "start.sh", edited.as_bytes());
+    assert!(
+        !ensure_script(&client, &neoforge_script("21.1.300"))
+            .await
+            .unwrap()
+    );
+    assert_eq!(read(&server, "start.sh"), edited.into_bytes());
+}
+
+#[tokio::test]
+async fn a_start_script_of_the_owner_is_kept_when_an_installer_arrives() {
+    let server = start_server(Behavior::default()).await;
+    let client = connected_client(&server).await.unwrap();
+    write(
+        &server,
+        "start.sh",
+        b"#!/bin/sh\r\nexec java -jar mine.jar\r\n",
+    );
+
+    assert!(
+        !ensure_script(&client, &neoforge_script("21.1.268"))
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        read(&server, "start.sh"),
+        b"#!/bin/sh\r\nexec java -jar mine.jar\r\n"
+    );
 }
 
 #[cfg(unix)]

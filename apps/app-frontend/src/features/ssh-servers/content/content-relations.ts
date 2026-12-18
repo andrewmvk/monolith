@@ -9,13 +9,6 @@ export interface ContentRelations {
 	requires: SshContentItem[]
 }
 
-/** The sides of the server an item stops running on because of a change. */
-export interface ContentSideLoss {
-	item: SshContentItem
-	server: boolean
-	player: boolean
-}
-
 const titleCollator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
 
 export function nameFromFile(fileName: string) {
@@ -53,32 +46,6 @@ export function buildContentRelations(items: SshContentItem[]): Map<string, Cont
 		}
 	}
 	return relations
-}
-
-/** Removing an item, deleting or switching it off, takes it off every side it runs on. */
-export function lossOfAllSides(item: SshContentItem): ContentSideLoss {
-	return { item, server: item.server_enabled, player: item.player_enabled }
-}
-
-/**
- * The installed content that still runs on a side an item is taken off and needs that item. Items
- * that are part of the same change do not count, because they stop running together.
- */
-export function affectedDependents(
-	relations: Map<string, ContentRelations>,
-	losses: ContentSideLoss[],
-): SshContentItem[] {
-	const changing = new Set(losses.map((loss) => loss.item.path))
-	const affected = new Map<string, SshContentItem>()
-	for (const loss of losses) {
-		for (const dependent of relations.get(loss.item.path)?.requiredBy ?? []) {
-			if (changing.has(dependent.path)) continue
-			const runsOnLostSide =
-				(loss.server && dependent.server_enabled) || (loss.player && dependent.player_enabled)
-			if (runsOnLostSide) affected.set(dependent.path, dependent)
-		}
-	}
-	return [...affected.values()]
 }
 
 /** Turns items into list entries without repeats, ordered by title so long lists can be scanned. */

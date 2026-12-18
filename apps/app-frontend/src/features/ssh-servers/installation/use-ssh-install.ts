@@ -47,6 +47,11 @@ const messages = defineMessages({
 		id: 'app.ssh-servers.installation.installer-downloaded-text',
 		defaultMessage: '{file} is in the folder of {server}. Run it on your host to finish.',
 	},
+	installerWithScriptText: {
+		id: 'app.ssh-servers.installation.installer-with-script-text',
+		defaultMessage:
+			'{file} and a start.sh that runs it are in the folder of {server}. The first start installs the server.',
+	},
 	installFailed: {
 		id: 'app.ssh-servers.installation.install-failed',
 		defaultMessage: 'Failed to install {platform}',
@@ -112,7 +117,12 @@ export function useSshInstall() {
 				addNotification({
 					type: 'info',
 					title: formatMessage(messages.installerDownloadedTitle, { platform: label }),
-					text: formatMessage(messages.installerDownloadedText, values),
+					text: formatMessage(
+						report.start_script
+							? messages.installerWithScriptText
+							: messages.installerDownloadedText,
+						values,
+					),
 				})
 			} else {
 				addNotification({

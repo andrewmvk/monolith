@@ -113,9 +113,12 @@ pub struct ModpackInstallReport {
     pub files: usize,
     /// The server jar that was written, when one was.
     pub server_jar: Option<String>,
-    /// The installer of Forge, NeoForge or Quilt that was downloaded, for the
-    /// owner to run on the host.
+    /// The installer of Forge, NeoForge or Quilt that was downloaded. A
+    /// `start.sh` runs it on the first start when `start_script` is set, and
+    /// the owner runs it on the host otherwise.
     pub installer_jar: Option<String>,
+    /// Whether a `start.sh` was written for the server jar or the installer.
+    pub start_script: bool,
     /// The safety backup that was made before the server was cleared or
     /// before the pack was merged in.
     pub backup: Option<String>,
@@ -258,13 +261,11 @@ async fn prepare_curseforge_file(
 ) -> crate::Result<Prepared> {
     let report: Arc<dyn Fn(curseforge_pack::PrepareProgress) + Send + Sync> =
         Arc::new(move |update| {
-            progress(&TransferProgress {
-                bytes_done: update.files_done,
-                bytes_total: update.files_total.max(1),
-                files_done: update.files_done,
-                files_total: update.files_total,
-                current_file: update.current,
-            });
+            progress(&TransferProgress::counting_files(
+                update.files_done,
+                update.files_total,
+                update.current,
+            ));
         });
     let prepared = curseforge_pack::prepare(
         state,
@@ -518,6 +519,7 @@ pub(crate) struct PlatformOutcome {
     pub loader_version: Option<String>,
     pub server_jar: Option<String>,
     pub installer_jar: Option<String>,
+    pub start_script: bool,
     pub loader_unsupported: Option<UnsupportedReason>,
 }
 
@@ -598,6 +600,7 @@ pub(crate) async fn apply_platform(
     };
     let mut server_jar = None;
     let mut installer_jar = None;
+    let mut start_script = false;
     let mut loader_unsupported = None;
     match target_for(&loader) {
         Ok(target) => {
@@ -607,6 +610,7 @@ pub(crate) async fn apply_platform(
             if needs_install {
                 let installed =
                     ssh_install::install(id, change, progress, cancel).await?;
+                start_script = installed.start_script;
                 if installed.installer_only {
                     installer_jar = Some(installed.file_name);
                 } else {
@@ -628,6 +632,7 @@ pub(crate) async fn apply_platform(
         loader_version,
         server_jar,
         installer_jar,
+        start_script,
         loader_unsupported,
     })
 }
@@ -944,6 +949,7 @@ async fn put_pack_on_server(
         loader_version,
         server_jar,
         installer_jar,
+        start_script,
         loader_unsupported,
     } = platform;
 
@@ -1028,6 +1034,7 @@ async fn put_pack_on_server(
         files: imported.files,
         server_jar,
         installer_jar,
+        start_script,
         backup,
         loader_unsupported,
         manual_downloads: prepared.manual,
@@ -1079,6 +1086,25 @@ mod tests {
         .unwrap();
         assert!(matches!(request.source, ModpackSourceRequest::File { .. }));
         assert!(request.install_server);
+    }
+
+    #[test]
+    fn fetching_the_files_of_a_pack_is_counted_in_files() {
+        let progress =
+            TransferProgress::counting_files(321, 498, Some("a".to_owned()));
+        let sent = serde_json::to_value(&progress).unwrap();
+        assert_eq!(sent["unit"], "files");
+        assert_eq!(sent["files_done"], 321);
+        assert_eq!(sent["files_total"], 498);
+        assert_eq!(sent["bytes_done"], 321);
+        assert_eq!(sent["bytes_total"], 498);
+
+        let empty = TransferProgress::counting_files(0, 0, None);
+        assert_eq!(empty.bytes_total, 1);
+
+        let transfer =
+            serde_json::to_value(TransferProgress::default()).unwrap();
+        assert_eq!(transfer["unit"], "bytes");
     }
 
     #[test]

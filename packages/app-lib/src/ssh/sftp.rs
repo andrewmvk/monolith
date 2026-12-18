@@ -117,13 +117,46 @@ pub struct RemoteEntry {
     pub target: Option<String>,
 }
 
+/// What the main counters of a [`TransferProgress`] count.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ProgressUnit {
+    #[default]
+    Bytes,
+    Files,
+}
+
+/// How far a transfer is. `bytes_done` and `bytes_total` are the counters to
+/// draw a bar from, in the `unit` the transfer counts in: for a phase that
+/// counts files they hold file counts, which `files_done` and `files_total`
+/// repeat for display.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct TransferProgress {
+    pub unit: ProgressUnit,
     pub bytes_done: u64,
     pub bytes_total: u64,
     pub files_done: u64,
     pub files_total: u64,
     pub current_file: Option<String>,
+}
+
+impl TransferProgress {
+    /// The progress of a phase that is counted in files, as the files of a
+    /// modpack are fetched.
+    pub fn counting_files(
+        files_done: u64,
+        files_total: u64,
+        current_file: Option<String>,
+    ) -> Self {
+        Self {
+            unit: ProgressUnit::Files,
+            bytes_done: files_done,
+            bytes_total: files_total.max(1),
+            files_done,
+            files_total,
+            current_file,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]

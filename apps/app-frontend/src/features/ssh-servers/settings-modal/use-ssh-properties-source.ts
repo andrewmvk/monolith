@@ -8,6 +8,7 @@ import type { SshServer } from '@/platform/app-lib/ssh-servers/types'
 
 import { sshConsoleKeys } from '../console/queries'
 import { useSshPower } from '../console/use-ssh-power'
+import { useSshServerState } from '../console/use-ssh-server-state'
 import { describeSshError } from '../error-messages'
 import { useSshCapabilities } from '../use-ssh-capabilities'
 import { sshServerPath } from '../use-ssh-server-details'
@@ -34,6 +35,8 @@ export function useSshPropertiesSource(server: () => SshServer): ServerPropertie
 	const queryClient = useQueryClient()
 	const { commandsAvailable } = useSshCapabilities(server)
 	const { run } = useSshPower()
+	const { phase } = useSshServerState()
+	const serverRunning = computed(() => phase.value === 'online' || phase.value === 'starting')
 
 	return {
 		get serverId() {
@@ -53,7 +56,7 @@ export function useSshPropertiesSource(server: () => SshServer): ServerPropertie
 		},
 		canEdit: computed(() => true),
 		editDeniedMessage: computed(() => undefined),
-		canRestart: commandsAvailable,
+		canRestart: computed(() => commandsAvailable.value && serverRunning.value),
 		restart: async () => {
 			await run('restart')
 		},
