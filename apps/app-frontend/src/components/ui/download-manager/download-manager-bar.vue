@@ -318,7 +318,7 @@ defineExpose({ focus: () => trigger.value?.focus() })
 				/>
 				<Motion
 					as="span"
-					class="relative h-5 shrink-0"
+					class="relative h-6 shrink-0"
 					:initial="false"
 					:animate="{
 						width: activeCount ? countWidth : 0,
