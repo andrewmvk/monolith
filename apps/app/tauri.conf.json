@@ -55,9 +55,9 @@
 			}
 		]
 	},
-	"productName": "Modrinth App",
+	"productName": "Monolith",
 	"version": "../app-frontend/package.json",
-	"mainBinaryName": "Modrinth App",
+	"mainBinaryName": "Monolith",
 	"identifier": "ModrinthApp",
 	"plugins": {
 		"deep-link": {
