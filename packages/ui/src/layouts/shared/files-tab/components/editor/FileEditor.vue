@@ -109,6 +109,8 @@ const messages = defineMessages({
 	},
 })
 
+const EDITOR_VERTICAL_PADDING = 12
+
 const fileContent = ref('')
 const originalContent = ref('')
 const isEditingImage = ref(false)
@@ -213,6 +215,7 @@ function resetState() {
 function onEditorInit(editor: Ace.Editor) {
 	editorInstance.value = editor
 	editor.setReadOnly(isEditorReadOnly.value)
+	editor.renderer.setScrollMargin(EDITOR_VERTICAL_PADDING, EDITOR_VERTICAL_PADDING, 0, 0)
 
 	editor.commands.addCommand({
 		name: 'save',

@@ -1,7 +1,5 @@
 <template>
-	<div
-		class="notification-toast relative overflow-hidden rounded-xl bg-surface-3 p-4 shadow-[var(--shadow-floating)]"
-	>
+	<div class="notification-toast notification-surface relative overflow-hidden p-4">
 		<div v-if="isInviteNotification" class="flex w-full items-start gap-3">
 			<Avatar
 				:src="inviteAvatarUrl"

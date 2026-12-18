@@ -77,6 +77,10 @@
 	@apply fixed isolate z-[9999] select-none rounded-xl bg-surface-3 shadow-[var(--shadow-floating)] ring-1 ring-surface-4;
 }
 
+.notification-surface {
+	@apply rounded-xl border border-solid border-surface-5 bg-surface-3 shadow-[var(--shadow-floating)];
+}
+
 .button-menu-item {
 	@apply z-10 flex min-h-8 w-full cursor-pointer items-center gap-2 whitespace-nowrap rounded-lg border-0 bg-transparent px-2 py-1.5 text-left text-sm font-medium leading-5 text-contrast no-underline;
 	@apply hover:bg-surface-4 focus-visible:bg-surface-4 focus-visible:outline-none;

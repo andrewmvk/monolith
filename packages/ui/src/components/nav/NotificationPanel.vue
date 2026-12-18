@@ -16,10 +16,7 @@
 				@mouseenter="stopTimer(item)"
 				@mouseleave="setNotificationTimer(item)"
 			>
-				<div
-					class="flex w-full gap-2 rounded-xl bg-surface-3 shadow-[var(--shadow-floating)]"
-					:class="item.containerClass"
-				>
+				<div class="notification-surface flex w-full gap-2" :class="item.containerClass">
 					<div class="grid w-full grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-1 p-3">
 						<div
 							v-if="!item.noIcon"
