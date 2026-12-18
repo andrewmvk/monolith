@@ -10,6 +10,7 @@ const QUILT_MAVEN: &str =
 pub const QUILT_INSTALLER_VERSIONS_URL: &str =
     "https://meta.quiltmc.org/v3/versions/installer";
 const NEOFORGE_LEGACY_GAME_VERSION: &str = "1.20.1";
+const FORGE_ARGUMENT_FILE_MINOR: u32 = 17;
 const SHA1_HEX_LENGTH: usize = 40;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,6 +35,40 @@ impl Installer {
             other => other.loader(),
         }
     }
+
+    /// The argument file that `--installServer` writes for a server to start
+    /// from, relative to the server's folder. `None` for Quilt, which writes a
+    /// launcher jar, and for Forge before 1.17, which writes a jar of its own.
+    pub fn unix_args(
+        self,
+        game_version: &str,
+        loader_version: &str,
+    ) -> Option<String> {
+        match self {
+            Self::Forge if is_modern_forge(game_version) => Some(format!(
+                "libraries/net/minecraftforge/forge/{game_version}-{loader_version}/unix_args.txt"
+            )),
+            Self::Forge | Self::Quilt => None,
+            Self::NeoForge if game_version == NEOFORGE_LEGACY_GAME_VERSION => {
+                Some(format!(
+                    "libraries/net/neoforged/forge/{game_version}-{loader_version}/unix_args.txt"
+                ))
+            }
+            Self::NeoForge => Some(format!(
+                "libraries/net/neoforged/neoforge/{loader_version}/unix_args.txt"
+            )),
+        }
+    }
+}
+
+/// Whether Forge for `game_version` installs a server that starts from an
+/// argument file, which is the case from Minecraft 1.17.
+fn is_modern_forge(game_version: &str) -> bool {
+    game_version
+        .split('.')
+        .nth(1)
+        .and_then(|minor| minor.parse::<u32>().ok())
+        .is_some_and(|minor| minor >= FORGE_ARGUMENT_FILE_MINOR)
 }
 
 pub fn installer_url(
@@ -127,6 +162,32 @@ mod tests {
             installer_url(Installer::Quilt, "1.21.1", "0.9.1"),
             "https://maven.quiltmc.org/repository/release/org/quiltmc/quilt-installer/0.9.1/quilt-installer-0.9.1.jar"
         );
+    }
+
+    #[test]
+    fn the_argument_file_is_where_each_installer_puts_it() {
+        assert_eq!(
+            Installer::NeoForge
+                .unix_args("1.21.1", "21.1.268")
+                .as_deref(),
+            Some("libraries/net/neoforged/neoforge/21.1.268/unix_args.txt")
+        );
+        assert_eq!(
+            Installer::NeoForge
+                .unix_args("1.20.1", "47.1.106")
+                .as_deref(),
+            Some("libraries/net/neoforged/forge/1.20.1-47.1.106/unix_args.txt")
+        );
+        assert_eq!(
+            Installer::Forge.unix_args("1.20.1", "47.2.0").as_deref(),
+            Some(
+                "libraries/net/minecraftforge/forge/1.20.1-47.2.0/unix_args.txt"
+            )
+        );
+        assert!(Installer::Forge.unix_args("1.17.1", "37.1.1").is_some());
+        assert_eq!(Installer::Forge.unix_args("1.16.5", "36.2.39"), None);
+        assert_eq!(Installer::Forge.unix_args("1.12.2", "14.23.5.2860"), None);
+        assert_eq!(Installer::Quilt.unix_args("1.21.1", "0.26.0"), None);
     }
 
     #[test]

@@ -113,9 +113,12 @@ pub struct ModpackInstallReport {
     pub files: usize,
     /// The server jar that was written, when one was.
     pub server_jar: Option<String>,
-    /// The installer of Forge, NeoForge or Quilt that was downloaded, for the
-    /// owner to run on the host.
+    /// The installer of Forge, NeoForge or Quilt that was downloaded. A
+    /// `start.sh` runs it on the first start when `start_script` is set, and
+    /// the owner runs it on the host otherwise.
     pub installer_jar: Option<String>,
+    /// Whether a `start.sh` was written for the server jar or the installer.
+    pub start_script: bool,
     /// The safety backup that was made before the server was cleared or
     /// before the pack was merged in.
     pub backup: Option<String>,
@@ -516,6 +519,7 @@ pub(crate) struct PlatformOutcome {
     pub loader_version: Option<String>,
     pub server_jar: Option<String>,
     pub installer_jar: Option<String>,
+    pub start_script: bool,
     pub loader_unsupported: Option<UnsupportedReason>,
 }
 
@@ -596,6 +600,7 @@ pub(crate) async fn apply_platform(
     };
     let mut server_jar = None;
     let mut installer_jar = None;
+    let mut start_script = false;
     let mut loader_unsupported = None;
     match target_for(&loader) {
         Ok(target) => {
@@ -605,6 +610,7 @@ pub(crate) async fn apply_platform(
             if needs_install {
                 let installed =
                     ssh_install::install(id, change, progress, cancel).await?;
+                start_script = installed.start_script;
                 if installed.installer_only {
                     installer_jar = Some(installed.file_name);
                 } else {
@@ -626,6 +632,7 @@ pub(crate) async fn apply_platform(
         loader_version,
         server_jar,
         installer_jar,
+        start_script,
         loader_unsupported,
     })
 }
@@ -942,6 +949,7 @@ async fn put_pack_on_server(
         loader_version,
         server_jar,
         installer_jar,
+        start_script,
         loader_unsupported,
     } = platform;
 
@@ -1026,6 +1034,7 @@ async fn put_pack_on_server(
         files: imported.files,
         server_jar,
         installer_jar,
+        start_script,
         backup,
         loader_unsupported,
         manual_downloads: prepared.manual,

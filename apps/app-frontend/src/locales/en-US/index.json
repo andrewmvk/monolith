@@ -4182,7 +4182,7 @@
     "message": "Install"
   },
   "app.ssh-servers.install-server.installer-description": {
-    "message": "The official {platform} installer will be downloaded to {server}. You run it on your host."
+    "message": "The official {platform} installer will be downloaded to {server}, with a start.sh that runs it on the first start. Forge before 1.17 has to be installed on your host."
   },
   "app.ssh-servers.install-server.script": {
     "message": "A start.sh that runs the jar is added unless the server has one."
@@ -4228,6 +4228,9 @@
   },
   "app.ssh-servers.installation.installer-downloaded-title": {
     "message": "{platform} installer downloaded"
+  },
+  "app.ssh-servers.installation.installer-with-script-text": {
+    "message": "{file} and a start.sh that runs it are in the folder of {server}. The first start installs the server."
   },
   "app.ssh-servers.installation.installing": {
     "message": "Installing {platform}"
@@ -4276,6 +4279,9 @@
   },
   "app.ssh-servers.modpack.installer-downloaded": {
     "message": " The installer {file} is in the server folder: run it on your host."
+  },
+  "app.ssh-servers.modpack.installer-with-script": {
+    "message": " The installer {file} and a start.sh that runs it are in the server folder: the first start installs the server."
   },
   "app.ssh-servers.modpack.installing": {
     "message": "Installing {name}"

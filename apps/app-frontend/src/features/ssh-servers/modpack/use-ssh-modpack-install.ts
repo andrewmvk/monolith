@@ -74,6 +74,11 @@ const messages = defineMessages({
 		id: 'app.ssh-servers.modpack.installer-downloaded',
 		defaultMessage: ' The installer {file} is in the server folder: run it on your host.',
 	},
+	installerWithScript: {
+		id: 'app.ssh-servers.modpack.installer-with-script',
+		defaultMessage:
+			' The installer {file} and a start.sh that runs it are in the server folder: the first start installs the server.',
+	},
 	backupMade: {
 		id: 'app.ssh-servers.modpack.backup-made',
 		defaultMessage: ' The old files were saved in the backup "{name}".',
@@ -126,7 +131,10 @@ export function useSshModpackInstall() {
 					? formatMessage(messages.serverJarWritten, { file: report.server_jar })
 					: '') +
 				(report.installer_jar
-					? formatMessage(messages.installerDownloaded, { file: report.installer_jar })
+					? formatMessage(
+							report.start_script ? messages.installerWithScript : messages.installerDownloaded,
+							{ file: report.installer_jar },
+						)
 					: '') +
 				(report.backup ? formatMessage(messages.backupMade, { name: report.backup }) : '') +
 				(report.loader_unsupported

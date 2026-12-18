@@ -1,5 +1,6 @@
 use crate::ErrorKind;
 use crate::ssh::exec::{ExecLimits, ExecOutput};
+use crate::ssh::install::start_script::InstallerScript;
 use crate::ssh::sftp::SftpClient;
 use crate::ssh::shell::{failure_detail, quote, run_script};
 use std::time::Duration;
@@ -118,23 +119,54 @@ pub fn start_script_text(jar_name: &str) -> String {
     )
 }
 
-/// Whether `text` is a start script that [`start_script_text`] wrote, for
-/// whatever jar.
-fn is_generated_start_script(text: &str) -> bool {
-    text.split_once("exec java -jar '")
-        .and_then(|(_, rest)| rest.strip_suffix("' nogui\n"))
-        .is_some_and(|jar_name| text == start_script_text(jar_name))
+/// A `start.sh` that Monolith writes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StartScript {
+    Jar(String),
+    Installer(InstallerScript),
 }
 
-/// Writes `start.sh` for a server jar. A `start.sh` that Monolith wrote for
-/// another jar is replaced, so that a changed loader starts the new jar; one
-/// that the owner wrote or edited is never touched. Returns whether it was
-/// written.
+impl StartScript {
+    pub fn text(&self) -> String {
+        match self {
+            Self::Jar(jar_name) => start_script_text(jar_name),
+            Self::Installer(script) => script.text(),
+        }
+    }
+
+    /// The script that `text` is, when Monolith wrote it, for whatever jar
+    /// or installer.
+    fn written_by_monolith(text: &str) -> Option<Self> {
+        InstallerScript::parse(text)
+            .map(Self::Installer)
+            .or_else(|| {
+                let jar_name = text
+                    .split_once("exec java -jar '")?
+                    .1
+                    .strip_suffix("' nogui\n")?;
+                (text == start_script_text(jar_name))
+                    .then(|| Self::Jar(jar_name.to_owned()))
+            })
+    }
+}
+
+/// Writes `start.sh` for a server jar. See [`ensure_script`].
 pub async fn ensure_start_script(
     client: &SftpClient,
     jar_name: &str,
 ) -> crate::Result<bool> {
-    let wanted = start_script_text(jar_name);
+    ensure_script(client, &StartScript::Jar(jar_name.to_owned())).await
+}
+
+/// Writes `start.sh`, executable, with Unix line endings. A `start.sh` that
+/// Monolith wrote for another jar or loader is replaced, so that a changed
+/// loader starts the new one; one that the owner wrote or edited is never
+/// touched. Returns whether it was written.
+pub async fn ensure_script(
+    client: &SftpClient,
+    script: &StartScript,
+) -> crate::Result<bool> {
+    let wanted = script.text();
     if client.file_status(START_SCRIPT).await?.is_some() {
         let replaceable = client
             .read_limited(START_SCRIPT, START_SCRIPT_MAX_BYTES)
@@ -142,7 +174,8 @@ pub async fn ensure_start_script(
             .ok()
             .and_then(|bytes| String::from_utf8(bytes).ok())
             .is_some_and(|text| {
-                text != wanted && is_generated_start_script(&text)
+                text != wanted
+                    && StartScript::written_by_monolith(&text).is_some()
             });
         if !replaceable {
             return Ok(false);
@@ -541,6 +574,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ssh::install::installer::Installer;
 
     fn unquote(text: &str) -> String {
         let mut out = String::new();
@@ -835,6 +869,32 @@ mod tests {
         assert_eq!(lines[0], "./start.sh: 2: set: Illegal option -");
         assert_eq!(lines[1], format!("{}...", "x".repeat(OUTPUT_LINE_CHARS)));
         assert_eq!(lines[2..], ["...", "last"]);
+    }
+
+    #[test]
+    fn a_script_monolith_wrote_is_told_from_one_the_owner_wrote() {
+        let installer = InstallerScript::new(
+            Installer::NeoForge,
+            "1.21.1",
+            "21.1.268",
+            "neoforge-21.1.268-installer.jar",
+        )
+        .unwrap();
+        let script = StartScript::Installer(installer);
+        assert_eq!(
+            StartScript::written_by_monolith(&script.text()),
+            Some(script)
+        );
+        assert_eq!(
+            StartScript::written_by_monolith(&start_script_text("server.jar")),
+            Some(StartScript::Jar("server.jar".into()))
+        );
+        assert_eq!(
+            StartScript::written_by_monolith(
+                "#!/bin/sh\nexec java -jar a.jar\n"
+            ),
+            None
+        );
     }
 
     #[test]

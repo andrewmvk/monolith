@@ -7,7 +7,7 @@ export interface SshPlatformSupport {
 	unsupported: SshUnsupportedReason | null
 	/** The name the installed jar gets, for the loaders that are a single jar. */
 	jar_name: string | null
-	/** Whether only the installer is downloaded, for the owner to run on the host. */
+	/** Whether the installer is downloaded instead of a server jar. */
 	installer_only: boolean
 }
 
@@ -24,9 +24,9 @@ export interface SshInstallReport {
 	loader_version: string | null
 	/** The jar that was written, or the installer that was downloaded. */
 	file_name: string
-	/** Whether `file_name` is an installer that the owner has to run. */
+	/** Whether `file_name` is an installer and not a server jar. */
 	installer_only: boolean
-	/** Whether a `start.sh` for the jar was written. */
+	/** Whether a `start.sh` for the jar or the installer was written. */
 	start_script: boolean
 	bytes: number
 }

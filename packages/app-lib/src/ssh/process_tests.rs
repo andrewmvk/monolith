@@ -1,9 +1,12 @@
+use super::install::installer::Installer;
+use super::install::start_script::InstallerScript;
 #[cfg(unix)]
 use super::process::scan_script;
 use super::process::{
-    PID_FILE, Signal, StartFile, StartProgress, StartSearch, Targets,
-    ensure_start_script, find_start_file, launch, launch_script, probe_start,
-    scan, send_signal, signal_script, start_script_text, targets,
+    PID_FILE, Signal, StartFile, StartProgress, StartScript, StartSearch,
+    Targets, ensure_script, ensure_start_script, find_start_file, launch,
+    launch_script, probe_start, scan, send_signal, signal_script,
+    start_script_text, targets,
 };
 use super::shell::in_directory;
 use super::test_sftp::CWD;
@@ -285,6 +288,78 @@ async fn an_existing_start_script_is_never_overwritten() {
     assert!(!ensure_start_script(&client, "server.jar").await.unwrap());
 
     assert_eq!(read(&server, "start.sh"), b"my own script");
+}
+
+fn neoforge_script(version: &str) -> StartScript {
+    StartScript::Installer(
+        InstallerScript::new(
+            Installer::NeoForge,
+            "1.21.1",
+            version,
+            &format!("neoforge-{version}-installer.jar"),
+        )
+        .unwrap(),
+    )
+}
+
+#[tokio::test]
+async fn an_installer_script_is_written_executable_with_unix_line_endings() {
+    let server = start_server(Behavior::default()).await;
+    let client = connected_client(&server).await.unwrap();
+    let script = neoforge_script("21.1.268");
+
+    assert!(ensure_script(&client, &script).await.unwrap());
+
+    let written = read(&server, "start.sh");
+    assert_eq!(written, script.text().into_bytes());
+    assert!(!written.contains(&b'\r'));
+    assert_eq!(server.fs.mode("/srv/minecraft/start.sh"), Some(0o755));
+}
+
+#[tokio::test]
+async fn an_installer_script_follows_a_new_loader_version_but_not_an_edit() {
+    let server = start_server(Behavior::default()).await;
+    let client = connected_client(&server).await.unwrap();
+    write(
+        &server,
+        "start.sh",
+        neoforge_script("21.1.200").text().as_bytes(),
+    );
+
+    let newer = neoforge_script("21.1.268");
+    assert!(ensure_script(&client, &newer).await.unwrap());
+    assert_eq!(read(&server, "start.sh"), newer.text().into_bytes());
+    assert!(!ensure_script(&client, &newer).await.unwrap());
+
+    let edited = newer.text().replace("nogui", "nogui --universe worlds");
+    write(&server, "start.sh", edited.as_bytes());
+    assert!(
+        !ensure_script(&client, &neoforge_script("21.1.300"))
+            .await
+            .unwrap()
+    );
+    assert_eq!(read(&server, "start.sh"), edited.into_bytes());
+}
+
+#[tokio::test]
+async fn a_start_script_of_the_owner_is_kept_when_an_installer_arrives() {
+    let server = start_server(Behavior::default()).await;
+    let client = connected_client(&server).await.unwrap();
+    write(
+        &server,
+        "start.sh",
+        b"#!/bin/sh\r\nexec java -jar mine.jar\r\n",
+    );
+
+    assert!(
+        !ensure_script(&client, &neoforge_script("21.1.268"))
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        read(&server, "start.sh"),
+        b"#!/bin/sh\r\nexec java -jar mine.jar\r\n"
+    );
 }
 
 #[cfg(unix)]

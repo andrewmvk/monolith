@@ -3,10 +3,9 @@
 //!
 //! A single server jar is downloaded and written, with a `start.sh` that runs
 //! it. A `start.sh` that Monolith wrote for another jar is rewritten, so a
-//! changed loader starts the new jar. For Forge, NeoForge and Quilt only the
-//! official installer is
-//! downloaded, and the owner runs it on the host. The server is never started
-//! or stopped from here.
+//! changed loader starts the new jar. For Forge, NeoForge and Quilt the
+//! official installer is downloaded, with a `start.sh` that runs it on the
+//! first start. The server is never started or stopped from here.
 use crate::ErrorKind;
 use crate::api::ssh_capabilities::can_run_commands;
 use crate::api::ssh_content::sync_platform;
@@ -17,8 +16,9 @@ use crate::ssh::install::run::{HttpDownloader, install_jar};
 use crate::ssh::install::source::{
     InstallTarget, label, platform_support, target_for,
 };
+use crate::ssh::install::start_script::InstallerScript;
 use crate::ssh::manager::Retry;
-use crate::ssh::process::ensure_start_script;
+use crate::ssh::process::{StartScript, ensure_script, ensure_start_script};
 use crate::ssh::sftp::SftpClient;
 use crate::ssh::sftp::check_cancelled;
 use crate::ssh::validation::{
@@ -34,7 +34,7 @@ pub use crate::ssh::sftp::{ProgressCallback, TransferProgress};
 pub use crate::state::ssh_servers::SshServer;
 
 /// Which loaders can be installed on a server, and why the others cannot.
-/// Forge, NeoForge and Quilt only get their installer downloaded.
+/// Forge, NeoForge and Quilt get their installer downloaded.
 pub fn platforms() -> Vec<PlatformSupport> {
     platform_support()
 }
@@ -55,9 +55,10 @@ pub struct InstallReport {
     /// The jar that was written, or the installer that was downloaded,
     /// relative to the server's folder.
     pub file_name: String,
-    /// Whether `file_name` is an installer that the owner has to run.
+    /// Whether `file_name` is an installer and not a server jar.
     pub installer_only: bool,
-    /// Whether a `start.sh` for the jar was written.
+    /// Whether a `start.sh` for the jar or the installer was written. An
+    /// installer without one has to be run by the owner on the host.
     pub start_script: bool,
     pub bytes: u64,
 }
@@ -134,10 +135,11 @@ pub async fn set_installation(
 /// server. The jar is `server.jar`, or `fabric-server-launch.jar` for Fabric.
 /// A `start.sh` that runs the jar is written when the server runs commands:
 /// a missing one is created, one that Monolith wrote for another jar is
-/// replaced, and one the owner wrote is left alone. For Forge,
-/// NeoForge and Quilt the official installer jar is downloaded into the
-/// server's folder and not run. Nothing on the server changes when the
-/// download fails or is cancelled.
+/// replaced, and one the owner wrote is left alone. For Forge, NeoForge and
+/// Quilt the official installer jar is downloaded into the server's folder,
+/// with a `start.sh` that runs it the first time the server starts (except for
+/// Forge before Minecraft 1.17, which the owner installs on the host). Nothing
+/// on the server changes when the download fails or is cancelled.
 #[tracing::instrument(skip(progress, cancel))]
 pub async fn install(
     id: &str,
@@ -210,27 +212,44 @@ pub async fn install(
             )
             .await?;
             check_cancelled(cancel)?;
-            let bytes = with_client(id, Retry::Never, |client| {
-                let (source, progress) = (&source, progress.clone());
-                async move {
-                    install_jar(
-                        &client,
-                        &HttpDownloader,
-                        source,
-                        &source.name,
-                        progress,
-                        cancel,
-                    )
-                    .await
-                }
-            })
-            .await?;
+            let script = InstallerScript::new(
+                installer,
+                &game_version,
+                source.loader_version.as_deref().unwrap_or_default(),
+                &source.name,
+            )
+            .map(StartScript::Installer)
+            .filter(|_| writes_start_script);
+            let (bytes, start_script) =
+                with_client(id, Retry::Never, |client| {
+                    let (source, script, progress) =
+                        (&source, &script, progress.clone());
+                    async move {
+                        let bytes = install_jar(
+                            &client,
+                            &HttpDownloader,
+                            source,
+                            &source.name,
+                            progress,
+                            cancel,
+                        )
+                        .await?;
+                        let start_script = match script {
+                            Some(script) => {
+                                ensure_script(&client, script).await?
+                            }
+                            None => false,
+                        };
+                        Ok((bytes, start_script))
+                    }
+                })
+                .await?;
             Performed {
                 loader: installer.loader(),
                 loader_version: source.loader_version.clone(),
                 file_name: source.name.clone(),
                 installer_only: true,
-                start_script: false,
+                start_script,
                 bytes,
             }
         }

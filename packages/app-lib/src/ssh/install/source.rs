@@ -2,8 +2,9 @@
 //! say about them.
 //!
 //! Vanilla and Fabric each have a single jar that can be fetched and written
-//! over SFTP. Forge, NeoForge and Quilt have an installer that only gets
-//! downloaded: the owner runs it with Java on the host. A jar that has to be
+//! over SFTP. Forge, NeoForge and Quilt have an installer that gets
+//! downloaded and that a `start.sh` runs on the first start, or that the owner
+//! runs with Java on the host when no script can be written. A jar that has to be
 //! built (Spigot, Bukkit) cannot be installed. Paper and Purpur have a
 //! download but are not offered.
 use super::installer::Installer;
@@ -76,9 +77,14 @@ impl InstallTarget {
         match self {
             Self::Jar(platform) => vec![platform.jar_name().to_owned()],
             Self::Installer(Installer::Quilt) => {
-                vec!["quilt-server-launch.jar".to_owned()]
+                vec![
+                    "quilt-server-launch.jar".to_owned(),
+                    "start.sh".to_owned(),
+                ]
             }
-            Self::Installer(_) => vec!["run.sh".to_owned()],
+            Self::Installer(_) => {
+                vec!["run.sh".to_owned(), "start.sh".to_owned()]
+            }
         }
     }
 }
@@ -289,9 +295,9 @@ mod tests {
         let files = |loader: &str| target_for(loader).unwrap().start_files();
         assert_eq!(files("fabric"), ["fabric-server-launch.jar"]);
         assert_eq!(files("vanilla"), ["server.jar"]);
-        assert_eq!(files("neoforge"), ["run.sh"]);
-        assert_eq!(files("forge"), ["run.sh"]);
-        assert_eq!(files("quilt"), ["quilt-server-launch.jar"]);
+        assert_eq!(files("neoforge"), ["run.sh", "start.sh"]);
+        assert_eq!(files("forge"), ["run.sh", "start.sh"]);
+        assert_eq!(files("quilt"), ["quilt-server-launch.jar", "start.sh"]);
     }
 
     #[test]

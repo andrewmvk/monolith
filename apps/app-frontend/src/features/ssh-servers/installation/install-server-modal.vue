@@ -77,7 +77,7 @@ const messages = defineMessages({
 	installerDescription: {
 		id: 'app.ssh-servers.install-server.installer-description',
 		defaultMessage:
-			'The official {platform} installer will be downloaded to {server}. You run it on your host.',
+			'The official {platform} installer will be downloaded to {server}, with a start.sh that runs it on the first start. Forge before 1.17 has to be installed on your host.',
 	},
 	script: {
 		id: 'app.ssh-servers.install-server.script',
