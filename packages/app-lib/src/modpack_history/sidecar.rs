@@ -29,6 +29,10 @@ pub struct SidecarHistory {
     pub records: Vec<Record>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub baseline: Option<SidecarBaseline>,
+    /// The files the owner changed, without their text, so that another
+    /// computer does not take them for generated ones.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub owner_files: BTreeMap<String, FileItem>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -257,6 +261,10 @@ impl SidecarHistory {
         self.records.retain_mut(clean_record);
         self.records.truncate(MAX_RECORDS);
         clean_baseline(&mut self.baseline);
+        self.owner_files.retain(|path, file| {
+            file.text = None;
+            valid_entry_path(path) && file.sha512.len() <= 128
+        });
         true
     }
 }

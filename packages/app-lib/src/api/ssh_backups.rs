@@ -186,9 +186,14 @@ pub async fn list(id: &str) -> crate::Result<Vec<SshBackup>> {
 }
 
 /// Stops a running server from writing its world while it is read, so the
-/// zip holds no file that is half old and half new. This needs RCON; without
-/// it, nothing is paused. Returns whether saving has to be turned back on.
+/// zip holds no file that is half old and half new. A server that does not
+/// answer a status ping is not running and is left alone. This needs RCON;
+/// without it, nothing is paused. Returns whether saving has to be turned
+/// back on.
 async fn pause_world_saving(id: &str) -> bool {
+    if !ssh_console::is_online(id).await {
+        return false;
+    }
     if ssh_console::send_command(id, "save-off").await.is_err() {
         return false;
     }
@@ -232,6 +237,7 @@ pub async fn create(
                     server_id: id,
                 },
                 name,
+                true,
                 progress,
                 cancel,
             )
@@ -248,10 +254,13 @@ pub(crate) struct BackupTarget<'a> {
     pub server_id: &'a str,
 }
 
+/// Backs up the server over `client`. With `pause_saving`, a server that is
+/// running stops writing its world while the files are read.
 pub(crate) async fn create_on(
     client: &Arc<SftpClient>,
     target: BackupTarget<'_>,
     name: String,
+    pause_saving: bool,
     progress: ProgressCallback,
     cancel: &CancellationToken,
 ) -> crate::Result<CreateReport> {
@@ -266,7 +275,7 @@ pub(crate) async fn create_on(
         .map_err(local_error)?;
     let output = temp.as_file().try_clone().map_err(local_error)?;
 
-    let paused = pause_world_saving(target.server_id).await;
+    let paused = pause_saving && pause_world_saving(target.server_id).await;
     let archived = archive_server(client, output, progress, cancel).await;
     if paused {
         resume_world_saving(target.server_id).await;

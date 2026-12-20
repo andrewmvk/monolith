@@ -6,6 +6,10 @@ export const customizationsMessages = defineMessages({
 		defaultMessage:
 			'Your changes on top of {pack} {version}. They are kept when the modpack updates.',
 	},
+	reloading: {
+		id: 'modpack-history.settings.reloading',
+		defaultMessage: 'Checking for changes...',
+	},
 	baselineMissing: {
 		id: 'modpack-history.settings.baseline-missing',
 		defaultMessage:

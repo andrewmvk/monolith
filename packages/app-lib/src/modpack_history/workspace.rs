@@ -1,4 +1,5 @@
 use super::model::ContentItem;
+use super::run_times::RunTimes;
 use async_trait::async_trait;
 use std::collections::BTreeSet;
 
@@ -53,6 +54,12 @@ pub trait Workspace: Send + Sync {
     ) -> crate::Result<FileRead>;
 
     async fn content(&self) -> crate::Result<Vec<ContentItem>>;
+
+    /// When what is in the workspace ran, for the runs that ended at or after
+    /// `since`. `None` when the workspace keeps no record of its runs.
+    async fn run_times(&self, _since: i64) -> crate::Result<Option<RunTimes>> {
+        Ok(None)
+    }
 }
 
 #[async_trait]

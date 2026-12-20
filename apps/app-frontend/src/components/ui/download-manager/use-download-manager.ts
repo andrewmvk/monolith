@@ -89,6 +89,14 @@ const serverOperationMessages = defineMessages({
 		defaultMessage: 'Canceling…',
 	},
 	done: { id: 'app.download-manager.server-operation.done', defaultMessage: 'Done' },
+	recordingContent: {
+		id: 'app.download-manager.server-operation.recording-content',
+		defaultMessage: 'Recording the installed content…',
+	},
+	recordingPackFiles: {
+		id: 'app.download-manager.server-operation.recording-pack-files',
+		defaultMessage: 'Recording the files of the modpack…',
+	},
 })
 
 const debugExportMessages = defineMessages({
@@ -350,6 +358,10 @@ export function useDownloadManager() {
 		if (task.canceling) return formatMessage(serverOperationMessages.canceling)
 		if (task.status === 'canceled') return formatMessage(fileMessages.canceled)
 		if (task.status === 'succeeded') return formatMessage(serverOperationMessages.done)
+		if (task.phase === 'recording_content')
+			return formatMessage(serverOperationMessages.recordingContent)
+		if (task.phase === 'recording_pack_files')
+			return formatMessage(serverOperationMessages.recordingPackFiles)
 		return task.currentFile ?? formatMessage(serverOperationMessages.preparing)
 	}
 

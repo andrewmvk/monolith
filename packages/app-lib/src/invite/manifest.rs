@@ -2,7 +2,8 @@
 //! Other launchers ignore it, so an invite is still a modpack for them.
 use super::service::UpdateService;
 use crate::ErrorKind;
-use crate::ssh::content::model::SOURCE_CURSEFORGE;
+use crate::ssh::content::model::{SOURCE_CURSEFORGE, SOURCE_MODRINTH};
+use crate::ssh::content::pack::{is_invite_path, valid_entry_path};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -16,6 +17,7 @@ const MAX_ADDRESS_CHARS: usize = 255;
 const MAX_ID_CHARS: usize = 64;
 const MAX_REQUIRES: usize = 64;
 const MAX_LINK_PATH_CHARS: usize = 512;
+const MAX_REMOVED: usize = 10_000;
 
 /// A file of an invite that is linked instead of carried: it is downloaded
 /// from `url`, which is one of the hosts packs may be downloaded from.
@@ -97,6 +99,58 @@ impl From<&LinkedItem> for ItemLinks {
     }
 }
 
+/// The modpack an invite is built on. The invite does not carry what the
+/// modpack provides: the player's app downloads the modpack from its site by
+/// these ids, and then applies what the invite carries on top of it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InviteModpack {
+    /// `curseforge` or `modrinth`.
+    pub source: String,
+    pub project_id: String,
+    pub version_id: String,
+    pub name: String,
+}
+
+fn is_modrinth_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= MAX_ID_CHARS
+        && id.bytes().all(|byte| byte.is_ascii_alphanumeric())
+}
+
+impl InviteModpack {
+    /// Whether the ids are well formed for the site they name, so nothing
+    /// but a project and a file of that site can be asked for.
+    pub fn is_valid(&self) -> bool {
+        let ids_ok = match self.source.as_str() {
+            SOURCE_CURSEFORGE => {
+                crate::curseforge::parse_id(&self.project_id).is_some()
+                    && crate::curseforge::parse_id(&self.version_id).is_some()
+            }
+            SOURCE_MODRINTH => {
+                is_modrinth_id(&self.project_id)
+                    && is_modrinth_id(&self.version_id)
+            }
+            _ => false,
+        };
+        ids_ok
+            && !self.name.trim().is_empty()
+            && self.name.chars().count() <= MAX_NAME_CHARS
+            && !has_control(&self.name)
+    }
+}
+
+/// Whether a list of paths of the modpack that players lose is one an
+/// invite may carry.
+pub fn are_removed_paths_valid(removed: &[String]) -> bool {
+    removed.len() <= MAX_REMOVED
+        && removed.iter().all(|path| {
+            path.len() <= MAX_LINK_PATH_CHARS
+                && !has_control(path)
+                && valid_entry_path(path)
+                && is_invite_path(path)
+        })
+}
+
 /// The CurseForge files among `items`, which an invite links and never
 /// carries.
 pub fn curseforge_items(items: &[LinkedItem]) -> Vec<LinkedItem> {
@@ -124,7 +178,7 @@ pub struct InviteManifest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon_url: Option<String>,
     /// The update service the owner publishes to, with the key that signs
-    /// what it serves. Invites made before it existed have none.
+    /// what it serves. Absent when the owner has no update service.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub update_service: Option<UpdateService>,
     /// The SHA-512 of every file the archive carries instead of linking.
@@ -137,6 +191,15 @@ pub struct InviteManifest {
     /// What the files of the pack are to each other, by their path in it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub links: BTreeMap<String, ItemLinks>,
+    /// The modpack the invite is built on, when the server has one. The
+    /// invite then lists and carries what the owner changed against it, and
+    /// lists everything when there is none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub modpack: Option<InviteModpack>,
+    /// The paths of the modpack's files that the owner removed or switched
+    /// off, which players do not get.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub removed: Vec<String>,
 }
 
 const ICON_PREFIXES: [&str; 2] =
@@ -244,6 +307,18 @@ impl InviteManifest {
         }) {
             return Err(invalid("the invite information is damaged"));
         }
+        if self
+            .modpack
+            .as_ref()
+            .is_some_and(|modpack| !modpack.is_valid())
+        {
+            return Err(invalid(
+                "the modpack named in the invite is not valid",
+            ));
+        }
+        if !are_removed_paths_valid(&self.removed) {
+            return Err(invalid("the invite information is damaged"));
+        }
         Ok(())
     }
 
@@ -309,6 +384,8 @@ mod tests {
             embedded: BTreeMap::new(),
             curseforge: Vec::new(),
             links: BTreeMap::new(),
+            modpack: None,
+            removed: Vec::new(),
         }
     }
 
@@ -408,6 +485,71 @@ mod tests {
                 .insert("overrides/a".to_owned(), "short".to_owned());
         });
         assert!(InviteManifest::parse(b"not json").is_err());
+    }
+
+    fn base() -> InviteModpack {
+        InviteModpack {
+            source: "curseforge".to_owned(),
+            project_id: "cf:925200".to_owned(),
+            version_id: "cf:6000000".to_owned(),
+            name: "All the Mods 10".to_owned(),
+        }
+    }
+
+    #[test]
+    fn the_modpack_an_invite_is_built_on_round_trips() {
+        let mut manifest = sample();
+        manifest.modpack = Some(base());
+        manifest.removed =
+            vec!["mods/old.jar".to_owned(), "config/gone.toml".to_owned()];
+        let parsed = InviteManifest::parse(&manifest.to_bytes().unwrap());
+        assert_eq!(parsed.unwrap(), manifest);
+    }
+
+    #[test]
+    fn an_invite_without_a_modpack_still_reads() {
+        let older = serde_json::to_string(&sample()).unwrap();
+        assert!(!older.contains("modpack"));
+        assert!(!older.contains("removed"));
+        let parsed = InviteManifest::parse(older.as_bytes()).unwrap();
+        assert_eq!(parsed.modpack, None);
+        assert!(parsed.removed.is_empty());
+    }
+
+    #[test]
+    fn the_modpack_and_the_removed_paths_are_checked() {
+        let reject = |change: &dyn Fn(&mut InviteManifest)| {
+            let mut manifest = sample();
+            manifest.modpack = Some(base());
+            change(&mut manifest);
+            assert!(manifest.validate().is_err());
+        };
+        reject(&|m| m.modpack.as_mut().unwrap().source = "other".to_owned());
+        reject(&|m| m.modpack.as_mut().unwrap().project_id = "123".to_owned());
+        reject(&|m| {
+            m.modpack.as_mut().unwrap().version_id = "cf:abc".to_owned();
+        });
+        reject(&|m| m.modpack.as_mut().unwrap().name = "a\nb".to_owned());
+        reject(&|m| {
+            m.modpack = Some(InviteModpack {
+                source: "modrinth".to_owned(),
+                project_id: "../x".to_owned(),
+                version_id: "abc".to_owned(),
+                name: "Pack".to_owned(),
+            });
+        });
+        reject(&|m| m.removed = vec!["../mods/a.jar".to_owned()]);
+        reject(&|m| m.removed = vec!["saves/world/level.dat".to_owned()]);
+        reject(&|m| m.removed = vec!["mods/a\n.jar".to_owned()]);
+
+        let mut modrinth = sample();
+        modrinth.modpack = Some(InviteModpack {
+            source: "modrinth".to_owned(),
+            project_id: "P7dR8mSH".to_owned(),
+            version_id: "aBcDeFgH".to_owned(),
+            name: "Fabulously Optimized".to_owned(),
+        });
+        assert!(modrinth.validate().is_ok());
     }
 
     #[test]

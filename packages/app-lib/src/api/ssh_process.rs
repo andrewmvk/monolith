@@ -1,5 +1,4 @@
 use crate::ErrorKind;
-use crate::api::pack_history::{server_exited, server_launching};
 use crate::api::ssh_capabilities::{
     commands_allowed, reprobe_on_denial, require_commands,
 };
@@ -12,7 +11,7 @@ use crate::ssh::process::{
     eula_refused, stop_method, wait_until_gone,
 };
 use crate::state::State;
-use dashmap::{DashMap, DashSet};
+use dashmap::DashSet;
 use serde::Serialize;
 use std::future::Future;
 use std::sync::LazyLock;
@@ -24,9 +23,6 @@ const START_CAP: Duration = Duration::from_secs(12);
 const STOP_CAP: Duration = Duration::from_secs(60);
 const KILL_CAP: Duration = Duration::from_secs(10);
 const POLL_INTERVAL: Duration = Duration::from_millis(1500);
-
-static LAST_SEEN_RUNNING: LazyLock<DashMap<String, bool>> =
-    LazyLock::new(DashMap::new);
 
 static INSTALLING: LazyLock<DashSet<String>> = LazyLock::new(DashSet::new);
 
@@ -81,40 +77,6 @@ async fn guarded<T>(
     result
 }
 
-async fn note_launch(id: &str) {
-    if let Ok(state) = State::get().await {
-        server_launching(id, &state).await;
-    }
-}
-
-async fn note_exit(id: &str) {
-    if let Ok(state) = State::get().await {
-        server_exited(id, &state).await;
-    }
-}
-
-fn observe_running(id: &str, running: bool) {
-    let previous = LAST_SEEN_RUNNING.insert(id.to_owned(), running);
-    let id = id.to_owned();
-    match (previous, running) {
-        (Some(false), true) => {
-            tokio::spawn(async move { note_launch(&id).await });
-        }
-        (Some(true), false) => {
-            tokio::spawn(async move { note_exit(&id).await });
-        }
-        _ => {}
-    }
-}
-
-pub(crate) async fn inspect_running(state: &State, id: &str) -> Option<bool> {
-    if !commands_allowed(state, id).await.ok()? {
-        return None;
-    }
-    let running = current_targets(id).await.ok()?.is_running();
-    Some(running)
-}
-
 async fn current_targets(id: &str) -> crate::Result<Targets> {
     with_client(id, Retry::Safe, |client| async move {
         process::targets(&client).await
@@ -153,13 +115,30 @@ pub(crate) async fn server_running(
     Ok(ssh_console::is_online(id).await)
 }
 
+/// Makes sure the server is not running before its files are replaced:
+/// a running server is stopped when commands are allowed on its host, and
+/// otherwise the owner has to stop it.
+pub(crate) async fn ensure_stopped(
+    state: &State,
+    id: &str,
+) -> crate::Result<()> {
+    if !server_running(state, id).await? {
+        return Ok(());
+    }
+    if commands_allowed(state, id).await?
+        && stop(id).await? == SshStopOutcome::Stopped
+    {
+        return Ok(());
+    }
+    Err(ErrorKind::SshServerRunning.into())
+}
+
 #[tracing::instrument]
 pub async fn status(id: &str) -> crate::Result<SshProcessStatus> {
     guarded(id, async {
         let state = State::get().await?;
         require_commands(&state, id).await?;
         let targets = current_targets(id).await?;
-        observe_running(id, targets.is_running());
         Ok(SshProcessStatus {
             running: targets.is_running(),
         })
@@ -215,7 +194,6 @@ pub async fn start(id: &str) -> crate::Result<()> {
                 "could not set an RCON password on {id} before its first start: {error}"
             );
         }
-        note_launch(id).await;
         with_client(id, Retry::Never, |client| async move {
             let file = match process::find_start_file(&client).await? {
                 StartSearch::Found(file) => file,
@@ -232,7 +210,6 @@ pub async fn start(id: &str) -> crate::Result<()> {
         })
         .await?;
 
-        observe_running(id, true);
         watch_start(id).await
     })
     .await
@@ -267,9 +244,6 @@ pub async fn stop(id: &str) -> crate::Result<SshStopOutcome> {
             .await?;
         }
         let outcome = wait_for_exit(id, STOP_CAP).await?;
-        if outcome == SshStopOutcome::Stopped {
-            observe_running(id, false);
-        }
         Ok(outcome)
     })
     .await
@@ -291,9 +265,6 @@ pub async fn kill(id: &str) -> crate::Result<SshStopOutcome> {
         })
         .await?;
         let outcome = wait_for_exit(id, KILL_CAP).await?;
-        if outcome == SshStopOutcome::Stopped {
-            observe_running(id, false);
-        }
         Ok(outcome)
     })
     .await

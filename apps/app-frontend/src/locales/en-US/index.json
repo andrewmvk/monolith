@@ -455,6 +455,12 @@
   "app.download-manager.server-operation.preparing": {
     "message": "Preparing…"
   },
+  "app.download-manager.server-operation.recording-content": {
+    "message": "Recording the installed content…"
+  },
+  "app.download-manager.server-operation.recording-pack-files": {
+    "message": "Recording the files of the modpack…"
+  },
   "app.download-manager.shared-instance": {
     "message": "Shared instance"
   },
@@ -4370,98 +4376,26 @@
   "app.ssh-servers.page.tabs.overview": {
     "message": "Overview"
   },
-  "app.ssh-servers.play.config.empty": {
-    "message": "This server has no config files."
+  "app.ssh-servers.play.config-left-out-text": {
+    "message": "{count, plural, one {# config file you changed is} other {# config files you changed are}} too large or not text, so players keep the version they have: {files}"
   },
-  "app.ssh-servers.play.config.filter-all": {
-    "message": "All"
-  },
-  "app.ssh-servers.play.config.filter-selected": {
-    "message": "Selected"
-  },
-  "app.ssh-servers.play.config.folder-new": {
-    "message": "{count} new"
-  },
-  "app.ssh-servers.play.config.intro-title": {
-    "message": "Pick the config files to send with each update."
-  },
-  "app.ssh-servers.play.config.load-failed": {
-    "message": "Failed to read the config files"
-  },
-  "app.ssh-servers.play.config.loading": {
-    "message": "Reading config files…"
-  },
-  "app.ssh-servers.play.config.new": {
-    "message": "New"
-  },
-  "app.ssh-servers.play.config.new-tooltip": {
-    "message": "This file is new since your last check."
-  },
-  "app.ssh-servers.play.config.no-match": {
-    "message": "No files match."
-  },
-  "app.ssh-servers.play.config.not-reviewed": {
-    "message": "Not reviewed yet"
-  },
-  "app.ssh-servers.play.config.not-text": {
-    "message": "Not a text file"
-  },
-  "app.ssh-servers.play.config.not-text-tooltip": {
-    "message": "The app sends text files only."
-  },
-  "app.ssh-servers.play.config.published-with-updates": {
-    "message": "go out with each update"
-  },
-  "app.ssh-servers.play.config.review-button": {
-    "message": "Review config files"
-  },
-  "app.ssh-servers.play.config.save-failed": {
-    "message": "Failed to save the config files"
-  },
-  "app.ssh-servers.play.config.saved": {
-    "message": "Config files saved"
-  },
-  "app.ssh-servers.play.config.saved-text": {
-    "message": "{count, plural, one {# file goes} other {# files go}} out with the next update."
-  },
-  "app.ssh-servers.play.config.search": {
-    "message": "Search config files"
-  },
-  "app.ssh-servers.play.config.show-more": {
-    "message": "Show more"
-  },
-  "app.ssh-servers.play.config.shown-count": {
-    "message": "Showing {shown} of {total} files"
-  },
-  "app.ssh-servers.play.config.summary": {
-    "message": "{count, plural, one {# file} other {# files}} selected ({size})"
-  },
-  "app.ssh-servers.play.config.title": {
-    "message": "Config files"
-  },
-  "app.ssh-servers.play.config.too-large": {
-    "message": "Too large"
-  },
-  "app.ssh-servers.play.config.too-large-tooltip": {
-    "message": "This file is too large to send."
-  },
-  "app.ssh-servers.play.config.truncated": {
-    "message": "The list is not complete. The config folder has too many files."
-  },
-  "app.ssh-servers.play.config.unreadable": {
-    "message": "Cannot read"
-  },
-  "app.ssh-servers.play.config.unreadable-tooltip": {
-    "message": "The app cannot read this file on the server."
-  },
-  "app.ssh-servers.play.config.value": {
-    "message": "{count, plural, one {# file} other {# files}}"
+  "app.ssh-servers.play.config-left-out-title": {
+    "message": "Some config files are not in the update"
   },
   "app.ssh-servers.play.current-title": {
     "message": "Server now"
   },
   "app.ssh-servers.play.invite-file-name": {
     "message": "{name} invite"
+  },
+  "app.ssh-servers.play.left-out-more": {
+    "message": "{files} and {count} more"
+  },
+  "app.ssh-servers.play.left-out-text": {
+    "message": "{count, plural, one {# file does} other {# files do}} not travel in an invite, so players have to get {count, plural, one {it} other {them}} another way: {files}"
+  },
+  "app.ssh-servers.play.left-out-title": {
+    "message": "Some files are not in the invite"
   },
   "app.ssh-servers.play.needs-address": {
     "message": "Set the address players join with in the settings of this server"
@@ -4517,8 +4451,11 @@
   "app.ssh-servers.play.shared": {
     "message": "Invite saved"
   },
+  "app.ssh-servers.play.shared-modpack-text": {
+    "message": "The invite for {name}, based on {modpack}, was saved."
+  },
   "app.ssh-servers.play.shared-text": {
-    "message": "Players open the file in Monolith to join {name}."
+    "message": "The invite for {name} was saved."
   },
   "app.ssh-servers.play.sharing": {
     "message": "Making an invite for {name}"
@@ -5585,6 +5522,9 @@
   "modpack-history.changes.resolve-all": {
     "message": "Changed by both:"
   },
+  "modpack-history.changes.show-more": {
+    "message": "Show {count, number} more"
+  },
   "modpack-history.content.all-content": {
     "message": "All content"
   },
@@ -5728,6 +5668,9 @@
   },
   "modpack-history.settings.refresh-failed": {
     "message": "Could not refresh your changes"
+  },
+  "modpack-history.settings.reloading": {
+    "message": "Checking for changes..."
   },
   "modpack-history.undo.baseline-missing": {
     "message": "The original modpack is not available right now."
@@ -6020,20 +5963,23 @@
   "server-invites.custom-files.title": {
     "message": "{count, plural, one {# custom file} other {# custom files}}"
   },
-  "server-invites.join.column.file": {
-    "message": "File"
+  "server-invites.join.changes": {
+    "message": "Changes on top of the modpack"
   },
-  "server-invites.join.column.hash": {
-    "message": "SHA-512"
-  },
-  "server-invites.join.column.source": {
-    "message": "Source"
+  "server-invites.join.config-files": {
+    "message": "{count, plural, one {# config file} other {# config files}}"
   },
   "server-invites.join.confirm": {
     "message": "Join server"
   },
+  "server-invites.join.datapacks": {
+    "message": "{count, plural, one {# data pack} other {# data packs}}"
+  },
   "server-invites.join.embedded-warning": {
     "message": "Files included in an invite are not reviewed. Only join servers whose owner you trust."
+  },
+  "server-invites.join.from": {
+    "message": "from {source}"
   },
   "server-invites.join.header": {
     "message": "Join {server}"
@@ -6053,8 +5999,32 @@
   "server-invites.join.minecraft": {
     "message": "Minecraft {version}"
   },
+  "server-invites.join.modpack": {
+    "message": "Modpack"
+  },
+  "server-invites.join.mods": {
+    "message": "{count, plural, one {# mod} other {# mods}}"
+  },
+  "server-invites.join.nothing": {
+    "message": "No changes"
+  },
+  "server-invites.join.other-files": {
+    "message": "{count, plural, one {# other file} other {# other files}}"
+  },
+  "server-invites.join.removed": {
+    "message": "{count, plural, one {# modpack file removed} other {# modpack files removed}}"
+  },
+  "server-invites.join.resource-packs": {
+    "message": "{count, plural, one {# resource pack} other {# resource packs}}"
+  },
+  "server-invites.join.shaders": {
+    "message": "{count, plural, one {# shader pack} other {# shader packs}}"
+  },
   "server-invites.operation.preparing": {
     "message": "Preparing {name}"
+  },
+  "server-invites.operation.preparing-text": {
+    "message": "{modpack} is being downloaded."
   },
   "server-invites.settings.automatic": {
     "message": "Install updates automatically"

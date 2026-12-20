@@ -1,10 +1,15 @@
 //! Invites to a self-hosted server and the publication of their updates,
 //! made on top of the modpack export: an invite is a player-only pack with
 //! the CurseForge content linked, and an update is what such a pack holds,
-//! as a self-contained `update.json`.
+//! as a self-contained `update.json`. An invite never carries content and
+//! carries at most 10 MB of other files. When the server
+//! has a modpack the invite can name, it lists and carries only what the
+//! owner changed against it.
 use super::ProgressCallback;
+use super::invite_base::BaseExport;
 use super::invite_config::{
-    build_published_bundle, load_selection, pinned_paths, remember_published,
+    PublishedConfig, build_published_bundle, config_paths, load_publication,
+    store_publication,
 };
 use super::refresh::load_server;
 use super::requires::{curseforge_requires, modrinth_requirements};
@@ -27,7 +32,7 @@ use crate::invite::update::{
 use crate::ssh::content::manifest::{self, RemoteManifest};
 use crate::ssh::content::model::{SOURCE_CURSEFORGE, Side, file_name};
 use crate::ssh::content::pack::{
-    ExportItem, ExportPlan, HostedFile, pack_path, side_from_env,
+    ExportItem, ExportPlan, HostedFile, LeftOut, pack_path, side_from_env,
 };
 use crate::ssh::content::reconcile::Entry;
 use crate::ssh::manager::Retry;
@@ -35,7 +40,7 @@ use crate::ssh::sftp::local_error;
 use crate::state::ssh_servers::{self, SshServer};
 use crate::state::{SideType, State};
 use serde::Serialize;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 use tokio_util::sync::CancellationToken;
 
@@ -104,17 +109,7 @@ pub(super) fn stored_links(entries: &[Entry]) -> HashMap<String, StoredLinks> {
 pub(super) async fn curseforge_entries(
     entries: &[Entry],
 ) -> HashMap<String, CurseForgeEntry> {
-    let found: Vec<(&Entry, u32)> = entries
-        .iter()
-        .filter(|entry| {
-            entry.row.source == SOURCE_CURSEFORGE
-                && entry.row.project_id.is_some()
-        })
-        .filter_map(|entry| {
-            let id = curseforge::parse_id(entry.row.version_id.as_deref()?)?;
-            Some((entry, id))
-        })
-        .collect();
+    let found = curseforge_rows(entries);
     if found.is_empty() {
         return HashMap::new();
     }
@@ -146,6 +141,22 @@ pub(super) async fn curseforge_entries(
                     file: files.get(&id).cloned(),
                 },
             )
+        })
+        .collect()
+}
+
+/// The entries that are known to be a file of CurseForge, with the id of
+/// that file. A file whose project was forgotten is none of them.
+fn curseforge_rows(entries: &[Entry]) -> Vec<(&Entry, u32)> {
+    entries
+        .iter()
+        .filter(|entry| {
+            entry.row.source == SOURCE_CURSEFORGE
+                && entry.row.project_id.is_some()
+        })
+        .filter_map(|entry| {
+            let id = curseforge::parse_id(entry.row.version_id.as_deref()?)?;
+            Some((entry, id))
         })
         .collect()
 }
@@ -340,6 +351,7 @@ pub(super) async fn describe(
     linked: &HashMap<String, CurseForgeEntry>,
     stored: &HashMap<String, StoredLinks>,
     manual: Vec<ExportItem>,
+    base: Option<&BaseExport>,
     revision: u64,
 ) -> crate::Result<(InviteManifest, UpdateDescriptor)> {
     let icon_url = match &server.modpack {
@@ -396,6 +408,8 @@ pub(super) async fn describe(
         embedded: BTreeMap::new(),
         curseforge: curseforge_items(&items),
         links: server_invite::item_links(&items),
+        modpack: base.map(|base| base.modpack.clone()),
+        removed: base.map(BaseExport::removed).unwrap_or_default(),
     };
     manifest.validate()?;
     let descriptor = UpdateDescriptor {
@@ -409,6 +423,8 @@ pub(super) async fn describe(
         address: Some(manifest.address.trim().to_owned()),
         items,
         config_bundle: None,
+        modpack: manifest.modpack.clone(),
+        removed: manifest.removed.clone(),
     };
     Ok((manifest, descriptor))
 }
@@ -416,7 +432,6 @@ pub(super) async fn describe(
 fn invite_request(
     destination: Option<PathBuf>,
     new_revision: bool,
-    pinned_files: Vec<String>,
 ) -> ExportRequest {
     ExportRequest {
         destination,
@@ -428,7 +443,6 @@ fn invite_request(
         player_only: true,
         invite: true,
         new_revision,
-        pinned_files,
     }
 }
 
@@ -441,22 +455,42 @@ pub struct InviteState {
     /// The revision of the update published last, if one was.
     pub published_revision: Option<u64>,
     pub service_configured: bool,
-    pub config_selected: usize,
-    pub config_reviewed: bool,
 }
 
 pub async fn invite_state(id: &str) -> crate::Result<InviteState> {
     let state = State::get().await?;
     let server = load_server(&state, id).await?;
     let content_revision = settle_revision(&server, false).await?;
-    let selection = load_selection(&state.pool, id).await?;
     Ok(InviteState {
-        config_selected: selection.selected.len(),
-        config_reviewed: !selection.reviewed.is_empty(),
         content_revision,
         published_revision: server.published_revision,
         service_configured: service::is_configured(),
     })
+}
+
+/// What the owner is told after an invite was written.
+#[derive(Debug, Clone, Serialize)]
+pub struct InviteExport {
+    /// The name of the modpack the invite is built on, when it is: the
+    /// players' apps download it and the invite only holds the changes.
+    pub modpack: Option<String>,
+    /// What the invite does not carry and the players will not get from it.
+    pub left_out: Vec<LeftOut>,
+}
+
+/// Remembers the config files that an invite gives players, so that the
+/// updates that follow keep them as they are on the server.
+async fn remember_given(
+    id: &str,
+    changed: Option<&BTreeSet<String>>,
+) -> crate::Result<()> {
+    let Some(changed) = changed else {
+        return Ok(());
+    };
+    let state = State::get().await?;
+    let mut publication = load_publication(&state.pool, id).await?;
+    publication.published.extend(config_paths(changed));
+    store_publication(&state.pool, id, &publication).await
 }
 
 /// Writes an invite for the server to `destination`.
@@ -466,17 +500,22 @@ pub async fn create_invite(
     destination: PathBuf,
     progress: ProgressCallback,
     cancel: &CancellationToken,
-) -> crate::Result<()> {
-    let state = State::get().await?;
-    let pinned = pinned_paths(&state, id).await?;
-    export_pack(
+) -> crate::Result<InviteExport> {
+    let exported = export_pack(
         id,
-        invite_request(Some(destination), false, pinned),
+        invite_request(Some(destination), false),
         progress,
         cancel,
     )
-    .await
-    .map(|_| ())
+    .await?;
+    remember_given(id, exported.changed_files.as_ref()).await?;
+    Ok(InviteExport {
+        modpack: exported
+            .descriptor
+            .and_then(|descriptor| descriptor.modpack)
+            .map(|modpack| modpack.name),
+        left_out: exported.left_out,
+    })
 }
 
 /// Makes the owner's own copy of the server's pack and reads it as an
@@ -489,15 +528,14 @@ pub async fn stage_own_invite(
 ) -> crate::Result<InvitePreview> {
     let work = tempfile::tempdir().map_err(local_error)?;
     let path = work.path().join("server.mrpack");
-    let state = State::get().await?;
-    let pinned = pinned_paths(&state, id).await?;
-    export_pack(
+    let exported = export_pack(
         id,
-        invite_request(Some(path.clone()), false, pinned),
+        invite_request(Some(path.clone()), false),
         progress,
         cancel,
     )
     .await?;
+    remember_given(id, exported.changed_files.as_ref()).await?;
     server_invite::read(path).await?.ok_or_else(|| {
         input_error("the pack of this server could not be read as an invite")
     })
@@ -507,6 +545,8 @@ pub async fn stage_own_invite(
 pub struct PublishReport {
     pub revision: u64,
     pub config_files: usize,
+    /// Changed config files that the update has no room for or cannot carry.
+    pub config_left_out: Vec<String>,
 }
 
 async fn publish_key(state: &State, id: &str) -> crate::Result<PublishKey> {
@@ -536,16 +576,17 @@ pub async fn publish_update(
         ));
     }
     let key = publish_key(&state, id).await?;
-    let selection = load_selection(&state.pool, id).await?;
-    let bundle = build_published_bundle(id, &selection).await?;
     let ExportedPack {
         revision,
         descriptor,
-    } = export_pack(
+        changed_files,
+        ..
+    } = export_pack(id, invite_request(None, true), progress, cancel).await?;
+    let mut publication = load_publication(&state.pool, id).await?;
+    let PublishedConfig { bundle, left_out } = build_published_bundle(
         id,
-        invite_request(None, true, Vec::new()),
-        progress,
-        cancel,
+        changed_files.as_ref(),
+        &publication.published,
     )
     .await?;
     let mut descriptor = descriptor
@@ -554,7 +595,7 @@ pub async fn publish_update(
         bundle.as_ref().map(|bundle| bundle.reference.clone());
     let bundle_change = match &bundle {
         Some(bundle) => BundleChange::Replace(bundle.archive.clone()),
-        None if selection.bundle_published => BundleChange::Drop,
+        None if publication.bundle_published => BundleChange::Drop,
         None => BundleChange::Keep,
     };
     service::publish_update(
@@ -563,7 +604,13 @@ pub async fn publish_update(
         bundle_change,
     )
     .await?;
-    remember_published(&state.pool, id, bundle.is_some()).await?;
+    publication.bundle_published = bundle.is_some();
+    publication.published = bundle
+        .iter()
+        .flat_map(|bundle| &bundle.reference.files)
+        .map(|file| file.path.clone())
+        .collect();
+    store_publication(&state.pool, id, &publication).await?;
     ssh_servers::set_published_revision(id, revision, &state.pool).await?;
     Ok(PublishReport {
         revision,
@@ -571,6 +618,7 @@ pub async fn publish_update(
             .config_bundle
             .as_ref()
             .map_or(0, |bundle| bundle.files.len()),
+        config_left_out: left_out,
     })
 }
 
@@ -578,6 +626,12 @@ pub async fn publish_update(
 mod tests {
     use super::*;
     use crate::invite::manifest::ItemLinks;
+    use crate::ssh::content::manifest::Manifest;
+    use crate::ssh::content::reconcile::{
+        inherit_from_manifest, manifest_entry, merge_scan, new_row,
+    };
+    use crate::ssh::content::scan::ScannedFile;
+    use crate::state::ssh_content::ContentRow;
 
     fn modrinth_file(path: &str, project: &str, version: &str) -> PackFile {
         PackFile {
@@ -687,6 +741,8 @@ mod tests {
             address: None,
             items,
             config_bundle: None,
+            modpack: None,
+            removed: Vec::new(),
         };
         let links: BTreeMap<String, ItemLinks> = descriptor
             .items
@@ -717,5 +773,111 @@ mod tests {
             labelled,
             vec![("litematica.jar", false), ("malilib.jar", true)]
         );
+    }
+
+    fn curseforge_row(path: &str, modified: u64) -> (ScannedFile, ContentRow) {
+        let file = ScannedFile {
+            kind: crate::ssh::content::model::ContentKind::Mod,
+            path: path.to_owned(),
+            disabled: false,
+            size: 10,
+            modified,
+        };
+        let mut row = new_row(&file);
+        row.source = SOURCE_CURSEFORGE.to_owned();
+        row.project_id = Some("cf:1".to_owned());
+        row.version_id = Some("cf:2".to_owned());
+        row.sha1 = Some("a".repeat(40));
+        row.sha512 = Some("b".repeat(128));
+        (file, row)
+    }
+
+    #[test]
+    fn a_curseforge_link_lost_by_a_changed_file_is_found_again_from_the_manifest()
+     {
+        let (_, row) = curseforge_row("mods/a.jar", 100);
+        let remote = Manifest {
+            format: crate::ssh::content::manifest::MANIFEST_FORMAT,
+            revision: 1,
+            updated_at: chrono::Utc::now(),
+            loader: None,
+            loader_version: None,
+            game_version: None,
+            modpack: None,
+            entries: vec![manifest_entry(&row)],
+        };
+        let (moved, _) = curseforge_row("mods/a.jar", 200);
+
+        let mut entries =
+            merge_scan(vec![moved], vec![row.clone()], Some(&remote)).entries;
+        assert!(
+            curseforge_rows(&entries).is_empty(),
+            "the link is gone, so the jar would have been carried"
+        );
+
+        entries[0].row.sha1.clone_from(&row.sha1);
+        entries[0].row.sha512.clone_from(&row.sha512);
+        assert_eq!(inherit_from_manifest(&mut entries, &remote), [0]);
+        let found = curseforge_rows(&entries);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].1, 2);
+    }
+
+    fn export_item(path: &str, hosted: Option<HostedFile>) -> ExportItem {
+        ExportItem {
+            kind: crate::ssh::content::model::ContentKind::Mod,
+            path: path.to_owned(),
+            remote_path: path.to_owned(),
+            state: crate::ssh::content::model::EntryState {
+                side: Side::Both,
+                enabled: true,
+            },
+            size: 5_000_000,
+            hosted,
+        }
+    }
+
+    fn linked_entry(path: &str) -> CurseForgeEntry {
+        CurseForgeEntry {
+            project_id: "cf:1".to_owned(),
+            version_id: "cf:2".to_owned(),
+            name: file_name(path).to_owned(),
+            sha1: Some("a".repeat(40)),
+            sha512: Some("b".repeat(128)),
+            side: Side::Both,
+            pack_path: path.to_owned(),
+            file: None,
+        }
+    }
+
+    #[test]
+    fn curseforge_jars_are_never_carried_in_an_invite() {
+        let items = vec![
+            export_item("mods/linked.jar", None),
+            export_item("mods/unknown.jar", None),
+        ];
+        let linked = HashMap::from([(
+            "mods/linked.jar".to_owned(),
+            linked_entry("mods/linked.jar"),
+        )]);
+
+        let (items, manual) = split_manual(items, &linked);
+
+        assert_eq!(manual.len(), 1);
+        assert_eq!(manual[0].path, "mods/linked.jar");
+        let meta = crate::ssh::content::pack::ExportMeta {
+            name: "Server".to_owned(),
+            version_id: "r1".to_owned(),
+            summary: None,
+            game_version: "1.21.1".to_owned(),
+            loader: None,
+            player_only: true,
+            invite: true,
+        };
+        let plan =
+            crate::ssh::content::pack::plan_export(&meta, &items, &[]).unwrap();
+        assert!(plan.overrides.is_empty());
+        assert_eq!(plan.left_out.len(), 1);
+        assert_eq!(plan.left_out[0].path, "mods/unknown.jar");
     }
 }

@@ -106,6 +106,27 @@ sftp_test! {
 }
 
 sftp_test! {
+    async fn a_plain_failure_for_a_missing_path_is_a_missing_path() {
+        let f = Fixture::new().await;
+        f.server.fs.answer_missing_with_failure();
+        f.write("server.properties", b"level-name=world\n");
+
+        assert!(f.client.list_if_exists("mods").await.unwrap().is_empty());
+        assert!(f.client.list_if_exists("world/datapacks").await.unwrap().is_empty());
+        assert_eq!(f.client.file_status("logs/latest.log").await.unwrap(), None);
+        assert!(f.client.file_status("server.properties").await.unwrap().is_some());
+        assert!(matches!(
+            f.client.list("mods").await.unwrap_err().downcast_ref::<ErrorKind>(),
+            Some(ErrorKind::SshPathNotFound(_))
+        ));
+
+        f.client.ensure_dir("mods").await.unwrap();
+        f.write("mods/a.jar", b"jar");
+        assert_eq!(f.client.list_if_exists("mods").await.unwrap().len(), 1);
+    }
+}
+
+sftp_test! {
     async fn listing_reports_missing_folders_and_files() {
         let f = Fixture::new().await;
         f.write("file.txt", b"x");
@@ -412,6 +433,90 @@ sftp_test! {
         assert_eq!(std::fs::read(folder.join("sub/b.txt")).unwrap(), b"beta");
         assert!(folder.join("empty").is_dir());
         assert!(leftover_files(local.path()).is_empty());
+    }
+}
+
+sftp_test! {
+    async fn many_files_are_uploaded_side_by_side_into_folders_checked_once() {
+        let f = Fixture::new().await;
+        let local = tempfile::tempdir().unwrap();
+        let folders = super::sftp::UploadFolders::default();
+        let cancel = CancellationToken::new();
+        let mut names = Vec::new();
+        for number in 0..24 {
+            let name = format!("{number}.toml");
+            std::fs::write(local.path().join(&name), format!("value = {number}")).unwrap();
+            let folder = if number % 2 == 0 { "config/a" } else { "config/b" };
+            names.push((local.path().join(&name), format!("{folder}/{name}"), number));
+        }
+        f.server.fs.reset_requests();
+
+        let uploads = names.iter().map(|(from, to, _)| {
+            f.client.upload_file_into(&folders, from, to, silent(), &cancel)
+        });
+        for result in futures::future::join_all(uploads).await {
+            result.unwrap();
+        }
+
+        for (_, to, number) in &names {
+            assert_eq!(f.read(to), format!("value = {number}").into_bytes());
+        }
+        assert!(f.leftovers().is_empty());
+        let fs = &f.server.fs;
+        assert_eq!(fs.requests("mkdir"), 3);
+        assert_eq!(fs.requests("open"), 24);
+        assert_eq!(fs.requests("posix-rename"), 24);
+        assert_eq!(fs.requests("close"), 24);
+        assert!(fs.requests("realpath") <= 3 + 3, "{}", fs.requests("realpath"));
+        assert!(fs.total_requests() <= 24 * 5 + 20, "{}", fs.total_requests());
+        assert!(fs.most_open_writes.load(Ordering::SeqCst) > 1);
+    }
+}
+
+sftp_test! {
+    async fn an_upload_into_a_known_folder_keeps_the_mode_of_the_file_it_replaces() {
+        let f = Fixture::new().await;
+        f.write("mods/a.jar", b"old");
+        f.server.fs.set_mode("/srv/minecraft/mods/a.jar", 0o640);
+        let local = tempfile::tempdir().unwrap();
+        std::fs::write(local.path().join("a.jar"), b"new").unwrap();
+        let folders = super::sftp::UploadFolders::default();
+
+        f.client
+            .upload_file_into(&folders, &local.path().join("a.jar"), "/mods/a.jar", silent(), &CancellationToken::new())
+            .await
+            .unwrap();
+
+        assert_eq!(f.read("mods/a.jar"), b"new");
+        assert_eq!(f.server.fs.mode("/srv/minecraft/mods/a.jar"), Some(0o640));
+        assert!(f.leftovers().is_empty());
+    }
+}
+
+sftp_test! {
+    async fn uploads_into_known_folders_cannot_leave_the_server_folder() {
+        let f = Fixture::new().await;
+        f.write("../other/secret.txt", b"secret");
+        f.write("target.txt", b"before");
+        f.server.fs.add_symlink("/srv/minecraft/out", "/srv/other");
+        f.server.fs.add_symlink("/srv/minecraft/out-file", "/srv/other/secret.txt");
+        f.server.fs.add_symlink("/srv/minecraft/link.txt", "/srv/minecraft/target.txt");
+        let local = tempfile::tempdir().unwrap();
+        std::fs::write(local.path().join("x.txt"), b"x").unwrap();
+        let from = local.path().join("x.txt");
+        let folders = super::sftp::UploadFolders::default();
+        let cancel = CancellationToken::new();
+
+        for path in ["/out/new.txt", "/out-file", "/../x.txt", "/a/../../x.txt"] {
+            let result = f.client.upload_file_into(&folders, &from, path, silent(), &cancel).await;
+            assert!(matches!(kind(result), ErrorKind::SshInvalidPath(_)), "{path}");
+        }
+        assert_eq!(std::fs::read(f.server.fs.host_path("/srv/other/secret.txt")).unwrap(), b"secret");
+        assert!(!f.server.fs.host_path("/srv/other/new.txt").exists());
+
+        f.client.upload_file_into(&folders, &from, "/link.txt", silent(), &cancel).await.unwrap();
+        assert_eq!(f.read("target.txt"), b"x");
+        assert!(f.leftovers().is_empty());
     }
 }
 
@@ -743,5 +848,39 @@ sftp_test! {
 
         let partial = f.client.directory_size(1, Duration::from_secs(5)).await.unwrap();
         assert!(!partial.complete);
+    }
+}
+
+sftp_test! {
+    async fn a_digest_waits_while_a_request_is_waited_for() {
+        let f = Fixture::new().await;
+        let bytes = pseudo_random(1024 * 1024, 11);
+        f.write("mods/big.jar", &bytes);
+        let fs = &f.server.fs;
+        fs.reset_requests();
+
+        let guard = f.client.foreground();
+        let client = f.client.clone();
+        let digest = tokio::spawn(async move {
+            client
+                .digest_file(
+                    "mods/big.jar",
+                    0,
+                    &CancellationToken::new(),
+                    &|_| {},
+                )
+                .await
+        });
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(fs.requests("read"), 0);
+        assert!(!digest.is_finished());
+
+        drop(guard);
+        let digest = digest.await.unwrap().unwrap();
+        assert!(fs.requests("read") > 0);
+        assert_eq!(
+            digest.sha1,
+            sha1_smol::Sha1::from(bytes.as_slice()).hexdigest()
+        );
     }
 }

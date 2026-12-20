@@ -17,7 +17,7 @@
 			<h1 class="m-0 font-display text-lg font-semibold text-contrast">
 				{{ formatMessage(messages.updatesTitle) }}
 			</h1>
-			<div class="grid gap-4 md:grid-cols-3">
+			<div class="grid gap-4 md:grid-cols-2">
 				<ServerStatCard
 					:title="formatMessage(messages.publishedTitle)"
 					:icon="UploadIcon"
@@ -30,16 +30,6 @@
 					:value="`r${state?.content_revision ?? 0}`"
 					:secondary="pendingLabel"
 				/>
-				<ServerStatCard
-					:title="formatMessage(messages.configTitle)"
-					:icon="FileCogIcon"
-					:value="formatMessage(messages.configValue, { count: state?.config_selected ?? 0 })"
-					:secondary="configLabel"
-				>
-					<Button type="outlined" :disabled="busy" @click="configModal?.show()">
-						{{ formatMessage(messages.configReview) }}
-					</Button>
-				</ServerStatCard>
 			</div>
 
 			<div class="flex flex-col gap-2 md:flex-row md:items-center">
@@ -49,7 +39,7 @@
 					color="brand"
 					size="lg"
 					:disabled="!canPush"
-					@click="publish(server)"
+					@click="push(server)"
 				>
 					<SpinnerIcon v-if="pending === 'push'" class="animate-spin" aria-hidden="true" />
 					<UploadIcon v-else aria-hidden="true" />
@@ -60,26 +50,23 @@
 				{{ formatMessage(messages.serviceMissing) }}
 			</p>
 		</section>
-		<ConfigFilesModal ref="configModal" :server-id="server.id" />
 	</div>
 </template>
 
 <script setup lang="ts">
-import { FileCogIcon, HistoryIcon, SpinnerIcon, UploadIcon } from '@modrinth/assets'
+import { HistoryIcon, SpinnerIcon, UploadIcon } from '@modrinth/assets'
 import { Button, defineMessages, ServerPlayCard, ServerStatCard, useVIntl } from '@modrinth/ui'
 import { useQuery } from '@tanstack/vue-query'
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 
 import { serverInviteStateQueryOptions } from '@/features/server-invites/queries'
 
-import ConfigFilesModal from '../play/config-files-modal.vue'
 import { useSshServerPlay } from '../play/use-ssh-server-play'
 import { injectSshServerPage } from './context'
 
 const { formatMessage } = useVIntl()
 const { server } = injectSshServerPage()
 const { pending, play, share, push } = useSshServerPlay()
-const configModal = ref<InstanceType<typeof ConfigFilesModal>>()
 
 const messages = defineMessages({
 	playTitle: { id: 'app.ssh-servers.play.play-title', defaultMessage: 'Play on this server' },
@@ -114,23 +101,6 @@ const messages = defineMessages({
 		defaultMessage:
 			'This build of Monolith has no update service set up, so updates cannot be published.',
 	},
-	configTitle: { id: 'app.ssh-servers.play.config.title', defaultMessage: 'Config files' },
-	configValue: {
-		id: 'app.ssh-servers.play.config.value',
-		defaultMessage: '{count, plural, one {# file} other {# files}}',
-	},
-	configNotReviewed: {
-		id: 'app.ssh-servers.play.config.not-reviewed',
-		defaultMessage: 'Not reviewed yet',
-	},
-	configPublished: {
-		id: 'app.ssh-servers.play.config.published-with-updates',
-		defaultMessage: 'go out with each update',
-	},
-	configReview: {
-		id: 'app.ssh-servers.play.config.review-button',
-		defaultMessage: 'Review config files',
-	},
 	needsAddress: {
 		id: 'app.ssh-servers.play.needs-address',
 		defaultMessage: 'Set the address players join with in the settings of this server',
@@ -160,19 +130,7 @@ const hasPendingChanges = computed(
 const pendingLabel = computed(() =>
 	formatMessage(hasPendingChanges.value ? messages.pending : messages.upToDate),
 )
-const configLabel = computed(() =>
-	formatMessage(
-		state.value?.config_reviewed ? messages.configPublished : messages.configNotReviewed,
-	),
-)
 const pushTooltip = computed(() =>
 	hasVersion.value ? undefined : formatMessage(messages.needsAddress),
 )
-
-async function publish(target: NonNullable<typeof server.value>) {
-	const result = await push(target)
-	if (result === 'review-required') {
-		configModal.value?.show({ onSaved: () => void publish(target) })
-	}
-}
 </script>

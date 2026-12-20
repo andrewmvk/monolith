@@ -85,11 +85,7 @@ pub(super) async fn hash_missing(
     let pending: Vec<usize> = entries
         .iter()
         .enumerate()
-        .filter(|(_, entry)| {
-            !entry.row.hashes_match(entry.file.size, entry.file.modified)
-                || lacks_curseforge_fingerprint(entry)
-                || lacks_declared_id(entry)
-        })
+        .filter(|(_, entry)| inspect::needs_reading(entry))
         .map(|(index, _)| index)
         .collect();
     if pending.is_empty() {
@@ -145,39 +141,13 @@ pub(super) async fn hash_missing(
             }
         };
         let entry = &mut entries[index];
-        entry.row.sha1 = Some(fingerprint.sha1);
-        entry.row.sha512 = Some(fingerprint.sha512);
+        fingerprint.record(&mut entry.row);
         entry.row.size = entry.file.size;
         entry.row.modified = entry.file.modified;
-        let embedded = fingerprint.embedded.unwrap_or_default();
-        entry.row.embedded_name = embedded.name;
-        entry.row.embedded_version = embedded.version;
-        entry.row.embedded_icon = embedded.icon;
-        entry.row.curseforge_fingerprint = fingerprint.curseforge;
-        if fingerprint.curseforge.is_some() {
-            entry.row.mod_id = Some(embedded.mod_id.unwrap_or_default());
-        }
         ssh_content::upsert(id, &entry.row, &state.pool).await?;
         hashed.push(index);
     }
     Ok(hashed)
-}
-
-/// Whether a file that Modrinth does not know was hashed before
-/// CurseForge was asked about it, so its fingerprint is still to be read.
-fn lacks_curseforge_fingerprint(entry: &Entry) -> bool {
-    crate::curseforge::available()
-        && entry.row.project_id.is_none()
-        && entry.row.curseforge_fingerprint.is_none()
-        && entry.file.size <= inspect::MAX_INSPECT_BYTES
-}
-
-/// Whether a mod or plugin that was hashed before the ids files declare for
-/// themselves were read still has to be opened for it.
-fn lacks_declared_id(entry: &Entry) -> bool {
-    matches!(entry.file.kind, ContentKind::Mod | ContentKind::Plugin)
-        && entry.row.mod_id.is_none()
-        && entry.file.size <= inspect::MAX_INSPECT_BYTES
 }
 
 /// Looks the hashes up on Modrinth and stores which project and version

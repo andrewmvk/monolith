@@ -10,6 +10,7 @@ mod curseforge;
 mod identify;
 mod install;
 mod invite;
+mod invite_base;
 mod invite_config;
 mod list;
 mod modpack;
@@ -19,6 +20,7 @@ mod modpack_update;
 mod platform;
 mod refresh;
 mod requires;
+mod run_logs;
 mod share;
 
 use crate::state::{
@@ -33,12 +35,11 @@ pub use self::install::{
     update,
 };
 pub use self::invite::{
-    InviteState, PublishReport, create_invite, invite_state, publish_update,
-    stage_own_invite,
+    InviteExport, InviteState, PublishReport, create_invite, invite_state,
+    publish_update, stage_own_invite,
 };
-pub use self::invite_config::{
-    ConfigCandidate, ConfigReview, config_review, save_config_selection,
-};
+#[cfg(test)]
+pub(crate) use self::invite_config::{config_paths, read_bundle};
 pub use self::list::{ListMode, list};
 pub(crate) use self::modpack::modpack_icon_url;
 pub use self::modpack::{
@@ -71,7 +72,7 @@ pub use self::share::{
     preview_pack,
 };
 pub use crate::ssh::content::model::{ContentKind, Side};
-pub use crate::ssh::content::pack::PackPreview;
+pub use crate::ssh::content::pack::{LeftOut, LeftOutReason, PackPreview};
 pub use crate::ssh::sftp::{ProgressCallback, TransferProgress};
 pub use modrinth_content_management::ResolveContentPlan;
 

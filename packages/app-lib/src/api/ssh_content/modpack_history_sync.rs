@@ -1,5 +1,5 @@
 use crate::ErrorKind;
-use crate::modpack_history::model::{OwnerKind, OwnerRef, Record};
+use crate::modpack_history::model::{FileItem, OwnerKind, OwnerRef, Record};
 use crate::modpack_history::sidecar::{
     MAX_SIDECAR_BYTES, RemoteSidecar, SIDECAR_FORMAT, Sidecar, SidecarAction,
     SidecarBaseline, SidecarHistory, baseline_fits, fit_for_writing,
@@ -9,8 +9,8 @@ use crate::modpack_history::sidecar::{
 use crate::ssh::sftp::SftpClient;
 use crate::state::modpack_history::{
     StoredHistory, active_history, get_sync, history_for_pack, list_records,
-    load_baseline, replace_baseline, replace_records, set_history_active,
-    set_sync,
+    load_baseline, load_owner_files, replace_baseline, replace_records,
+    save_owner_files, set_history_active, set_sync,
 };
 use chrono::{DateTime, Utc};
 use sqlx::SqlitePool;
@@ -70,6 +70,11 @@ async fn local_history(
         version: history.version.clone(),
         records,
         baseline,
+        owner_files: load_owner_files(&history.id, pool)
+            .await?
+            .into_iter()
+            .map(|(path, file)| (path, FileItem { text: None, ..file }))
+            .collect(),
     };
     Ok(Some((history, sidecar)))
 }
@@ -99,6 +104,14 @@ async fn adopt(
         })
         .collect();
     replace_records(&target.id, &records, pool).await?;
+    let known = load_owner_files(&target.id, pool).await?;
+    let mut shared = remote.owner_files.clone();
+    shared.retain(|path, file| {
+        known.get(path).is_none_or(|known| {
+            known.sha512 != file.sha512 && known.modified < file.modified
+        })
+    });
+    save_owner_files(&target.id, &shared, pool).await?;
     if let Some(baseline) = remote.baseline.clone()
         && target.version.as_ref().map(|version| &version.version_key)
             != Some(&baseline.version.version_key)

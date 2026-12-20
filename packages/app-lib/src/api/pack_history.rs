@@ -4,7 +4,6 @@ use crate::api::pack::install_from::CreatePackFile;
 use crate::api::ssh_content::{SshWorkspace, fetch_linked_pack};
 use crate::api::ssh_servers::load_record;
 use crate::invite::manifest::MANIFEST_ENTRY;
-use crate::modpack_history::engine::collect_mine;
 use crate::modpack_history::journal::{derive, reconcile};
 use crate::modpack_history::model::{
     Mine, PackIdentity, PackSourceKind, PackVersionInfo, Record, Snapshot,
@@ -14,10 +13,12 @@ pub use crate::modpack_history::plan::{
     Choice, Choices, ConflictId, UpdatePreview,
 };
 use crate::modpack_history::snapshot::{
-    PackArchive, PackFileIdentity, SnapshotInput, SnapshotTarget,
-    build_snapshot, modrinth_identities, read_pack_archive,
+    EntryProgress, PackArchive, PackFileIdentity, SnapshotInput,
+    SnapshotTarget, build_snapshot, modrinth_identities,
+    read_pack_archive_with,
 };
 use crate::modpack_history::workspace::Workspace;
+use crate::ssh::sftp::FileStatus;
 use crate::state::State;
 use crate::state::instances::InstanceLink;
 use crate::state::instances::adapters::sqlite::instance_rows;
@@ -31,7 +32,7 @@ use async_trait::async_trait;
 use dashmap::DashMap;
 use serde::Serialize;
 use sqlx::SqlitePool;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
@@ -72,7 +73,7 @@ impl LinkedPack {
         }
     }
 
-    fn is_pack_of(&self, history: &PackIdentity) -> bool {
+    pub(crate) fn is_pack_of(&self, history: &PackIdentity) -> bool {
         history.is_same_pack(&self.identity(&history.pack_name))
     }
 }
@@ -373,6 +374,16 @@ pub(crate) fn pack_snapshot(
     (link.identity(&archive.index.name), snapshot)
 }
 
+/// What a capture can use besides the pack itself.
+#[derive(Default)]
+pub(crate) struct CaptureDetails {
+    /// Told how far the reading of the pack's files is.
+    pub progress: Option<EntryProgress>,
+    /// The size and time the owner has for the files the install wrote, by
+    /// path.
+    pub written: HashMap<String, FileStatus>,
+}
+
 pub(crate) async fn capture_pack(
     owner: &OwnerRef,
     link: &LinkedPack,
@@ -381,8 +392,39 @@ pub(crate) async fn capture_pack(
     now: i64,
     pool: &SqlitePool,
 ) -> crate::Result<Option<StoredHistory>> {
-    let archive = read_pack_archive(pack_path, snapshot_target(owner)).await?;
-    let (identity, snapshot) = pack_snapshot(link, &archive, identities);
+    capture_pack_with(
+        owner,
+        link,
+        pack_path,
+        identities,
+        now,
+        pool,
+        CaptureDetails::default(),
+    )
+    .await
+}
+
+pub(crate) async fn capture_pack_with(
+    owner: &OwnerRef,
+    link: &LinkedPack,
+    pack_path: &Path,
+    identities: Vec<PackFileIdentity>,
+    now: i64,
+    pool: &SqlitePool,
+    details: CaptureDetails,
+) -> crate::Result<Option<StoredHistory>> {
+    let archive = read_pack_archive_with(
+        pack_path,
+        snapshot_target(owner),
+        details.progress,
+    )
+    .await?;
+    let (identity, mut snapshot) = pack_snapshot(link, &archive, identities);
+    for (path, status) in &details.written {
+        if let Ok(modified) = i64::try_from(status.modified) {
+            snapshot.note_modified(path, status.size, modified);
+        }
+    }
     record_baseline(owner, &identity, &snapshot, now, pool)
         .await
         .map(Some)
@@ -411,10 +453,7 @@ pub(crate) async fn reconcile_history_full(
     now: i64,
     pool: &SqlitePool,
 ) -> crate::Result<Reconciled> {
-    let Some(baseline) = load_baseline(history, pool).await? else {
-        return Err(ErrorKind::ModpackHistoryBaselineMissing.into());
-    };
-    let mine = collect_mine(workspace, &baseline).await?;
+    let (baseline, mine) = read_changes(history, workspace, pool).await?;
     let derived = derive(&baseline, &mine);
     let stored = list_records(&history.id, pool).await?;
     let records = reconcile(&stored, derived, &history.id, now);
@@ -426,6 +465,16 @@ pub(crate) async fn reconcile_history_full(
         baseline,
         mine,
     })
+}
+
+/// What the owner of a server changed, read the way the history reads it.
+pub(crate) async fn read_server_changes(
+    history: &StoredHistory,
+    workspace: &dyn Workspace,
+    pool: &SqlitePool,
+) -> crate::Result<(Snapshot, Mine)> {
+    let _guard = lock_owner(&history.owner).await;
+    read_changes(history, workspace, pool).await
 }
 
 pub(crate) async fn reconcile_history(
@@ -604,7 +653,9 @@ pub async fn refresh(owner: OwnerRef) -> crate::Result<OwnerHistory> {
     if owner.kind == OwnerKind::SshServer {
         sync_server_history(&owner.id).await;
     }
-    first_run::settle_stale(&owner, &state).await;
+    if owner.kind == OwnerKind::Instance {
+        first_run::settle_stale(&owner, &state).await;
+    }
     let before = load_owner_history(&owner, &state.pool).await?;
     let workspace = workspace_of(&owner, &state).await?;
     let source = NetworkPackSource {
@@ -654,6 +705,27 @@ pub(crate) async fn capture_with(
     capture: Capture,
     pool: &SqlitePool,
 ) -> crate::Result<Option<StoredHistory>> {
+    capture_with_details(
+        owner,
+        link,
+        pack_path,
+        identities,
+        capture,
+        pool,
+        CaptureDetails::default(),
+    )
+    .await
+}
+
+pub(crate) async fn capture_with_details(
+    owner: &OwnerRef,
+    link: &OwnerLink,
+    pack_path: &Path,
+    identities: Vec<PackFileIdentity>,
+    capture: Capture,
+    pool: &SqlitePool,
+    details: CaptureDetails,
+) -> crate::Result<Option<StoredHistory>> {
     let OwnerLink::Pack(pack) = link else {
         return Ok(None);
     };
@@ -661,8 +733,16 @@ pub(crate) async fn capture_with(
     if capture == Capture::Fresh {
         delete_owner_histories(owner, None, pool).await?;
     }
-    let captured =
-        capture_pack(owner, pack, pack_path, identities, now(), pool).await?;
+    let captured = capture_pack_with(
+        owner,
+        pack,
+        pack_path,
+        identities,
+        now(),
+        pool,
+        details,
+    )
+    .await?;
     if let Some(history) = &captured {
         first_run::arm(history, pool).await;
     }
@@ -675,6 +755,7 @@ pub(crate) async fn capture_server(
     pack_path: &Path,
     identities: Vec<PackFileIdentity>,
     capture: Capture,
+    details: CaptureDetails,
 ) {
     let owner = OwnerRef {
         kind: OwnerKind::SshServer,
@@ -682,13 +763,14 @@ pub(crate) async fn capture_server(
     };
     let result: crate::Result<()> = async {
         let state = State::get().await?;
-        capture_with(
+        capture_with_details(
             &owner,
             &server_link(Some(link)),
             pack_path,
             identities,
             capture,
             &state.pool,
+            details,
         )
         .await?;
         Ok(())
@@ -905,14 +987,15 @@ pub(crate) mod test_support {
 }
 
 pub(crate) mod first_run;
+mod owner_files;
 mod undo;
 mod update;
 
 pub(crate) use self::first_run::{
     instance_exited, instance_launching, note_instance_written,
-    note_server_written, note_server_written_in, server_exited,
-    server_launching,
 };
+use self::owner_files::read_changes;
+pub(crate) use self::owner_files::{note_server_removed, note_server_written};
 
 #[cfg(test)]
 pub(crate) use self::undo::PackFiles;

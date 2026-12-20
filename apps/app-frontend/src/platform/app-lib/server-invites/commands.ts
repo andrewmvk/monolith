@@ -8,8 +8,8 @@ import type {
 	ConfigChoices,
 	ConfigPlan,
 	ConfigReport,
-	ConfigReview,
 	InviteCheck,
+	InviteExport,
 	InviteLink,
 	InvitePreview,
 	InviteState,
@@ -19,6 +19,14 @@ import type {
 /** Reads the invite in a file, or resolves to `null` when it is a plain modpack. */
 export function readServerInvite(path: string): Promise<InvitePreview | null> {
 	return invoke('plugin:server-invites|server_invite_read', { path })
+}
+
+/**
+ * Makes a staged invite ready to be installed. For a new instance this downloads the modpack the
+ * invite is built on, which takes a while. For one that exists it works out what changes.
+ */
+export function prepareServerInvite(stagedPath: string): Promise<string> {
+	return invoke('plugin:server-invites|server_invite_prepare', { stagedPath })
 }
 
 /** Records that an instance was made from, or updated to, an invite that was read. */
@@ -58,7 +66,7 @@ export function checkServerInviteUpdate(instanceId: string): Promise<InviteCheck
 	return invoke('plugin:server-invites|server_invite_check_update', { instanceId })
 }
 
-/** Builds the pack of a newer revision, once the player confirmed it, so it can be installed. */
+/** Works out the change to a newer revision, once the player confirmed it, so it can be installed. */
 export function prepareServerInviteUpdate(
 	instanceId: string,
 	revision: number,
@@ -76,7 +84,7 @@ export function createServerInvite(
 	destination: string,
 	operationId: string,
 	onProgress: (progress: SshTransferProgress) => void,
-): Promise<void> {
+): Promise<InviteExport> {
 	return invoke('plugin:server-invites|server_invite_create', {
 		serverId,
 		destination,
@@ -109,14 +117,6 @@ export function publishServerUpdate(
 		operationId,
 		onProgress: progressChannel(onProgress),
 	})
-}
-
-export function getServerConfigCandidates(serverId: string): Promise<ConfigReview> {
-	return invoke('plugin:server-invites|server_invite_config_candidates', { serverId })
-}
-
-export function saveServerConfigSelection(serverId: string, selected: string[]): Promise<void> {
-	return invoke('plugin:server-invites|server_invite_config_save', { serverId, selected })
 }
 
 export function getServerInviteConfigPlan(instanceId: string): Promise<ConfigPlan | null> {

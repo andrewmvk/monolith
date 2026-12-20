@@ -5,6 +5,7 @@
 			:key="group.id"
 			:model-value="noChoices"
 			:group="group"
+			:page-size="PAGE_SIZE"
 		>
 			<template v-if="undo" #row-action="{ row }">
 				<IconButton
@@ -40,6 +41,8 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{ undo: [recordId: string] }>()
+
+const PAGE_SIZE = 100
 
 const { formatMessage } = useVIntl()
 

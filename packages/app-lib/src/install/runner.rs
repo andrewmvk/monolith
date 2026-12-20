@@ -15,6 +15,7 @@ use super::shared_instance::{
 };
 use super::{diagnostics, recovery, store};
 use crate::ErrorKind;
+use crate::api::pack::install_delta::apply_pack_delta;
 use crate::api::pack::install_from::{
     CreatePackFile, CreatePackLocation,
     generate_pack_from_curseforge_with_reporter, generate_pack_from_file,
@@ -27,6 +28,7 @@ use crate::api::pack::install_mrpack::{
 use crate::error_code;
 use crate::event::InstancePayloadType;
 use crate::event::emit::emit_instance;
+use crate::invite::delta::PackDelta;
 use crate::state::instances::adapters::sqlite::content_rows;
 use crate::state::instances::commands::resolve_icon_path;
 use crate::state::{
@@ -1507,8 +1509,21 @@ async fn run_request(
                     )
                     .await?;
                     lock_instance(&instance_id, state).await?;
+                    let delta = match &location {
+                        CreatePackLocation::FromFile { path } => {
+                            crate::api::server_invite::staged_delta(path, state)
+                                .await?
+                                .map(|delta| (path.clone(), delta))
+                        }
+                        _ => None,
+                    };
                     prepare_update_backup(
-                        job_id, request, None, job_state, state,
+                        job_id,
+                        request,
+                        None,
+                        delta.as_ref().map(|(_, delta)| delta),
+                        job_state,
+                        state,
                     )
                     .await?;
                     crate::api::instance::prepare_instance_update(&instance_id)
@@ -1530,26 +1545,50 @@ async fn run_request(
                     let preserve_icon =
                         !instance_icon_is_replaceable(&instance_id, state)
                             .await?;
-                    let disabled_project_ids =
-                        Box::pin(remove_existing_pack_content(
-                            job_id,
-                            job_state,
-                            state,
-                            &instance_id,
-                        ))
-                        .await?;
-                    let installed_pack = install_pack(
-                        job_id,
-                        job_state,
-                        location,
-                        instance_id.clone(),
-                        DownloadReason::Modpack,
-                        false,
-                        &state.pool,
-                        false,
-                        preserve_icon,
-                    )
-                    .await?;
+                    let (disabled_project_ids, installed_pack) = match delta {
+                        Some((path, delta)) => {
+                            let disabled =
+                                disabled_project_ids(&instance_id, state)
+                                    .await?;
+                            let reporter = InstallProgressReporter::new(
+                                job_id,
+                                job_state.clone(),
+                                state.pool.clone(),
+                            );
+                            let pack = Box::pin(apply_pack_delta(
+                                &instance_id,
+                                &path,
+                                &delta,
+                                reporter,
+                                state,
+                            ))
+                            .await?;
+                            (disabled, pack)
+                        }
+                        None => {
+                            let disabled =
+                                Box::pin(remove_existing_pack_content(
+                                    job_id,
+                                    job_state,
+                                    state,
+                                    &instance_id,
+                                ))
+                                .await?;
+                            let pack = install_pack(
+                                job_id,
+                                job_state,
+                                location,
+                                instance_id.clone(),
+                                DownloadReason::Modpack,
+                                false,
+                                &state.pool,
+                                false,
+                                preserve_icon,
+                            )
+                            .await?;
+                            (disabled, pack)
+                        }
+                    };
                     restore_disabled_projects(
                         &instance_id,
                         disabled_project_ids,
@@ -1616,7 +1655,7 @@ async fn run_request(
                     )
                     .await?;
                     prepare_update_backup(
-                        job_id, request, None, job_state, state,
+                        job_id, request, None, None, job_state, state,
                     )
                     .await?;
                     crate::state::instances::commands::apply_bulk_update(
@@ -1664,6 +1703,7 @@ async fn run_request(
                         job_id,
                         request,
                         Some(&data),
+                        None,
                         job_state,
                         state,
                     )
@@ -2153,13 +2193,28 @@ async fn prepare_update_backup(
     job_id: Uuid,
     request: &InstallRequest,
     shared_update: Option<&SharedInstanceInstallData>,
+    delta: Option<&PackDelta>,
     job_state: &mut InstallJobState,
     state: &State,
 ) -> crate::Result<()> {
     super::control::checkpoint(job_id).await?;
-    let scoped_paths =
-        update_backup_scope(job_id, request, shared_update, job_state, state)
-            .await?;
+    let scoped_paths = match delta {
+        Some(delta) => {
+            let mut paths = delta.paths();
+            paths.extend(SYNCED_OPTION_FILES.map(str::to_string));
+            Some(paths)
+        }
+        None => {
+            update_backup_scope(
+                job_id,
+                request,
+                shared_update,
+                job_state,
+                state,
+            )
+            .await?
+        }
+    };
     let rollback = job_state
         .rollback
         .as_ref()

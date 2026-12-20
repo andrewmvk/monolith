@@ -12,6 +12,7 @@ use crate::modpack_history::testing::{
     FakeWorkspace, kinds, listed_file, pack_index, pool_with_owners, write_pack,
 };
 use crate::modpack_history::workspace::BaseEffect;
+use crate::ssh::sftp::FileStatus;
 use crate::state::modpack_history::{
     get_first_run, inactive_histories, list_records, load_baseline,
     set_first_run, set_update_mode,
@@ -99,6 +100,74 @@ async fn captured(
 
 fn error_of<T>(result: crate::Result<T>) -> &'static str {
     error_code(&result.err().expect("an error"))
+}
+
+fn written_by_the_install() -> HashMap<String, FileStatus> {
+    [
+        ("config/sodium.toml", SODIUM_TOML.len()),
+        ("config/plain.txt", PLAIN_TXT.len()),
+        ("config/blob.dat", BLOB.len()),
+    ]
+    .into_iter()
+    .map(|(path, size)| {
+        (
+            path.to_owned(),
+            FileStatus {
+                size: size as u64,
+                modified: 40,
+            },
+        )
+    })
+    .collect()
+}
+
+#[tokio::test]
+async fn files_the_install_wrote_are_not_read_back_for_the_history() {
+    let pool = pool_with_owners().await;
+    let owner = server_owner();
+    let pack = fixture_pack();
+    let history = capture_pack_with(
+        &owner,
+        &file_link("Pack"),
+        &pack,
+        Vec::new(),
+        10,
+        &pool,
+        CaptureDetails {
+            progress: None,
+            written: written_by_the_install(),
+        },
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    let content = baseline_content(&history, &pool).await;
+    let source = FixturePackSource { path: None };
+    let link = OwnerLink::Pack(file_link("Pack"));
+    let on_disk = |sodium: &[u8], modified: i64| {
+        let mut disk = FakeWorkspace::new(EFFECT)
+            .with_file_modified("config/sodium.toml", sodium, modified)
+            .with_file_modified("config/plain.txt", PLAIN_TXT, 40)
+            .with_file_modified("config/blob.dat", &BLOB, 40);
+        for item in content.clone() {
+            disk = disk.with_content(item);
+        }
+        disk
+    };
+
+    let untouched = on_disk(SODIUM_TOML, 40);
+    let view = refresh_with(&owner, &link, &untouched, &source, 20, &pool)
+        .await
+        .unwrap();
+    assert!(view.current.unwrap().records.is_empty());
+    assert!(untouched.reads().is_empty(), "{:?}", untouched.reads());
+
+    let edited = on_disk(b"quality = \"low\"\ntoken = \"abc\"\n", 55);
+    let view = refresh_with(&owner, &link, &edited, &source, 30, &pool)
+        .await
+        .unwrap();
+    assert_eq!(edited.reads(), ["config/sodium.toml"]);
+    assert!(!view.current.unwrap().records.is_empty());
 }
 
 #[tokio::test]
@@ -509,7 +578,7 @@ async fn a_fresh_capture_also_deletes_the_history_kept_after_an_unlink() {
 #[tokio::test]
 async fn a_new_baseline_waits_for_the_first_run() {
     let pool = pool_with_owners().await;
-    let owner = server_owner();
+    let owner = instance_owner();
     let history = captured_as(&pool, &owner, Capture::Fresh).await;
     assert_eq!(
         get_first_run(&history.id, &pool).await.unwrap(),
@@ -589,7 +658,7 @@ async fn the_files_a_mod_writes_on_the_first_run_are_not_edits() {
 #[tokio::test]
 async fn what_the_user_added_before_the_launch_stays_an_edit_after_the_run() {
     let pool = pool_with_owners().await;
-    let owner = server_owner();
+    let owner = instance_owner();
     let history = captured_as(&pool, &owner, Capture::Fresh).await;
     let content = baseline_content(&history, &pool).await;
 
@@ -618,7 +687,7 @@ async fn what_the_user_added_before_the_launch_stays_an_edit_after_the_run() {
 #[tokio::test]
 async fn a_path_the_app_wrote_during_the_run_stays_an_edit_after_the_run() {
     let pool = pool_with_owners().await;
-    let owner = server_owner();
+    let owner = instance_owner();
     let history = captured_as(&pool, &owner, Capture::Fresh).await;
     let content = baseline_content(&history, &pool).await;
 
@@ -645,7 +714,7 @@ async fn a_path_the_app_wrote_during_the_run_stays_an_edit_after_the_run() {
 #[tokio::test]
 async fn a_run_that_was_never_seen_to_exit_settles_later() {
     let pool = pool_with_owners().await;
-    let owner = server_owner();
+    let owner = instance_owner();
     let history = captured_as(&pool, &owner, Capture::Fresh).await;
     let content = baseline_content(&history, &pool).await;
 
@@ -665,7 +734,7 @@ async fn a_run_that_was_never_seen_to_exit_settles_later() {
 #[tokio::test]
 async fn a_launch_without_a_waiting_history_changes_nothing() {
     let pool = pool_with_owners().await;
-    let owner = server_owner();
+    let owner = instance_owner();
     let disk = workspace(untouched_files(), Vec::new());
     mark_launched(&owner, LAUNCHED_AT, &pool).await.unwrap();
     settle(&owner, &disk, &pool).await.unwrap();

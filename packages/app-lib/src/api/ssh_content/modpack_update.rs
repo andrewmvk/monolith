@@ -9,6 +9,7 @@ use super::{ProgressCallback, TransferProgress};
 use crate::ErrorKind;
 use crate::api::pack::install_from::CreatePackFile;
 use crate::api::pack::install_mrpack::MrpackZipReader;
+use crate::api::pack_history::note_server_written;
 use crate::api::ssh_backups::{self, BackupTarget};
 use crate::api::ssh_files::with_client;
 use crate::modpack_history::apply::{FlagChange, ServerSteps};
@@ -81,12 +82,12 @@ fn find_entry<'a>(entries: &'a [Entry], path: &str) -> Option<&'a Entry> {
 }
 
 async fn current_entries(env: &ServerEnv<'_>) -> crate::Result<Vec<Entry>> {
-    let files = scan(env.client, env.level_name).await?;
+    let rows = ssh_content::list(env.server_id, env.pool).await?;
+    let files = scan(env.client, env.level_name, &rows).await?;
     let manifest = match manifest::read(env.client).await? {
         RemoteManifest::Present(manifest) => Some(manifest),
         _ => None,
     };
-    let rows = ssh_content::list(env.server_id, env.pool).await?;
     let merged = merge_scan(files, rows, manifest.as_ref());
     for row in &merged.changed {
         ssh_content::upsert(env.server_id, row, env.pool).await?;
@@ -214,8 +215,14 @@ pub(crate) async fn apply_server_steps(
     let content = outcome.content.len();
     let files = outcome.files;
     touched.extend(outcome.content.iter().map(|item| item.path.clone()));
-    store_imported(env.server_id, env.pool, outcome.content, &mut entries)
-        .await?;
+    store_imported(
+        env.server_id,
+        env.pool,
+        outcome.content,
+        &mut entries,
+        None,
+    )
+    .await?;
 
     for flag in &steps.flags {
         touched.extend(set_flags(env, &mut entries, flag).await?);
@@ -229,20 +236,6 @@ pub(crate) async fn apply_server_steps(
             ops::delete_file(env.client, path).await?;
         }
     }
-
-    let written: Vec<String> = steps
-        .import_files
-        .iter()
-        .chain(steps.write_files.keys())
-        .chain(&steps.remove_files)
-        .cloned()
-        .collect();
-    crate::api::pack_history::note_server_written_in(
-        env.server_id,
-        &written,
-        env.pool,
-    )
-    .await;
 
     let pack_content: HashSet<String> = steps
         .pack_content
@@ -331,6 +324,7 @@ pub(crate) async fn create_safety_backup(
             server_id: plan.server_id,
         },
         plan.name.clone(),
+        false,
         plan.progress.clone(),
         plan.cancel,
     )
@@ -680,6 +674,9 @@ pub(crate) async fn apply_steps_to_server(
                 cancel,
             };
             let applied = apply_server_steps(&env, pack, steps, marks).await?;
+            let written: Vec<String> =
+                steps.write_files.keys().cloned().collect();
+            note_server_written(id, &client, &written, &state.pool).await;
             let touched: Vec<String> =
                 applied.touched.iter().cloned().collect();
             publish(&client, header, &applied.entries, &touched).await?;

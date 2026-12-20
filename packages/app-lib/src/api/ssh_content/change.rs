@@ -1,5 +1,5 @@
 //! Switching content on and off, choosing its side and deleting it.
-use super::refresh::{Refreshed, commit, lock, refresh};
+use super::refresh::{Refreshed, commit, foreground, lock, refresh};
 use crate::ErrorKind;
 use crate::api::ssh_files::with_client;
 use crate::ssh::content::model::EntryState;
@@ -120,6 +120,7 @@ async fn apply(
 ) -> crate::Result<()> {
     let state = State::get().await?;
     let _guard = lock(id).await;
+    let _foreground = foreground(id).await?;
     let mut refreshed = refresh(&state, id).await?;
     let mut touched = Vec::new();
     let result: crate::Result<()> = async {

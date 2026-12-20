@@ -34,7 +34,7 @@
 		</header>
 		<ul role="list" class="m-0 flex list-none flex-col divide-y divide-surface-3 bg-surface-1 p-0">
 			<li
-				v-for="row in group.rows"
+				v-for="row in visibleRows"
 				:key="row.id"
 				:aria-label="
 					formatMessage(messages.rowLabel, { change: changeLabel(row), name: rowName(row) })
@@ -116,6 +116,11 @@
 				</div>
 			</li>
 		</ul>
+		<div v-if="hiddenCount > 0" class="flex justify-center bg-surface-1 px-4 py-2">
+			<Button type="outlined" @click="showMore">
+				{{ formatMessage(messages.showMore, { count: nextPageCount }) }}
+			</Button>
+		</div>
 	</section>
 </template>
 
@@ -128,15 +133,21 @@ import {
 	PackageIcon,
 	PencilIcon,
 } from '@modrinth/assets'
-import { defineMessages, type MessageDescriptor, SegmentedControl, useVIntl } from '@modrinth/ui'
-import { type Component, computed } from 'vue'
+import {
+	Button,
+	defineMessages,
+	type MessageDescriptor,
+	SegmentedControl,
+	useVIntl,
+} from '@modrinth/ui'
+import { type Component, computed, ref, watch } from 'vue'
 
 import type { ConfigConflictReason } from '@/platform/app-lib/server-invites/types'
 
 import type { ChangeChoice, ChangeGroup, ChangeRow, GroupId } from './change-groups'
 import { changeSymbols } from './change-symbols'
 
-const props = defineProps<{ group: ChangeGroup; theirsLabel?: string }>()
+const props = defineProps<{ group: ChangeGroup; theirsLabel?: string; pageSize?: number }>()
 
 const choices = defineModel<Record<string, ChangeChoice>>({ required: true })
 
@@ -203,6 +214,10 @@ const messages = defineMessages({
 	},
 	gameVersion: { id: 'server-invites.changes.game-version', defaultMessage: 'Game version' },
 	loader: { id: 'server-invites.changes.loader', defaultMessage: 'Loader' },
+	showMore: {
+		id: 'modpack-history.changes.show-more',
+		defaultMessage: 'Show {count, number} more',
+	},
 })
 
 const groupMessages = defineMessages({
@@ -230,6 +245,22 @@ const choiceItems: ChangeChoice[] = ['mine', 'theirs']
 const neutralChoices: ChangeChoice[] = ['mine']
 
 const label = computed(() => formatMessage(groupMessages[props.group.id]))
+
+const shownCount = ref(props.pageSize ?? Infinity)
+const visibleRows = computed(() => props.group.rows.slice(0, shownCount.value))
+const hiddenCount = computed(() => props.group.rows.length - visibleRows.value.length)
+const nextPageCount = computed(() => Math.min(hiddenCount.value, props.pageSize ?? 0))
+
+watch(
+	() => props.pageSize,
+	(size) => {
+		shownCount.value = size ?? Infinity
+	},
+)
+
+function showMore() {
+	shownCount.value += props.pageSize ?? 0
+}
 
 const conflictPaths = computed(() =>
 	props.group.rows.flatMap((row) => (row.conflict && row.configPath ? [row.configPath] : [])),

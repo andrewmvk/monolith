@@ -13,7 +13,7 @@ use super::client::{self, CurseForgeClient};
 use super::convert::{environment_hint, project_kind};
 use super::download::{self, file_page_url};
 use super::manifest::{self, MANIFEST_NAME, PackManifest, invalid};
-use super::model::{File, Mod};
+use super::model::{File, HASH_SHA1, Mod};
 use crate::ErrorKind;
 use crate::api::pack::install_from::{
     EnvType, PackDependency, PackFile, PackFileHash, PackFormat,
@@ -30,13 +30,14 @@ use std::collections::HashMap;
 use std::io::{BufReader, Read, Seek, Write};
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use tokio_util::sync::CancellationToken;
 
 const MODRINTH_INDEX: &str = "modrinth.index.json";
 const OVERRIDES: &str = "overrides";
 const MAX_MANIFEST_BYTES: u64 = 8 * 1024 * 1024;
 const LOOKUP_CHUNK: usize = 100;
-const DOWNLOAD_CONCURRENCY: usize = 4;
+const DOWNLOAD_CONCURRENCY: usize = 10;
 
 /// A file that has to be downloaded from CurseForge by hand.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -266,22 +267,36 @@ async fn fetch_one(
     {
         return Ok(manual());
     }
-    let downloaded = match download::download(client, file, project, None).await
-    {
-        Ok(downloaded) => downloaded,
-        Err(error) => {
-            return match error.downcast_ref::<ErrorKind>() {
-                Some(ErrorKind::CurseForgeManualDownload { .. }) => {
-                    Ok(manual())
-                }
-                _ => Err(error),
+    let known = known_blob(state, file).await;
+    let blob = match known {
+        Some(blob) => blob,
+        None => {
+            let downloaded =
+                match download::download(client, file, project, None).await {
+                    Ok(downloaded) => downloaded,
+                    Err(error) => {
+                        return match error.downcast_ref::<ErrorKind>() {
+                            Some(ErrorKind::CurseForgeManualDownload {
+                                ..
+                            }) => Ok(manual()),
+                            _ => Err(error),
+                        };
+                    }
+                };
+            let stored = state
+                .content_store
+                .import_file(&downloaded.path, state)
+                .await?;
+            let blob = FileBlob {
+                sha1: downloaded.sha1,
+                sha512: stored.metadata.sha512,
+                size: downloaded.size,
+                url: downloaded.url,
             };
+            remember_blob(state, file.id, &blob).await;
+            blob
         }
     };
-    let stored = state
-        .content_store
-        .import_file(&downloaded.path, state)
-        .await?;
     let path = SafeRelativeUtf8UnixPathBuf::try_from(format!(
         "{}/{}",
         folder_of(kind),
@@ -292,22 +307,84 @@ async fn fetch_one(
         project.id,
         file.id,
         Some(path.to_string()),
-        Some(downloaded.sha1.clone()),
+        Some(blob.sha1.clone()),
         true,
     );
     Ok(Outcome::Listed {
         file: Box::new(PackFile {
             path,
             hashes: HashMap::from([
-                (PackFileHash::Sha1, downloaded.sha1.clone()),
-                (PackFileHash::Sha512, stored.metadata.sha512),
+                (PackFileHash::Sha1, blob.sha1),
+                (PackFileHash::Sha512, blob.sha512),
             ]),
             env: env_of(file),
-            downloads: vec![downloaded.url.clone()],
-            file_size: u32::try_from(downloaded.size).unwrap_or(u32::MAX),
+            downloads: vec![blob.url],
+            file_size: u32::try_from(blob.size).unwrap_or(u32::MAX),
         }),
         identity,
     })
+}
+
+/// A CurseForge file that is in the content store, by what it was downloaded
+/// as.
+struct FileBlob {
+    sha1: String,
+    sha512: String,
+    size: u64,
+    url: String,
+}
+
+/// The stored copy of `file` when it was downloaded before, is still in the
+/// content store and is the file CurseForge lists now.
+async fn known_blob(state: &State, file: &File) -> Option<FileBlob> {
+    let expected = file.hash(HASH_SHA1)?;
+    let row: (String, String, i64, String) = sqlx::query_as(
+        "SELECT sha1, sha512, size, url FROM curseforge_file_blobs WHERE file_id = ?",
+    )
+    .bind(i64::from(file.id))
+    .fetch_optional(&state.pool)
+    .await
+    .ok()??;
+    let (sha1, sha512, size, url) = row;
+    let size = u64::try_from(size).ok()?;
+    if !sha1.eq_ignore_ascii_case(expected) {
+        return None;
+    }
+    state
+        .content_store
+        .lookup(Some(&sha512), Some(size))
+        .await
+        .ok()??;
+    Some(FileBlob {
+        sha1,
+        sha512,
+        size,
+        url,
+    })
+}
+
+async fn remember_blob(state: &State, file_id: u32, blob: &FileBlob) {
+    let result = sqlx::query(
+        "
+		INSERT INTO curseforge_file_blobs (file_id, sha1, sha512, size, url)
+		VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT(file_id) DO UPDATE SET
+			sha1 = excluded.sha1,
+			sha512 = excluded.sha512,
+			size = excluded.size,
+			url = excluded.url
+		",
+    )
+    .bind(i64::from(file_id))
+    .bind(&blob.sha1)
+    .bind(&blob.sha512)
+    .bind(i64::try_from(blob.size).unwrap_or(i64::MAX))
+    .bind(&blob.url)
+    .execute(&state.pool)
+    .await;
+    if let Err(error) = result {
+        tracing::warn!("could not remember a downloaded file: {error}");
+    }
 }
 
 fn index_of(manifest: &PackManifest, files: Vec<PackFile>) -> PackFormat {
@@ -417,11 +494,18 @@ pub(crate) async fn prepare(
         })
         .collect();
     let (state, client) = (&**state, &*client);
+    let finished = AtomicU64::new(0);
+    let (on_progress, finished_count) = (&on_progress, &finished);
     let mut downloads = futures::stream::iter(listed)
         .map(|(position, ids, file, project)| async move {
             if cancel.is_cancelled() {
                 return (position, Err(ErrorKind::SshCancelled.into()), None);
             }
+            on_progress(PrepareProgress {
+                files_done: finished_count.load(Ordering::Relaxed),
+                files_total: total,
+                current: project.as_ref().map(|project| project.name.clone()),
+            });
             let outcome =
                 fetch_one(state, client, file.as_ref(), project.as_ref(), ids)
                     .await;
@@ -431,14 +515,15 @@ pub(crate) async fn prepare(
     let mut outcomes = Vec::new();
     while let Some((position, outcome, name)) = downloads.next().await {
         outcomes.push((position, outcome?));
-        let finished = outcomes.len() as u64;
+        let done = outcomes.len() as u64;
+        finished.store(done, Ordering::Relaxed);
         on_progress(PrepareProgress {
-            files_done: finished,
+            files_done: done,
             files_total: total,
             current: name,
         });
         if let Some(progress) = progress.as_mut() {
-            progress(finished, total).await?;
+            progress(done, total).await?;
         }
     }
     drop(downloads);

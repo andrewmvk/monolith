@@ -1,6 +1,8 @@
 //! Finds the content files in the folders of a server.
 use super::model::{ContentKind, actual_path, file_name};
+use crate::ErrorKind;
 use crate::ssh::sftp::SftpClient;
+use crate::state::ssh_content::ContentRow;
 use std::collections::HashMap;
 
 /// A content file on the server.
@@ -29,15 +31,48 @@ impl ScannedFile {
 }
 
 /// Lists the content of every folder. A folder that does not exist is empty.
+/// A folder that exists but that the host cannot list does not stop the scan:
+/// the files that were recorded for it are reported as they were, so that
+/// nothing recorded about them is lost, and the reason is logged.
 /// When a file exists both active and disabled, the active one is listed.
 pub async fn scan(
     client: &SftpClient,
     level_name: &str,
+    recorded: &[ContentRow],
 ) -> crate::Result<Vec<ScannedFile>> {
     let mut found: HashMap<String, ScannedFile> = HashMap::new();
     for kind in ContentKind::ALL {
         let folder = kind.folder(level_name);
-        for entry in client.list_if_exists(&folder).await? {
+        let entries = match client.list_if_exists(&folder).await {
+            Ok(entries) => entries,
+            Err(error)
+                if matches!(
+                    error.downcast_ref::<ErrorKind>(),
+                    Some(ErrorKind::SshSftpFailed(_))
+                ) =>
+            {
+                tracing::warn!(
+                    folder,
+                    %error,
+                    "the host could not list a content folder, so the recorded files are kept as they are"
+                );
+                for row in recorded.iter().filter(|row| row.kind == kind) {
+                    found.insert(
+                        row.path.clone(),
+                        ScannedFile {
+                            kind,
+                            path: row.path.clone(),
+                            disabled: !row.enabled,
+                            size: row.size,
+                            modified: row.modified,
+                        },
+                    );
+                }
+                continue;
+            }
+            Err(error) => return Err(error),
+        };
+        for entry in entries {
             if !entry.is_file() {
                 continue;
             }

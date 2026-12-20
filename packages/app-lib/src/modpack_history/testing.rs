@@ -102,6 +102,7 @@ struct FakeState {
 pub struct FakeWorkspace {
     state: Mutex<FakeState>,
     effect: BaseEffect,
+    reads: Mutex<Vec<String>>,
 }
 
 impl FakeWorkspace {
@@ -109,6 +110,7 @@ impl FakeWorkspace {
         Self {
             state: Mutex::new(FakeState::default()),
             effect,
+            reads: Mutex::default(),
         }
     }
 
@@ -135,6 +137,11 @@ impl FakeWorkspace {
     pub fn with_content(self, item: ContentItem) -> Self {
         self.state.lock().content.push(item);
         self
+    }
+
+    /// The paths of the files that were read, in the order they were.
+    pub fn reads(&self) -> Vec<String> {
+        self.reads.lock().clone()
     }
 
     pub fn file_bytes(&self, path: &str) -> Option<Vec<u8>> {
@@ -173,6 +180,7 @@ impl Workspace for FakeWorkspace {
         stat: &FileStat,
         limit: u64,
     ) -> crate::Result<FileRead> {
+        self.reads.lock().push(stat.path.clone());
         let state = self.state.lock();
         let Some(file) = state.files.get(&stat.path) else {
             return Ok(FileRead::Missing);

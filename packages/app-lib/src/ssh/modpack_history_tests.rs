@@ -6,9 +6,10 @@ use crate::api::pack_history::test_support::{
     FixturePackSource, file_link, server_owner,
 };
 use crate::api::pack_history::{
-    OwnerLink, capture_pack, finish_history, load_owner_history, refresh_with,
+    OwnerLink, capture_pack, finish_history, load_owner_history,
+    note_server_written, refresh_with,
 };
-use crate::api::ssh_content::ssh_content_items;
+use crate::api::ssh_content::{config_paths, read_bundle, ssh_content_items};
 use crate::modpack_history::model::{
     ContentItem, ContentSource, RecordKind, RecordValue,
 };
@@ -18,6 +19,7 @@ use crate::modpack_history::testing::{
 use crate::modpack_history::workspace::{
     FileRead, FileScope, FileStat, Workspace,
 };
+use std::collections::BTreeSet;
 
 const SODIUM_TOML: &[u8] = b"quality = \"high\"\ntoken = \"abc\"\n";
 const PLAIN_TXT: &[u8] = b"one\ntwo\nthree\nfour\nfive\nsix\n";
@@ -101,7 +103,7 @@ async fn a_server_pack_is_tracked_through_sftp_edits_unlink_and_relink() {
     fixture.write("config/plain.txt", b"one\ntwo\nTHREE\nfour\nfive\nsix\n");
     fixture.write("config/new.toml", b"extra = 1\n");
     fixture.write("kubejs/server_scripts/a.js", b"//\n");
-    fixture.write("logs/latest.log", b"not tracked\n");
+    fixture.write("logs/debug.log", b"not tracked\n");
     let mut edited = content;
     edited.retain(|item| item.path != "mods/lithium.jar");
     edited
@@ -299,4 +301,182 @@ fn content_rows_become_items_with_pack_paths() {
     assert_eq!(items[2].path, "datapacks/d.zip");
     assert_eq!(items[2].project_id, None);
     assert_eq!(items[2].source, None);
+}
+
+/// The install, at 07:00 on the clock of a host three hours behind UTC.
+const INSTALLED: i64 = 1_797_760_800;
+
+fn write_at(fixture: &SftpFixture, path: &str, bytes: &[u8], after: i64) {
+    fixture.write(path, bytes);
+    let time = std::time::UNIX_EPOCH
+        + std::time::Duration::from_secs((INSTALLED + after) as u64);
+    std::fs::File::options()
+        .write(true)
+        .open(fixture.path(path))
+        .unwrap()
+        .set_modified(time)
+        .unwrap();
+}
+
+fn gzip(text: &str) -> Vec<u8> {
+    use std::io::Write;
+    let mut packed = flate2::write::GzEncoder::new(
+        Vec::new(),
+        flate2::Compression::default(),
+    );
+    packed.write_all(text.as_bytes()).unwrap();
+    packed.finish().unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn what_every_run_of_a_server_generated_is_told_apart_from_its_logs() {
+    let fixture = SftpFixture::new().await;
+    write_at(&fixture, "config/sodium.toml", SODIUM_TOML, -60);
+    write_at(&fixture, "config/plain.txt", PLAIN_TXT, -60);
+    write_at(&fixture, "config/blob.dat", &BLOB, -60);
+    write_at(&fixture, "config/server-only.toml", b"s = 1\n", -60);
+    let pool = pool_with_owners().await;
+    let owner = server_owner();
+    let pack = fixture_pack();
+    let history = capture_pack(
+        &owner,
+        &file_link("Pack"),
+        &pack,
+        Vec::new(),
+        INSTALLED,
+        &pool,
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    let content: Vec<ContentItem> =
+        crate::state::modpack_history::load_baseline(&history, &pool)
+            .await
+            .unwrap()
+            .unwrap()
+            .content
+            .into_values()
+            .collect();
+    let workspace = fixture.workspace(content);
+    let note = async |path: &str| {
+        note_server_written("s1", &fixture.client, &[path.to_owned()], &pool)
+            .await;
+    };
+    let changed = async || {
+        let source = FixturePackSource { path: None };
+        let link = OwnerLink::Pack(file_link("Pack"));
+        let view = refresh_with(&owner, &link, &workspace, &source, 1, &pool)
+            .await
+            .unwrap();
+        let mut keys: Vec<String> = view
+            .current
+            .unwrap()
+            .records
+            .into_iter()
+            .map(|record| record.target_key)
+            .collect();
+        keys.sort();
+        keys
+    };
+
+    write_at(
+        &fixture,
+        "config/sodium.toml",
+        b"quality = \"low\"\ntoken = \"abc\"\n",
+        300,
+    );
+    note("/config/sodium.toml").await;
+
+    write_at(
+        &fixture,
+        "logs/2026-12-20-1.log.gz",
+        &gzip(
+            "[07:10:00] [main/INFO]: Loading\n[20Dec2026 07:20:00.123] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Stopping server\n",
+        ),
+        6000,
+    );
+    write_at(
+        &fixture,
+        "config/sodium.toml",
+        b"#Rewritten\ntoken = \"def\"\n#Quality\nquality = \"low\"\nextra = 1\n",
+        900,
+    );
+    write_at(&fixture, "config/plain.txt", b"one\n2\nthree\n", 850);
+    write_at(&fixture, "config/first-run.toml", b"g = 1\n", 850);
+    write_at(&fixture, "kubejs/server_scripts/mine.js", b"//\n", 3000);
+    write_at(
+        &fixture,
+        "logs/latest.log",
+        b"[08:40:00] [main/INFO]: Loading\n[08:50:00] [Server thread/INFO]: Done\n",
+        6600,
+    );
+    write_at(&fixture, "config/second-run.toml", b"g = 2\n", 6100);
+
+    let edits = [
+        "config:config/sodium.toml#quality",
+        "file:kubejs/server_scripts/mine.js",
+    ];
+    assert_eq!(changed().await, edits);
+    assert_eq!(changed().await, edits);
+
+    write_at(&fixture, "config/server-only.toml", b"s = 2\n", 6700);
+    note("config/server-only.toml").await;
+    write_at(&fixture, "config/first-run.toml", b"g = 9\n", 6700);
+    assert_eq!(
+        changed().await,
+        [
+            "config:config/server-only.toml#s",
+            "config:config/sodium.toml#quality",
+            "file:kubejs/server_scripts/mine.js",
+        ]
+    );
+}
+
+fn paths(names: &[&str]) -> BTreeSet<String> {
+    names.iter().map(|name| (*name).to_owned()).collect()
+}
+
+async fn bundled(
+    server: &SftpFixture,
+    changed: Option<&[&str]>,
+    published: &[&str],
+) -> Vec<String> {
+    let changed = changed.map(|names| config_paths(&paths(names)));
+    read_bundle(&server.client, changed.as_ref(), &paths(published))
+        .await
+        .unwrap()
+        .bundle
+        .map(|bundle| {
+            bundle
+                .reference
+                .files
+                .into_iter()
+                .map(|file| file.path)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_update_carries_the_config_files_the_owner_changed() {
+    let server = SftpFixture::new().await;
+    for path in ["a.toml", "sub/b.toml", "pack.toml", "bot-token.toml"] {
+        server.write(&format!("config/{path}"), b"x = 1\n");
+    }
+    let changed = [
+        "config/a.toml",
+        "config/bot-token.toml",
+        "config/gone.toml",
+        "kubejs/x.js",
+    ];
+    assert_eq!(bundled(&server, Some(&changed), &[]).await, ["a.toml"]);
+    assert_eq!(
+        bundled(&server, Some(&changed), &["sub/b.toml"]).await,
+        ["a.toml", "sub/b.toml"]
+    );
+    assert!(bundled(&server, Some(&[]), &[]).await.is_empty());
+    assert_eq!(
+        bundled(&server, None, &[]).await,
+        ["a.toml", "pack.toml", "sub/b.toml"]
+    );
 }

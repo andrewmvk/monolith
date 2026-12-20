@@ -3,7 +3,10 @@
 //! be hosted: the player's app builds the update from it. See
 //! [`super::service`] for how it is fetched and verified.
 use super::config_bundle::ConfigBundleRef;
-use super::manifest::{LinkedItem, is_sha512, is_valid_address};
+use super::manifest::{
+    InviteModpack, LinkedItem, are_removed_paths_valid, is_sha512,
+    is_valid_address,
+};
 use super::read::{InstalledPack, InviteFile};
 use crate::ErrorKind;
 use crate::api::ssh_content::ALLOWED_DOWNLOAD_PREFIXES;
@@ -33,6 +36,13 @@ pub struct UpdateDescriptor {
     pub items: Vec<LinkedItem>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub config_bundle: Option<ConfigBundleRef>,
+    /// The modpack the server is built on, when it has one. `items` then
+    /// only lists what the owner changed against it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub modpack: Option<InviteModpack>,
+    /// The paths of the modpack's files that players do not get.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub removed: Vec<String>,
 }
 
 fn invalid(message: impl Into<String>) -> crate::Error {
@@ -75,6 +85,14 @@ impl UpdateDescriptor {
             item.check().map_err(|reason| {
                 invalid(format!("{}: {reason}", item.name))
             })?;
+        }
+        if descriptor
+            .modpack
+            .as_ref()
+            .is_some_and(|modpack| !modpack.is_valid())
+            || !are_removed_paths_valid(&descriptor.removed)
+        {
+            return Err(invalid("the update information is damaged"));
         }
         if let Some(bundle) = &descriptor.config_bundle {
             bundle
@@ -156,6 +174,8 @@ mod tests {
             address: Some("play.example.com:25566".to_owned()),
             items,
             config_bundle: None,
+            modpack: None,
+            removed: Vec::new(),
         }
     }
 
@@ -179,6 +199,30 @@ mod tests {
             UpdateDescriptor::parse(&vec![b' '; MAX_DESCRIPTOR_BYTES + 1])
                 .is_err()
         );
+    }
+
+    #[test]
+    fn the_modpack_and_the_removed_paths_are_optional_and_checked() {
+        let value = descriptor(Vec::new());
+        let text = serde_json::to_string(&value).unwrap();
+        assert!(!text.contains("modpack") && !text.contains("removed"));
+
+        let mut based = descriptor(Vec::new());
+        based.modpack = Some(InviteModpack {
+            source: "curseforge".to_owned(),
+            project_id: "cf:1".to_owned(),
+            version_id: "cf:2".to_owned(),
+            name: "Pack".to_owned(),
+        });
+        based.removed = vec!["mods/old.jar".to_owned()];
+        assert_eq!(parse(&based).unwrap(), based);
+
+        let mut bad = based.clone();
+        bad.removed = vec!["saves/level.dat".to_owned()];
+        assert!(parse(&bad).is_err());
+        let mut bad = based;
+        bad.modpack.as_mut().unwrap().project_id = "x".to_owned();
+        assert!(parse(&bad).is_err());
     }
 
     #[test]

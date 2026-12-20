@@ -75,6 +75,7 @@ impl Mock {
 async fn serve(
     handler: impl Fn(&Recorded) -> Reply + Send + Sync + 'static,
 ) -> Mock {
+    crate::install_crypto_provider();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let requests = Arc::new(Mutex::new(Vec::new()));
@@ -340,7 +341,6 @@ async fn requests_carry_the_key_in_the_header_only() {
 
 #[tokio::test]
 async fn a_proxied_client_sends_no_key_and_still_reads_answers() {
-    crate::install_crypto_provider();
     let mock = serve(|request| match request.path.as_str() {
         "/v1/mods/7" => Reply::json(200, r#"{"data":{"id":7,"name":"Seven"}}"#),
         _ => Reply::json(403, r#"{"error":"nope"}"#),

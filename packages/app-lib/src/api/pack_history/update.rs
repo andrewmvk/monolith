@@ -506,7 +506,7 @@ pub(crate) async fn record_server_update(
     if let Some(server_link) = server_link {
         ssh_servers::set_modpack(&owner.id, Some(server_link), pool).await?;
     }
-    let captured = capture_pack(
+    capture_pack(
         owner,
         &new_pack.link,
         &new_pack.path,
@@ -515,9 +515,6 @@ pub(crate) async fn record_server_update(
         pool,
     )
     .await?;
-    if let Some(history) = &captured {
-        super::first_run::arm(history, pool).await;
-    }
     Ok(())
 }
 

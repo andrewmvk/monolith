@@ -1,5 +1,4 @@
 import {
-	getServerConfigCandidates,
 	getServerInvite,
 	getServerInviteConfigPlan,
 	getServerInviteState,
@@ -9,8 +8,6 @@ export const serverInviteKeys = {
 	all: ['server-invites'] as const,
 	link: (instanceId: string) => [...serverInviteKeys.all, 'link', instanceId] as const,
 	state: (serverId: string) => [...serverInviteKeys.all, 'state', serverId] as const,
-	configCandidates: (serverId: string) =>
-		[...serverInviteKeys.all, 'config-candidates', serverId] as const,
 	configPlan: (instanceId: string) => [...serverInviteKeys.all, 'config-plan', instanceId] as const,
 }
 
@@ -27,14 +24,6 @@ export const serverInviteStateQueryOptions = (serverId: string) => ({
 	queryKey: serverInviteKeys.state(serverId),
 	queryFn: () => getServerInviteState(serverId),
 	staleTime: 10_000,
-})
-
-export const serverConfigCandidatesQueryOptions = (serverId: string) => ({
-	networkMode: 'always' as const,
-	queryKey: serverInviteKeys.configCandidates(serverId),
-	queryFn: () => getServerConfigCandidates(serverId),
-	staleTime: 0,
-	gcTime: 0,
 })
 
 export const serverInviteConfigPlanQueryOptions = (instanceId: string) => ({

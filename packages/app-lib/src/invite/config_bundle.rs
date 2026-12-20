@@ -82,15 +82,6 @@ pub fn is_config_path(path: &str) -> bool {
         && has_text_extension(path)
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Eligibility {
-    Ok,
-    TooLarge,
-    NotText,
-    Unreadable,
-}
-
 fn is_text_char(c: char) -> bool {
     !c.is_control() || matches!(c, '\t' | '\n' | '\r' | '\u{c}')
 }

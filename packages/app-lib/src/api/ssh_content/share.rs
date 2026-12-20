@@ -2,16 +2,18 @@
 //! putting the content of one on a server. A pack carries the side of every
 //! item as the `env` of its file, so the server, player and both flags
 //! survive the trip.
-use super::ProgressCallback;
 use super::identify::{
-    CurseForgeMeta, derive_sides, hash_missing, identify, metadata,
+    CurseForgeMeta, curseforge_metadata, derive_sides, hash_missing, identify,
+    identify_curseforge, metadata,
 };
 use super::install::{download_meta, download_progress};
 use super::invite;
+use super::invite_base;
 use super::refresh::{
     commit, commit_or_warn, level_name, load_server, lock, paths_at, put_entry,
     refresh, store_rows,
 };
+use super::{ProgressCallback, TransferProgress};
 use crate::api::instance::ExportSelection;
 use crate::api::pack::install_from::{
     CreatePackFile, PackDependency, PackFile, PackFileHash,
@@ -23,20 +25,21 @@ use crate::error::input_error;
 use crate::invite::update::UpdateDescriptor;
 use crate::ssh::content::model::SOURCE_MODRINTH;
 use crate::ssh::content::pack::{
-    self, ExportMeta, HostedFile, PackPreview, pack_dependency_for, pin_extras,
-    select_items,
+    self, ExportMeta, HostedFile, LeftOut, PackPreview, pack_dependency_for,
+    pack_path, select_items,
 };
 use crate::ssh::content::pack_io::{
     FetchedFile, ImportContext, ImportOutcome, ImportedContent, PackDownloads,
-    apply_import, collect_extras, import_bytes, list_candidates, pinned_extras,
-    read_index, write_pack,
+    apply_import, collect_extras, import_bytes, list_candidates, read_index,
+    write_pack,
 };
 use crate::ssh::content::progress::TransferReporter;
-use crate::ssh::content::reconcile::{Entry, new_row};
-use crate::ssh::content::scan::ScannedFile;
+use crate::ssh::content::reconcile::{
+    Entry, imported_entry, inherit_from_manifest,
+};
 use crate::ssh::install::resolve::default_loader_version;
 use crate::ssh::manager::Retry;
-use crate::ssh::sftp::local_error;
+use crate::ssh::sftp::{FileStatus, ProgressPhase, local_error};
 use crate::state::State;
 use crate::state::instances::commands::ResolvedMetadata;
 use crate::state::ssh_content::{self, ContentRow};
@@ -44,13 +47,14 @@ use crate::state::ssh_servers::SshServer;
 use crate::util::fetch::{self, DownloadMeta, FetchProgressFn};
 use async_trait::async_trait;
 use serde::Deserialize;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 use tokio_util::sync::CancellationToken;
 
 pub use crate::api::instance::PackExportCandidate;
 
 const DEFAULT_VERSION_ID: &str = "1.0.0";
+const PROGRESS_EVERY_ROWS: u64 = 10;
 
 /// Where the files of a pack may be downloaded from, as the pack format
 /// allows.
@@ -87,8 +91,6 @@ pub struct ExportRequest {
     /// tracked changed.
     #[serde(default)]
     pub new_revision: bool,
-    #[serde(skip)]
-    pub pinned_files: Vec<String>,
 }
 
 /// What an export made, for the invites that need to know it.
@@ -97,6 +99,11 @@ pub struct ExportedPack {
     pub revision: u64,
     /// What the pack holds as an `update.json`, for invites.
     pub descriptor: Option<UpdateDescriptor>,
+    /// The files an invite is for that the owner changed against the modpack
+    /// of the server. `None` when there is no modpack to compare with.
+    pub changed_files: Option<BTreeSet<String>>,
+    /// What an invite does not carry that its owner may want to know of.
+    pub left_out: Vec<LeftOut>,
 }
 
 pub(super) struct ImportReport {
@@ -107,6 +114,9 @@ pub(super) struct ImportReport {
     /// The paths of the content that was put on the server, as they are when
     /// active.
     pub content_paths: Vec<String>,
+    /// The size and time the server has for the other files that were put on
+    /// it, by path.
+    pub written: HashMap<String, FileStatus>,
 }
 
 /// What the export tree shows inside `parent`, a path of the pack.
@@ -192,7 +202,7 @@ pub async fn export_pack(
         request.included.clone(),
         request.excluded.clone(),
     );
-    let (items, linked, stored, revision, level) = {
+    let (items, linked, stored, base, changed_files, revision, level) = {
         let _guard = lock(id).await;
         let mut refreshed = refresh(&state, id).await?;
         let hashed = hash_missing(
@@ -203,13 +213,27 @@ pub async fn export_pack(
             cancel,
         )
         .await?;
-        let identified = identify(&state, &mut refreshed.entries).await;
+        let mut identified = identify(&state, &mut refreshed.entries).await;
+        let mut curseforge_meta = CurseForgeMeta::default();
+        if request.invite {
+            if let Some(manifest) = &refreshed.manifest {
+                identified.extend(inherit_from_manifest(
+                    &mut refreshed.entries,
+                    manifest,
+                ));
+            }
+            identified
+                .extend(identify_curseforge(&mut refreshed.entries).await);
+            identified.sort_unstable();
+            identified.dedup();
+            curseforge_meta = curseforge_metadata(&refreshed.entries).await;
+        }
         let meta = metadata(&state, &refreshed.entries).await;
         derive_sides(
             &mut refreshed.entries,
             &identified,
             &meta,
-            &CurseForgeMeta::default(),
+            &curseforge_meta,
         );
         let rows: Vec<ContentRow> = identified
             .iter()
@@ -227,20 +251,53 @@ pub async fn export_pack(
             )
             .await;
         }
-        let (revision, linked, stored) = if request.invite {
+        let (revision, linked, stored, base) = if request.invite {
             (
                 invite::settle_revision(&server, request.new_revision).await?,
                 invite::curseforge_entries(&refreshed.entries).await,
                 invite::stored_links(&refreshed.entries),
+                invite_base::resolve(
+                    &state,
+                    &refreshed.server,
+                    &refreshed.entries,
+                )
+                .await?,
             )
         } else {
-            (0, HashMap::new(), HashMap::new())
+            (0, HashMap::new(), HashMap::new(), None)
         };
-        let items = select_items(&refreshed.entries, &selection, |row| {
+        let mut items = select_items(&refreshed.entries, &selection, |row| {
             hosted_file(row, &meta)
                 .or_else(|| linked.get(&row.path).and_then(invite::hosted))
         });
-        (items, linked, stored, revision, refreshed.level_name)
+        if let Some(base) = &base {
+            items.retain(|item| {
+                base.changes
+                    .content
+                    .contains(&pack_path(item.kind, &item.path))
+            });
+        }
+        let changed_files = match &base {
+            Some(base) => Some(base.changes.files.clone()),
+            None if request.invite => {
+                invite_base::changed_files(
+                    &state,
+                    &refreshed.server,
+                    &refreshed.entries,
+                )
+                .await?
+            }
+            None => None,
+        };
+        (
+            items,
+            linked,
+            stored,
+            base,
+            changed_files,
+            revision,
+            refreshed.level_name,
+        )
     };
 
     let (items, manual) = invite::split_manual(items, &linked);
@@ -248,18 +305,27 @@ pub async fn export_pack(
         with_client(id, Retry::Safe, |client| {
             let selection = &selection;
             let level = level.as_str();
-            let pinned = request.pinned_files.as_slice();
+            let base = base.as_ref();
             async move {
-                let found = collect_extras(&client, selection, level).await?;
-                let chosen = pinned_extras(&client, pinned).await?;
-                Ok(pin_extras(found, chosen))
+                let mut extras =
+                    collect_extras(&client, selection, level).await?;
+                if let Some(base) = base {
+                    extras.retain(|extra| {
+                        base.changes.files.contains(&extra.path)
+                    });
+                }
+                Ok(extras)
             }
         })
         .await?
     } else {
         Vec::new()
     };
-    if items.is_empty() && extras.is_empty() && manual.is_empty() {
+    if items.is_empty()
+        && extras.is_empty()
+        && manual.is_empty()
+        && base.is_none()
+    {
         return Err(input_error("nothing is selected to share"));
     }
 
@@ -283,12 +349,20 @@ pub async fn export_pack(
         loader: pack_loader(&server, &game_version).await,
         game_version,
         player_only,
+        invite: request.invite,
     };
     let mut plan = pack::plan_export(&export, &items, &extras)?;
     let mut descriptor = None;
     if request.invite {
         let (manifest, update) = invite::describe(
-            &state, &server, &plan, &linked, &stored, manual, revision,
+            &state,
+            &server,
+            &plan,
+            &linked,
+            &stored,
+            manual,
+            base.as_ref(),
+            revision,
         )
         .await?;
         plan.invite = Some(manifest);
@@ -307,6 +381,8 @@ pub async fn export_pack(
     Ok(ExportedPack {
         revision,
         descriptor,
+        changed_files,
+        left_out: plan.left_out,
     })
 }
 
@@ -373,42 +449,27 @@ pub(super) async fn store_imported(
     pool: &sqlx::SqlitePool,
     content: Vec<ImportedContent>,
     entries: &mut Vec<Entry>,
+    progress: Option<&ProgressCallback>,
 ) -> crate::Result<()> {
-    for item in content {
-        let scanned = ScannedFile {
-            kind: item.item.kind,
-            path: item.path.clone(),
-            disabled: item.disabled,
-            size: item.size,
-            modified: item.modified,
-        };
+    let total = content.len() as u64;
+    for (position, item) in content.into_iter().enumerate() {
         let existing = entries
             .iter()
             .find(|entry| entry.file.path == item.path)
             .map(|entry| entry.row.clone());
-        let mut row = match existing {
-            Some(mut row) => {
-                if row.sha1 != item.item.sha1 {
-                    row.forget_contents();
-                }
-                row
-            }
-            None => new_row(&scanned),
-        };
-        row.kind = item.item.kind;
-        row.size = scanned.size;
-        row.modified = scanned.modified;
-        if let (Some(sha1), Some(sha512)) =
-            (item.item.sha1.clone(), item.item.sha512.clone())
+        let entry = imported_entry(existing, &item);
+        ssh_content::upsert(id, &entry.row, pool).await?;
+        put_entry(entries, entry);
+        let stored = position as u64 + 1;
+        if let Some(progress) = progress
+            && (stored.is_multiple_of(PROGRESS_EVERY_ROWS) || stored == total)
         {
-            row.sha1 = Some(sha1);
-            row.sha512 = Some(sha512);
+            progress(&TransferProgress::in_phase(
+                ProgressPhase::RecordingContent,
+                stored,
+                total,
+            ));
         }
-        row.source = SOURCE_MODRINTH.to_owned();
-        row.set_state(item.item.state);
-        row.side_locked = true;
-        ssh_content::upsert(id, &row, pool).await?;
-        put_entry(entries, Entry { file: scanned, row });
     }
     Ok(())
 }
@@ -454,7 +515,7 @@ pub(super) async fn import_pack_from(
     let present = present_hashes(&refreshed.entries);
     let work_dir = tempfile::tempdir().map_err(local_error)?;
     let report = TransferReporter::new(
-        progress,
+        progress.clone(),
         import_bytes(&plan, &present, &refreshed.level_name).max(1),
         (plan.content.len() + plan.files.len()) as u64,
     );
@@ -498,8 +559,19 @@ pub(super) async fn import_pack_from(
         .iter()
         .map(|item| item.path.clone())
         .collect();
-    store_imported(id, &state.pool, outcome.content, &mut refreshed.entries)
-        .await?;
+    progress(&TransferProgress::in_phase(
+        ProgressPhase::RecordingContent,
+        0,
+        imported as u64,
+    ));
+    store_imported(
+        id,
+        &state.pool,
+        outcome.content,
+        &mut refreshed.entries,
+        Some(&progress),
+    )
+    .await?;
     let committed = if content_paths.is_empty() {
         Ok(())
     } else {
@@ -511,5 +583,6 @@ pub(super) async fn import_pack_from(
         content: imported,
         files: outcome.files,
         content_paths,
+        written: outcome.written,
     })
 }

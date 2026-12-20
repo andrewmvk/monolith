@@ -460,6 +460,8 @@ mod tests {
             address: None,
             items: Vec::new(),
             config_bundle: None,
+            modpack: None,
+            removed: Vec::new(),
         })
         .unwrap()
     }
