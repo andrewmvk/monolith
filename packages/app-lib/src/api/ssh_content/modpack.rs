@@ -21,13 +21,13 @@ use crate::api::pack::install_from::{
 };
 use crate::api::pack::install_mrpack::MrpackZipReader;
 use crate::api::pack_history::{
-    self, Capture, Closing, LinkedPack, OpenedPack,
+    self, Capture, CaptureDetails, Closing, LinkedPack, OpenedPack,
 };
 use crate::api::ssh_backups::{self, BackupTarget};
 use crate::api::ssh_capabilities::can_run_commands;
 use crate::api::ssh_files::with_client;
 use crate::api::ssh_install::{self, InstallationChange, UnsupportedReason};
-use crate::api::ssh_process::{begin_install, server_running};
+use crate::api::ssh_process::{begin_install, ensure_stopped};
 use crate::api::ssh_properties;
 use crate::curseforge::modpack::{self as curseforge_pack, ManualDownload};
 use crate::curseforge::{self, ProjectKind, client as curseforge_client};
@@ -44,7 +44,7 @@ use crate::ssh::fresh;
 use crate::ssh::install::source::{InstallTarget, target_for};
 use crate::ssh::manager::Retry;
 use crate::ssh::process;
-use crate::ssh::sftp::check_cancelled;
+use crate::ssh::sftp::{ProgressPhase, check_cancelled};
 use crate::state::ssh_content;
 use crate::state::ssh_servers;
 use crate::state::ssh_servers::{
@@ -669,6 +669,7 @@ async fn clear_server(
                         &client,
                         target,
                         format!("Before installing {pack_name}"),
+                        false,
                         progress.clone(),
                         cancel,
                     )
@@ -875,7 +876,7 @@ pub(crate) async fn install_modpack_as(
 
     match mode {
         InstallMode::Fresh => {
-            fresh::refuse_when_running(server_running(&state, id).await?)?;
+            ensure_stopped(&state, id).await?;
             let before = load_server(&state, id).await?;
             let saved_rows = ssh_content::list(id, &state.pool).await?;
             let backup = clear_server(
@@ -959,7 +960,7 @@ async fn put_pack_on_server(
                 id,
                 prepared.path.clone(),
                 prepared.curseforge,
-                progress,
+                progress.clone(),
                 cancel,
             )
             .await?;
@@ -1003,6 +1004,11 @@ async fn put_pack_on_server(
     };
 
     ssh_servers::set_modpack(id, Some(&link), &state.pool).await?;
+    progress(&TransferProgress::in_phase(
+        ProgressPhase::RecordingContent,
+        0,
+        0,
+    ));
     {
         let _guard = lock(id).await;
         let mut refreshed = refresh(state, id).await?;
@@ -1016,12 +1022,23 @@ async fn put_pack_on_server(
         InstallMode::Fresh => Capture::Fresh,
         InstallMode::UpdatePack => Capture::Continue,
     };
+    let on_pack_files = progress.clone();
     pack_history::capture_server(
         id,
         &link,
         &prepared.path,
         prepared.identities,
         capture,
+        CaptureDetails {
+            progress: Some(Arc::new(move |done, total| {
+                on_pack_files(&TransferProgress::in_phase(
+                    ProgressPhase::RecordingPackFiles,
+                    done,
+                    total,
+                ));
+            })),
+            written: imported.written,
+        },
     )
     .await;
 
@@ -1105,6 +1122,24 @@ mod tests {
         let transfer =
             serde_json::to_value(TransferProgress::default()).unwrap();
         assert_eq!(transfer["unit"], "bytes");
+    }
+
+    #[test]
+    fn a_phase_without_a_count_is_reported_by_its_name() {
+        let sent = serde_json::to_value(TransferProgress::in_phase(
+            ProgressPhase::RecordingPackFiles,
+            0,
+            0,
+        ))
+        .unwrap();
+        assert_eq!(sent["phase"], "recording_pack_files");
+        assert_eq!(sent["unit"], "files");
+        assert_eq!(sent["files_total"], 0);
+        assert_eq!(sent["bytes_total"], 1);
+        assert!(
+            serde_json::to_value(TransferProgress::default()).unwrap()["phase"]
+                .is_null()
+        );
     }
 
     #[test]

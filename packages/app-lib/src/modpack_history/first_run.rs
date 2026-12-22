@@ -1,8 +1,8 @@
-use super::model::{FileItem, FileOrigin, Mine, Snapshot};
+use super::model::{FileOrigin, Snapshot};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
-/// A first run that is going: when the game or server started, and the
+/// A first run that is going: when the game started, and the
 /// paths the app itself wrote since.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Launch {
@@ -85,52 +85,18 @@ impl FirstRun {
     }
 }
 
-/// The files that first appeared while the first run was going and that the
-/// app did not write itself. A file that was already there before the launch
-/// is never one of them, so the user's own files stay the user's.
-pub fn generated_files(
-    baseline: &Snapshot,
-    launch: &Launch,
-    after: &Mine,
-) -> BTreeMap<String, FileItem> {
-    after
-        .files
-        .iter()
-        .filter(|(path, item)| {
-            !baseline.files.contains_key(*path)
-                && !launch.was_written(path)
-                && item.modified.is_some_and(|modified| modified >= launch.at)
-        })
-        .map(|(path, item)| {
-            (
-                path.clone(),
-                FileItem {
-                    origin: FileOrigin::Generated,
-                    ..item.clone()
-                },
-            )
-        })
-        .collect()
-}
-
 impl Snapshot {
-    pub fn with_files(&self, files: BTreeMap<String, FileItem>) -> Self {
-        let mut snapshot = self.clone();
-        snapshot.files.extend(files);
-        snapshot
-    }
-
     pub fn carrying_generated_of(&self, previous: &Self) -> Self {
-        let carried = previous
-            .files
-            .iter()
-            .filter(|(path, file)| {
-                file.origin == FileOrigin::Generated
-                    && !self.files.contains_key(*path)
-            })
-            .map(|(path, file)| (path.clone(), file.clone()))
-            .collect();
-        self.with_files(carried)
+        let mut snapshot = self.clone();
+        for (path, file) in &previous.files {
+            if file.origin == FileOrigin::Generated {
+                snapshot
+                    .files
+                    .entry(path.clone())
+                    .or_insert_with(|| file.clone());
+            }
+        }
+        snapshot
     }
 }
 
@@ -138,8 +104,9 @@ impl Snapshot {
 mod tests {
     use super::*;
     use crate::modpack_history::merge::plan_merge;
-    use crate::modpack_history::model::PackVersionInfo;
+    use crate::modpack_history::model::{FileItem, Mine, PackVersionInfo};
     use crate::modpack_history::plan::FileResolution;
+    use std::collections::BTreeMap;
 
     fn baseline() -> Snapshot {
         let mut snapshot = Snapshot::new(PackVersionInfo::new("v1"));
@@ -151,7 +118,6 @@ mod tests {
 
     const LAUNCH: i64 = 10;
     const BEFORE: i64 = 5;
-    const DURING: i64 = 12;
 
     fn mine(files: &[(&str, &str, i64)]) -> Mine {
         let mut mine = Mine::default();
@@ -164,101 +130,13 @@ mod tests {
     }
 
     #[test]
-    fn a_file_that_appears_during_the_run_is_generated() {
-        let after = mine(&[
-            ("config/pack.toml", "a = 1\n", BEFORE),
-            ("config/other.toml", "o\n", BEFORE),
-            ("config/mod.toml", "m = 1\n", DURING),
-        ]);
-        let found = generated_files(&baseline(), &Launch::at(LAUNCH), &after);
-        assert_eq!(found.keys().collect::<Vec<_>>(), ["config/mod.toml"]);
-        assert_eq!(found["config/mod.toml"].origin, FileOrigin::Generated);
-        assert_eq!(found["config/mod.toml"].text.as_deref(), Some("m = 1\n"));
-    }
-
-    #[test]
-    fn a_pack_file_that_a_mod_rewrites_stays_an_edit() {
-        let after = mine(&[
-            ("config/pack.toml", "a = 1\nextra = 2\n", DURING),
-            ("config/other.toml", "o\n", BEFORE),
-        ]);
-        let found = generated_files(&baseline(), &Launch::at(LAUNCH), &after);
-        assert!(found.is_empty());
-    }
-
-    #[test]
-    fn a_file_the_user_added_before_the_launch_stays_an_edit() {
-        let after = mine(&[
-            ("config/pack.toml", "a = 1\n", BEFORE),
-            ("config/mine.toml", "u = 1\n", BEFORE),
-            ("config/unknown.toml", "t\n", DURING),
-        ]);
-        let mut missing_time = after.clone();
-        missing_time
-            .files
-            .get_mut("config/unknown.toml")
-            .unwrap()
-            .modified = None;
-        let launch = Launch::at(LAUNCH);
-        assert_eq!(
-            generated_files(&baseline(), &launch, &after)
-                .keys()
-                .collect::<Vec<_>>(),
-            ["config/unknown.toml"]
-        );
-        assert!(
-            generated_files(&baseline(), &launch, &missing_time).is_empty()
-        );
-    }
-
-    #[test]
-    fn what_the_user_changes_after_the_exit_is_not_in_the_snapshot() {
-        let after = mine(&[
-            ("config/pack.toml", "a = 1\n", BEFORE),
-            ("config/mod.toml", "m = 1\n", DURING),
-        ]);
-        let found = generated_files(&baseline(), &Launch::at(LAUNCH), &after);
-        let settled = baseline().with_files(found);
-        let later = mine(&[
-            ("config/pack.toml", "a = 1\n", BEFORE),
-            ("config/mod.toml", "m = 2\n", 20),
-            ("config/new.toml", "n\n", 20),
-        ]);
-        assert_eq!(
-            settled.files["config/mod.toml"].text.as_deref(),
-            Some("m = 1\n")
-        );
-        assert_ne!(
-            later.files["config/mod.toml"].sha512,
-            settled.files["config/mod.toml"].sha512
-        );
-        assert!(!settled.files.contains_key("config/new.toml"));
-    }
-
-    #[test]
-    fn a_path_the_app_wrote_during_the_run_stays_an_edit() {
+    fn a_noted_folder_covers_what_is_in_it() {
         let mut launch = Launch::at(LAUNCH);
         launch.note_written(["config/edited.toml", "/config/dir/", "./x.toml"]);
-        let after = mine(&[
-            ("config/pack.toml", "a = 1\n", BEFORE),
-            ("config/edited.toml", "e = 1\n", DURING),
-            ("config/dir/new.toml", "n = 1\n", DURING),
-            ("x.toml", "x\n", DURING),
-            ("config/gen.toml", "g = 1\n", DURING),
-        ]);
-        let found = generated_files(&baseline(), &launch, &after);
-        assert_eq!(found.keys().collect::<Vec<_>>(), ["config/gen.toml"]);
+        assert!(launch.was_written("config/edited.toml"));
+        assert!(launch.was_written("x.toml"));
         assert!(launch.was_written("config/dir/deeper/a.toml"));
         assert!(!launch.was_written("config/directory.toml"));
-    }
-
-    #[test]
-    fn a_run_that_left_the_files_alone_absorbs_nothing() {
-        let after = mine(&[("config/pack.toml", "a = 1\n", BEFORE)]);
-        assert!(
-            generated_files(&baseline(), &Launch::at(LAUNCH), &after)
-                .is_empty()
-        );
     }
 
     #[test]

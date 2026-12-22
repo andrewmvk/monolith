@@ -25,6 +25,7 @@ use sha2::{Digest, Sha512};
 use std::collections::BTreeMap;
 use std::io::{BufReader, Read};
 use std::path::Path;
+use std::sync::Arc;
 
 const OVERRIDES: &str = "overrides/";
 const CLIENT_OVERRIDES: &str = "client-overrides/";
@@ -114,18 +115,41 @@ pub fn modrinth_identities(index: &PackFormat) -> Vec<PackFileIdentity> {
         .collect()
 }
 
+/// Told how many of the files an archive carries have been read, out of how
+/// many there are. A total of zero means the count is not known yet.
+pub type EntryProgress = Arc<dyn Fn(u64, u64) + Send + Sync>;
+
+const PROGRESS_EVERY_ENTRIES: u64 = 25;
+
 pub async fn read_pack_archive(
     path: &Path,
     target: SnapshotTarget,
 ) -> crate::Result<PackArchive> {
+    read_pack_archive_with(path, target, None).await
+}
+
+/// Reads the archive of a pack, telling `progress` how far the reading of its
+/// files is.
+pub async fn read_pack_archive_with(
+    path: &Path,
+    target: SnapshotTarget,
+    progress: Option<EntryProgress>,
+) -> crate::Result<PackArchive> {
     let path = path.to_path_buf();
-    tokio::task::spawn_blocking(move || read_archive(&path, target)).await?
+    tokio::task::spawn_blocking(move || {
+        read_archive(&path, target, progress.as_deref())
+    })
+    .await?
 }
 
 fn read_archive(
     path: &Path,
     target: SnapshotTarget,
+    progress: Option<&(dyn Fn(u64, u64) + Send + Sync)>,
 ) -> crate::Result<PackArchive> {
+    if let Some(progress) = progress {
+        progress(0, 0);
+    }
     let pack_sha512 = hash_file(path)?;
     let file = std::fs::File::open(path)?;
     let mut archive = zip::ZipArchive::new(BufReader::new(file))
@@ -142,15 +166,21 @@ fn read_archive(
     }
     let plan = plan_of(target, &index, &entries);
     let mut text_budget = MAX_BASELINE_TEXT_BYTES;
-    let carried = plan
+    let carried: Vec<usize> = plan
         .content
         .iter()
         .map(|content| content.source)
-        .chain(plan.files.iter().map(|file| file.source));
-    for source in carried {
-        let ImportSource::Entry(position) = source else {
-            continue;
-        };
+        .chain(plan.files.iter().map(|file| file.source))
+        .filter_map(|source| match source {
+            ImportSource::Entry(position) => Some(position),
+            ImportSource::Download(_) => None,
+        })
+        .collect();
+    let total = carried.len() as u64;
+    if let Some(progress) = progress {
+        progress(0, total);
+    }
+    for (done, position) in carried.into_iter().enumerate() {
         let mut entry = archive.by_index(position)?;
         let packed = &mut entries[position];
         packed.digest = Some(digest_entry(
@@ -159,6 +189,12 @@ fn read_archive(
             packed.size,
             &mut text_budget,
         )?);
+        let done = done as u64 + 1;
+        if let Some(progress) = progress
+            && (done.is_multiple_of(PROGRESS_EVERY_ENTRIES) || done == total)
+        {
+            progress(done, total);
+        }
     }
     let curseforge = read_reference(&mut archive);
     Ok(PackArchive {
@@ -739,6 +775,34 @@ mod tests {
             version_label: None,
             available,
         }
+    }
+
+    #[tokio::test]
+    async fn reading_the_files_of_an_archive_is_reported_up_to_the_total() {
+        let pack = fixture();
+        let seen = Arc::new(std::sync::Mutex::new(Vec::<(u64, u64)>::new()));
+        let sink = seen.clone();
+        let progress: EntryProgress = Arc::new(move |done, total| {
+            sink.lock().unwrap().push((done, total))
+        });
+
+        let archive = read_pack_archive_with(
+            &pack,
+            SnapshotTarget::Server,
+            Some(progress),
+        )
+        .await
+        .unwrap();
+
+        let carried = archive
+            .entries
+            .iter()
+            .filter(|entry| entry.digest.is_some())
+            .count() as u64;
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.first(), Some(&(0, 0)));
+        assert_eq!(seen.last(), Some(&(carried, carried)));
+        assert!(seen.windows(2).all(|pair| pair[0].0 <= pair[1].0));
     }
 
     #[tokio::test]

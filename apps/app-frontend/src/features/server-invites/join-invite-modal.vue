@@ -24,17 +24,25 @@
 				</span>
 			</div>
 
-			<div class="max-h-[280px] overflow-y-auto rounded-xl">
-				<Table :columns="columns" :data="rows" row-key="id">
-					<template #cell-name="{ value }">
-						<span class="block truncate" :title="String(value)">{{ value }}</span>
-					</template>
-					<template #cell-hash="{ value }">
-						<span class="block truncate font-mono text-xs" :title="String(value)">
-							{{ String(value).slice(0, 16) }}
+			<div class="flex flex-col gap-3 rounded-xl bg-surface-3 p-4">
+				<div v-if="preview.modpack" class="flex flex-col gap-0.5">
+					<span class="text-sm text-secondary">{{ formatMessage(messages.modpack) }}</span>
+					<span class="font-semibold text-contrast">
+						{{ preview.modpack.name }}
+						<span class="font-normal text-secondary">
+							{{ formatMessage(messages.from, { source: sourceName }) }}
 						</span>
-					</template>
-				</Table>
+					</span>
+				</div>
+				<div class="flex flex-col gap-1">
+					<span class="text-sm text-secondary">
+						{{ formatMessage(preview.modpack ? messages.changes : messages.included) }}
+					</span>
+					<ul v-if="lines.length > 0" class="m-0 flex list-none flex-col gap-0.5 p-0 text-primary">
+						<li v-for="line in lines" :key="line">{{ line }}</li>
+					</ul>
+					<span v-else class="text-primary">{{ formatMessage(messages.nothing) }}</span>
+				</div>
 			</div>
 
 			<CustomFiles :files="preview.files" />
@@ -83,9 +91,8 @@ import {
 	Button,
 	commonMessages,
 	defineMessages,
+	type MessageDescriptor,
 	NewModal,
-	Table,
-	type TableColumn,
 	useVIntl,
 } from '@modrinth/ui'
 import { computed, ref, useTemplateRef } from 'vue'
@@ -108,10 +115,39 @@ const messages = defineMessages({
 	},
 	minecraft: { id: 'server-invites.join.minecraft', defaultMessage: 'Minecraft {version}' },
 	loader: { id: 'server-invites.join.loader', defaultMessage: '{loader} {version}' },
-	fileColumn: { id: 'server-invites.join.column.file', defaultMessage: 'File' },
-	sourceColumn: { id: 'server-invites.join.column.source', defaultMessage: 'Source' },
-	hashColumn: { id: 'server-invites.join.column.hash', defaultMessage: 'SHA-512' },
+	modpack: { id: 'server-invites.join.modpack', defaultMessage: 'Modpack' },
+	from: { id: 'server-invites.join.from', defaultMessage: 'from {source}' },
+	changes: { id: 'server-invites.join.changes', defaultMessage: 'Changes on top of the modpack' },
 	included: { id: 'server-invites.join.included', defaultMessage: 'Included in the invite' },
+	nothing: { id: 'server-invites.join.nothing', defaultMessage: 'No changes' },
+	mods: {
+		id: 'server-invites.join.mods',
+		defaultMessage: '{count, plural, one {# mod} other {# mods}}',
+	},
+	resourcePacks: {
+		id: 'server-invites.join.resource-packs',
+		defaultMessage: '{count, plural, one {# resource pack} other {# resource packs}}',
+	},
+	shaders: {
+		id: 'server-invites.join.shaders',
+		defaultMessage: '{count, plural, one {# shader pack} other {# shader packs}}',
+	},
+	datapacks: {
+		id: 'server-invites.join.datapacks',
+		defaultMessage: '{count, plural, one {# data pack} other {# data packs}}',
+	},
+	configFiles: {
+		id: 'server-invites.join.config-files',
+		defaultMessage: '{count, plural, one {# config file} other {# config files}}',
+	},
+	otherFiles: {
+		id: 'server-invites.join.other-files',
+		defaultMessage: '{count, plural, one {# other file} other {# other files}}',
+	},
+	removed: {
+		id: 'server-invites.join.removed',
+		defaultMessage: '{count, plural, one {# modpack file removed} other {# modpack files removed}}',
+	},
 	manual: {
 		id: 'server-invites.join.manual',
 		defaultMessage:
@@ -125,22 +161,26 @@ const messages = defineMessages({
 	join: { id: 'server-invites.join.confirm', defaultMessage: 'Join server' },
 })
 
-type Column = 'name' | 'source' | 'hash'
-
-const columns = computed<TableColumn<Column>[]>(() => [
-	{ key: 'name', label: formatMessage(messages.fileColumn), cellClass: '!h-12' },
-	{ key: 'source', label: formatMessage(messages.sourceColumn), cellClass: '!h-12' },
-	{ key: 'hash', label: formatMessage(messages.hashColumn), cellClass: '!h-12' },
-])
-
-const rows = computed(() =>
-	(preview.value?.files ?? []).map((file) => ({
-		id: file.path,
-		name: file.path,
-		source: file.host ?? formatMessage(messages.included),
-		hash: file.sha512,
-	})),
+const sourceName = computed(() =>
+	preview.value?.modpack?.source === 'curseforge' ? 'CurseForge' : 'Modrinth',
 )
+
+const lines = computed(() => {
+	const summary = preview.value?.summary
+	if (!summary) return []
+	const counts: [number, MessageDescriptor][] = [
+		[summary.mods, messages.mods],
+		[summary.resource_packs, messages.resourcePacks],
+		[summary.shaders, messages.shaders],
+		[summary.datapacks, messages.datapacks],
+		[summary.config_files, messages.configFiles],
+		[summary.other_files, messages.otherFiles],
+		[summary.removed, messages.removed],
+	]
+	return counts
+		.filter(([count]) => count > 0)
+		.map(([count, message]) => formatMessage(message, { count }))
+})
 const hasEmbedded = computed(() => preview.value?.files.some((file) => file.embedded) ?? false)
 
 function show(next: InvitePreview, confirmed: () => Promise<void>) {

@@ -351,6 +351,7 @@ fn main() {
                 InlinedPlugin::new()
                     .commands(&[
                         "server_invite_read",
+                        "server_invite_prepare",
                         "server_invite_link",
                         "server_invite_get",
                         "server_invite_install_update",
@@ -362,10 +363,10 @@ fn main() {
                         "server_invite_create",
                         "server_invite_stage_own",
                         "server_invite_publish",
-                        "server_invite_config_candidates",
-                        "server_invite_config_save",
                         "server_invite_config_plan",
                         "server_invite_config_apply",
+                        "server_invite_config_sharing",
+                        "server_invite_set_config_sharing",
                     ])
                     .default_permission(
                         DefaultPermissionRule::AllowAllCommands,

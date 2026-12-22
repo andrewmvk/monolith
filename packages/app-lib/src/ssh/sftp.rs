@@ -7,7 +7,7 @@
 use crate::ErrorKind;
 use crate::ssh::connection::SshConnection;
 use crate::ssh::remote_path::{
-    invalid, is_within, join_relative, normalize_relative, resolve,
+    invalid, is_within, join_relative, normalize_relative, resolve, segments,
     split_parent, validate_entry_name,
 };
 use crate::ssh::validation::join_remote_path;
@@ -36,10 +36,12 @@ use tokio_util::sync::CancellationToken;
 use zip::ZipArchive;
 
 mod archive;
+mod foreground;
 mod restore;
 mod system;
 
 pub use archive::{ArchiveFile, ArchiveReport, SkippedFile};
+pub use foreground::ForegroundGuard;
 pub use restore::RestoreOutcome;
 pub use system::SystemFile;
 
@@ -126,6 +128,18 @@ pub enum ProgressUnit {
     Files,
 }
 
+/// The step of a longer operation that moves no bytes, which the download
+/// manager names instead of a file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProgressPhase {
+    /// What was put on the server is being recorded in the content list.
+    RecordingContent,
+    /// The files of the modpack are being recorded as the reference for the
+    /// changes made to the server.
+    RecordingPackFiles,
+}
+
 /// How far a transfer is. `bytes_done` and `bytes_total` are the counters to
 /// draw a bar from, in the `unit` the transfer counts in: for a phase that
 /// counts files they hold file counts, which `files_done` and `files_total`
@@ -138,6 +152,7 @@ pub struct TransferProgress {
     pub files_done: u64,
     pub files_total: u64,
     pub current_file: Option<String>,
+    pub phase: Option<ProgressPhase>,
 }
 
 impl TransferProgress {
@@ -155,6 +170,20 @@ impl TransferProgress {
             files_done,
             files_total,
             current_file,
+            phase: None,
+        }
+    }
+
+    /// The progress of a phase that is counted in files and has a name of
+    /// its own. `files_total` may be zero while the count is not known.
+    pub fn in_phase(
+        phase: ProgressPhase,
+        files_done: u64,
+        files_total: u64,
+    ) -> Self {
+        Self {
+            phase: Some(phase),
+            ..Self::counting_files(files_done, files_total, None)
         }
     }
 }
@@ -171,6 +200,9 @@ pub struct ExtractReport {
     pub conflicting_files: Vec<String>,
     pub files: u64,
     pub bytes: u64,
+    /// The files an extraction wrote, as UI paths.
+    #[serde(skip)]
+    pub written: Vec<String>,
 }
 
 pub type ProgressCallback = Arc<dyn Fn(&TransferProgress) + Send + Sync>;
@@ -286,6 +318,16 @@ fn message_error(message: &str, path: &str) -> Option<crate::Error> {
 /// Maps an SFTP failure to a distinct error. `path` is the UI path of the
 /// item the operation was about.
 fn map_sftp_error(error: SftpError, path: &str) -> crate::Error {
+    classify_sftp_error(error, path, true)
+}
+
+/// [`map_sftp_error`], which logs a status it does not know only when
+/// `log_unexpected` is set.
+fn classify_sftp_error(
+    error: SftpError,
+    path: &str,
+    log_unexpected: bool,
+) -> crate::Error {
     match error {
         SftpError::Status(status) => match status.status_code {
             StatusCode::NoSuchFile => {
@@ -299,8 +341,16 @@ fn map_sftp_error(error: SftpError, path: &str) -> crate::Error {
             }
             _ => message_error(&status.error_message, path).unwrap_or_else(
                 || {
+                    if log_unexpected {
+                        tracing::warn!(
+                            path,
+                            code = %status.status_code,
+                            message = %status.error_message,
+                            "the SFTP server answered with an unexpected status"
+                        );
+                    }
                     ErrorKind::SshSftpFailed(format!(
-                        "{}: {}",
+                        "{}: {} (at '{path}')",
                         status.status_code, status.error_message
                     ))
                     .into()
@@ -308,7 +358,7 @@ fn map_sftp_error(error: SftpError, path: &str) -> crate::Error {
             ),
         },
         SftpError::IO(message) => message_error(&message, path)
-            .unwrap_or_else(|| ErrorKind::SshSftpFailed(message).into()),
+            .unwrap_or_else(|| sftp_failed(&message, path)),
         SftpError::Timeout => ErrorKind::SshDisconnected.into(),
         SftpError::UnexpectedBehavior(message) => {
             let transport = ["session closed", "sender dropped", "SendError"]
@@ -317,10 +367,19 @@ fn map_sftp_error(error: SftpError, path: &str) -> crate::Error {
             if transport {
                 ErrorKind::SshDisconnected.into()
             } else {
-                ErrorKind::SshSftpFailed(message).into()
+                sftp_failed(&message, path)
             }
         }
-        other => ErrorKind::SshSftpFailed(other.to_string()).into(),
+        other => sftp_failed(&other.to_string(), path),
+    }
+}
+
+/// An SFTP failure with no cause the app knows, with the path it was about.
+fn sftp_failed(detail: &str, path: &str) -> crate::Error {
+    if path.is_empty() {
+        ErrorKind::SshSftpFailed(detail.to_owned()).into()
+    } else {
+        ErrorKind::SshSftpFailed(format!("{detail} (at '{path}')")).into()
     }
 }
 
@@ -345,7 +404,7 @@ fn map_io_error(error: std::io::Error, path: &str) -> crate::Error {
         _ => {
             let message = error.to_string();
             message_error(&message, path)
-                .unwrap_or_else(|| ErrorKind::SshSftpFailed(message).into())
+                .unwrap_or_else(|| sftp_failed(&message, path))
         }
     }
 }
@@ -495,6 +554,13 @@ struct PendingReplace {
     file: RemoteFile,
 }
 
+/// The folders that uploads of many files have already checked or created,
+/// with the absolute path each one has on the server.
+#[derive(Default)]
+pub struct UploadFolders {
+    known: tokio::sync::Mutex<HashMap<String, String>>,
+}
+
 /// The hashes of a file read in full.
 #[derive(Debug, Clone)]
 pub struct FileDigest {
@@ -509,6 +575,7 @@ pub struct SftpClient {
     sftp: SftpSession,
     root: String,
     extensions: OnceCell<Extensions>,
+    foreground: Arc<foreground::Foreground>,
 }
 
 impl RemoteEntry {
@@ -554,7 +621,15 @@ impl SftpClient {
             sftp,
             root,
             extensions: OnceCell::new(),
+            foreground: Arc::default(),
         })
+    }
+
+    /// Marks the session as serving a request a person waits for until the
+    /// guard is dropped. Reads for digests pause meanwhile, so that the
+    /// request is not queued behind them.
+    pub fn foreground(&self) -> ForegroundGuard {
+        self.foreground.begin()
     }
 
     pub fn is_closed(&self) -> bool {
@@ -646,11 +721,15 @@ impl SftpClient {
             .map_or("/", |(parent, _)| parent)
             .to_owned();
 
-        let canonical_parent = self
-            .sftp
-            .canonicalize(parent)
-            .await
-            .map_err(sftp_err(&parent_display))?;
+        let canonical_parent = match self.sftp.canonicalize(parent).await {
+            Ok(canonical) => canonical,
+            Err(error) => {
+                let error = classify_sftp_error(error, &parent_display, false);
+                return Err(self
+                    .if_absent(error, parent, &parent_display)
+                    .await);
+            }
+        };
         if !is_within(&self.root, &canonical_parent) {
             return Err(outside_root());
         }
@@ -692,8 +771,62 @@ impl SftpClient {
         match self.sftp.symlink_metadata(path).await {
             Ok(attributes) => Ok(Some(attributes)),
             Err(error) if is_not_found(&error) => Ok(None),
-            Err(error) => Err(map_sftp_error(error, display)),
+            Err(error) => {
+                let error = classify_sftp_error(error, display, false);
+                let error = self.if_absent(error, path, display).await;
+                if is_missing(&error) {
+                    Ok(None)
+                } else {
+                    Err(error)
+                }
+            }
         }
+    }
+
+    /// Some hosts answer a request about a path that does not exist with a
+    /// plain failure instead of "no such file". This turns such an `error`
+    /// into [`ErrorKind::SshPathNotFound`] when `path` is not in the listing
+    /// of its folder, and returns it as it is otherwise, so that a failure
+    /// that has another cause is not taken for a missing path.
+    async fn if_absent(
+        &self,
+        error: crate::Error,
+        path: &str,
+        display: &str,
+    ) -> crate::Error {
+        let plain_failure = matches!(
+            error.downcast_ref::<ErrorKind>(),
+            Some(ErrorKind::SshSftpFailed(_))
+        );
+        if !plain_failure {
+            return error;
+        }
+        if self.is_absent(path).await {
+            return ErrorKind::SshPathNotFound(display.to_owned()).into();
+        }
+        let shown = display;
+        tracing::debug!(
+            "the SFTP server answered with a plain failure for '{}', which exists: {}",
+            shown,
+            error
+        );
+        error
+    }
+
+    /// Whether `path` is missing from the listing of its folder, or the
+    /// folder itself is missing from its own. Only listings of folders that
+    /// can be read are trusted.
+    async fn is_absent(&self, path: &str) -> bool {
+        let mut current = path.to_owned();
+        while let Some((parent, name)) = split_parent(&current) {
+            if let Ok(entries) = self.sftp.read_dir(parent.to_owned()).await {
+                return !entries
+                    .into_iter()
+                    .any(|entry| entry.file_name() == name);
+            }
+            current = parent.to_owned();
+        }
+        false
     }
 
     async fn ensure_absent(
@@ -748,11 +881,13 @@ impl SftpClient {
     ) -> crate::Result<Vec<RemoteEntry>> {
         let display = normalize_relative(relative)?;
         let directory = self.confine(relative, true).await?;
-        let entries = self
-            .sftp
-            .read_dir(directory.clone())
-            .await
-            .map_err(sftp_err(&display))?;
+        let entries = match self.sftp.read_dir(directory.clone()).await {
+            Ok(entries) => entries,
+            Err(error) => {
+                let error = classify_sftp_error(error, &display, false);
+                return Err(self.if_absent(error, &directory, &display).await);
+            }
+        };
 
         let mut items: Vec<RemoteEntry> = stream::iter(entries)
             .map(|entry| {
@@ -980,11 +1115,13 @@ impl SftpClient {
     ) -> crate::Result<(String, String, FileAttributes)> {
         let display = normalize_relative(relative)?;
         let path = self.confine(relative, true).await?;
-        let attributes = self
-            .sftp
-            .metadata(path.clone())
-            .await
-            .map_err(sftp_err(&display))?;
+        let attributes = match self.sftp.metadata(path.clone()).await {
+            Ok(attributes) => attributes,
+            Err(error) => {
+                let error = classify_sftp_error(error, &display, false);
+                return Err(self.if_absent(error, &path, &display).await);
+            }
+        };
         if is_directory(&attributes) {
             return Err(invalid("a folder cannot be opened as a file"));
         }
@@ -1043,10 +1180,18 @@ impl SftpClient {
             Err(error) if is_missing(&error) => return Ok(None),
             Err(error) => return Err(error),
         };
-        let attributes = match self.sftp.metadata(path).await {
+        let attributes = match self.sftp.metadata(path.clone()).await {
             Ok(attributes) => attributes,
             Err(error) if is_not_found(&error) => return Ok(None),
-            Err(error) => return Err(map_sftp_error(error, &display)),
+            Err(error) => {
+                let error = classify_sftp_error(error, &display, false);
+                let error = self.if_absent(error, &path, &display).await;
+                return if is_missing(&error) {
+                    Ok(None)
+                } else {
+                    Err(error)
+                };
+            }
         };
         if is_directory(&attributes) {
             return Err(invalid("a folder cannot be opened as a file"));
@@ -1092,6 +1237,7 @@ impl SftpClient {
         cancel: &CancellationToken,
         on_bytes: &(dyn Fn(u64) + Send + Sync),
     ) -> crate::Result<FileDigest> {
+        self.foreground.wait_idle(cancel).await?;
         let (display, path, attributes) = self.stat_regular(relative).await?;
         let keep = attributes.len() <= keep_up_to;
         let mut file =
@@ -1102,6 +1248,7 @@ impl SftpClient {
         let mut kept = Vec::new();
         let mut buffer = vec![0u8; TRANSFER_BUFFER_BYTES];
         loop {
+            self.foreground.wait_idle(cancel).await?;
             let read = tokio::select! {
                 biased;
                 () = cancel.cancelled() => return Err(cancelled()),
@@ -1165,6 +1312,19 @@ impl SftpClient {
         mode: Option<u32>,
     ) -> crate::Result<PendingReplace> {
         let existing = self.lstat_opt(target, display).await?;
+        self.begin_replace_over(target, display, mode, existing)
+            .await
+    }
+
+    /// Like [`Self::begin_replace`], for a caller that has already looked at
+    /// what is at `target`.
+    async fn begin_replace_over(
+        &self,
+        target: &str,
+        display: &str,
+        mode: Option<u32>,
+        existing: Option<FileAttributes>,
+    ) -> crate::Result<PendingReplace> {
         let kept = match &existing {
             Some(attributes) if is_directory(attributes) => {
                 return Err(ErrorKind::SshPathExists(display.to_owned()).into());
@@ -1369,10 +1529,28 @@ impl SftpClient {
         let display = &job.remote;
         tracker.file_started(display);
         let target = self.confine(display, true).await?;
+        let existing = self.lstat_opt(&target, display).await?;
+        self.upload_over(job, &target, existing, tracker, cancel)
+            .await
+    }
+
+    /// Copies `job.local` over `target`, which is the confined path of
+    /// `job.remote` and holds `existing`.
+    async fn upload_over(
+        &self,
+        job: &UploadFile,
+        target: &str,
+        existing: Option<FileAttributes>,
+        tracker: &Tracker,
+        cancel: &CancellationToken,
+    ) -> crate::Result<()> {
+        let display = &job.remote;
         let mut local = tokio::fs::File::open(&job.local)
             .await
             .map_err(local_error)?;
-        let mut pending = self.begin_replace(&target, display, None).await?;
+        let mut pending = self
+            .begin_replace_over(target, display, None, existing)
+            .await?;
 
         let copied = copy_cancellable(
             &mut local,
@@ -1416,6 +1594,72 @@ impl SftpClient {
         self.upload_file(&job, &tracker, cancel).await?;
         tracker.finish();
         Ok(size)
+    }
+
+    /// Like [`Self::upload_file_as`], for putting many files on the server at
+    /// once: the folder of the file is created when it is missing and checked
+    /// only the first time `folders` sees it, so a file costs the requests
+    /// that write it and nothing else. Uploads may run side by side.
+    pub async fn upload_file_into(
+        &self,
+        folders: &UploadFolders,
+        local: &Path,
+        remote: &str,
+        progress: ProgressCallback,
+        cancel: &CancellationToken,
+    ) -> crate::Result<u64> {
+        check_cancelled(cancel)?;
+        let display = normalize_relative(remote)?;
+        validate_new_target(&display)?;
+        let (parent, name) = split_parent(&display).ok_or_else(|| {
+            invalid("the server folder itself cannot be changed")
+        })?;
+        let size = tokio::fs::metadata(local).await.map_err(local_error)?.len();
+        let tracker = Tracker::new(progress, size, 1);
+        tracker.file_started(&display);
+
+        let directory = self.known_folder(folders, parent).await?;
+        let mut target = join_remote_path(&directory, name);
+        let mut existing = self.lstat_opt(&target, &display).await?;
+        if existing.as_ref().is_some_and(|attributes| {
+            attributes.file_type() == FileType::Symlink
+        }) {
+            target = self.confine(&display, true).await?;
+            existing = self.lstat_opt(&target, &display).await?;
+        }
+        let job = UploadFile {
+            local: local.to_path_buf(),
+            remote: display.clone(),
+        };
+        self.upload_over(&job, &target, existing, &tracker, cancel)
+            .await?;
+        tracker.finish();
+        Ok(size)
+    }
+
+    /// The absolute path of the folder `display`, creating it and the folders
+    /// above it when they are missing. What was checked or created once is
+    /// remembered in `folders`.
+    async fn known_folder(
+        &self,
+        folders: &UploadFolders,
+        display: &str,
+    ) -> crate::Result<String> {
+        let mut known = folders.known.lock().await;
+        let mut current = String::new();
+        let mut resolved = self.root.clone();
+        for segment in segments(display)? {
+            current = format!("{current}/{segment}");
+            resolved = match known.get(&current) {
+                Some(path) => path.clone(),
+                None => {
+                    let path = self.ensure_dir(&current).await?;
+                    known.insert(current.clone(), path.clone());
+                    path
+                }
+            };
+        }
+        Ok(resolved)
     }
 
     /// Downloads a file to the local path `destination`, or a folder with
@@ -1577,6 +1821,7 @@ impl SftpClient {
             conflicting_files: conflicts,
             files: plan.files,
             bytes: plan.bytes,
+            written: Vec::new(),
         })
     }
 
@@ -1612,6 +1857,13 @@ impl SftpClient {
         let handle = Handle::current();
         let cancel = cancel.clone();
         let skip: HashSet<String> = conflicts.into_iter().collect();
+        let written = plan
+            .entries
+            .iter()
+            .filter(|entry| !entry.is_directory)
+            .map(|entry| entry.path_in(&target_display))
+            .filter(|path| !skip.contains(path))
+            .collect();
         let extraction = Extraction {
             client: this,
             handle,
@@ -1628,6 +1880,7 @@ impl SftpClient {
             conflicting_files: Vec::new(),
             files: plan.files,
             bytes: summary.bytes.saturating_sub(archive_size),
+            written,
         })
     }
 
@@ -1752,8 +2005,25 @@ where
     F: Fn(T, CancellationToken) -> Fut,
     Fut: Future<Output = crate::Result<()>>,
 {
+    run_bounded(items, FILE_CONCURRENCY, cancel, work).await.1
+}
+
+/// Runs `work` for every item, `limit` at a time, and returns what finished
+/// along with how the whole run ended. The first failure cancels the items
+/// still running, which are waited for; a real error wins over the
+/// cancellations it caused.
+pub(crate) async fn run_bounded<T, R, F, Fut>(
+    items: Vec<T>,
+    limit: usize,
+    cancel: &CancellationToken,
+    work: F,
+) -> (Vec<R>, crate::Result<()>)
+where
+    F: Fn(T, CancellationToken) -> Fut,
+    Fut: Future<Output = crate::Result<R>>,
+{
     let inner = cancel.child_token();
-    let results: Vec<crate::Result<()>> = stream::iter(items)
+    let results: Vec<crate::Result<R>> = stream::iter(items)
         .map(|item| {
             let inner = inner.clone();
             let task = work(item, inner.clone());
@@ -1765,10 +2035,18 @@ where
                 result
             }
         })
-        .buffer_unordered(FILE_CONCURRENCY)
+        .buffer_unordered(limit.max(1))
         .collect()
         .await;
-    first_error(results)
+    let mut finished = Vec::new();
+    let mut failures = Vec::new();
+    for result in results {
+        match result {
+            Ok(value) => finished.push(value),
+            Err(error) => failures.push(Err(error)),
+        }
+    }
+    (finished, first_error(failures))
 }
 
 fn first_error(results: Vec<crate::Result<()>>) -> crate::Result<()> {
@@ -1860,6 +2138,18 @@ fn local_name(path: &Path) -> crate::Result<String> {
     Ok(validate_entry_name(name)?.to_owned())
 }
 
+/// The remote paths that uploading `sources` into `remote_directory` writes.
+pub(crate) async fn upload_targets(
+    sources: Vec<PathBuf>,
+    remote_directory: &str,
+) -> crate::Result<Vec<String>> {
+    let directory = normalize_relative(remote_directory)?;
+    let plan =
+        tokio::task::spawn_blocking(move || plan_upload(&sources, &directory))
+            .await??;
+    Ok(plan.files.into_iter().map(|file| file.remote).collect())
+}
+
 fn plan_upload(
     sources: &[PathBuf],
     remote_directory: &str,
@@ -1925,6 +2215,16 @@ struct ArchiveEntry {
     is_directory: bool,
     size: u64,
     mode: Option<u32>,
+}
+
+impl ArchiveEntry {
+    fn path_in(&self, folder: &str) -> String {
+        self.components
+            .iter()
+            .fold(folder.to_owned(), |path, part| {
+                join_remote_path(&path, part)
+            })
+    }
 }
 
 #[derive(Default)]

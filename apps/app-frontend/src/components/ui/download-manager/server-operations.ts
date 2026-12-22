@@ -12,6 +12,7 @@ export interface ServerOperationTask {
 	label: string
 	status: 'running' | 'succeeded' | 'failed' | 'canceled'
 	currentFile: string | null
+	phase: SshTransferProgress['phase']
 	/** What `done` and `total` count: bytes of a transfer, or files of a phase that fetches many. */
 	unit: SshTransferProgress['unit']
 	done: number
@@ -44,6 +45,7 @@ export function trackServerOperation(options: {
 		label: options.label,
 		status: 'running',
 		currentFile: null,
+		phase: null,
 		unit: 'bytes',
 		done: 0,
 		total: 0,
@@ -78,6 +80,7 @@ export function trackServerOperation(options: {
 			const files = progress.unit === 'files'
 			Object.assign(task, speed.update(progress.bytes_done, !files))
 			task.currentFile = progress.current_file
+			task.phase = progress.phase
 			task.unit = progress.unit
 			task.done = files ? progress.files_done : progress.bytes_done
 			task.total = files ? progress.files_total : progress.bytes_total

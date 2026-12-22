@@ -7,7 +7,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 const MAX_NAME_CHARS: usize = 80;
-const KEEP_FOR: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+/// Long enough to try a failed install again.
+const KEEP_FOR: Duration = Duration::from_secs(24 * 60 * 60);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StagedPack {
@@ -65,7 +66,24 @@ pub async fn stage_file(
     })
 }
 
-/// Removes the copies that were made long ago.
+/// Whether `path` is a copy that [`stage_file`] made.
+pub fn is_staged(path: &Path, invites_dir: &Path) -> bool {
+    match (dunce::canonicalize(path), dunce::canonicalize(invites_dir)) {
+        (Ok(path), Ok(invites_dir)) => path.starts_with(invites_dir),
+        _ => false,
+    }
+}
+
+/// Removes a copy once it is installed.
+pub async fn remove_staged(path: &Path) {
+    if let Some(folder) = path.parent()
+        && let Err(error) = tokio::fs::remove_dir_all(folder).await
+    {
+        tracing::warn!("could not remove {}: {error}", folder.display());
+    }
+}
+
+/// Removes the copies that were made long ago and never installed.
 pub async fn remove_old(invites_dir: &Path) {
     let Ok(mut entries) = tokio::fs::read_dir(invites_dir).await else {
         return;

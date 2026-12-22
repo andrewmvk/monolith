@@ -26,7 +26,12 @@ pub struct SftpFsState {
     pub root: PathBuf,
     pub advertise_posix_rename: bool,
     pub fail_writes: AtomicBool,
+    pub missing_is_failure: AtomicBool,
     pub posix_renames: AtomicUsize,
+    /// Files open for writing right now, and the most there have been at once.
+    pub open_writes: AtomicUsize,
+    pub most_open_writes: AtomicUsize,
+    requests: parking_lot::Mutex<HashMap<&'static str, usize>>,
     modes: parking_lot::Mutex<HashMap<String, u32>>,
     symlinks: parking_lot::Mutex<HashMap<String, String>>,
     denied: parking_lot::Mutex<HashSet<String>>,
@@ -39,12 +44,54 @@ impl SftpFsState {
             root,
             advertise_posix_rename: true,
             fail_writes: AtomicBool::new(false),
+            missing_is_failure: AtomicBool::new(false),
             posix_renames: AtomicUsize::new(0),
+            open_writes: AtomicUsize::new(0),
+            most_open_writes: AtomicUsize::new(0),
+            requests: parking_lot::Mutex::default(),
             modes: parking_lot::Mutex::default(),
             symlinks: parking_lot::Mutex::default(),
             denied: parking_lot::Mutex::default(),
             unreadable: parking_lot::Mutex::default(),
         }
+    }
+
+    /// Makes the host answer a request about a missing path with a plain
+    /// failure, as some hosts do, instead of "no such file".
+    pub fn answer_missing_with_failure(&self) {
+        self.missing_is_failure.store(true, Ordering::SeqCst);
+    }
+
+    fn map_lookup(&self, error: std::io::Error) -> StatusReply {
+        if error.kind() == std::io::ErrorKind::NotFound
+            && self.missing_is_failure.load(Ordering::SeqCst)
+        {
+            StatusCode::Failure.with_message("failure")
+        } else {
+            map_io(error)
+        }
+    }
+
+    fn count(&self, request: &'static str) {
+        *self.requests.lock().entry(request).or_default() += 1;
+    }
+
+    /// How many requests of this kind the server has answered, by name:
+    /// `open`, `close`, `write`, `lstat`, `stat`, `realpath`, `mkdir`,
+    /// `rename`, `posix-rename`, `opendir` and so on.
+    pub fn requests(&self, request: &str) -> usize {
+        self.requests.lock().get(request).copied().unwrap_or(0)
+    }
+
+    /// How many requests the server has answered in all.
+    pub fn total_requests(&self) -> usize {
+        self.requests.lock().values().sum()
+    }
+
+    pub fn reset_requests(&self) {
+        self.requests.lock().clear();
+        self.most_open_writes
+            .store(self.open_writes.load(Ordering::SeqCst), Ordering::SeqCst);
     }
 
     pub fn host_path(&self, virtual_path: &str) -> PathBuf {
@@ -193,8 +240,8 @@ impl SftpFsState {
                 .unwrap_or_default();
             return Ok(self.link_attributes(&target));
         }
-        let metadata =
-            std::fs::metadata(self.host_path(&resolved)).map_err(map_io)?;
+        let metadata = std::fs::metadata(self.host_path(&resolved))
+            .map_err(|error| self.map_lookup(error))?;
         Ok(self.attributes(&resolved, &metadata))
     }
 }
@@ -238,8 +285,15 @@ fn read_strings(mut data: &[u8], count: usize) -> Option<Vec<String>> {
 }
 
 enum Open {
-    File { file: tokio::fs::File, path: String },
-    Directory { entries: Vec<File>, sent: bool },
+    File {
+        file: tokio::fs::File,
+        path: String,
+        writing: bool,
+    },
+    Directory {
+        entries: Vec<File>,
+        sent: bool,
+    },
 }
 
 pub struct SftpFsHandler {
@@ -301,6 +355,7 @@ impl Handler for SftpFsHandler {
         pflags: OpenFlags,
         attrs: FileAttributes,
     ) -> Result<Handle, Self::Error> {
+        self.state.count("open");
         let path = self.state.resolve(&filename, true);
         let writes = pflags.contains(OpenFlags::WRITE);
         if writes {
@@ -318,9 +373,20 @@ impl Handler for SftpFsHandler {
         if !existed && let Some(permissions) = attrs.permissions {
             self.state.set_mode(&path, permissions & 0o7777);
         }
+        if writes {
+            let open =
+                self.state.open_writes.fetch_add(1, Ordering::SeqCst) + 1;
+            self.state
+                .most_open_writes
+                .fetch_max(open, Ordering::SeqCst);
+        }
         Ok(Handle {
             id,
-            handle: self.new_handle(Open::File { file, path }),
+            handle: self.new_handle(Open::File {
+                file,
+                path,
+                writing: writes,
+            }),
         })
     }
 
@@ -329,9 +395,15 @@ impl Handler for SftpFsHandler {
         id: u32,
         handle: String,
     ) -> Result<Status, Self::Error> {
-        if let Some(Open::File { mut file, .. }) = self.handles.remove(&handle)
+        self.state.count("close");
+        if let Some(Open::File {
+            mut file, writing, ..
+        }) = self.handles.remove(&handle)
         {
             let _ = file.flush().await;
+            if writing {
+                self.state.open_writes.fetch_sub(1, Ordering::SeqCst);
+            }
         }
         Ok(ok(id))
     }
@@ -343,6 +415,7 @@ impl Handler for SftpFsHandler {
         offset: u64,
         len: u32,
     ) -> Result<Data, Self::Error> {
+        self.state.count("read");
         let Some(Open::File { file, .. }) = self.handles.get_mut(&handle)
         else {
             return Err(status(StatusCode::Failure));
@@ -364,6 +437,7 @@ impl Handler for SftpFsHandler {
         offset: u64,
         data: Vec<u8>,
     ) -> Result<Status, Self::Error> {
+        self.state.count("write");
         if self.state.fail_writes.load(Ordering::SeqCst) {
             return Err(
                 StatusCode::Failure.with_message("No space left on device")
@@ -383,6 +457,7 @@ impl Handler for SftpFsHandler {
         id: u32,
         path: String,
     ) -> Result<Attrs, Self::Error> {
+        self.state.count("lstat");
         Ok(Attrs {
             id,
             attrs: self.state.describe(&path, false)?,
@@ -394,6 +469,7 @@ impl Handler for SftpFsHandler {
         id: u32,
         path: String,
     ) -> Result<Attrs, Self::Error> {
+        self.state.count("stat");
         Ok(Attrs {
             id,
             attrs: self.state.describe(&path, true)?,
@@ -405,7 +481,9 @@ impl Handler for SftpFsHandler {
         id: u32,
         handle: String,
     ) -> Result<Attrs, Self::Error> {
-        let Some(Open::File { file, path }) = self.handles.get(&handle) else {
+        self.state.count("fstat");
+        let Some(Open::File { file, path, .. }) = self.handles.get(&handle)
+        else {
             return Err(status(StatusCode::Failure));
         };
         let metadata = file.metadata().await.map_err(map_io)?;
@@ -421,6 +499,7 @@ impl Handler for SftpFsHandler {
         path: String,
         attrs: FileAttributes,
     ) -> Result<Status, Self::Error> {
+        self.state.count("setstat");
         let path = self.state.resolve(&path, true);
         if let Some(permissions) = attrs.permissions {
             self.state.set_mode(&path, permissions & 0o7777);
@@ -434,6 +513,7 @@ impl Handler for SftpFsHandler {
         handle: String,
         attrs: FileAttributes,
     ) -> Result<Status, Self::Error> {
+        self.state.count("fsetstat");
         if let (Some(Open::File { path, .. }), Some(permissions)) =
             (self.handles.get(&handle), attrs.permissions)
         {
@@ -447,9 +527,11 @@ impl Handler for SftpFsHandler {
         id: u32,
         path: String,
     ) -> Result<Handle, Self::Error> {
+        self.state.count("opendir");
         let directory = self.state.resolve(&path, true);
         let host = self.state.host_path(&directory);
-        let metadata = std::fs::metadata(&host).map_err(map_io)?;
+        let metadata = std::fs::metadata(&host)
+            .map_err(|error| self.state.map_lookup(error))?;
         if !metadata.is_dir() {
             return Err(StatusCode::Failure.with_message("Not a directory"));
         }
@@ -490,6 +572,7 @@ impl Handler for SftpFsHandler {
         id: u32,
         handle: String,
     ) -> Result<Name, Self::Error> {
+        self.state.count("readdir");
         let Some(Open::Directory { entries, sent }) =
             self.handles.get_mut(&handle)
         else {
@@ -510,6 +593,7 @@ impl Handler for SftpFsHandler {
         id: u32,
         filename: String,
     ) -> Result<Status, Self::Error> {
+        self.state.count("remove");
         let path = self.state.resolve(&filename, false);
         self.check_denied(&path)?;
         if self.state.symlinks.lock().remove(&path).is_some() {
@@ -526,6 +610,7 @@ impl Handler for SftpFsHandler {
         path: String,
         _attrs: FileAttributes,
     ) -> Result<Status, Self::Error> {
+        self.state.count("mkdir");
         let path = self.state.resolve(&path, false);
         self.check_denied(&path)?;
         std::fs::create_dir(self.state.host_path(&path)).map_err(map_io)?;
@@ -537,6 +622,7 @@ impl Handler for SftpFsHandler {
         id: u32,
         path: String,
     ) -> Result<Status, Self::Error> {
+        self.state.count("rmdir");
         let path = self.state.resolve(&path, false);
         self.check_denied(&path)?;
         std::fs::remove_dir(self.state.host_path(&path)).map_err(|error| {
@@ -556,8 +642,10 @@ impl Handler for SftpFsHandler {
         id: u32,
         path: String,
     ) -> Result<Name, Self::Error> {
+        self.state.count("realpath");
         let resolved = self.state.resolve(&path, true);
-        std::fs::metadata(self.state.host_path(&resolved)).map_err(map_io)?;
+        std::fs::metadata(self.state.host_path(&resolved))
+            .map_err(|error| self.state.map_lookup(error))?;
         Ok(Name {
             id,
             files: vec![File::dummy(resolved)],
@@ -570,6 +658,7 @@ impl Handler for SftpFsHandler {
         oldpath: String,
         newpath: String,
     ) -> Result<Status, Self::Error> {
+        self.state.count("rename");
         let old = self.state.resolve(&oldpath, false);
         let new = self.state.resolve(&newpath, false);
         self.check_denied(&old)?;
@@ -586,6 +675,7 @@ impl Handler for SftpFsHandler {
         id: u32,
         path: String,
     ) -> Result<Name, Self::Error> {
+        self.state.count("readlink");
         let path = self.state.resolve(&path, false);
         let target = self
             .state
@@ -616,6 +706,7 @@ impl Handler for SftpFsHandler {
                 self.check_denied(&new)?;
                 self.move_path(&old, &new)?;
                 self.state.posix_renames.fetch_add(1, Ordering::SeqCst);
+                self.state.count("posix-rename");
                 Ok(Packet::Status(ok(id)))
             }
             _ => Err(status(StatusCode::OpUnsupported)),

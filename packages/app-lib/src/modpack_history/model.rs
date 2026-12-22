@@ -297,6 +297,19 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
+    /// Records the time the owner has for the file at `path`, when the file is
+    /// the size the snapshot has. A file with this size and time is the
+    /// snapshot's file without being read.
+    pub fn note_modified(&mut self, path: &str, size: u64, modified: i64) {
+        if let Some(file) = self.files.get_mut(path)
+            && file.size == size
+        {
+            file.modified = Some(modified);
+        }
+    }
+}
+
+impl Snapshot {
     pub fn new(version: PackVersionInfo) -> Self {
         Self {
             version,

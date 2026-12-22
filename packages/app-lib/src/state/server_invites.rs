@@ -222,6 +222,35 @@ pub(crate) async fn set_config_state(
     Ok(())
 }
 
+/// The files of the modpack the instance is built on, as JSON.
+pub(crate) async fn modpack_files(
+    instance_id: &str,
+    pool: &SqlitePool,
+) -> crate::Result<Option<String>> {
+    let row: Option<(Option<String>,)> = sqlx::query_as(
+        "SELECT modpack_files FROM server_invites WHERE instance_id = ?",
+    )
+    .bind(instance_id)
+    .fetch_optional(pool)
+    .await?;
+    Ok(row.and_then(|(files,)| files))
+}
+
+pub(crate) async fn set_modpack_files(
+    instance_id: &str,
+    files: Option<&str>,
+    pool: &SqlitePool,
+) -> crate::Result<()> {
+    sqlx::query(
+        "UPDATE server_invites SET modpack_files = ? WHERE instance_id = ?",
+    )
+    .bind(files)
+    .bind(instance_id)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
 pub(crate) async fn forget_instance(
     instance_id: &str,
     pool: &SqlitePool,

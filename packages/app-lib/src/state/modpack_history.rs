@@ -1,5 +1,6 @@
 use crate::ErrorKind;
 use crate::modpack_history::MAX_TEXT_BYTES;
+use crate::modpack_history::attribution::{Attribution, OwnerFiles};
 use crate::modpack_history::first_run::{FirstRun, Launch};
 use crate::modpack_history::model::{
     ContentItem, FileItem, OwnerKind, OwnerRef, PackIdentity, PackSourceKind,
@@ -8,7 +9,7 @@ use crate::modpack_history::model::{
 use flate2::Compression;
 use flate2::read::DeflateDecoder;
 use flate2::write::DeflateEncoder;
-use sqlx::SqlitePool;
+use sqlx::{SqliteConnection, SqlitePool};
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
 
@@ -513,12 +514,11 @@ pub(crate) async fn replace_baseline(
     Ok(())
 }
 
-pub(crate) async fn upsert_baseline_files(
+async fn upsert_baseline_files(
     history_id: &str,
     files: &BTreeMap<String, FileItem>,
-    pool: &SqlitePool,
+    connection: &mut SqliteConnection,
 ) -> crate::Result<()> {
-    let mut transaction = pool.begin().await?;
     for (path, file) in files {
         let item = BaselineItemColumns::file(path, file)?;
         sqlx::query!(
@@ -536,11 +536,9 @@ pub(crate) async fn upsert_baseline_files(
             item.data,
             item.text,
         )
-        .execute(&mut *transaction)
+        .execute(&mut *connection)
         .await?;
     }
-    transaction.commit().await?;
-
     Ok(())
 }
 
@@ -652,6 +650,146 @@ pub(crate) async fn set_first_run(
     )
     .execute(pool)
     .await?;
+    Ok(())
+}
+
+fn stored_file(
+    path: &str,
+    file: &FileItem,
+) -> crate::Result<(String, Option<Vec<u8>>)> {
+    let columns = BaselineItemColumns::file(path, file)?;
+    Ok((columns.data, columns.text))
+}
+
+/// The files that hold changes of the owner, as they were last seen.
+pub(crate) async fn load_owner_files(
+    history_id: &str,
+    pool: &SqlitePool,
+) -> crate::Result<OwnerFiles> {
+    let rows: Vec<(String, String, Option<Vec<u8>>)> = sqlx::query_as(
+        "SELECT path, data, text FROM modpack_owner_files WHERE history_id = ?",
+    )
+    .bind(history_id)
+    .fetch_all(pool)
+    .await?;
+    rows.into_iter()
+        .map(|(path, data, text)| {
+            let mut file: FileItem = serde_json::from_str(&data)?;
+            file.text = text.as_deref().map(decompress_text).transpose()?;
+            Ok((path, file))
+        })
+        .collect()
+}
+
+/// Writes the owner's file at `path`. With `replacing`, only over the row that
+/// holds that data, or where there is none.
+async fn put_owner_file(
+    history_id: &str,
+    path: &str,
+    file: &FileItem,
+    replacing: Option<&str>,
+    connection: &mut SqliteConnection,
+) -> crate::Result<()> {
+    let (data, text) = stored_file(path, file)?;
+    sqlx::query(
+        "
+		INSERT INTO modpack_owner_files (history_id, path, data, text)
+		VALUES (?1, ?2, ?3, ?4)
+		ON CONFLICT(history_id, path) DO UPDATE SET
+			data = excluded.data,
+			text = excluded.text
+		WHERE ?5 IS NULL OR data = ?5
+		",
+    )
+    .bind(history_id)
+    .bind(path)
+    .bind(data)
+    .bind(text)
+    .bind(replacing)
+    .execute(connection)
+    .await?;
+    Ok(())
+}
+
+pub(crate) async fn save_owner_files(
+    history_id: &str,
+    files: &OwnerFiles,
+    pool: &SqlitePool,
+) -> crate::Result<()> {
+    let mut transaction = pool.begin().await?;
+    for (path, file) in files {
+        put_owner_file(history_id, path, file, None, &mut transaction).await?;
+    }
+    transaction.commit().await?;
+    Ok(())
+}
+
+/// Forgets the owner's file at `path` and those in the folder of that name.
+pub(crate) async fn forget_owner_files(
+    history_id: &str,
+    path: &str,
+    pool: &SqlitePool,
+) -> crate::Result<()> {
+    sqlx::query(
+        "
+		DELETE FROM modpack_owner_files
+		WHERE history_id = ?1
+			AND (path = ?2 OR substr(path, 1, length(?2) + 1) = ?2 || '/')
+		",
+    )
+    .bind(history_id)
+    .bind(path)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Saves what was judged: generated files join the baseline, and the owner's
+/// files replace `known`, the ones the judgement started from. A file that was
+/// noted since then is left for the next judgement.
+pub(crate) async fn save_attribution(
+    history_id: &str,
+    known: &OwnerFiles,
+    attribution: &Attribution,
+    pool: &SqlitePool,
+) -> crate::Result<()> {
+    let mut transaction = pool.begin().await?;
+    for path in &attribution.moved_from {
+        sqlx::query(
+            "DELETE FROM modpack_baseline_items WHERE history_id = ? AND path = ? AND item_kind = 'file'",
+        )
+        .bind(history_id)
+        .bind(path)
+        .execute(&mut *transaction)
+        .await?;
+    }
+    upsert_baseline_files(history_id, &attribution.generated, &mut transaction)
+        .await?;
+    for (path, before) in known {
+        if !attribution.owner.contains_key(path) {
+            sqlx::query(
+                "DELETE FROM modpack_owner_files WHERE history_id = ? AND path = ? AND data = ?",
+            )
+            .bind(history_id)
+            .bind(path)
+            .bind(stored_file(path, before)?.0)
+            .execute(&mut *transaction)
+            .await?;
+        }
+    }
+    for (path, file) in &attribution.owner {
+        let before = known.get(path);
+        if before == Some(file) {
+            continue;
+        }
+        let before = match before {
+            Some(before) => stored_file(path, before)?.0,
+            None => String::new(),
+        };
+        put_owner_file(history_id, path, file, Some(&before), &mut transaction)
+            .await?;
+    }
+    transaction.commit().await?;
     Ok(())
 }
 
@@ -1022,7 +1160,11 @@ mod tests {
         let mut files = BTreeMap::new();
         files.insert("config/g.toml".to_owned(), generated.clone());
         files.insert("config/a.toml".to_owned(), rewritten.clone());
-        upsert_baseline_files(&history.id, &files, &pool)
+        let attribution = Attribution {
+            generated: files,
+            ..Attribution::default()
+        };
+        save_attribution(&history.id, &OwnerFiles::new(), &attribution, &pool)
             .await
             .unwrap();
 

@@ -5,7 +5,7 @@ use super::identify::{
     identify, identify_curseforge, metadata,
 };
 use super::refresh::{
-    Refreshed, commit_or_warn, lock, paths_at, refresh, store_rows,
+    Refreshed, commit_or_warn, foreground, lock, paths_at, refresh, store_rows,
 };
 use super::{ProgressCallback, SshContent, SshContentItem, SshContentModpack};
 use crate::ssh::content::reconcile::inherit_from_manifest;
@@ -42,6 +42,7 @@ pub async fn list(
     let state = State::get().await?;
     let mut refreshed = {
         let _guard = lock(id).await;
+        let _foreground = foreground(id).await?;
         refresh(&state, id).await?
     };
     let (meta, curseforge_meta) = match mode {

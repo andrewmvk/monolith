@@ -145,7 +145,7 @@ impl InviteFile {
 
 /// Refuses an index that points somewhere players should not download from
 /// or that leaves a file without the hashes it is verified by.
-fn check_index(index: &PackFormat) -> crate::Result<()> {
+pub(super) fn check_index(index: &PackFormat) -> crate::Result<()> {
     if index.files.len() > MAX_FILES {
         return Err(invalid("the invite lists too many files"));
     }
@@ -243,9 +243,94 @@ fn hash_entries(path: &Path, wanted: &[usize]) -> crate::Result<Vec<String>> {
     Ok(hashes)
 }
 
+/// The files a pack gives players: those `index` lists, and then those the
+/// archive at `path` carries, with the name of their entry.
+pub(super) async fn pack_files(
+    path: &Path,
+    reader: &MrpackZipReader,
+    index: &PackFormat,
+) -> crate::Result<Vec<(InviteFile, Option<String>)>> {
+    let mut files: Vec<(InviteFile, Option<String>)> = index
+        .files
+        .iter()
+        .filter(|file| !is_server_only(file))
+        .map(|file| {
+            let pack_path = file.path.as_str();
+            let active = pack_path.trim_end_matches(".disabled");
+            let file = InviteFile {
+                path: pack_path.to_owned(),
+                file_name: file_name(active).to_owned(),
+                kind: kind_of(pack_path),
+                size: u64::from(file.file_size),
+                sha512: file
+                    .hashes
+                    .get(&PackFileHash::Sha512)
+                    .cloned()
+                    .unwrap_or_default(),
+                host: file.downloads.first().and_then(|url| host_of(url)),
+                key: key_of(file),
+                server_side: needs_server(file),
+                ..InviteFile::default()
+            };
+            (file, None)
+        })
+        .collect();
+
+    let mut wanted = Vec::new();
+    let mut carried_total = 0_u64;
+    for (position, entry) in reader.entries().iter().enumerate() {
+        let Some(relative) = embedded_path(&entry.name) else {
+            continue;
+        };
+        if entry.name.ends_with('/') {
+            continue;
+        }
+        if !valid_entry_path(relative) {
+            return Err(invalid(format!(
+                "{relative} has a path that is not allowed"
+            )));
+        }
+        if has_executable_extension(relative) {
+            return Err(invalid(format!(
+                "{relative} is a program, not game content"
+            )));
+        }
+        carried_total = carried_total.saturating_add(entry.size);
+        if carried_total > MAX_EMBEDDED_BYTES {
+            return Err(invalid("the invite carries too much data"));
+        }
+        wanted.push((position, relative.to_owned(), entry));
+    }
+    wanted.sort_by_key(|(_, _, entry)| !entry.name.starts_with("overrides/"));
+    let hashes = {
+        let path = path.to_path_buf();
+        let positions: Vec<usize> =
+            wanted.iter().map(|(position, ..)| *position).collect();
+        tokio::task::spawn_blocking(move || hash_entries(&path, &positions))
+            .await??
+    };
+    for ((_, relative, entry), sha512) in wanted.into_iter().zip(hashes) {
+        let key = relative.trim_end_matches(".disabled").to_owned();
+        let file = InviteFile {
+            file_name: file_name(&key).to_owned(),
+            kind: kind_of(&relative),
+            path: relative,
+            size: entry.size,
+            sha512,
+            key,
+            server_side: entry.name.starts_with("overrides/"),
+            ..InviteFile::default()
+        };
+        files.push((file, Some(entry.name.clone())));
+    }
+    Ok(files)
+}
+
 /// Reads the invite in the modpack at `path`, or `None` when the modpack
-/// is not an invite. An invite that is damaged, or that asks for anything
-/// that is not allowed, is an error.
+/// is not an invite. When the invite is built on a modpack and the pack has
+/// been put together with it, only the files the invite itself carries count
+/// as carried: the rest came with the modpack. An invite that is damaged, or
+/// that asks for anything that is not allowed, is an error.
 pub async fn read_invite(path: &Path) -> crate::Result<Option<ReadInvite>> {
     let mut reader =
         MrpackZipReader::new(&CreatePackFile::Path(path.to_path_buf())).await?;
@@ -281,84 +366,21 @@ pub async fn read_invite(path: &Path) -> crate::Result<Option<ReadInvite>> {
             invalid("the invite does not say which Minecraft version it is for")
         })?;
 
-    let mut files: Vec<InviteFile> = index
-        .files
-        .iter()
-        .filter(|file| !is_server_only(file))
-        .map(|file| {
-            let pack_path = file.path.as_str();
-            let active = pack_path.trim_end_matches(".disabled");
-            InviteFile {
-                path: pack_path.to_owned(),
-                file_name: file_name(active).to_owned(),
-                kind: kind_of(pack_path),
-                size: u64::from(file.file_size),
-                sha512: file
-                    .hashes
-                    .get(&PackFileHash::Sha512)
-                    .cloned()
-                    .unwrap_or_default(),
-                host: file.downloads.first().and_then(|url| host_of(url)),
-                key: key_of(file),
-                server_side: needs_server(file),
-                ..InviteFile::default()
+    let mut files = Vec::new();
+    for (mut file, entry) in pack_files(path, &reader, &index).await? {
+        if let Some(entry) = entry {
+            let expected = manifest.embedded.get(&entry);
+            if expected
+                .is_some_and(|hash| !hash.eq_ignore_ascii_case(&file.sha512))
+            {
+                return Err(invalid(format!(
+                    "{} does not match the checksum in the invite",
+                    file.path
+                )));
             }
-        })
-        .collect();
-
-    let mut wanted = Vec::new();
-    let mut embedded_total = 0_u64;
-    for (position, entry) in reader.entries().iter().enumerate() {
-        let Some(relative) = embedded_path(&entry.name) else {
-            continue;
-        };
-        if entry.name.ends_with('/') {
-            continue;
+            file.embedded = manifest.modpack.is_none() || expected.is_some();
         }
-        if !valid_entry_path(relative) {
-            return Err(invalid(format!(
-                "{relative} has a path that is not allowed"
-            )));
-        }
-        if has_executable_extension(relative) {
-            return Err(invalid(format!(
-                "{relative} is a program, not game content"
-            )));
-        }
-        embedded_total = embedded_total.saturating_add(entry.size);
-        if embedded_total > MAX_EMBEDDED_BYTES {
-            return Err(invalid("the invite carries too much data"));
-        }
-        wanted.push((position, relative.to_owned(), entry.size));
-    }
-    let hashes = {
-        let path = path.to_path_buf();
-        let positions: Vec<usize> =
-            wanted.iter().map(|(position, ..)| *position).collect();
-        tokio::task::spawn_blocking(move || hash_entries(&path, &positions))
-            .await??
-    };
-    for ((position, relative, size), sha512) in wanted.into_iter().zip(hashes) {
-        let entry_name = &reader.entries()[position].name;
-        if let Some(expected) = manifest.embedded.get(entry_name)
-            && !expected.eq_ignore_ascii_case(&sha512)
-        {
-            return Err(invalid(format!(
-                "{relative} does not match the checksum in the invite"
-            )));
-        }
-        let key = relative.trim_end_matches(".disabled").to_owned();
-        files.push(InviteFile {
-            file_name: file_name(&key).to_owned(),
-            kind: kind_of(&relative),
-            path: relative,
-            size,
-            sha512,
-            embedded: true,
-            key,
-            server_side: entry_name.starts_with("overrides/"),
-            ..InviteFile::default()
-        });
+        files.push(file);
     }
     for file in &mut files {
         if let Some(links) = manifest.links.get(&file.path) {
@@ -382,6 +404,23 @@ pub async fn read_invite(path: &Path) -> crate::Result<Option<ReadInvite>> {
     }))
 }
 
+/// Reads only what the invite at `path` says about itself.
+pub async fn read_manifest(path: &Path) -> crate::Result<InviteManifest> {
+    let mut reader =
+        MrpackZipReader::new(&CreatePackFile::Path(path.to_path_buf())).await?;
+    let position = reader
+        .entries()
+        .iter()
+        .position(|entry| entry.name == MANIFEST_ENTRY)
+        .ok_or_else(|| invalid("this file is not an invite"))?;
+    if reader.entries()[position].size > MAX_MANIFEST_BYTES {
+        return Err(invalid("the invite information is too large"));
+    }
+    InviteManifest::parse(
+        reader.read_entry_to_string(position).await?.as_bytes(),
+    )
+}
+
 /// Whether the modpack at `path` carries an invite entry. This only reads
 /// the list of entries, so it is cheap on a large modpack.
 pub async fn is_invite(path: &Path) -> crate::Result<bool> {
@@ -391,4 +430,99 @@ pub async fn is_invite(path: &Path) -> crate::Result<bool> {
         .entries()
         .iter()
         .any(|entry| entry.name == MANIFEST_ENTRY))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::invite::manifest::{InviteModpack, MANIFEST_FORMAT};
+    use std::collections::BTreeMap;
+    use std::io::Write;
+
+    fn manifest(modpack: Option<InviteModpack>, embedded: &[&str]) -> Vec<u8> {
+        let hash = "0".repeat(128);
+        InviteManifest {
+            format: MANIFEST_FORMAT,
+            server_name: "Server".to_owned(),
+            address: "play.example.com".to_owned(),
+            game_version: Some("1.21.1".to_owned()),
+            loader: None,
+            loader_version: None,
+            invite_id: "0123456789abcdef".to_owned(),
+            revision: 1,
+            icon_url: None,
+            update_service: None,
+            embedded: embedded
+                .iter()
+                .map(|name| ((*name).to_owned(), hash.clone()))
+                .collect::<BTreeMap<_, _>>(),
+            curseforge: Vec::new(),
+            links: BTreeMap::new(),
+            modpack,
+            removed: Vec::new(),
+        }
+        .to_bytes()
+        .unwrap()
+    }
+
+    fn write_invite(
+        dir: &Path,
+        manifest: &[u8],
+        entries: &[(&str, &[u8])],
+    ) -> std::path::PathBuf {
+        let path = dir.join("invite.mrpack");
+        let mut writer =
+            zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+        let options = zip::write::SimpleFileOptions::default();
+        for (name, bytes) in entries {
+            writer.start_file(*name, options).unwrap();
+            writer.write_all(bytes).unwrap();
+        }
+        writer.start_file(MANIFEST_ENTRY, options).unwrap();
+        writer.write_all(manifest).unwrap();
+        writer.start_file("modrinth.index.json", options).unwrap();
+        writer
+            .write_all(
+                br#"{"game":"minecraft","formatVersion":1,"versionId":"1","name":"Server","files":[],"dependencies":{"minecraft":"1.21.1"}}"#,
+            )
+            .unwrap();
+        writer.finish().unwrap();
+        path
+    }
+
+    #[tokio::test]
+    async fn an_invite_without_a_modpack_reads_and_carries_all_its_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = write_invite(
+            dir.path(),
+            &manifest(None, &[]),
+            &[("overrides/config/a.toml", b"a = 1")],
+        );
+
+        let read = read_invite(&path).await.unwrap().unwrap();
+
+        assert_eq!(read.manifest.modpack, None);
+        assert_eq!(read.installed.files.len(), 1);
+        assert!(read.installed.files[0].embedded);
+    }
+
+    #[tokio::test]
+    async fn with_a_modpack_only_what_the_invite_carries_counts_as_carried() {
+        let dir = tempfile::tempdir().unwrap();
+        let modpack = InviteModpack {
+            source: "curseforge".to_owned(),
+            project_id: "cf:1".to_owned(),
+            version_id: "cf:2".to_owned(),
+            name: "Pack".to_owned(),
+        };
+        let path = write_invite(
+            dir.path(),
+            &manifest(Some(modpack), &[]),
+            &[("overrides/config/from-the-pack.toml", b"a = 1")],
+        );
+
+        let read = read_invite(&path).await.unwrap().unwrap();
+
+        assert!(!read.installed.files[0].embedded);
+    }
 }

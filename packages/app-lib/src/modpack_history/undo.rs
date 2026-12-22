@@ -331,7 +331,7 @@ fn revert_lines(
     }))
 }
 
-fn revert_key(
+pub(super) fn revert_key(
     path: &str,
     base_text: &str,
     mine_text: &str,

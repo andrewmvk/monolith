@@ -459,9 +459,6 @@ pub enum ErrorKind {
     #[error("{0}")]
     InviteUpdateFailed(String),
 
-    #[error("{0}")]
-    InviteConfigReviewRequired(String),
-
     #[error("no change history was found for this modpack")]
     ModpackHistoryNotFound,
 
@@ -654,9 +651,6 @@ impl ErrorKind {
             Self::CurseForgeChecksum { .. } => "curseforge_checksum",
             Self::InviteInvalid(_) => "invite_invalid",
             Self::InviteUpdateFailed(_) => "invite_update_failed",
-            Self::InviteConfigReviewRequired(_) => {
-                "invite_config_review_required"
-            }
             Self::ModpackHistoryNotFound => "modpack_history_not_found",
             Self::ModpackHistoryUnsupported(_) => "modpack_history_unsupported",
             Self::ModpackHistoryBaselineMissing => {

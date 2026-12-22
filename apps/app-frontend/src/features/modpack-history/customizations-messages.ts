@@ -6,6 +6,10 @@ export const customizationsMessages = defineMessages({
 		defaultMessage:
 			'Your changes on top of {pack} {version}. They are kept when the modpack updates.',
 	},
+	reloading: {
+		id: 'modpack-history.settings.reloading',
+		defaultMessage: 'Checking for changes...',
+	},
 	baselineMissing: {
 		id: 'modpack-history.settings.baseline-missing',
 		defaultMessage:
@@ -19,6 +23,14 @@ export const customizationsMessages = defineMessages({
 		id: 'modpack-history.settings.automatic-description',
 		defaultMessage:
 			'Installs new versions of the modpack while the game is not running, and keeps your changes. If a change of yours clashes with the update, nothing is installed and you are asked to review it.',
+	},
+	sendToPlayers: {
+		id: 'modpack-history.settings.send-to-players',
+		defaultMessage: 'Send to players',
+	},
+	sharingFailed: {
+		id: 'modpack-history.settings.sharing-failed',
+		defaultMessage: 'Could not change what players get',
 	},
 	emptyHeading: {
 		id: 'modpack-history.settings.empty-heading',

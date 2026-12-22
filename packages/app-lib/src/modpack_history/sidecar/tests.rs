@@ -34,6 +34,7 @@ fn record(key: &str) -> Record {
 
 fn history() -> SidecarHistory {
     SidecarHistory {
+        owner_files: BTreeMap::new(),
         identity: identity(),
         active: true,
         version: Some(PackVersionInfo::new("v1")),

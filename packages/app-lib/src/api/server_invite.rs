@@ -3,36 +3,43 @@
 //! file, installs what it lists, and later fetches the `update.json` the
 //! owner published to the update service the invite names.
 use crate::ErrorKind;
-use crate::api::instance::write_mrpack_archive;
 use crate::api::pack::install_from::{
-    PackDependency, PackFile, PackFileHash, PackFormat,
+    CreatePackFile, CreatePackLocation, PackDependency, PackFile, PackFileHash,
 };
+use crate::api::pack::install_mrpack::MrpackZipReader;
+use crate::api::pack_history::{LinkedPack, OpenedPack};
+use crate::invite::compose::compose;
 use crate::invite::config_bundle::{self, ConfigBundleRef};
 use crate::invite::config_sync::{self, ConfigState};
 pub use crate::invite::config_sync::{ConfigChoices, ConfigPlan, ConfigReport};
+use crate::invite::delta::PackDelta;
 use crate::invite::diff::{InviteDiff, diff_packs};
 use crate::invite::manifest::{
-    InviteManifest, ItemLinks, LinkedItem, MANIFEST_FORMAT, curseforge_items,
-    is_allowed_icon,
+    InviteManifest, InviteModpack, ItemLinks, LinkedItem, MANIFEST_FORMAT,
+    curseforge_items, is_allowed_icon,
 };
 use crate::invite::read::{
     InstalledPack, InviteFile, ReadInvite, is_invite, read_invite,
+    read_manifest,
 };
 use crate::invite::service::{UpdateService, fetch_bundle, fetch_update};
 use crate::invite::stage::{
-    StagedPack, pack_file_name, remove_old, stage_file,
+    StagedPack, is_staged, pack_file_name, remove_old, remove_staged,
+    stage_file,
 };
+use crate::invite::tree::{ChangePack, ModpackFiles, StagedRecord, next_pack};
 use crate::invite::update::UpdateDescriptor;
-use crate::ssh::content::model::Side;
+use crate::modpack_history::model::PackSourceKind;
+use crate::ssh::content::model::{SOURCE_CURSEFORGE, Side};
 use crate::ssh::content::pack::{env_for_side, pack_dependency_for};
+use crate::ssh::content::pack_io::read_index;
 use crate::state::State;
-use crate::state::content_store::ReadableContent;
 use crate::state::server_invites;
 pub use crate::state::server_invites::InviteLink;
-use crate::util::content_hash::hash_file;
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 fn input_error(message: impl Into<String>) -> crate::Error {
@@ -54,6 +61,14 @@ pub struct InvitePreview {
     pub loader: Option<String>,
     pub loader_version: Option<String>,
     pub files: Vec<InviteFile>,
+    /// How many files of each kind the invite holds.
+    pub summary: InviteSummary,
+    /// Whether the staged pack is what gets installed. One that is built on a
+    /// modpack, or that updates an instance, goes through [`prepare`] first.
+    pub whole: bool,
+    /// The modpack the invite is built on, which the app downloads and puts
+    /// the owner's changes on.
+    pub modpack: Option<InviteModpack>,
     /// CurseForge content its author does not allow to be linked, to get
     /// by hand.
     pub manual: Vec<LinkedItem>,
@@ -62,6 +77,44 @@ pub struct InvitePreview {
     pub installed_revision: Option<u64>,
     /// What installing it changes in that instance.
     pub diffs: Vec<InviteDiff>,
+}
+
+/// What an invite holds, by kind. For an invite built on a modpack these are
+/// the owner's changes to it.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct InviteSummary {
+    pub mods: usize,
+    pub resource_packs: usize,
+    pub shaders: usize,
+    pub datapacks: usize,
+    pub config_files: usize,
+    pub other_files: usize,
+    /// Files of the modpack that the invite takes away.
+    pub removed: usize,
+}
+
+impl InviteSummary {
+    fn of(files: &[InviteFile], removed: usize) -> Self {
+        let mut summary = Self {
+            removed,
+            ..Self::default()
+        };
+        for file in files {
+            match file.kind.as_deref() {
+                Some("mod") => summary.mods += 1,
+                Some("resourcepack") => summary.resource_packs += 1,
+                Some("shader") => summary.shaders += 1,
+                Some("datapack") => summary.datapacks += 1,
+                _ if file.path.starts_with("config/")
+                    || file.path.starts_with("defaultconfigs/") =>
+                {
+                    summary.config_files += 1;
+                }
+                _ => summary.other_files += 1,
+            }
+        }
+        summary
+    }
 }
 
 /// A newer revision of an invite, ready to be installed.
@@ -117,7 +170,7 @@ fn refuse_other_owner(
 }
 
 async fn preview_of(
-    staged: Option<&StagedPack>,
+    staged: &StagedPack,
     read: ReadInvite,
     state: &State,
 ) -> crate::Result<InvitePreview> {
@@ -125,13 +178,27 @@ async fn preview_of(
         server_invites::get_by_invite(&read.manifest.invite_id, &state.pool)
             .await?;
     refuse_other_owner(linked.as_ref(), read.manifest.update_service.as_ref())?;
-    let diffs = linked
-        .as_ref()
-        .map(|row| diff_packs(&installed_of(row), &read.installed))
-        .unwrap_or_default();
+    let diffs = match &linked {
+        Some(row) => {
+            let base = known_modpack(&row.instance_id, state).await?;
+            let next = next_pack(
+                base.as_ref().filter(|_| read.manifest.modpack.is_some()),
+                &read.manifest.removed,
+                read.installed.clone(),
+            );
+            diff_packs(&installed_of(row), &next)
+        }
+        None => Vec::new(),
+    };
     let manifest = read.manifest;
     Ok(InvitePreview {
-        staged_path: staged.map(|staged| staged.path.clone()),
+        summary: InviteSummary::of(
+            &read.installed.files,
+            manifest.removed.len(),
+        ),
+        whole: manifest.modpack.is_none() && linked.is_none(),
+        modpack: manifest.modpack.clone(),
+        staged_path: Some(staged.path.clone()),
         invite_id: manifest.invite_id,
         server_name: manifest.server_name.trim().to_owned(),
         address: manifest.address.trim().to_owned(),
@@ -163,15 +230,256 @@ pub async fn read(path: PathBuf) -> crate::Result<Option<InvitePreview>> {
     let state = State::get().await?;
     let invites_dir = state.directories.invites_dir();
     remove_old(&invites_dir).await;
-    let hint = path
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let staged = stage_file(&path, &hint, &invites_dir).await?;
+    let staged = stage_file(&path, &name_hint(&path), &invites_dir).await?;
     let Some(read) = read_invite(&staged.path).await? else {
         return Ok(None);
     };
-    Ok(Some(preview_of(Some(&staged), read, &state).await?))
+    Ok(Some(preview_of(&staged, read, &state).await?))
+}
+
+/// The path of a pack [`read`] or [`prepare_update`] staged, which is the only
+/// kind that is installed.
+fn staged_pack(path: &Path, state: &State) -> crate::Result<PathBuf> {
+    if is_staged(path, &state.directories.invites_dir()) {
+        Ok(dunce::canonicalize(path)?)
+    } else {
+        Err(input_error("this invite was not read by the app"))
+    }
+}
+
+fn name_hint(path: &Path) -> String {
+    path.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+/// Makes the staged invite of a [`read`] ready to be installed. For a server
+/// that is already joined that is the change to its instance. For another one
+/// it is the whole pack, which downloads the modpack the invite is built on.
+#[tracing::instrument]
+pub async fn prepare(staged_path: PathBuf) -> crate::Result<PathBuf> {
+    let state = State::get().await?;
+    let staged_path = staged_pack(&staged_path, &state)?;
+    let read = read_invite(&staged_path)
+        .await?
+        .ok_or_else(|| input_error("this file is not an invite"))?;
+    let joined =
+        server_invites::get_by_invite(&read.manifest.invite_id, &state.pool)
+            .await?;
+    refuse_other_owner(joined.as_ref(), read.manifest.update_service.as_ref())?;
+    if let Some(row) = joined {
+        let mut reader =
+            MrpackZipReader::new(&CreatePackFile::Path(staged_path.clone()))
+                .await?;
+        let index = read_index(&mut reader).await?;
+        let changes = OwnerChanges {
+            linked: by_path(index.files),
+            dependencies: index.dependencies,
+            pack: read.installed,
+            manifest: read.manifest,
+            archive: Some(staged_path),
+        };
+        return Ok(stage_change(&row, changes, &state).await?.0.path);
+    }
+    let Some(modpack) = read.manifest.modpack.clone() else {
+        return Ok(staged_path);
+    };
+
+    let opened = open_modpack(&state, &modpack).await?;
+    let base = ModpackFiles::read(&opened.path, modpack).await?;
+    let installed =
+        next_pack(Some(&base), &read.manifest.removed, read.installed);
+    let output = temporary_pack()?;
+    let (modpack, invite, target) = (
+        opened.path.clone(),
+        staged_path.clone(),
+        output.to_path_buf(),
+    );
+    let removed = read.manifest.removed;
+    tokio::task::spawn_blocking(move || {
+        compose(&modpack, &invite, &removed, &target)
+    })
+    .await??;
+    drop(opened);
+    let whole = stage_file(
+        &output,
+        &name_hint(&staged_path),
+        &state.directories.invites_dir(),
+    )
+    .await?;
+    StagedRecord {
+        installed,
+        modpack: Some(base),
+        delta: None,
+    }
+    .write(&whole.path)
+    .await?;
+    Ok(whole.path)
+}
+
+fn temporary_pack() -> crate::Result<tempfile::TempPath> {
+    Ok(tempfile::Builder::new()
+        .suffix(".mrpack")
+        .tempfile()?
+        .into_temp_path())
+}
+
+/// Downloads a modpack. The file is gone once the result is dropped.
+async fn open_modpack(
+    state: &Arc<State>,
+    modpack: &InviteModpack,
+) -> crate::Result<OpenedPack> {
+    let link = LinkedPack {
+        source: if modpack.source == SOURCE_CURSEFORGE {
+            PackSourceKind::Curseforge
+        } else {
+            PackSourceKind::Modrinth
+        },
+        project_id: Some(modpack.project_id.clone()),
+        name: Some(modpack.name.clone()),
+        version_id: Some(modpack.version_id.clone()),
+        version_label: None,
+    };
+    let unavailable = |reason: String| {
+        input_error(format!(
+            "the modpack {} that this invite is built on could not be downloaded: {reason}",
+            modpack.name
+        ))
+    };
+    crate::api::ssh_content::fetch_linked_pack(state, &link)
+        .await
+        .map_err(|error| unavailable(error.to_string()))?
+        .ok_or_else(|| unavailable("it is not on its site".to_owned()))
+}
+
+async fn known_modpack(
+    instance_id: &str,
+    state: &State,
+) -> crate::Result<Option<ModpackFiles>> {
+    let Some(files) =
+        server_invites::modpack_files(instance_id, &state.pool).await?
+    else {
+        return Ok(None);
+    };
+    Ok(serde_json::from_str(&files)
+        .inspect_err(|error| {
+            tracing::warn!("the file list of a modpack is damaged: {error}");
+        })
+        .ok())
+}
+
+/// Everything the owner changed against the modpack of the server, as an
+/// invite or an update says it.
+struct OwnerChanges {
+    pack: InstalledPack,
+    /// The files that are downloaded, by path.
+    linked: HashMap<String, PackFile>,
+    dependencies: HashMap<PackDependency, String>,
+    manifest: InviteManifest,
+    /// The invite that carries the other files, for an invite.
+    archive: Option<PathBuf>,
+}
+
+fn by_path(files: Vec<PackFile>) -> HashMap<String, PackFile> {
+    files
+        .into_iter()
+        .map(|file| (file.path.to_string(), file))
+        .collect()
+}
+
+/// Stages what turns the instance of `row` into the modpack with `changes` on
+/// top. The modpack is only downloaded when the instance is on another version
+/// of it, or misses a file that nothing else has. The config files the owner
+/// publishes go through [`apply_config`], which asks before it replaces an
+/// edited one, so an update leaves them alone.
+async fn stage_change(
+    row: &InviteLink,
+    changes: OwnerChanges,
+    state: &Arc<State>,
+) -> crate::Result<(StagedPack, InstalledPack)> {
+    let OwnerChanges {
+        pack,
+        linked,
+        dependencies,
+        manifest,
+        archive,
+    } = changes;
+    let known = known_modpack(&row.instance_id, state).await?;
+    let mut opened = None;
+    let base = match (&manifest.modpack, known) {
+        (Some(modpack), Some(known)) if known.is_version(modpack) => {
+            Some(known)
+        }
+        (Some(modpack), _) => {
+            let pack = open_modpack(state, modpack).await?;
+            let files = ModpackFiles::read(&pack.path, modpack.clone()).await?;
+            opened = Some(pack);
+            Some(files)
+        }
+        (None, known) => known.map(ModpackFiles::without_content),
+    };
+    let next = next_pack(base.as_ref(), &manifest.removed, pack);
+    let mut delta = PackDelta::between(&installed_of(row), &next);
+    if archive.is_none() {
+        for path in ConfigState::parse(&row.config_state).files.keys() {
+            delta.leave(&format!("{}/{path}", config_bundle::CONFIG_ROOT));
+        }
+    }
+
+    let change = ChangePack {
+        name: row.server_name.clone(),
+        dependencies,
+        manifest,
+        base,
+        linked,
+        next,
+        delta,
+    };
+    if change.needs_modpack()
+        && opened.is_none()
+        && let Some(base) = &change.base
+    {
+        opened = Some(open_modpack(state, &base.modpack).await?);
+    }
+    let output = temporary_pack()?;
+    let target = output.to_path_buf();
+    let archives: Vec<PathBuf> = archive
+        .into_iter()
+        .chain(opened.as_ref().map(|opened| opened.path.clone()))
+        .collect();
+    let change = tokio::task::spawn_blocking(move || {
+        change.write(&archives, &target).map(|()| change)
+    })
+    .await??;
+    drop(opened);
+
+    let staged = stage_file(
+        &output,
+        &pack_file_name(&row.server_name),
+        &state.directories.invites_dir(),
+    )
+    .await?;
+    let record = StagedRecord {
+        installed: change.next,
+        modpack: change.base,
+        delta: Some(change.delta),
+    };
+    record.write(&staged.path).await?;
+    Ok((staged, record.installed))
+}
+
+/// What to change in the instance to install the pack at `path`, or `None`
+/// when it is installed as a whole.
+pub(crate) async fn staged_delta(
+    path: &Path,
+    state: &State,
+) -> crate::Result<Option<PackDelta>> {
+    let Ok(path) = staged_pack(path, state) else {
+        return Ok(None);
+    };
+    Ok(StagedRecord::read(&path)
+        .await?
+        .and_then(|record| record.delta))
 }
 
 /// Records that the instance was made from, or updated to, the invite in
@@ -182,57 +490,62 @@ pub async fn link(
     staged_path: PathBuf,
 ) -> crate::Result<InviteLink> {
     let state = State::get().await?;
-    let not_read = || input_error("this invite was not read by the app");
-    let staged_path =
-        dunce::canonicalize(&staged_path).map_err(|_| not_read())?;
-    let invites_dir = dunce::canonicalize(state.directories.invites_dir())
-        .map_err(|_| not_read())?;
-    if !staged_path.starts_with(&invites_dir) {
-        return Err(not_read());
-    }
-    let read = read_invite(&staged_path)
-        .await?
-        .ok_or_else(|| input_error("this file is not an invite"))?;
+    let staged_path = staged_pack(&staged_path, &state)?;
+    let (manifest, installed, modpack) =
+        match StagedRecord::read(&staged_path).await? {
+            Some(record) => (
+                read_manifest(&staged_path).await?,
+                record.installed,
+                record.modpack,
+            ),
+            None => {
+                let read = read_invite(&staged_path)
+                    .await?
+                    .ok_or_else(|| input_error("this file is not an invite"))?;
+                (read.manifest, read.installed, None)
+            }
+        };
     let existing =
-        server_invites::get_by_invite(&read.manifest.invite_id, &state.pool)
-            .await?;
-    refuse_other_owner(
-        existing.as_ref(),
-        read.manifest.update_service.as_ref(),
-    )?;
+        server_invites::get_by_invite(&manifest.invite_id, &state.pool).await?;
+    refuse_other_owner(existing.as_ref(), manifest.update_service.as_ref())?;
     let config_state = if existing
         .as_ref()
         .is_none_or(|row| row.instance_id != instance_id)
     {
-        ConfigState::seed(&read.installed.files).to_json()?
+        ConfigState::seed(&installed.files).to_json()?
     } else {
         "{}".to_owned()
     };
     let row = InviteLink {
-        invite_id: read.manifest.invite_id.clone(),
+        invite_id: manifest.invite_id.clone(),
         instance_id,
-        server_name: read.manifest.server_name.trim().to_owned(),
-        address: read.manifest.address.trim().to_owned(),
-        service_id: read
-            .manifest
+        server_name: manifest.server_name.trim().to_owned(),
+        address: manifest.address.trim().to_owned(),
+        service_id: manifest
             .update_service
             .as_ref()
             .map(|service| service.id.clone()),
-        service_key: read
-            .manifest
+        service_key: manifest
             .update_service
             .as_ref()
             .map(|service| service.public_key.clone()),
-        revision: read.manifest.revision,
+        revision: manifest.revision,
         auto_update: existing.is_some_and(|row| row.auto_update),
-        installed: serde_json::to_string(&read.installed)?,
+        installed: serde_json::to_string(&installed)?,
         config_state: String::new(),
         config_pending: Vec::new(),
     }
     .with_config_state(config_state);
     server_invites::upsert(&row, &state.pool).await?;
-    use_pack_icon(&row.instance_id, read.manifest.icon_url.as_deref(), &state)
-        .await;
+    let modpack = modpack.as_ref().map(serde_json::to_string).transpose()?;
+    server_invites::set_modpack_files(
+        &row.instance_id,
+        modpack.as_deref(),
+        &state.pool,
+    )
+    .await?;
+    remove_staged(&staged_path).await;
+    use_pack_icon(&row.instance_id, manifest.icon_url.as_deref(), &state).await;
     Ok(
         server_invites::get_by_instance(&row.instance_id, &state.pool)
             .await?
@@ -283,23 +596,19 @@ pub async fn set_auto_update(
     Ok(())
 }
 
-/// Puts the update pack staged by [`check_update`] on the instance. The
-/// player's own changes to the content (mods removed, disabled or added) are
-/// kept through the change history when the instance has one; an instance
-/// without a baseline gets the plain install, which starts its history.
+/// Puts the update staged by [`prepare_update`] on the instance, touching only
+/// the files that change. The player's own changes to the content (mods
+/// removed, disabled or added) are kept through the change history of the
+/// instance.
 #[tracing::instrument]
 pub async fn install_update(
     instance_id: &str,
     staged_path: PathBuf,
 ) -> crate::Result<crate::install::InstallJobSnapshot> {
     let state = State::get().await?;
-    if !staged_path.starts_with(state.directories.invites_dir()) {
-        return Err(input_error("this update was not made by the app"));
-    }
-    let location =
-        crate::api::pack::install_from::CreatePackLocation::FromFile {
-            path: staged_path,
-        };
+    let location = CreatePackLocation::FromFile {
+        path: staged_pack(&staged_path, &state)?,
+    };
     match super::pack_history::default_customization(instance_id).await {
         Some(customization) => {
             crate::install::install_customized_pack_to_existing_instance(
@@ -382,36 +691,12 @@ pub(crate) fn item_links(items: &[LinkedItem]) -> BTreeMap<String, ItemLinks> {
         .collect()
 }
 
-/// Where a file the invite carried is in the instance now, with the path to
-/// carry it under. A file the player disabled keeps its `.disabled` name, so
-/// an update does not enable it again.
-async fn carried_location(
-    instance_dir: &Path,
-    path: &str,
-) -> Option<(PathBuf, String)> {
-    let enabled = path.trim_end_matches(".disabled");
-    for candidate in [
-        path.to_owned(),
-        enabled.to_owned(),
-        format!("{enabled}.disabled"),
-    ] {
-        let local = instance_dir.join(&candidate);
-        if tokio::fs::try_exists(&local).await.unwrap_or(false) {
-            return Some((local, candidate));
-        }
-    }
-    None
-}
-
-/// Makes the pack that brings an instance to the revision of an
-/// `update.json`: the files it lists, linked, and the files the invite
-/// carried, as they are in the instance now.
-async fn build_update_pack(
+/// The changes an `update.json` lists. It has no room for files that are
+/// carried, so the ones the invite brought stay as they are.
+fn update_changes(
     row: &InviteLink,
-    descriptor: &crate::invite::update::UpdateDescriptor,
-    instance_dir: &Path,
-) -> crate::Result<PathBuf> {
-    let installed = installed_of(row);
+    descriptor: &UpdateDescriptor,
+) -> crate::Result<OwnerChanges> {
     let mut dependencies = HashMap::from([(
         PackDependency::Minecraft,
         descriptor.game_version.clone().ok_or_else(|| {
@@ -425,36 +710,6 @@ async fn build_update_pack(
     {
         dependencies.insert(dependency, version);
     }
-    let index = PackFormat {
-        game: "minecraft".to_owned(),
-        format_version: 1,
-        version_id: format!("r{}", descriptor.revision),
-        name: row.server_name.clone(),
-        summary: None,
-        files: descriptor.items.iter().filter_map(pack_file).collect(),
-        dependencies,
-    };
-
-    let mut carried = Vec::new();
-    let mut embedded = BTreeMap::new();
-    for file in installed.files.iter().filter(|file| file.embedded) {
-        let Some((local, path)) =
-            carried_location(instance_dir, &file.path).await
-        else {
-            continue;
-        };
-        let Ok(metadata) = tokio::fs::metadata(&local).await else {
-            continue;
-        };
-        let folder = if file.server_side {
-            "overrides"
-        } else {
-            "client-overrides"
-        };
-        let entry = format!("{folder}/{path}");
-        embedded.insert(entry.clone(), hash_file(&local).await?.sha512);
-        carried.push((ReadableContent::Local(local), entry, metadata.len()));
-    }
     let manifest = InviteManifest {
         format: MANIFEST_FORMAT,
         server_name: row.server_name.clone(),
@@ -466,25 +721,30 @@ async fn build_update_pack(
         revision: descriptor.revision,
         icon_url: descriptor.icon_url.clone(),
         update_service: row.service(),
-        embedded,
+        embedded: BTreeMap::new(),
         curseforge: curseforge_items(&descriptor.items),
         links: item_links(&descriptor.items),
+        modpack: descriptor.modpack.clone(),
+        removed: descriptor.removed.clone(),
     };
     manifest.validate()?;
-    let extra = vec![(
-        crate::invite::manifest::MANIFEST_ENTRY.to_owned(),
-        manifest.to_bytes()?,
-    )];
-    let data = serde_json::to_vec_pretty(&index)?;
-    tokio::task::spawn_blocking(move || -> crate::Result<PathBuf> {
-        let file = tempfile::Builder::new().suffix(".mrpack").tempfile()?;
-        write_mrpack_archive(file.as_file(), carried, &extra, &data, |_| {
-            Ok(())
-        })?;
-        let (_, path) = file.keep().map_err(|error| error.error)?;
-        Ok(path)
+    let linked =
+        by_path(descriptor.items.iter().filter_map(pack_file).collect());
+    let mut pack = descriptor.installed_pack();
+    pack.files.retain(|file| linked.contains_key(&file.path));
+    pack.files.extend(
+        installed_of(row)
+            .files
+            .into_iter()
+            .filter(|file| file.embedded && !linked.contains_key(&file.path)),
+    );
+    Ok(OwnerChanges {
+        pack,
+        linked,
+        dependencies,
+        manifest,
+        archive: None,
     })
-    .await?
 }
 
 /// How long a check may wait for the update link, so a link that is down
@@ -493,23 +753,21 @@ const CHECK_TIMEOUT: Duration = Duration::from_secs(6);
 const DESCRIPTOR_TIMEOUT: Duration = Duration::from_secs(20);
 const BUNDLE_TIMEOUT: Duration = Duration::from_secs(60);
 
-/// What an update changes, worked out from its `update.json` and the files
-/// the instance holds now, without building the pack that installs it.
+/// What an update changes in an instance that holds `next` afterwards.
 fn update_preview(
     row: &InviteLink,
     descriptor: &UpdateDescriptor,
+    next: InstalledPack,
 ) -> InvitePreview {
-    let installed = installed_of(row);
-    let mut next = descriptor.installed_pack();
-    next.files
-        .extend(installed.files.iter().filter(|file| file.embedded).cloned());
-    next.files.sort_by(|a, b| a.path.cmp(&b.path));
-    let diffs = diff_packs(&installed, &next);
+    let diffs = diff_packs(&installed_of(row), &next);
     let address = descriptor.address.as_deref().map_or_else(
         || row.address.clone(),
         |address| address.trim().to_owned(),
     );
     InvitePreview {
+        summary: InviteSummary::of(&next.files, descriptor.removed.len()),
+        whole: true,
+        modpack: descriptor.modpack.clone(),
         staged_path: None,
         invite_id: row.invite_id.clone(),
         server_name: row.server_name.clone(),
@@ -537,9 +795,9 @@ fn is_newer(descriptor: &UpdateDescriptor, row: &InviteLink) -> bool {
     descriptor.revision > row.revision
 }
 
-/// Looks at the `update.json` of an invite. When it is a newer revision,
-/// says what it changes: the files it would put in the instance are only
-/// built when the player confirms, see [`prepare_update`].
+/// Looks at the `update.json` of an invite. When it is a newer revision, says
+/// what it changes. What another version of the modpack changes is only known
+/// once the player confirms, see [`prepare_update`].
 #[tracing::instrument]
 pub async fn check_update(instance_id: &str) -> crate::Result<InviteCheck> {
     let state = State::get().await?;
@@ -594,19 +852,25 @@ pub async fn check_update(instance_id: &str) -> crate::Result<InviteCheck> {
         }
         None => None,
     };
+    let base = known_modpack(instance_id, &state).await?;
+    let changes = update_changes(&row, &descriptor)?;
+    let next = next_pack(
+        base.as_ref().filter(|_| descriptor.modpack.is_some()),
+        &descriptor.removed,
+        changes.pack,
+    );
     Ok(InviteCheck {
         latest_revision: Some(descriptor.revision),
         update: Some(InviteUpdate {
             revision: descriptor.revision,
-            preview: update_preview(&row, &descriptor),
+            preview: update_preview(&row, &descriptor, next),
             config,
         }),
     })
 }
 
-/// Builds the pack that brings the instance to `revision` of the update the
-/// owner published, and keeps a copy of it that cannot change, ready to be
-/// installed.
+/// Stages the change that brings the instance to `revision` of the update the
+/// owner published, ready to be installed.
 #[tracing::instrument]
 pub async fn prepare_update(
     instance_id: &str,
@@ -627,20 +891,12 @@ pub async fn prepare_update(
                 "the owner published another update; check for updates again",
             )
         })?;
-    let instance_dir = crate::api::instance::get_full_path(instance_id).await?;
-    let built = build_update_pack(&row, &descriptor, &instance_dir).await?;
-    let staged = stage_file(
-        &built,
-        &pack_file_name(&row.server_name),
-        &state.directories.invites_dir(),
-    )
-    .await;
-    let _ = tokio::fs::remove_file(&built).await;
-    let staged = staged?;
-    let read = read_invite(&staged.path)
-        .await?
-        .ok_or_else(|| input_error("the update could not be read"))?;
-    preview_of(Some(&staged), read, &state).await
+    let changes = update_changes(&row, &descriptor)?;
+    let (staged, next) = stage_change(&row, changes, &state).await?;
+    Ok(InvitePreview {
+        staged_path: Some(staged.path),
+        ..update_preview(&row, &descriptor, next)
+    })
 }
 
 /// What the files of the bundle would change in the instance, or `None`
@@ -791,7 +1047,7 @@ mod tests {
     fn published(revision: u64, items: Vec<LinkedItem>) -> UpdateDescriptor {
         UpdateDescriptor {
             format: crate::invite::update::UPDATE_FORMAT,
-            invite_id: "a".to_owned(),
+            invite_id: "0123456789abcdef".to_owned(),
             revision,
             icon_url: None,
             game_version: Some("1.21.1".to_owned()),
@@ -800,6 +1056,8 @@ mod tests {
             address: None,
             items,
             config_bundle: None,
+            modpack: None,
+            removed: Vec::new(),
         }
     }
 
@@ -814,7 +1072,7 @@ mod tests {
 
     fn joined_with(service: Option<UpdateService>) -> InviteLink {
         InviteLink {
-            invite_id: "a".to_owned(),
+            invite_id: "0123456789abcdef".to_owned(),
             instance_id: "i1".to_owned(),
             server_name: "Server".to_owned(),
             address: "play.example.com".to_owned(),
@@ -893,7 +1151,9 @@ mod tests {
         row.installed = serde_json::to_string(&installed).unwrap();
         let descriptor = published(2, vec![linked("mods/new.jar", "b")]);
 
-        let preview = update_preview(&row, &descriptor);
+        let changes = update_changes(&row, &descriptor).unwrap();
+        let next = next_pack(None, &[], changes.pack);
+        let preview = update_preview(&row, &descriptor, next);
 
         assert!(preview.staged_path.is_none());
         assert_eq!(preview.installed_revision, Some(1));
@@ -906,6 +1166,47 @@ mod tests {
                 crate::invite::diff::DiffKind::Added,
                 crate::invite::diff::DiffKind::Removed
             ]
+        );
+    }
+}
+
+#[cfg(test)]
+mod summary_tests {
+    use super::*;
+
+    fn file(path: &str, kind: Option<&str>) -> InviteFile {
+        InviteFile {
+            path: path.to_owned(),
+            file_name: path.rsplit('/').next().unwrap_or(path).to_owned(),
+            kind: kind.map(str::to_owned),
+            size: 1,
+            sha512: String::new(),
+            host: None,
+            embedded: false,
+            ..InviteFile::default()
+        }
+    }
+
+    #[test]
+    fn a_summary_counts_each_kind_and_what_the_invite_removes() {
+        let files = vec![
+            file("mods/a.jar", Some("mod")),
+            file("mods/b.jar", Some("mod")),
+            file("resourcepacks/p.zip", Some("resourcepack")),
+            file("config/a.toml", None),
+            file("defaultconfigs/b.toml", None),
+            file("kubejs/x.js", None),
+        ];
+        let summary = InviteSummary::of(&files, 3);
+        assert_eq!(
+            (
+                summary.mods,
+                summary.resource_packs,
+                summary.config_files,
+                summary.other_files,
+                summary.removed
+            ),
+            (2, 1, 2, 1, 3)
         );
     }
 }

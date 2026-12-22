@@ -3,10 +3,13 @@
 //! Paths are POSIX paths relative to the server's remote root, as the files
 //! tab shows them. Every operation reuses the server's live session and
 //! reconnects when it has died. The host key must already be trusted.
+use crate::api::pack_history::{note_server_removed, note_server_written};
+use crate::api::ssh_content::SshWorkspace;
 use crate::api::ssh_servers::connect_sftp;
 use crate::ssh::manager::{Retry, SshSessions};
-use crate::ssh::sftp::SftpClient;
+use crate::ssh::sftp::{SftpClient, upload_targets};
 use crate::ssh::shell::with_script_line_endings;
+use crate::state::State;
 use serde::Serialize;
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -33,13 +36,28 @@ pub struct SshTextFile {
     pub size: u64,
 }
 
-async fn note_written(id: &str, paths: &[&str]) {
-    let mut noted = Vec::with_capacity(paths.len() * 2);
-    for path in paths {
-        noted.push((*path).to_owned());
-        noted.push(format!("{}/", path.trim_end_matches('/')));
+/// Tells the history of the server's modpack that Monolith wrote `paths`.
+pub(crate) async fn note_written(id: &str, paths: &[String]) {
+    let Ok(state) = State::get().await else {
+        return;
+    };
+    let noted = with_client(id, Retry::Safe, |client| {
+        let state = &state;
+        async move {
+            note_server_written(id, &client, paths, &state.pool).await;
+            Ok(())
+        }
+    })
+    .await;
+    if let Err(error) = noted {
+        tracing::warn!("could not note what was written on {id}: {error}");
     }
-    crate::api::pack_history::note_server_written(id, &noted).await;
+}
+
+async fn note_removed(id: &str, path: &str) {
+    if let Ok(state) = State::get().await {
+        note_server_removed(id, path, &state.pool).await;
+    }
 }
 
 /// Runs `operation` on the live session of `id`, connecting when needed.
@@ -73,7 +91,7 @@ pub async fn create_file(id: &str, path: &str) -> crate::Result<()> {
         client.create_file(path).await
     })
     .await?;
-    note_written(id, &[path]).await;
+    note_written(id, &[path.to_owned()]).await;
     Ok(())
 }
 
@@ -96,7 +114,15 @@ pub async fn rename(
         client.rename(source, destination).await
     })
     .await?;
-    note_written(id, &[source, destination]).await;
+    note_removed(id, source).await;
+    let moved = with_client(id, Retry::Safe, |client| async move {
+        SshWorkspace::new(client, Vec::new())
+            .files_at(destination)
+            .await
+    })
+    .await
+    .unwrap_or_else(|_| vec![destination.to_owned()]);
+    note_written(id, &moved).await;
     Ok(())
 }
 
@@ -114,7 +140,7 @@ pub async fn delete(
         async move { client.delete(path, recursive, progress, cancel).await }
     })
     .await?;
-    note_written(id, &[path]).await;
+    note_removed(id, path).await;
     Ok(removed)
 }
 
@@ -182,7 +208,7 @@ pub async fn write_bytes(
         async move { client.write_file(path, contents).await }
     })
     .await?;
-    note_written(id, &[path]).await;
+    note_written(id, &[path.to_owned()]).await;
     Ok(())
 }
 
@@ -195,13 +221,14 @@ pub async fn upload(
     progress: ProgressCallback,
     cancel: &CancellationToken,
 ) -> crate::Result<TransferSummary> {
+    let written = upload_targets(sources.clone(), directory).await?;
     let summary = with_client(id, Retry::Never, |client| {
         let sources = sources.clone();
         let progress = progress.clone();
         async move { client.upload(sources, directory, progress, cancel).await }
     })
     .await?;
-    note_written(id, &[directory]).await;
+    note_written(id, &written).await;
     Ok(summary)
 }
 
@@ -256,7 +283,7 @@ pub async fn extract(
         }
     })
     .await?;
-    note_written(id, &[target]).await;
+    note_written(id, &report.written).await;
     Ok(report)
 }
 

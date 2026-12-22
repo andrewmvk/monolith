@@ -598,14 +598,24 @@ pub async fn generate_pack_from_file(
         path.file_name().map(|x| x.to_string_lossy().to_string());
 
     let state = State::get().await?;
-    let stored_file = state.content_store.store_file(&path).await?;
-    Ok(CreatePack {
-        file: CreatePackFile::Downloaded(
+    // The app already keeps its own copy of a staged invite until it is installed.
+    let staged = crate::invite::stage::is_staged(
+        &path,
+        &state.directories.invites_dir(),
+    );
+    let file = if staged {
+        CreatePackFile::Path(path)
+    } else {
+        let stored_file = state.content_store.store_file(&path).await?;
+        CreatePackFile::Downloaded(
             crate::util::fetch::DownloadedFile::from_stored_file(
                 stored_file,
                 true,
             ),
-        ),
+        )
+    };
+    Ok(CreatePack {
+        file,
         description: CreatePackDescription {
             icon: None,
             override_title: None,

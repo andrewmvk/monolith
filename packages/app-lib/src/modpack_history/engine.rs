@@ -1,4 +1,6 @@
-use super::model::{ContentId, FileItem, Mine, Snapshot};
+use super::model::{
+    ContentId, ContentItem, FileItem, FileOrigin, Mine, Snapshot,
+};
 use super::workspace::{FileRead, FileScope, FileStat, Workspace};
 use super::{
     MAX_BINARY_HASH_BYTES, MAX_READ_BYTES_PER_RECONCILE, MAX_TEXT_BYTES,
@@ -84,7 +86,24 @@ fn unreadable_item(stat: &FileStat, baseline: Option<&FileItem>) -> FileItem {
     }
 }
 
-fn file_item(
+/// Whether `stat` is the file `known` was recorded for: the server gave it the
+/// same size and time when it was written.
+fn is_unchanged(known: &FileItem, stat: &FileStat) -> bool {
+    known.size == stat.size
+        && stat.modified.is_some()
+        && known.modified == stat.modified
+}
+
+/// The item of a file that is still the one `known` was recorded for.
+fn unchanged_item(known: &FileItem, stat: &FileStat) -> FileItem {
+    FileItem {
+        modified: stat.modified,
+        origin: FileOrigin::Pack,
+        ..known.clone()
+    }
+}
+
+pub(crate) fn file_item(
     stat: &FileStat,
     read: FileRead,
     baseline: Option<&FileItem>,
@@ -123,12 +142,27 @@ pub async fn collect_mine_against(
     let mut stats = workspace.files(&scope).await?;
     stats.sort_by(|a, b| a.path.cmp(&b.path));
     stats.dedup_by(|a, b| a.path == b.path);
-    stats.truncate(MAX_TRACKED_FILES);
+    if stats.len() > MAX_TRACKED_FILES {
+        tracing::warn!(
+            files = stats.len(),
+            limit = MAX_TRACKED_FILES,
+            "the server has more files than customizations track"
+        );
+        stats.truncate(MAX_TRACKED_FILES);
+    }
 
     let mut budget = MAX_READ_BYTES_PER_RECONCILE;
     let mut mine = Mine::default();
     let mut to_read = Vec::new();
     for stat in stats {
+        if let Some(known) = baseline
+            .files
+            .get(&stat.path)
+            .filter(|known| is_unchanged(known, &stat))
+        {
+            mine.insert_file(stat.path.clone(), unchanged_item(known, &stat));
+            continue;
+        }
         if stat.size > MAX_BINARY_HASH_BYTES || stat.size > budget {
             let known = baseline.files.get(&stat.path);
             mine.insert_file(
@@ -186,6 +220,15 @@ pub fn align_content(snapshots: &[&Snapshot], mine: &mut Mine) {
     }
 }
 
+/// Gives `item` the project and version `base` names, so that one file is
+/// the same piece of content whichever site identified it.
+fn take_identity(item: &mut ContentItem, base: &ContentItem) {
+    item.project_id.clone_from(&base.project_id);
+    item.version_id.clone_from(&base.version_id);
+    item.version_label.clone_from(&base.version_label);
+    item.source = base.source;
+}
+
 fn align_one(baseline: &Snapshot, id: &ContentId, mine: &mut Mine) -> bool {
     let Some(item) = mine.content.get(id) else {
         return false;
@@ -201,6 +244,8 @@ fn align_one(baseline: &Snapshot, id: &ContentId, mine: &mut Mine) -> bool {
         return false;
     }
     let mut aligned = item.clone();
+    let same_bytes = (base.sha1.is_some() && base.sha1 == item.sha1)
+        || (base.sha512.is_some() && base.sha512 == item.sha512);
     match (&base.project_id, &item.project_id) {
         (None, _) => {
             aligned.project_id = None;
@@ -208,19 +253,11 @@ fn align_one(baseline: &Snapshot, id: &ContentId, mine: &mut Mine) -> bool {
             aligned.version_label = None;
             aligned.source = None;
         }
-        (Some(_), None) => {
-            let same_file = base.unavailable
-                || (base.sha1.is_some() && base.sha1 == item.sha1)
-                || (base.sha512.is_some() && base.sha512 == item.sha512);
-            if !same_file {
-                return false;
-            }
-            aligned.project_id.clone_from(&base.project_id);
-            aligned.version_id.clone_from(&base.version_id);
-            aligned.version_label.clone_from(&base.version_label);
-            aligned.source = base.source;
+        (Some(_), None) if base.unavailable || same_bytes => {
+            take_identity(&mut aligned, base);
         }
-        (Some(_), Some(_)) => return false,
+        (Some(_), Some(_)) if same_bytes => take_identity(&mut aligned, base),
+        (Some(_), _) => return false,
     }
     mine.content.remove(id);
     mine.insert_content(aligned);
@@ -290,6 +327,48 @@ mod tests {
         assert_eq!(
             mine.files["config/a.toml"].text.as_deref(),
             Some("a = 2\n")
+        );
+    }
+
+    #[tokio::test]
+    async fn a_file_with_the_size_and_time_that_were_recorded_is_not_read() {
+        let mut base = Snapshot::new(PackVersionInfo::new("v1"));
+        for (path, text, modified) in [
+            ("config/same.toml", "a = 1\n", Some(7)),
+            ("config/touched.toml", "b = 1\n", Some(7)),
+            ("config/unrecorded.toml", "c = 1\n", None),
+            ("config/resized.toml", "d = 1\n", Some(7)),
+        ] {
+            let mut item = FileItem::from_text(text);
+            item.modified = modified;
+            base.insert_file(path, item);
+        }
+        let workspace = FakeWorkspace::new(EFFECT)
+            .with_file_modified("config/same.toml", b"a = 1\n", 7)
+            .with_file_modified("config/touched.toml", b"b = 2\n", 9)
+            .with_file_modified("config/unrecorded.toml", b"c = 1\n", 7)
+            .with_file_modified("config/resized.toml", b"d = 1\nmore\n", 7);
+
+        let mine = collect_mine(&workspace, &base).await.unwrap();
+
+        let mut reads = workspace.reads();
+        reads.sort();
+        assert_eq!(
+            reads,
+            [
+                "config/resized.toml",
+                "config/touched.toml",
+                "config/unrecorded.toml"
+            ]
+        );
+        assert_eq!(
+            mine.files["config/same.toml"].text.as_deref(),
+            Some("a = 1\n")
+        );
+        assert_eq!(mine.files["config/same.toml"].modified, Some(7));
+        assert_eq!(
+            mine.files["config/touched.toml"].text.as_deref(),
+            Some("b = 2\n")
         );
     }
 
@@ -385,5 +464,73 @@ mod tests {
         assert_eq!(find("mods/changed.jar").project_id, None);
         assert_eq!(find("mods/new.jar").project_id, None);
         assert!(mine.content.iter().all(|(id, item)| *id == item.id()));
+    }
+
+    #[test]
+    fn a_file_identified_on_another_site_is_the_content_the_baseline_names() {
+        let mut base = Snapshot::new(PackVersionInfo::new("v1"));
+        let mut curseforge = content("mods/shared.jar", Some("cf:1"), "s1");
+        curseforge.source = Some(ContentSource::Curseforge);
+        curseforge.version_id = Some("cf:11".to_owned());
+        base.insert_content(curseforge);
+        base.insert_content(content("mods/replaced.jar", Some("cf:2"), "s2"));
+
+        let mut mine = Mine::default();
+        mine.insert_content(content("mods/shared.jar", Some("MODRINTH"), "s1"));
+        mine.insert_content(content(
+            "mods/replaced.jar",
+            Some("OTHER"),
+            "different",
+        ));
+        align_content(&[&base], &mut mine);
+
+        let find = |path: &str| {
+            mine.content
+                .values()
+                .find(|item| item.path == path)
+                .unwrap()
+                .clone()
+        };
+        let shared = find("mods/shared.jar");
+        assert_eq!(shared.project_id.as_deref(), Some("cf:1"));
+        assert_eq!(shared.version_id.as_deref(), Some("cf:11"));
+        assert_eq!(shared.source, Some(ContentSource::Curseforge));
+        assert_eq!(
+            find("mods/replaced.jar").project_id.as_deref(),
+            Some("OTHER")
+        );
+        let records = crate::modpack_history::journal::derive(&base, &mine);
+        assert!(
+            records
+                .iter()
+                .all(|record| !record.target_key.contains("shared.jar")
+                    && !record.target_key.contains("cf:1"))
+        );
+    }
+
+    #[tokio::test]
+    async fn a_pack_of_hundreds_of_mods_identified_elsewhere_has_no_changes() {
+        let mut base = Snapshot::new(PackVersionInfo::new("v1"));
+        let mut workspace = FakeWorkspace::new(EFFECT);
+        for position in 0..600 {
+            let path = format!("mods/mod-{position}.jar");
+            let sha1 = format!("sha-{position}");
+            let mut listed =
+                content(&path, Some(&format!("cf:{position}")), &sha1);
+            listed.source = Some(ContentSource::Curseforge);
+            base.insert_content(listed);
+            workspace = workspace.with_content(content(
+                &path,
+                Some(&format!("P{position}")),
+                &sha1,
+            ));
+        }
+
+        let mine = collect_mine(&workspace, &base).await.unwrap();
+
+        assert_eq!(mine.content.len(), 600);
+        assert!(
+            crate::modpack_history::journal::derive(&base, &mine).is_empty()
+        );
     }
 }

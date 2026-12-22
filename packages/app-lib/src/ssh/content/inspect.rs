@@ -1,10 +1,13 @@
 //! Hashes content files and reads the names they carry inside.
 use super::model::ContentKind;
+use super::reconcile::Entry;
 use super::scan::ScannedFile;
 use crate::ssh::sftp::SftpClient;
+use crate::state::ssh_content::ContentRow;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use std::io::{Cursor, Read};
+use std::path::Path;
 use tokio_util::sync::CancellationToken;
 use zip::ZipArchive;
 
@@ -45,6 +48,46 @@ pub struct Fingerprint {
     pub curseforge: Option<u32>,
 }
 
+/// Whether the bytes of the file of `entry` still have to be read to learn
+/// what it is: it was never hashed or changed since, or it was hashed before
+/// CurseForge was asked about it or before the id it declares was read.
+pub fn needs_reading(entry: &Entry) -> bool {
+    !entry.row.hashes_match(entry.file.size, entry.file.modified)
+        || lacks_curseforge_fingerprint(entry)
+        || lacks_declared_id(entry)
+}
+
+fn lacks_curseforge_fingerprint(entry: &Entry) -> bool {
+    crate::curseforge::available()
+        && entry.row.project_id.is_none()
+        && entry.row.curseforge_fingerprint.is_none()
+        && entry.file.size <= MAX_INSPECT_BYTES
+}
+
+fn lacks_declared_id(entry: &Entry) -> bool {
+    matches!(entry.file.kind, ContentKind::Mod | ContentKind::Plugin)
+        && entry.row.mod_id.is_none()
+        && entry.file.size <= MAX_INSPECT_BYTES
+}
+
+impl Fingerprint {
+    /// Records what was read from a file on `row`. A file that was opened
+    /// has its declared id recorded even when it declares none, so that it
+    /// is not opened again for it.
+    pub fn record(self, row: &mut ContentRow) {
+        row.sha1 = Some(self.sha1);
+        row.sha512 = Some(self.sha512);
+        let embedded = self.embedded.unwrap_or_default();
+        row.embedded_name = embedded.name;
+        row.embedded_version = embedded.version;
+        row.embedded_icon = embedded.icon;
+        row.curseforge_fingerprint = self.curseforge;
+        if self.curseforge.is_some() {
+            row.mod_id = Some(embedded.mod_id.unwrap_or_default());
+        }
+    }
+}
+
 /// Reads `file` once to hash it and, when it is small enough, to inspect it.
 /// `on_bytes` is told how many bytes were read since its last call.
 pub async fn fingerprint(
@@ -74,6 +117,57 @@ pub async fn fingerprint(
         sha512: digest.sha512,
         embedded,
         curseforge,
+    })
+}
+
+/// Hashes and inspects the file at `path` on this computer the way
+/// [`fingerprint`] does a file on a server.
+pub async fn fingerprint_local(
+    kind: ContentKind,
+    path: &Path,
+) -> crate::Result<Fingerprint> {
+    let path = path.to_path_buf();
+    tokio::task::spawn_blocking(move || fingerprint_file(kind, &path)).await?
+}
+
+fn fingerprint_file(
+    kind: ContentKind,
+    path: &Path,
+) -> crate::Result<Fingerprint> {
+    let mut file = std::fs::File::open(path)?;
+    let size = file.metadata()?.len();
+    let mut sha1 = sha1_smol::Sha1::new();
+    let mut sha512 = <sha2::Sha512 as sha2::Digest>::new();
+    if size > MAX_INSPECT_BYTES {
+        let mut buffer = vec![0u8; 256 * 1024];
+        loop {
+            let read = file.read(&mut buffer)?;
+            if read == 0 {
+                break;
+            }
+            sha1.update(&buffer[..read]);
+            sha2::Digest::update(&mut sha512, &buffer[..read]);
+        }
+        return Ok(Fingerprint {
+            sha1: sha1.digest().to_string(),
+            sha512: crate::util::content_hash::encode_hex(
+                sha2::Digest::finalize(sha512).as_slice(),
+            ),
+            embedded: None,
+            curseforge: None,
+        });
+    }
+    let mut bytes = Vec::with_capacity(size as usize);
+    file.read_to_end(&mut bytes)?;
+    sha1.update(&bytes);
+    sha2::Digest::update(&mut sha512, &bytes);
+    Ok(Fingerprint {
+        sha1: sha1.digest().to_string(),
+        sha512: crate::util::content_hash::encode_hex(
+            sha2::Digest::finalize(sha512).as_slice(),
+        ),
+        embedded: inspect(kind, &bytes),
+        curseforge: Some(crate::curseforge::fingerprint::fingerprint(&bytes)),
     })
 }
 

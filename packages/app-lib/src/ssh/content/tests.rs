@@ -52,7 +52,7 @@ async fn scans_every_content_folder_with_disabled_files() {
     f.write("My World/datapacks/folder-pack/pack.mcmeta", b"{}");
     f.write("world/datapacks/elsewhere.zip", b"six");
 
-    let files = scan(&f.client, "My World").await.unwrap();
+    let files = scan(&f.client, "My World", &[]).await.unwrap();
 
     assert_eq!(
         paths(&files),
@@ -77,7 +77,7 @@ async fn scans_every_content_folder_with_disabled_files() {
 async fn scanning_a_server_without_content_folders_finds_nothing() {
     let f = Fixture::new().await;
     f.write("server.properties", b"level-name=world\n");
-    assert!(scan(&f.client, "world").await.unwrap().is_empty());
+    assert!(scan(&f.client, "world", &[]).await.unwrap().is_empty());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -85,7 +85,7 @@ async fn an_active_file_wins_over_its_disabled_twin() {
     let f = Fixture::new().await;
     f.write("mods/a.jar", b"active");
     f.write("mods/a.jar.disabled", b"twin");
-    let files = scan(&f.client, "world").await.unwrap();
+    let files = scan(&f.client, "world", &[]).await.unwrap();
     assert_eq!(paths(&files), vec![("mods/a.jar", false)]);
 }
 
@@ -266,7 +266,7 @@ async fn uploading_can_force_the_disabled_state() {
 }
 
 async fn open_computer(client: &SftpClient) -> Vec<Entry> {
-    let files = scan(client, "world").await.unwrap();
+    let files = scan(client, "world", &[]).await.unwrap();
     let remote = manifest::read(client).await.unwrap();
     let manifest = match &remote {
         RemoteManifest::Present(manifest) => Some(manifest),
@@ -423,4 +423,46 @@ async fn a_change_keeps_what_another_computer_changed_in_the_meantime() {
         sides,
         [("mods/a.jar", Side::Server), ("mods/b.jar", Side::Client)]
     );
+}
+
+#[derive(Clone, Default)]
+struct LogBuffer(Arc<Mutex<Vec<u8>>>);
+
+impl std::io::Write for LogBuffer {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for LogBuffer {
+    type Writer = Self;
+
+    fn make_writer(&'a self) -> Self::Writer {
+        self.clone()
+    }
+}
+
+#[tokio::test]
+async fn folders_the_host_reports_as_missing_are_not_logged() {
+    let f = Fixture::new().await;
+    f.server.fs.answer_missing_with_failure();
+    f.write("server.properties", b"level-name=world\n");
+    let logs = LogBuffer::default();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(logs.clone())
+        .with_max_level(tracing::Level::WARN)
+        .finish();
+    let _installed = tracing::subscriber::set_default(subscriber);
+    tracing::callsite::rebuild_interest_cache();
+
+    let files = scan(&f.client, "world", &[]).await.unwrap();
+
+    assert!(files.is_empty());
+    let logged = String::from_utf8(logs.0.lock().clone()).unwrap();
+    assert!(logged.is_empty(), "{logged}");
 }

@@ -3,6 +3,7 @@
 //! writes.
 use super::manifest::{Manifest, ManifestEntry, ManifestSource};
 use super::model::{EntryState, SOURCE_MODRINTH, derive_side};
+use super::pack_io::ImportedContent;
 use super::scan::ScannedFile;
 use crate::state::ssh_content::ContentRow;
 use std::collections::{HashMap, HashSet};
@@ -49,6 +50,48 @@ pub fn new_row(file: &ScannedFile) -> ContentRow {
         enabled: state.enabled,
         ..ContentRow::default()
     }
+}
+
+/// The entry of content that an import put on the server. A row that was
+/// already there keeps what is remembered of it, unless the file is another
+/// one. What the import read from the file is recorded, so that nothing has
+/// to be read from the server to tell what the file is.
+pub fn imported_entry(
+    existing: Option<ContentRow>,
+    item: &ImportedContent,
+) -> Entry {
+    let file = ScannedFile {
+        kind: item.item.kind,
+        path: item.path.clone(),
+        disabled: item.disabled,
+        size: item.size,
+        modified: item.modified,
+    };
+    let mut row = match existing {
+        Some(mut row) => {
+            if row.sha1 != item.item.sha1 {
+                row.forget_contents();
+            }
+            row
+        }
+        None => new_row(&file),
+    };
+    row.kind = file.kind;
+    row.size = file.size;
+    row.modified = file.modified;
+    if let (Some(sha1), Some(sha512)) =
+        (item.item.sha1.clone(), item.item.sha512.clone())
+    {
+        row.sha1 = Some(sha1);
+        row.sha512 = Some(sha512);
+    }
+    if let Some(fingerprint) = item.fingerprint.clone() {
+        fingerprint.record(&mut row);
+    }
+    row.source = SOURCE_MODRINTH.to_owned();
+    row.set_state(item.item.state);
+    row.side_locked = true;
+    Entry { file, row }
 }
 
 fn by_path(manifest: &Manifest) -> HashMap<&str, &ManifestEntry> {

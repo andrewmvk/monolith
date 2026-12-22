@@ -7,12 +7,16 @@
 //! fetch it to get newer revisions of the pack. None of this involves an
 //! account: the only network access is to the update service the build was
 //! made with and to the hosts the pack's files are on.
+pub mod base;
+pub mod compose;
 pub mod config_bundle;
-pub mod config_selection;
+pub mod config_publication;
 pub mod config_sync;
+pub mod delta;
 pub mod diff;
 pub mod manifest;
 pub mod read;
 pub mod service;
 pub mod stage;
+pub mod tree;
 pub mod update;

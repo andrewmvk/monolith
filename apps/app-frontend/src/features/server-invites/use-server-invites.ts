@@ -28,6 +28,7 @@ import {
 	getServerInvite,
 	installServerInviteUpdate,
 	linkServerInvite,
+	prepareServerInvite,
 	prepareServerInviteUpdate,
 	readServerInvite,
 	stageOwnServerInvite,
@@ -100,6 +101,10 @@ const messages = defineMessages({
 		id: 'server-invites.operation.preparing',
 		defaultMessage: 'Preparing {name}',
 	},
+	preparingText: {
+		id: 'server-invites.operation.preparing-text',
+		defaultMessage: '{modpack} is being downloaded.',
+	},
 	configPending: {
 		id: 'server-invites.toast.config-pending',
 		defaultMessage: 'Config files need your choice',
@@ -155,15 +160,38 @@ export function useServerInvites(modals: Ref<InviteModals | undefined>) {
 		void queryClient.invalidateQueries({ queryKey: instanceKeys.all })
 	}
 
+	const wholePaths = new WeakMap<InvitePreview, string>()
+
+	/**
+	 * The pack that gets installed: the whole one for a new instance, for which the app downloads the
+	 * modpack the invite is built on, or the change for an instance that exists.
+	 */
+	async function wholePathOf(preview: InvitePreview) {
+		const staged = stagedPathOf(preview)
+		if (preview.whole) return staged
+		const known = wholePaths.get(preview)
+		if (known) return known
+		if (preview.modpack && !preview.instance_id) {
+			addNotification({
+				title: formatMessage(messages.preparing, { name: preview.server_name }),
+				text: formatMessage(messages.preparingText, { modpack: preview.modpack.name }),
+				type: 'info',
+			})
+		}
+		const whole = await prepareServerInvite(staged)
+		wholePaths.set(preview, whole)
+		return whole
+	}
+
 	async function finishLink(instanceId: string, preview: InvitePreview) {
-		await linkServerInvite(instanceId, stagedPathOf(preview))
+		await linkServerInvite(instanceId, await wholePathOf(preview))
 		await ensureManagedServerWorldExists(instanceId, preview.server_name, preview.address)
 		refresh()
 	}
 
 	async function installNew(preview: InvitePreview) {
 		const job = await install_create_modpack_instance(
-			{ type: 'fromFile', path: stagedPathOf(preview) },
+			{ type: 'fromFile', path: await wholePathOf(preview) },
 			{ name: preview.server_name },
 		)
 		const instanceId = installJobInstanceId(job)
@@ -174,7 +202,7 @@ export function useServerInvites(modals: Ref<InviteModals | undefined>) {
 	}
 
 	async function installUpdatePack(instanceId: string, preview: InvitePreview) {
-		const job = await installServerInviteUpdate(instanceId, stagedPathOf(preview))
+		const job = await installServerInviteUpdate(instanceId, await wholePathOf(preview))
 		await wait_for_install_job(appEvents, job.job_id)
 	}
 

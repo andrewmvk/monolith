@@ -49,6 +49,33 @@ const HIDDEN_ROOTS: [&str; 11] = [
 /// Folders whose files go into `overrides/`, because players need them too.
 const SHARED_ROOTS: [&str; 3] = ["config", "defaultconfigs", "kubejs"];
 
+/// How many bytes an invite carries at most, whatever it is asked to carry.
+pub const INVITE_CARRY_LIMIT: u64 = 10 * 1024 * 1024;
+
+/// Folders of a server that hold content, which an invite never carries:
+/// players get it from the site that hosts it.
+const CONTENT_ROOTS: [&str; 5] = [
+    "mods",
+    "plugins",
+    "resourcepacks",
+    "shaderpacks",
+    "datapacks",
+];
+
+/// Folders of `kubejs` that are generated or only used by the server, so
+/// players have no use for what is in them.
+const KUBEJS_SERVER_FOLDERS: [&str; 6] = [
+    "server_scripts",
+    "data",
+    "exported",
+    "probe",
+    "cache",
+    "local",
+];
+
+/// Extensions of files that mods and the game write by themselves.
+const GENERATED_EXTENSIONS: [&str; 5] = ["log", "tmp", "lock", "bak", "old"];
+
 /// File types that are never copied as extra files: they would run on the
 /// server or its host.
 pub(crate) const EXECUTABLE_EXTENSIONS: [&str; 9] =
@@ -177,6 +204,34 @@ pub fn is_shareable_folder(path: &str) -> bool {
     !path.is_empty() && !HIDDEN_ROOTS.contains(&first_segment(path))
 }
 
+/// Whether `path` is where content lives, which an invite never carries.
+pub fn is_content_path(path: &str) -> bool {
+    CONTENT_ROOTS.contains(&first_segment(path))
+        || path.split('/').any(|segment| segment == "datapacks")
+        || matches!(classify(path), PackPath::Content { .. })
+}
+
+/// Whether `path` is somewhere an invite puts files or takes them away from
+/// the modpack it is built on: a content folder or a folder players share.
+pub fn is_invite_path(path: &str) -> bool {
+    let root = first_segment(path);
+    CONTENT_ROOTS.contains(&root) || SHARED_ROOTS.contains(&root)
+}
+
+/// Whether a file of the server is generated or only used by the server,
+/// so players have no use for it.
+pub fn is_generated_file(path: &str) -> bool {
+    let mut segments = path.split('/');
+    let in_server_folder = segments.next() == Some("kubejs")
+        && segments
+            .next()
+            .is_some_and(|folder| KUBEJS_SERVER_FOLDERS.contains(&folder));
+    in_server_folder
+        || extension_of(path).is_some_and(|extension| {
+            GENERATED_EXTENSIONS.contains(&extension.as_str())
+        })
+}
+
 /// Where a file that is not content goes in the archive: players need the
 /// configuration of mods, the rest only matters to the server.
 pub fn extra_entry_name(path: &str) -> String {
@@ -245,21 +300,6 @@ pub struct ExtraFile {
     /// The path on the server, relative to its root.
     pub path: String,
     pub size: u64,
-    pub pinned: bool,
-}
-
-pub fn pin_extras(
-    mut found: Vec<ExtraFile>,
-    chosen: Vec<ExtraFile>,
-) -> Vec<ExtraFile> {
-    for file in chosen {
-        match found.iter_mut().find(|other| other.path == file.path) {
-            Some(existing) => existing.pinned = true,
-            None => found.push(file),
-        }
-    }
-    found.sort_by(|a, b| a.path.cmp(&b.path));
-    found
 }
 
 #[derive(Debug, Clone)]
@@ -273,6 +313,27 @@ pub struct ExportMeta {
     /// only, plugins, switched off content and files that are not shared
     /// with players. Such a pack has no `server-overrides`.
     pub player_only: bool,
+    /// An invite never carries content, and carries the files that are not
+    /// content smallest first, up to [`INVITE_CARRY_LIMIT`].
+    pub invite: bool,
+}
+
+/// Why something was left out of an invite.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LeftOutReason {
+    /// Content that no site hosts, which an invite never carries.
+    Content,
+    /// Files that did not fit in what an invite may carry.
+    OverBudget,
+}
+
+/// Something an invite does not carry that its owner may want to know of.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LeftOut {
+    pub path: String,
+    pub size: u64,
+    pub reason: LeftOutReason,
 }
 
 /// A file of the server that must be copied into the archive.
@@ -289,6 +350,8 @@ pub struct ExportPlan {
     pub overrides: Vec<OverrideFile>,
     /// The invite entry the archive gets, for packs that are invites.
     pub invite: Option<InviteManifest>,
+    /// What an invite leaves out that its owner may want to know of.
+    pub left_out: Vec<LeftOut>,
 }
 
 fn safe_path(path: &str) -> crate::Result<SafeRelativeUtf8UnixPathBuf> {
@@ -335,11 +398,51 @@ fn for_players(item: &ExportItem) -> bool {
     item.state.player_enabled() && item.kind != ContentKind::Plugin
 }
 
+/// The extras an invite carries: never content, and within
+/// [`INVITE_CARRY_LIMIT`].
+/// The smallest ones come first. What does not fit is returned as left out.
+fn carried_extras<'a>(
+    extras: impl Iterator<Item = &'a ExtraFile>,
+    left_out: &mut Vec<LeftOut>,
+) -> Vec<&'a ExtraFile> {
+    let mut candidates = Vec::new();
+    for extra in extras {
+        if is_content_path(&extra.path) {
+            left_out.push(LeftOut {
+                path: extra.path.clone(),
+                size: extra.size,
+                reason: LeftOutReason::Content,
+            });
+        } else if !is_generated_file(&extra.path) {
+            candidates.push(extra);
+        }
+    }
+    candidates.sort_by(|a, b| (a.size, &a.path).cmp(&(b.size, &b.path)));
+    let mut used = 0_u64;
+    let mut carried = Vec::new();
+    for extra in candidates {
+        let total = used.checked_add(extra.size);
+        match total.filter(|total| *total <= INVITE_CARRY_LIMIT) {
+            Some(total) => {
+                used = total;
+                carried.push(extra);
+            }
+            None => left_out.push(LeftOut {
+                path: extra.path.clone(),
+                size: extra.size,
+                reason: LeftOutReason::OverBudget,
+            }),
+        }
+    }
+    carried
+}
+
 /// Works out what the pack holds: content that Modrinth hosts is listed in
 /// the index with the side as its `env`, content that it does not host is
 /// carried in the override folder of its side, and the extra files are
 /// carried as well. A disabled item keeps its side and gets the
-/// `.disabled` suffix the app uses for it.
+/// `.disabled` suffix the app uses for it. An invite
+/// carries no content at all and only what fits its limit.
 pub fn plan_export(
     meta: &ExportMeta,
     items: &[ExportItem],
@@ -347,6 +450,7 @@ pub fn plan_export(
 ) -> crate::Result<ExportPlan> {
     let mut files = Vec::new();
     let mut overrides = Vec::new();
+    let mut left_out = Vec::new();
 
     for item in items
         .iter()
@@ -367,6 +471,11 @@ pub fn plan_export(
                 downloads: vec![hosted.url.clone()],
                 file_size: hosted.size,
             }),
+            None if meta.invite => left_out.push(LeftOut {
+                path: path.as_str().to_owned(),
+                size: item.size,
+                reason: LeftOutReason::Content,
+            }),
             None => overrides.push(OverrideFile {
                 remote_path: item.remote_path.clone(),
                 entry_name: format!(
@@ -378,9 +487,15 @@ pub fn plan_export(
             }),
         }
     }
-    for extra in extras.iter().filter(|extra| {
-        !meta.player_only || extra.pinned || is_player_file(&extra.path)
-    }) {
+    let wanted = extras
+        .iter()
+        .filter(|extra| !meta.player_only || is_player_file(&extra.path));
+    let carried: Vec<&ExtraFile> = if meta.invite {
+        carried_extras(wanted, &mut left_out)
+    } else {
+        wanted.collect()
+    };
+    for extra in carried {
         safe_path(&extra.path)?;
         overrides.push(OverrideFile {
             remote_path: extra.path.clone(),
@@ -388,6 +503,7 @@ pub fn plan_export(
             size: extra.size,
         });
     }
+    left_out.sort_by(|a, b| a.path.cmp(&b.path));
 
     let mut dependencies =
         HashMap::from([(PackDependency::Minecraft, meta.game_version.clone())]);
@@ -408,7 +524,33 @@ pub fn plan_export(
         },
         overrides,
         invite: None,
+        left_out,
     })
+}
+
+/// Refuses an invite plan that carries content or more than an invite may
+/// carry. The plan is made to respect this already; this is what makes it
+/// impossible to get around, whatever asked for the files.
+pub fn check_invite_carry(plan: &ExportPlan) -> crate::Result<()> {
+    let mut total = 0_u64;
+    for file in &plan.overrides {
+        let path = file
+            .entry_name
+            .split_once('/')
+            .map_or(file.entry_name.as_str(), |(_, path)| path);
+        if is_content_path(path) {
+            return Err(input_error(format!(
+                "{path} is content, which an invite never carries"
+            )));
+        }
+        total = total.saturating_add(file.size);
+    }
+    if total > INVITE_CARRY_LIMIT {
+        return Err(input_error(
+            "an invite cannot carry more than 10 MB of files",
+        ));
+    }
+    Ok(())
 }
 
 /// The loader dependencies a pack can name, in the order they are looked for.
@@ -741,6 +883,7 @@ mod tests {
             game_version: "1.21.1".to_owned(),
             loader: Some((PackDependency::FabricLoader, "0.16.0".to_owned())),
             player_only: false,
+            invite: false,
         }
     }
 
@@ -867,7 +1010,6 @@ mod tests {
         let extras = vec![ExtraFile {
             path: "config/sodium.json".to_owned(),
             size: 5,
-            pinned: false,
         }];
 
         let plan = plan_export(&meta(), &items, &extras).unwrap();
@@ -923,7 +1065,6 @@ mod tests {
         let extras = vec![ExtraFile {
             path: "config/a.toml".to_owned(),
             size: 3,
-            pinned: false,
         }];
         let mut plan = plan_export(&meta(), &items, &extras).unwrap();
         plan.overrides.push(OverrideFile {
@@ -1028,24 +1169,23 @@ mod tests {
         }
     }
 
-    fn extra(path: &str, pinned: bool) -> ExtraFile {
+    fn extra(path: &str) -> ExtraFile {
         ExtraFile {
             path: path.to_owned(),
             size: 4,
-            pinned,
         }
     }
 
     #[test]
-    fn a_pack_for_players_carries_the_files_the_user_chose() {
+    fn a_pack_for_players_leaves_out_what_may_hold_secrets() {
         let mut for_players = meta();
         for_players.player_only = true;
         let extras = vec![
-            extra("config/a.toml", false),
-            extra("config/rcon-settings.toml", false),
-            extra("config/bot-token.toml", true),
-            extra("server.properties", false),
-            extra("config/ApiKey.toml", true),
+            extra("config/a.toml"),
+            extra("config/rcon-settings.toml"),
+            extra("config/bot-token.toml"),
+            extra("server.properties"),
+            extra("config/ApiKey.toml"),
         ];
 
         let plan = plan_export(&for_players, &[], &extras).unwrap();
@@ -1055,46 +1195,10 @@ mod tests {
             .iter()
             .map(|file| file.entry_name.as_str())
             .collect();
-        assert_eq!(
-            names,
-            vec![
-                "overrides/config/ApiKey.toml",
-                "overrides/config/a.toml",
-                "overrides/config/bot-token.toml",
-            ]
-        );
+        assert_eq!(names, ["overrides/config/a.toml"]);
 
         let everyone = plan_export(&meta(), &[], &extras).unwrap();
         assert_eq!(everyone.overrides.len(), extras.len());
-    }
-
-    #[test]
-    fn a_chosen_file_that_the_selection_found_is_carried_once() {
-        let found =
-            vec![extra("config/a.toml", false), extra("config/b.toml", false)];
-        let chosen = vec![
-            extra("config/b.toml", true),
-            extra("config/c-token.toml", true),
-        ];
-
-        let merged = pin_extras(found, chosen);
-
-        let listed: Vec<(&str, bool)> = merged
-            .iter()
-            .map(|file| (file.path.as_str(), file.pinned))
-            .collect();
-        assert_eq!(
-            listed,
-            vec![
-                ("config/a.toml", false),
-                ("config/b.toml", true),
-                ("config/c-token.toml", true),
-            ]
-        );
-        let mut for_players = meta();
-        for_players.player_only = true;
-        let plan = plan_export(&for_players, &[], &merged).unwrap();
-        assert_eq!(plan.overrides.len(), 3);
     }
 
     #[test]
@@ -1145,6 +1249,142 @@ mod tests {
         assert_eq!(preview.loader.as_deref(), Some("fabric"));
         assert_eq!(preview.loader_version.as_deref(), Some("0.16.0"));
         assert_eq!(preview.game_version.as_deref(), Some("1.21.1"));
+    }
+
+    fn invite_meta() -> ExportMeta {
+        ExportMeta {
+            player_only: true,
+            invite: true,
+            ..meta()
+        }
+    }
+
+    fn sized(path: &str, size: u64) -> ExtraFile {
+        ExtraFile {
+            path: path.to_owned(),
+            size,
+        }
+    }
+
+    const MIB: u64 = 1024 * 1024;
+
+    #[test]
+    fn an_invite_never_carries_content_and_says_what_it_left_out() {
+        let items = [
+            item("mods/hosted.jar", Side::Both, true, Some(hosted("a"))),
+            item("mods/custom.jar", Side::Both, true, None),
+            item("mods/client.jar", Side::Client, true, None),
+        ];
+
+        let plan = plan_export(&invite_meta(), &items, &[]).unwrap();
+
+        assert_eq!(plan.index.files.len(), 1);
+        assert!(plan.overrides.is_empty());
+        let left: Vec<(&str, LeftOutReason)> = plan
+            .left_out
+            .iter()
+            .map(|file| (file.path.as_str(), file.reason))
+            .collect();
+        assert_eq!(
+            left,
+            [
+                ("mods/client.jar", LeftOutReason::Content),
+                ("mods/custom.jar", LeftOutReason::Content)
+            ]
+        );
+        assert!(check_invite_carry(&plan).is_ok());
+
+        let carried = plan_export(&meta(), &items, &[]).unwrap();
+        assert_eq!(carried.overrides.len(), 2);
+        assert!(carried.left_out.is_empty());
+    }
+
+    #[test]
+    fn the_budget_of_an_invite_keeps_the_smallest_files_and_reports_the_rest() {
+        let extras = [
+            sized("config/big.png", 9 * MIB),
+            sized("config/small.toml", 10),
+            sized("config/medium.json", MIB),
+            sized("kubejs/assets/huge.png", 20 * MIB),
+        ];
+
+        let plan = plan_export(&invite_meta(), &[], &extras).unwrap();
+
+        let carried: Vec<&str> = plan
+            .overrides
+            .iter()
+            .map(|file| file.remote_path.as_str())
+            .collect();
+        assert_eq!(carried, ["config/medium.json", "config/small.toml"]);
+        assert_eq!(
+            plan.left_out,
+            [
+                LeftOut {
+                    path: "config/big.png".to_owned(),
+                    size: 9 * MIB,
+                    reason: LeftOutReason::OverBudget,
+                },
+                LeftOut {
+                    path: "kubejs/assets/huge.png".to_owned(),
+                    size: 20 * MIB,
+                    reason: LeftOutReason::OverBudget,
+                }
+            ]
+        );
+        let total: u64 = plan.overrides.iter().map(|file| file.size).sum();
+        assert!(total <= INVITE_CARRY_LIMIT);
+        assert!(check_invite_carry(&plan).is_ok());
+    }
+
+    #[test]
+    fn generated_and_server_only_files_are_not_carried() {
+        let extras = [
+            sized("kubejs/server_scripts/a.js", 10),
+            sized("kubejs/data/x/recipes/a.json", 10),
+            sized("kubejs/exported/dump.json", 10),
+            sized("kubejs/startup_scripts/a.js", 10),
+            sized("kubejs/assets/a/lang/en_us.json", 10),
+            sized("config/mod.toml", 10),
+            sized("config/mod.toml.bak", 10),
+            sized("config/debug.log", 10),
+        ];
+
+        let plan = plan_export(&invite_meta(), &[], &extras).unwrap();
+
+        let carried: Vec<&str> = plan
+            .overrides
+            .iter()
+            .map(|file| file.remote_path.as_str())
+            .collect();
+        assert_eq!(
+            carried,
+            [
+                "config/mod.toml",
+                "kubejs/assets/a/lang/en_us.json",
+                "kubejs/startup_scripts/a.js"
+            ]
+        );
+        assert!(plan.left_out.is_empty());
+    }
+
+    #[test]
+    fn a_plan_that_carries_content_or_too_much_is_refused() {
+        let mut plan = plan_export(&invite_meta(), &[], &[]).unwrap();
+        plan.overrides.push(OverrideFile {
+            remote_path: "mods/a.jar".to_owned(),
+            entry_name: "overrides/mods/a.jar".to_owned(),
+            size: 5,
+        });
+        assert!(check_invite_carry(&plan).is_err());
+
+        plan.overrides = vec![OverrideFile {
+            remote_path: "config/a.toml".to_owned(),
+            entry_name: "client-overrides/config/a.toml".to_owned(),
+            size: INVITE_CARRY_LIMIT + 1,
+        }];
+        assert!(check_invite_carry(&plan).is_err());
+        plan.overrides[0].size = INVITE_CARRY_LIMIT;
+        assert!(check_invite_carry(&plan).is_ok());
     }
 
     #[test]

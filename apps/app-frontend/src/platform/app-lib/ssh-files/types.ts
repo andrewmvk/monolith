@@ -26,6 +26,8 @@ export interface SshTextFile {
  * files it handles, and `bytes_done` and `bytes_total` hold the same file counts as
  * `files_done` and `files_total` so that a bar can still be drawn from them.
  */
+export type SshProgressPhase = 'recording_content' | 'recording_pack_files'
+
 export interface SshTransferProgress {
 	unit: 'bytes' | 'files'
 	bytes_done: number
@@ -33,6 +35,8 @@ export interface SshTransferProgress {
 	files_done: number
 	files_total: number
 	current_file: string | null
+	/** The step the operation is in when it moves no bytes, which is shown instead of a file. */
+	phase: SshProgressPhase | null
 }
 
 export interface SshTransferSummary {

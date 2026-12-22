@@ -221,9 +221,8 @@ pub async fn status(
     })
 }
 
-/// The last lines of a server's log, read once. It is empty when the log does
-/// not exist. The console uses it to show why a server stopped, which does
-/// not depend on a tail that was running at the time.
+/// The last lines of a server's log, read once from the file. It is empty when
+/// the log does not exist.
 #[tracing::instrument]
 pub async fn log_snapshot(id: &str) -> crate::Result<Vec<String>> {
     let lines = with_client(id, Retry::Safe, |client| async move {

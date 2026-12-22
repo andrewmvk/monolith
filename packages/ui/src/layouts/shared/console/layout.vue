@@ -285,9 +285,8 @@ const resolvedClearDisabledTooltip = computed(() =>
 let hostAttached = false
 
 /**
- * Opens the host terminal below the last lines of the log, so that the output that led to the
- * switch (a crash, a stop) stays readable. The lines are read when the terminal opens instead of
- * taken from the live log, which may not have received them.
+ * Opens the host terminal below the last lines of the log, so that the output of a crash or a stop
+ * stays readable. The lines are read from the log file when the terminal opens.
  */
 async function attachHostTerminal(term: Terminal) {
 	if (hostAttached) return

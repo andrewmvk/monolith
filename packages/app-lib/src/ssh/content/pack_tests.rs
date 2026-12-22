@@ -1,15 +1,16 @@
 //! Sharing content as a modpack, against the in-process SFTP server.
+use super::inspect::needs_reading;
 use super::model::{EntryState, Side};
 use super::pack::{
-    ExportMeta, ExportPlan, HostedFile, ImportPlan, pick_loader_version,
-    pin_extras, plan_export, plan_import, select_items,
+    ExportMeta, ExportPlan, HostedFile, INVITE_CARRY_LIMIT, ImportPlan,
+    OverrideFile, pick_loader_version, plan_export, plan_import, select_items,
 };
 use super::pack_io::{
     FetchedFile, ImportContext, ImportOutcome, PackDownloads, apply_import,
-    collect_extras, import_bytes, pinned_extras, read_index, write_pack,
+    collect_extras, import_bytes, read_index, write_pack,
 };
 use super::progress::TransferReporter;
-use super::reconcile::{Entry, merge_scan};
+use super::reconcile::{Entry, imported_entry, merge_scan};
 use super::scan::scan;
 use super::tests::Fixture;
 use crate::ErrorKind;
@@ -19,13 +20,13 @@ use crate::api::pack::install_from::{
 };
 use crate::api::pack::install_mrpack::MrpackZipReader;
 use crate::ssh::sftp::{ProgressCallback, SftpClient, TransferProgress};
-use crate::ssh::tests::silent;
+use crate::ssh::tests::{kind, silent, zip_bytes};
 use crate::util::content_hash::encode_hex;
 use crate::util::fetch::IoSemaphore;
 use async_trait::async_trait;
 use parking_lot::Mutex;
 use sha2::Digest;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -122,9 +123,13 @@ async fn sample_server() -> Fixture {
     f
 }
 
+async fn sample_entries_of(f: &Fixture) -> Vec<Entry> {
+    let files = scan(&f.client, LEVEL, &[]).await.unwrap();
+    merge_scan(files, Vec::new(), None).entries
+}
+
 async fn sample_entries(f: &Fixture) -> Vec<Entry> {
-    let files = scan(&f.client, LEVEL).await.unwrap();
-    let mut entries = merge_scan(files, Vec::new(), None).entries;
+    let mut entries = sample_entries_of(f).await;
     flag(&mut entries, "mods/hosted.jar", Side::Both, true);
     flag(&mut entries, "mods/serveronly.jar", Side::Server, true);
     flag(&mut entries, "mods/clientonly.jar", Side::Client, true);
@@ -140,6 +145,7 @@ fn meta() -> ExportMeta {
         game_version: "1.21.1".to_owned(),
         loader: Some((PackDependency::FabricLoader, "0.16.0".to_owned())),
         player_only: false,
+        invite: false,
     }
 }
 
@@ -202,6 +208,20 @@ impl Import {
         plan: &ImportPlan,
         present: &HashMap<String, String>,
     ) -> ImportOutcome {
+        let (outcome, result) = self.run(client, pack, plan, present).await;
+        result.unwrap();
+        outcome
+    }
+
+    /// Imports and says how it ended. The progress that was reported must
+    /// never go back or past the total.
+    async fn run(
+        &self,
+        client: &SftpClient,
+        pack: &mut OpenPack,
+        plan: &ImportPlan,
+        present: &HashMap<String, String>,
+    ) -> (ImportOutcome, crate::Result<()>) {
         let seen = Arc::new(Mutex::new(Vec::<TransferProgress>::new()));
         let sink = seen.clone();
         let callback: ProgressCallback =
@@ -221,22 +241,33 @@ impl Import {
             cancel: &self.cancel,
         };
         let mut outcome = ImportOutcome::default();
-        apply_import(
+        let result = apply_import(
             &context,
             &pack.index,
             &mut pack.reader,
             plan,
             &mut outcome,
         )
-        .await
-        .unwrap();
-        for progress in seen.lock().iter() {
+        .await;
+        let seen = seen.lock();
+        for progress in seen.iter() {
             assert!(
                 progress.bytes_done <= progress.bytes_total,
                 "{progress:?}"
             );
         }
-        outcome
+        assert!(
+            seen.windows(2)
+                .all(|pair| pair[0].bytes_done <= pair[1].bytes_done
+                    && pair[0].files_done <= pair[1].files_done),
+            "{seen:?}"
+        );
+        if result.is_ok() {
+            let last = seen.last().expect("progress is reported");
+            assert_eq!(last.bytes_done, last.bytes_total, "{last:?}");
+            assert_eq!(last.files_done, last.files_total, "{last:?}");
+        }
+        (outcome, result)
     }
 }
 
@@ -378,15 +409,159 @@ async fn importing_switches_content_to_the_name_its_side_asks_for() {
     b.write("mods/clientonly.jar", b"stale");
     let mut pack = open_pack(&path).await;
     let import = plan_import(&pack.index, pack.reader.entries(), false);
-    Import::new(HashMap::new())
+    let outcome = Import::new(HashMap::new())
         .apply(&b.client, &mut pack, &import, &HashMap::new())
         .await;
+    let imported = |path: &str| {
+        outcome
+            .content
+            .iter()
+            .find(|content| content.path == path)
+            .map(|content| (content.size, content.disabled))
+            .unwrap()
+    };
+    assert_eq!(imported("mods/serveronly.jar"), (17, false));
+    assert_eq!(imported("mods/clientonly.jar"), (17, true));
 
     assert_eq!(b.read("mods/serveronly.jar"), b"server only bytes");
     assert!(!b.exists("mods/serveronly.jar.disabled"));
     assert_eq!(b.read("mods/clientonly.jar.disabled"), b"client only bytes");
     assert!(!b.exists("mods/clientonly.jar"));
     assert!(!b.exists("config/a.toml"));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn imported_content_is_known_without_reading_it_from_the_server() {
+    let mod_jar = zip_bytes(&[(
+        "fabric.mod.json",
+        br#"{"id":"library","name":"Library","version":"1.2"}"#,
+    )]);
+    let a = Fixture::new().await;
+    a.write("mods/library.jar", &mod_jar);
+    a.write("mods/off.jar.disabled", b"switched off bytes");
+    let entries = sample_entries_of(&a).await;
+    let items = select_items(&entries, &selection(), |_| None);
+    let plan = plan_export(&meta(), &items, &[]).unwrap();
+    let (_dir, path) = export(&a.client, &plan).await;
+
+    let b = Fixture::new().await;
+    let mut pack = open_pack(&path).await;
+    let import = plan_import(&pack.index, pack.reader.entries(), true);
+    b.server.fs.reset_requests();
+    let outcome = Import::new(HashMap::new())
+        .apply(&b.client, &mut pack, &import, &HashMap::new())
+        .await;
+
+    let rows: Vec<_> = outcome
+        .content
+        .iter()
+        .map(|content| imported_entry(None, content).row)
+        .collect();
+    let files = scan(&b.client, LEVEL, &rows).await.unwrap();
+    let merged = merge_scan(files, rows.clone(), None);
+
+    assert_eq!(b.server.fs.requests("read"), 0);
+    assert_eq!(rows.len(), 2);
+    assert!(merged.changed.is_empty(), "{:?}", merged.changed);
+    for (entry, recorded) in merged.entries.iter().zip(&rows) {
+        assert!(!needs_reading(entry), "{:?}", entry.row);
+        assert_eq!(entry.row.sha1, recorded.sha1);
+        assert_eq!(entry.row.sha512, recorded.sha512);
+        assert_eq!(entry.row.mod_id, recorded.mod_id);
+        assert_eq!(entry.row.embedded_name, recorded.embedded_name);
+    }
+    let library = merged
+        .entries
+        .iter()
+        .find(|entry| entry.file.path == "mods/library.jar")
+        .unwrap();
+    assert_eq!(library.row.mod_id.as_deref(), Some("library"));
+    assert_eq!(library.row.embedded_name.as_deref(), Some("Library"));
+    assert_eq!(library.row.sha1, Some(sha1_hex(&mod_jar)));
+}
+
+/// A server with `count` small files in folders of `config`, exported with
+/// them as the extra files of a pack.
+async fn pack_of_small_files(count: usize) -> (tempfile::TempDir, PathBuf) {
+    let a = Fixture::new().await;
+    for number in 0..count {
+        a.write(
+            &format!("config/group{}/file{number}.toml", number % 5),
+            format!("value = {number}").as_bytes(),
+        );
+    }
+    let extras = collect_extras(&a.client, &selection(), LEVEL)
+        .await
+        .unwrap();
+    assert_eq!(extras.len(), count);
+    let plan = plan_export(&meta(), &[], &extras).unwrap();
+    export(&a.client, &plan).await
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn many_small_files_are_put_on_the_server_side_by_side() {
+    let count = 60;
+    let (_dir, path) = pack_of_small_files(count).await;
+    let b = Fixture::new().await;
+    let mut pack = open_pack(&path).await;
+    let import = plan_import(&pack.index, pack.reader.entries(), true);
+    assert_eq!(import.files.len(), count);
+    b.server.fs.reset_requests();
+
+    let outcome = Import::new(HashMap::new())
+        .apply(&b.client, &mut pack, &import, &HashMap::new())
+        .await;
+
+    assert_eq!(outcome.written.len(), count);
+    assert_eq!(outcome.written["config/group3/file3.toml"].size, 9);
+    assert_eq!(outcome.files, count);
+    for number in 0..count {
+        assert_eq!(
+            b.read(&format!("config/group{}/file{number}.toml", number % 5)),
+            format!("value = {number}").as_bytes()
+        );
+    }
+    assert!(b.leftovers().is_empty());
+    let fs = &b.server.fs;
+    assert_eq!(fs.requests("mkdir"), 6);
+    assert_eq!(fs.requests("open"), count);
+    assert_eq!(fs.requests("posix-rename"), count);
+    assert!(
+        fs.total_requests() <= count * 5 + 80,
+        "{} requests for {count} files",
+        fs.total_requests()
+    );
+    let most = fs.most_open_writes.load(Ordering::SeqCst);
+    assert!((2..=8).contains(&most), "{most} files open at once");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn what_was_put_on_the_server_stays_recorded_when_a_file_fails() {
+    let count = 30;
+    let (_dir, path) = pack_of_small_files(count).await;
+    let b = Fixture::new().await;
+    b.make_dir("config/group2/file7.toml");
+    let mut pack = open_pack(&path).await;
+    let import = plan_import(&pack.index, pack.reader.entries(), true);
+
+    let (outcome, result) = Import::new(HashMap::new())
+        .run(&b.client, &mut pack, &import, &HashMap::new())
+        .await;
+
+    assert!(matches!(
+        kind(result),
+        ErrorKind::SshPathExists(path) if path.ends_with("file7.toml")
+    ));
+    let written = (0..count)
+        .filter(|number| {
+            b.path(&format!("config/group{}/file{number}.toml", number % 5))
+                .is_file()
+        })
+        .count();
+    assert_eq!(outcome.files, written);
+    assert!(outcome.files < count);
+    assert!(b.path("config/group2/file7.toml").is_dir());
+    assert!(b.leftovers().is_empty());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -492,13 +667,14 @@ fn invite_manifest(revision: u64) -> crate::invite::manifest::InviteManifest {
         embedded: std::collections::BTreeMap::new(),
         curseforge: Vec::new(),
         links: std::collections::BTreeMap::new(),
+        modpack: None,
+        removed: Vec::new(),
     }
 }
 
 async fn invite_pack(
     a: &Fixture,
     hosted_files: &HashMap<&str, HostedFile>,
-    pinned: &[String],
 ) -> PathBuf {
     let entries = sample_entries(a).await;
     let everything = ExportSelection::new(
@@ -516,46 +692,15 @@ async fn invite_pack(
     let items = select_items(&entries, &everything, |row| {
         hosted_files.get(row.path.as_str()).cloned()
     });
-    let found = collect_extras(&a.client, &everything, LEVEL).await.unwrap();
-    let chosen = pinned_extras(&a.client, pinned).await.unwrap();
-    let extras = pin_extras(found, chosen);
+    let extras = collect_extras(&a.client, &everything, LEVEL).await.unwrap();
     let mut export_meta = meta();
     export_meta.player_only = true;
+    export_meta.invite = true;
     let mut plan = plan_export(&export_meta, &items, &extras).unwrap();
     plan.invite = Some(invite_manifest(4));
     let (dir, pack) = export(&a.client, &plan).await;
     let _kept = dir.keep();
     pack
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn an_invite_also_carries_the_files_the_owner_chose() {
-    let a = sample_server().await;
-    a.write("config/bot-token.toml", b"x = 1");
-    a.write("config/rcon.password", b"hunter2");
-    a.write("config/server.key", b"key");
-    let pinned = [
-        "config/bot-token.toml",
-        "config/a.toml",
-        "config/sub/b.toml",
-        "config/gone.toml",
-        "config/run.bat",
-    ]
-    .map(str::to_owned);
-
-    let pack = invite_pack(&a, &HashMap::new(), &pinned).await;
-
-    let names = zip_names(&pack);
-    let carried = |name: &str| names.iter().filter(|n| *n == name).count();
-    assert_eq!(carried("overrides/config/bot-token.toml"), 1);
-    assert_eq!(carried("overrides/config/a.toml"), 1);
-    assert_eq!(carried("overrides/config/sub/b.toml"), 1);
-    assert_eq!(carried("overrides/config/gone.toml"), 0);
-    assert_eq!(carried("overrides/config/run.bat"), 0);
-    assert_eq!(carried("overrides/config/rcon.password"), 0);
-    assert_eq!(carried("overrides/config/server.key"), 0);
-    let unique: HashSet<&String> = names.iter().collect();
-    assert_eq!(unique.len(), names.len());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -569,19 +714,19 @@ async fn an_invite_holds_only_what_players_need() {
         hosted("hosted.jar", b"hosted bytes"),
     )]);
 
-    let pack = invite_pack(&a, &hosted_files, &[]).await;
+    let pack = invite_pack(&a, &hosted_files).await;
 
     let names = zip_names(&pack);
     assert!(names.contains(&"monolith-server.json".to_owned()));
     assert!(names.contains(&"modrinth.index.json".to_owned()));
     assert!(names.contains(&"overrides/config/a.toml".to_owned()));
-    assert!(names.contains(&"client-overrides/mods/clientonly.jar".to_owned()));
     for name in &names {
         assert!(!name.starts_with("server-overrides/"), "{name}");
     }
     let joined = names.join("\n");
     for hidden in [
         "serveronly",
+        "clientonly",
         "Essentials",
         "server.properties",
         "token",
@@ -606,7 +751,7 @@ async fn an_invite_holds_only_what_players_need() {
         .filter(|file| file.embedded)
         .map(|file| file.path.as_str())
         .collect();
-    assert!(embedded.contains(&"mods/clientonly.jar"));
+    assert!(embedded.contains(&"config/a.toml"));
     assert!(read.manifest.embedded.len() >= embedded.len());
     let side_of = |path: &str| {
         read.installed
@@ -615,7 +760,6 @@ async fn an_invite_holds_only_what_players_need() {
             .find(|file| file.path == path)
             .map(|file| file.server_side)
     };
-    assert_eq!(side_of("mods/clientonly.jar"), Some(false));
     assert_eq!(side_of("config/a.toml"), Some(true));
     assert!(
         read.installed
@@ -635,13 +779,50 @@ async fn an_invite_holds_only_what_players_need() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn writing_an_invite_refuses_content_and_more_than_it_may_carry() {
+    let a = sample_server().await;
+    let mut export_meta = meta();
+    export_meta.player_only = true;
+    export_meta.invite = true;
+    let mut plan = plan_export(&export_meta, &[], &[]).unwrap();
+    plan.invite = Some(invite_manifest(1));
+    let dir = tempfile::tempdir().unwrap();
+    let pack = dir.path().join("server.mrpack");
+
+    plan.overrides = vec![OverrideFile {
+        remote_path: "mods/both.jar".to_owned(),
+        entry_name: "overrides/mods/both.jar".to_owned(),
+        size: 5,
+    }];
+    let cancel = CancellationToken::new();
+    assert!(
+        write_pack(&a.client, &plan, &pack, silent(), &cancel)
+            .await
+            .is_err()
+    );
+
+    plan.overrides = vec![OverrideFile {
+        remote_path: "config/a.toml".to_owned(),
+        entry_name: "overrides/config/a.toml".to_owned(),
+        size: INVITE_CARRY_LIMIT + 1,
+    }];
+    let cancel = CancellationToken::new();
+    assert!(
+        write_pack(&a.client, &plan, &pack, silent(), &cancel)
+            .await
+            .is_err()
+    );
+    assert!(!pack.exists());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_invite_that_links_to_a_host_that_is_not_allowed_is_refused() {
     let a = sample_server().await;
     let mut file = hosted("hosted.jar", b"hosted bytes");
     file.url = "https://example.com/hosted.jar".to_owned();
     let hosted_files = HashMap::from([("mods/hosted.jar", file)]);
 
-    let pack = invite_pack(&a, &hosted_files, &[]).await;
+    let pack = invite_pack(&a, &hosted_files).await;
 
     let error = crate::invite::read::read_invite(&pack)
         .await

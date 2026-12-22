@@ -47,6 +47,26 @@ export interface InviteDiff {
 	dependency: boolean
 }
 
+/** The modpack an invite is built on, which the app downloads and puts the owner's changes on. */
+export interface InviteModpack {
+	source: 'curseforge' | 'modrinth'
+	project_id: string
+	version_id: string
+	name: string
+}
+
+/** How many files of each kind an invite holds, or changes when it is built on a modpack. */
+export interface InviteSummary {
+	mods: number
+	resource_packs: number
+	shaders: number
+	datapacks: number
+	config_files: number
+	other_files: number
+	/** Files of the modpack that the invite takes away. */
+	removed: number
+}
+
 /** What the player is shown before an invite is installed. */
 export interface InvitePreview {
 	/** The copy of the invite the app owns, which is what gets installed. An update has none until it is prepared. */
@@ -59,6 +79,10 @@ export interface InvitePreview {
 	loader: string | null
 	loader_version: string | null
 	files: InviteFile[]
+	summary: InviteSummary
+	/** Whether the staged pack is what gets installed, so that it does not have to be prepared. */
+	whole: boolean
+	modpack: InviteModpack | null
 	manual: InviteLinkedItem[]
 	/** The instance this invite was installed as before, if it was. */
 	instance_id: string | null
@@ -123,32 +147,30 @@ export interface ConfigReport {
 	skipped: number
 }
 
-type ConfigEligibility = 'ok' | 'too_large' | 'not_text' | 'unreadable'
-
-export interface ConfigCandidate {
-	path: string
-	size: number
-	eligibility: ConfigEligibility
-	selected: boolean
-	is_new: boolean
-}
-
-export interface ConfigReview {
-	files: ConfigCandidate[]
-	reviewed_before: boolean
-	truncated: boolean
-}
-
 /** Where the Play tab of a server stands: what is published against what the server has now. */
 export interface InviteState {
 	content_revision: number
 	published_revision: number | null
 	service_configured: boolean
-	config_selected: number
-	config_reviewed: boolean
+}
+
+/** Something an invite does not carry: content no site hosts, or files past what an invite may hold. */
+export interface InviteLeftOut {
+	path: string
+	size: number
+	reason: 'content' | 'over_budget'
+}
+
+/** What the owner is told after an invite was written. */
+export interface InviteExport {
+	/** The name of the modpack the invite is built on, when it is. */
+	modpack: string | null
+	left_out: InviteLeftOut[]
 }
 
 export interface PublishReport {
 	revision: number
 	config_files: number
+	/** Changed config files that the update has no room for or cannot carry. */
+	config_left_out: string[]
 }

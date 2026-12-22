@@ -8,6 +8,7 @@ use crate::ssh::content::publish::{ManifestServer, publish};
 use crate::ssh::content::reconcile::{Entry, merge_scan};
 use crate::ssh::content::scan;
 use crate::ssh::manager::Retry;
+use crate::ssh::sftp::ForegroundGuard;
 use crate::state::State;
 use crate::state::ssh_content::{self, ContentRow};
 use crate::state::ssh_servers::{self, SshServer, SshServerModpack};
@@ -23,6 +24,18 @@ static LOCKS: LazyLock<DashMap<String, Arc<Mutex<()>>>> =
 pub(super) async fn lock(id: &str) -> OwnedMutexGuard<()> {
     let mutex = LOCKS.entry(id.to_owned()).or_default().clone();
     mutex.lock_owned().await
+}
+
+/// Marks the session of the server as serving a request a person waits for
+/// until the guard is dropped, so that long reads in the background pause.
+/// It is taken after [`lock`], which background reads can hold.
+pub(super) async fn foreground(id: &str) -> crate::Result<ForegroundGuard> {
+    with_client(
+        id,
+        Retry::Safe,
+        |client| async move { Ok(client.foreground()) },
+    )
+    .await
 }
 
 /// The content of a server as it is now, with the flags of the manifest.
@@ -60,17 +73,18 @@ pub(super) async fn refresh(
 ) -> crate::Result<Refreshed> {
     let mut server = load_server(state, id).await?;
     let level_name = level_name(id).await?;
+    let rows = ssh_content::list(id, &state.pool).await?;
     let (files, remote) = with_client(id, Retry::Safe, |client| {
         let level = level_name.as_str();
+        let recorded = rows.as_slice();
         async move {
-            let files = scan::scan(&client, level).await?;
+            let files = scan::scan(&client, level, recorded).await?;
             let remote = manifest::read(&client).await?;
             Ok((files, remote))
         }
     })
     .await?;
 
-    let rows = ssh_content::list(id, &state.pool).await?;
     let unwritable = remote == RemoteManifest::Unsupported;
     let rewrite =
         matches!(remote, RemoteManifest::Missing | RemoteManifest::Corrupt);

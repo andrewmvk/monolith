@@ -1,24 +1,19 @@
 use super::{lock_owner, workspace_of};
+use crate::modpack_history::attribution::{Attribution, OwnerFiles, attribute};
 use crate::modpack_history::engine::collect_mine;
-use crate::modpack_history::first_run::{FirstRun, Settle, generated_files};
+use crate::modpack_history::first_run::{FirstRun, Settle};
 use crate::modpack_history::model::{OwnerKind, OwnerRef};
+use crate::modpack_history::run_times::RunTimes;
 use crate::modpack_history::workspace::Workspace;
 use crate::state::State;
 use crate::state::modpack_history::{
-    StoredHistory, active_history, get_first_run, load_baseline, set_first_run,
-    upsert_baseline_files,
+    StoredHistory, active_history, get_first_run, load_baseline,
+    save_attribution, set_first_run,
 };
 use sqlx::SqlitePool;
 use std::time::Duration;
 
 const SETTLE_CAP: Duration = Duration::from_secs(30);
-
-fn server_owner(server_id: &str) -> OwnerRef {
-    OwnerRef {
-        kind: OwnerKind::SshServer,
-        id: server_id.to_owned(),
-    }
-}
 
 fn instance_owner(instance_id: &str) -> OwnerRef {
     OwnerRef {
@@ -27,7 +22,12 @@ fn instance_owner(instance_id: &str) -> OwnerRef {
     }
 }
 
+/// Waits for the first run of an instance, which the app sees start and exit.
+/// The runs of a server are known from its logs instead.
 pub(crate) async fn arm(history: &StoredHistory, pool: &SqlitePool) {
+    if history.owner.kind != OwnerKind::Instance {
+        return;
+    }
     if let Err(error) =
         set_first_run(&history.id, Some(&FirstRun::Pending), pool).await
     {
@@ -80,10 +80,21 @@ pub(crate) async fn settle(
     };
     if let Some(baseline) = load_baseline(&history, pool).await? {
         let after = collect_mine(workspace, &baseline).await?;
-        let generated = generated_files(&baseline, &launch, &after);
-        if !generated.is_empty() {
-            upsert_baseline_files(&history.id, &generated, pool).await?;
-        }
+        let written: OwnerFiles = after
+            .files
+            .iter()
+            .filter(|(path, _)| launch.was_written(path))
+            .map(|(path, item)| (path.clone(), item.clone()))
+            .collect();
+        let run = RunTimes::between(launch.at, chrono::Utc::now().timestamp());
+        let judged =
+            attribute(&baseline, &after, &written, &run, history.created);
+        let generated = Attribution {
+            owner: OwnerFiles::new(),
+            ..judged
+        };
+        save_attribution(&history.id, &OwnerFiles::new(), &generated, pool)
+            .await?;
     }
     set_first_run(&history.id, next.as_ref(), pool).await
 }
@@ -145,34 +156,10 @@ pub(crate) async fn instance_exited(instance_id: &str, state: &State) {
     settle_run(&instance_owner(instance_id), state).await;
 }
 
-pub(crate) async fn server_launching(server_id: &str, state: &State) {
-    if let Err(error) = mark_launched(
-        &server_owner(server_id),
-        chrono::Utc::now().timestamp(),
-        &state.pool,
-    )
-    .await
-    {
-        tracing::warn!("could not start the first run of {server_id}: {error}");
-    }
-}
-
-pub(crate) async fn server_exited(server_id: &str, state: &State) {
-    settle_run(&server_owner(server_id), state).await;
-}
-
 pub(crate) async fn settle_stale(owner: &OwnerRef, state: &State) {
-    let running = match owner.kind {
-        OwnerKind::Instance => {
-            crate::state::instance_has_running_process(&owner.id, state)
-                .await
-                .ok()
-        }
-        OwnerKind::SshServer => {
-            crate::api::ssh_process::inspect_running(state, &owner.id).await
-        }
-    };
-    if running == Some(false) {
+    let running =
+        crate::state::instance_has_running_process(&owner.id, state).await;
+    if matches!(running, Ok(false)) {
         settle_run(owner, state).await;
     }
 }
@@ -198,20 +185,6 @@ async fn note_written(owner: &OwnerRef, paths: &[String], pool: &SqlitePool) {
             "could not note what was written on {}: {error}",
             owner.id
         );
-    }
-}
-
-pub(crate) async fn note_server_written_in(
-    server_id: &str,
-    paths: &[String],
-    pool: &SqlitePool,
-) {
-    note_written(&server_owner(server_id), paths, pool).await;
-}
-
-pub(crate) async fn note_server_written(server_id: &str, paths: &[String]) {
-    if let Ok(state) = State::get().await {
-        note_server_written_in(server_id, paths, &state.pool).await;
     }
 }
 

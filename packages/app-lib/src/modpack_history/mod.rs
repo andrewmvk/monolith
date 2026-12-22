@@ -1,10 +1,12 @@
 pub mod apply;
+pub mod attribution;
 pub mod engine;
 pub mod first_run;
 pub mod journal;
 pub mod merge;
 pub mod model;
 pub mod plan;
+pub mod run_times;
 pub mod sidecar;
 pub mod snapshot;
 pub mod text;

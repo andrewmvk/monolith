@@ -718,7 +718,7 @@ async fn a_shared_pack_built_after_the_update_holds_the_customized_state() {
     let client = &context.fixture.client;
     let rows = ssh_content::list("s1", &context.pool).await.unwrap();
     let entries =
-        merge_scan(scan(client, LEVEL).await.unwrap(), rows, None).entries;
+        merge_scan(scan(client, LEVEL, &[]).await.unwrap(), rows, None).entries;
     let selection = ExportSelection::new(
         ["mods", "config"].map(str::to_owned).to_vec(),
         Vec::new(),
@@ -732,6 +732,7 @@ async fn a_shared_pack_built_after_the_update_holds_the_customized_state() {
         game_version: "1.21.1".to_owned(),
         loader: None,
         player_only: true,
+        invite: false,
     };
     let exported = plan_export(&meta, &items, &extras).unwrap();
     let names: BTreeSet<&str> = exported

@@ -34,7 +34,7 @@
 		</header>
 		<ul role="list" class="m-0 flex list-none flex-col divide-y divide-surface-3 bg-surface-1 p-0">
 			<li
-				v-for="row in group.rows"
+				v-for="row in visibleRows"
 				:key="row.id"
 				:aria-label="
 					formatMessage(messages.rowLabel, { change: changeLabel(row), name: rowName(row) })
@@ -96,8 +96,27 @@
 				>
 					{{ row.version }}
 				</span>
-				<div v-if="$slots['row-action']" class="ml-auto shrink-0">
+				<div
+					v-if="$slots['row-action'] || row.children"
+					class="ml-auto flex shrink-0 items-center gap-3"
+				>
 					<slot name="row-action" :row="row" />
+					<Button
+						v-if="row.children"
+						type="quiet"
+						size="sm"
+						:aria-expanded="expanded.has(row.id)"
+						@click="toggleChanges(row.id)"
+					>
+						<span class="tabular-nums">
+							{{ formatMessage(messages.changeCount, { count: row.children.length }) }}
+						</span>
+						<ChevronDownIcon
+							class="transition-transform duration-200 motion-reduce:transition-none"
+							:class="{ 'rotate-180': expanded.has(row.id) }"
+							aria-hidden="true"
+						/>
+					</Button>
 				</div>
 				<div
 					v-if="(row.conflict || row.choosable) && row.configPath"
@@ -114,29 +133,68 @@
 						@update:model-value="setChoice(row.configPath, $event)"
 					/>
 				</div>
+				<div v-if="row.children && expanded.has(row.id)" class="w-full pl-[9.5px]">
+					<ul
+						role="list"
+						class="m-0 flex list-none flex-col gap-1 border-0 border-l border-solid border-surface-5 p-0 pl-[21.5px]"
+					>
+						<li
+							v-for="child in row.children"
+							:key="child.id"
+							class="flex min-h-9 items-center gap-3"
+						>
+							<div class="flex min-w-0 flex-1 flex-col gap-0.5">
+								<span class="text-sm text-contrast [overflow-wrap:anywhere]">
+									{{ child.name || changeLabel(child) }}
+								</span>
+								<span
+									v-if="child.detail"
+									class="line-clamp-2 text-xs text-secondary [overflow-wrap:anywhere]"
+								>
+									{{ child.detail }}
+								</span>
+							</div>
+							<div v-if="$slots['row-action']" class="shrink-0">
+								<slot name="row-action" :row="child" nested />
+							</div>
+						</li>
+					</ul>
+				</div>
 			</li>
 		</ul>
+		<div v-if="hiddenCount > 0" class="flex justify-center bg-surface-1 px-4 py-2">
+			<Button type="outlined" @click="showMore">
+				{{ formatMessage(messages.showMore, { count: nextPageCount }) }}
+			</Button>
+		</div>
 	</section>
 </template>
 
 <script setup lang="ts">
 import {
 	BanIcon,
+	ChevronDownIcon,
 	CircleAlertIcon,
 	FileCogIcon,
 	GameIcon,
 	PackageIcon,
 	PencilIcon,
 } from '@modrinth/assets'
-import { defineMessages, type MessageDescriptor, SegmentedControl, useVIntl } from '@modrinth/ui'
-import { type Component, computed } from 'vue'
+import {
+	Button,
+	defineMessages,
+	type MessageDescriptor,
+	SegmentedControl,
+	useVIntl,
+} from '@modrinth/ui'
+import { type Component, computed, ref, watch } from 'vue'
 
 import type { ConfigConflictReason } from '@/platform/app-lib/server-invites/types'
 
 import type { ChangeChoice, ChangeGroup, ChangeRow, GroupId } from './change-groups'
 import { changeSymbols } from './change-symbols'
 
-const props = defineProps<{ group: ChangeGroup; theirsLabel?: string }>()
+const props = defineProps<{ group: ChangeGroup; theirsLabel?: string; pageSize?: number }>()
 
 const choices = defineModel<Record<string, ChangeChoice>>({ required: true })
 
@@ -203,6 +261,14 @@ const messages = defineMessages({
 	},
 	gameVersion: { id: 'server-invites.changes.game-version', defaultMessage: 'Game version' },
 	loader: { id: 'server-invites.changes.loader', defaultMessage: 'Loader' },
+	changeCount: {
+		id: 'modpack-history.changes.change-count',
+		defaultMessage: '{count, plural, one {# change} other {# changes}}',
+	},
+	showMore: {
+		id: 'modpack-history.changes.show-more',
+		defaultMessage: 'Show {count, number} more',
+	},
 })
 
 const groupMessages = defineMessages({
@@ -230,6 +296,28 @@ const choiceItems: ChangeChoice[] = ['mine', 'theirs']
 const neutralChoices: ChangeChoice[] = ['mine']
 
 const label = computed(() => formatMessage(groupMessages[props.group.id]))
+
+const shownCount = ref(props.pageSize ?? Infinity)
+const visibleRows = computed(() => props.group.rows.slice(0, shownCount.value))
+const hiddenCount = computed(() => props.group.rows.length - visibleRows.value.length)
+const nextPageCount = computed(() => Math.min(hiddenCount.value, props.pageSize ?? 0))
+
+watch(
+	() => props.pageSize,
+	(size) => {
+		shownCount.value = size ?? Infinity
+	},
+)
+
+function showMore() {
+	shownCount.value += props.pageSize ?? 0
+}
+
+const expanded = ref(new Set<string>())
+
+function toggleChanges(rowId: string) {
+	if (!expanded.value.delete(rowId)) expanded.value.add(rowId)
+}
 
 const conflictPaths = computed(() =>
 	props.group.rows.flatMap((row) => (row.conflict && row.configPath ? [row.configPath] : [])),

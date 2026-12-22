@@ -1,8 +1,10 @@
 use super::refresh::{lock, refresh};
+use super::run_logs::read_run_times;
 use crate::ErrorKind;
 use crate::State;
 use crate::api::ssh_files::with_client;
 use crate::modpack_history::model::{ContentItem, ContentSource};
+use crate::modpack_history::run_times::RunTimes;
 use crate::modpack_history::text::mergeable_text;
 use crate::modpack_history::workspace::{
     FileRead, FileScope, FileStat, Workspace,
@@ -17,8 +19,11 @@ use crate::ssh::manager::Retry;
 use crate::ssh::remote_path::join;
 use crate::ssh::sftp::{EntryKind, SftpClient};
 use async_trait::async_trait;
+use futures::stream::{self, StreamExt};
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
+
+const WALK_CONCURRENCY: usize = 16;
 
 pub(crate) struct SshWorkspace {
     client: Arc<SftpClient>,
@@ -80,42 +85,73 @@ impl SshWorkspace {
         Ok(Self::new(client, content_items(&refreshed.entries)))
     }
 
+    /// The files at `path`: the file itself, or all those in the folder.
+    pub(crate) async fn files_at(
+        &self,
+        path: &str,
+    ) -> crate::Result<Vec<String>> {
+        let path = path.trim_matches('/').to_owned();
+        let mut found = Vec::new();
+        self.walk(&[&path], &mut found).await?;
+        Ok(if found.is_empty() {
+            vec![path]
+        } else {
+            found.into_iter().map(|file| file.path).collect()
+        })
+    }
+
+    /// Lists the folders of `roots` and everything below them, the folders
+    /// of one level at the same time: the walk waits for the host, not for
+    /// the work.
     async fn walk(
         &self,
-        root: &str,
+        roots: &[&String],
         found: &mut Vec<FileStat>,
     ) -> crate::Result<()> {
-        let mut pending = vec![(root.to_owned(), 0_usize)];
-        while let Some((folder, depth)) = pending.pop() {
-            for entry in skip_unreachable(
-                self.client.list_if_exists(&folder).await,
-                Vec::new(),
-            )? {
-                if found.len() >= MAX_TRACKED_FILES {
-                    return Ok(());
-                }
-                if entry.name.starts_with('.') || entry.target.is_some() {
-                    continue;
-                }
-                let path = join(&folder, &entry.name);
-                match entry.kind {
-                    EntryKind::File => found.push(FileStat {
-                        path,
-                        size: entry.size.unwrap_or(0),
-                        modified: i64::try_from(entry.modified).ok(),
-                    }),
-                    EntryKind::Directory if depth < MAX_WALK_DEPTH => {
-                        pending.push((path, depth + 1));
+        let mut level: Vec<(String, usize)> =
+            roots.iter().map(|root| ((*root).clone(), 0)).collect();
+        while !level.is_empty() {
+            let listings: Vec<_> = stream::iter(level)
+                .map(|(folder, depth)| async move {
+                    let listing = skip_unreachable(
+                        self.client.list_if_exists(&folder).await,
+                        Vec::new(),
+                    );
+                    (folder, depth, listing)
+                })
+                .buffered(WALK_CONCURRENCY)
+                .collect()
+                .await;
+            let mut next = Vec::new();
+            for (folder, depth, listing) in listings {
+                for entry in listing? {
+                    if found.len() >= MAX_TRACKED_FILES {
+                        return Ok(());
                     }
-                    EntryKind::Directory | EntryKind::Symlink => {}
+                    if entry.name.starts_with('.') || entry.target.is_some() {
+                        continue;
+                    }
+                    let path = join(&folder, &entry.name);
+                    match entry.kind {
+                        EntryKind::File => found.push(FileStat {
+                            path,
+                            size: entry.size.unwrap_or(0),
+                            modified: i64::try_from(entry.modified).ok(),
+                        }),
+                        EntryKind::Directory if depth < MAX_WALK_DEPTH => {
+                            next.push((path, depth + 1));
+                        }
+                        EntryKind::Directory | EntryKind::Symlink => {}
+                    }
                 }
             }
+            level = next;
         }
         Ok(())
     }
 }
 
-fn is_session_failure(error: &crate::Error) -> bool {
+pub(super) fn is_session_failure(error: &crate::Error) -> bool {
     matches!(
         error.downcast_ref::<ErrorKind>(),
         Some(ErrorKind::SshDisconnected | ErrorKind::SshCancelled)
@@ -139,15 +175,33 @@ fn skip_unreachable<T>(
 impl Workspace for SshWorkspace {
     async fn files(&self, scope: &FileScope) -> crate::Result<Vec<FileStat>> {
         let mut found = Vec::new();
-        for root in scope.roots.iter().filter(|root| valid_entry_path(root)) {
-            self.walk(root, &mut found).await?;
-        }
-        for path in scope.paths.iter().filter(|path| valid_entry_path(path)) {
-            let status =
-                skip_unreachable(self.client.file_status(path).await, None)?;
-            if let Some(status) = status {
+        let roots: Vec<&String> = scope
+            .roots
+            .iter()
+            .filter(|root| valid_entry_path(root))
+            .collect();
+        self.walk(&roots, &mut found).await?;
+        let paths: Vec<String> = scope
+            .paths
+            .iter()
+            .filter(|path| valid_entry_path(path))
+            .cloned()
+            .collect();
+        let statuses: Vec<_> = stream::iter(paths)
+            .map(|path| async move {
+                let status = skip_unreachable(
+                    self.client.file_status(&path).await,
+                    None,
+                );
+                (path, status)
+            })
+            .buffered(WALK_CONCURRENCY)
+            .collect()
+            .await;
+        for (path, status) in statuses {
+            if let Some(status) = status? {
                 found.push(FileStat {
-                    path: path.clone(),
+                    path,
                     size: status.size,
                     modified: i64::try_from(status.modified).ok(),
                 });
@@ -190,5 +244,9 @@ impl Workspace for SshWorkspace {
 
     async fn content(&self) -> crate::Result<Vec<ContentItem>> {
         Ok(self.content.clone())
+    }
+
+    async fn run_times(&self, since: i64) -> crate::Result<Option<RunTimes>> {
+        read_run_times(&self.client, since).await.map(Some)
     }
 }

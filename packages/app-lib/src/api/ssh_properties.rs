@@ -3,7 +3,7 @@
 //! The file is read and rewritten whole, but only the properties that
 //! change are touched, and the write is atomic.
 use crate::ErrorKind;
-use crate::api::ssh_files::{MAX_TEXT_FILE_BYTES, with_client};
+use crate::api::ssh_files::{MAX_TEXT_FILE_BYTES, note_written, with_client};
 use crate::ssh::manager::Retry;
 use crate::ssh::properties::PropertiesFile;
 
@@ -67,11 +67,7 @@ async fn write_text(id: &str, text: &str) -> crate::Result<()> {
         async move { client.write_file(PROPERTIES_FILE, bytes).await }
     })
     .await?;
-    crate::api::pack_history::note_server_written(
-        id,
-        &[PROPERTIES_FILE.to_owned()],
-    )
-    .await;
+    note_written(id, &[PROPERTIES_FILE.to_owned()]).await;
     Ok(())
 }
 
