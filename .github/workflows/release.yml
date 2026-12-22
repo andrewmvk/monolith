@@ -28,6 +28,15 @@ jobs:
     name: Create draft release
     runs-on: ubuntu-latest
     steps:
+      - name: Check the update signing key
+        env:
+          SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -z "$SIGNING_KEY" ]; then
+            echo "::error::The TAURI_SIGNING_PRIVATE_KEY secret is not set"
+            exit 1
+          fi
+
       - name: Check the version
         run: |
           if ! echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
@@ -74,7 +83,7 @@ jobs:
           - name: macOS
             runner: macos-latest
             rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
-            tauri-args: --target universal-apple-darwin --bundles dmg
+            tauri-args: --target universal-apple-darwin --bundles app,dmg
     defaults:
       run:
         shell: bash
@@ -140,12 +149,27 @@ jobs:
         run: pnpm install
 
       - name: Build the app
-        run: pnpm --filter=@modrinth/app run tauri build ${{ matrix.tauri-args }}
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: pnpm --filter=@modrinth/app run tauri build --config tauri-monolith.conf.json ${{ matrix.tauri-args }}
+
+      - name: Sign the Linux packages
+        if: runner.os == 'Linux'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          find "$PWD/target" -type f -path '*/release/bundle/*' \( -name '*.deb' -o -name '*.rpm' \) -print0 |
+            while IFS= read -r -d '' file; do
+              [ -f "$file.sig" ] || pnpm --filter=@modrinth/app run tauri signer sign --app-version "$VERSION" "$file"
+            done
 
       - name: Upload installers to the draft release
         run: |
           find target -type f -path '*/release/bundle/*' \
-            \( -name '*.exe' -o -name '*.dmg' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \) \
+            \( -name '*.exe' -o -name '*.dmg' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \
+            -o -name '*.app.tar.gz' -o -name '*.sig' \) \
             -print0 | xargs -0 gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber
 
   publish:
@@ -153,6 +177,17 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Upload the update manifest
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*.sig' --dir signatures
+          node scripts/build-monolith-update-manifest.mjs signatures "$GITHUB_REPOSITORY" "$TAG"
+          gh release upload "$TAG" latest.json --repo "$GITHUB_REPOSITORY" --clobber
+
       - name: Publish the draft release
         run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
 
