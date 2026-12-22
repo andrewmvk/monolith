@@ -69,11 +69,13 @@
 				:class="{ 'opacity-50': reloading }"
 				:aria-busy="reloading"
 				:records="current.records"
+				:sharing="sharing"
 				:undo="{
 					disabledReason: currentUndoReason,
 					busy: undoMutation.isPending.value || reloading,
 				}"
 				@undo="askUndo"
+				@share="setShared"
 			/>
 			<CustomizationsSkeleton
 				v-else-if="reloading && !current.summary.baseline_missing"
@@ -138,6 +140,7 @@ import {
 	storedModpackHistoryQueryOptions,
 } from './queries'
 import { undoMessages } from './undo-messages'
+import { useConfigSharing } from './use-config-sharing'
 import { useHistoryActions } from './use-history-actions'
 import { useUndoModpackChange } from './use-undo-modpack-change'
 
@@ -172,6 +175,10 @@ const errorText = computed(() =>
 	historyQuery.error.value
 		? describeModpackHistoryError(historyQuery.error.value, formatMessage)
 		: '',
+)
+const { sharing, setShared } = useConfigSharing(
+	() => props.owner,
+	() => current.value?.records ?? [],
 )
 const currentUndoReason = computed(() => {
 	const summary = current.value?.summary

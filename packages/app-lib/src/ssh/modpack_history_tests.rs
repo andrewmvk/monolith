@@ -10,6 +10,7 @@ use crate::api::pack_history::{
     note_server_written, refresh_with,
 };
 use crate::api::ssh_content::{config_paths, read_bundle, ssh_content_items};
+use crate::invite::config_publication::ConfigPublication;
 use crate::modpack_history::model::{
     ContentItem, ContentSource, RecordKind, RecordValue,
 };
@@ -442,7 +443,12 @@ async fn bundled(
     published: &[&str],
 ) -> Vec<String> {
     let changed = changed.map(|names| config_paths(&paths(names)));
-    read_bundle(&server.client, changed.as_ref(), &paths(published))
+    let publication = ConfigPublication {
+        published: paths(published),
+        private: paths(&["config/private.toml"]),
+        ..ConfigPublication::default()
+    };
+    read_bundle(&server.client, changed.as_ref(), &publication)
         .await
         .unwrap()
         .bundle
@@ -460,12 +466,19 @@ async fn bundled(
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_update_carries_the_config_files_the_owner_changed() {
     let server = SftpFixture::new().await;
-    for path in ["a.toml", "sub/b.toml", "pack.toml", "bot-token.toml"] {
+    for path in [
+        "a.toml",
+        "sub/b.toml",
+        "pack.toml",
+        "bot-token.toml",
+        "private.toml",
+    ] {
         server.write(&format!("config/{path}"), b"x = 1\n");
     }
     let changed = [
         "config/a.toml",
         "config/bot-token.toml",
+        "config/private.toml",
         "config/gone.toml",
         "kubejs/x.js",
     ];

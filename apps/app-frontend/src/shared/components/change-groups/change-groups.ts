@@ -41,6 +41,8 @@ export interface ChangeRow {
 	detail?: string | null
 	/** What a change to the same item is about, when an item has more than one change to choose. */
 	field?: string | null
+	/** The changes of a row that stands for more than one. */
+	children?: ChangeRow[]
 }
 
 export interface ChangeGroup {

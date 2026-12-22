@@ -174,8 +174,66 @@ function journalRow(record: ModpackRecord, format: FormatMessage): ChangeRow {
 	}
 }
 
+function subjectOf(record: ModpackRecord) {
+	return record.area === 'content' ? record.target_key : `path:${record.path}`
+}
+
+/** The label of a change of a config file, without the file name its row already shows. */
+function settingName(record: ModpackRecord) {
+	const prefix = `${splitConfigPath(record.path).name} `
+	if (!record.label.startsWith(prefix)) return record.label
+	const rest = record.label.slice(prefix.length)
+	return rest.charAt(0).toUpperCase() + rest.slice(1)
+}
+
+/** One change among others of the same file. It has no name when its kind says it all. */
+function childRow(record: ModpackRecord, format: FormatMessage): ChangeRow {
+	return {
+		...journalRow(record, format),
+		name: record.area === 'config' ? settingName(record) : '',
+		folder: '',
+		shortFolder: '',
+		fullPath: null,
+	}
+}
+
+function subjectRow(records: ModpackRecord[], format: FormatMessage): ChangeRow {
+	const [first] = records
+	const rows = records.map((record) => journalRow(record, format))
+	const [only] = rows
+	const fileName = splitConfigPath(first.path).name
+	const place = first.area === 'content' ? {} : placeOf('file', first.path, fileName)
+	if (records.length === 1) {
+		const keyed = first.area === 'config' && first.label !== fileName
+		const detail = keyed
+			? [settingName(first), only.detail].filter((part) => part !== null).join(': ')
+			: only.detail
+		return { ...only, ...place, detail }
+	}
+	const sameChange = rows.every((row) => row.change === only.change)
+	return {
+		...only,
+		...place,
+		id: subjectOf(first),
+		change: sameChange ? only.change : 'yours',
+		version: rows.find((row) => row.version !== null)?.version ?? null,
+		disabled: rows.some((row) => row.disabled),
+		detail: null,
+		children: records.map((record) => childRow(record, format)),
+	}
+}
+
 export function buildJournalGroups(records: ModpackRecord[], format: FormatMessage): ChangeGroup[] {
-	return contentAndConfigGroups(records.map((record) => journalRow(record, format)))
+	const subjects = new Map<string, ModpackRecord[]>()
+	for (const record of records) {
+		const key = subjectOf(record)
+		const found = subjects.get(key)
+		if (found) found.push(record)
+		else subjects.set(key, [record])
+	}
+	return contentAndConfigGroups(
+		Array.from(subjects.values(), (changes) => subjectRow(changes, format)),
+	)
 }
 
 function updateKind(item: PlanItem, packDirection: VersionDirection): ChangeKind {

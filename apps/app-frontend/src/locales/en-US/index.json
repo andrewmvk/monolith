@@ -5501,6 +5501,9 @@
   "modpack-history.changes.change-conflict": {
     "message": "Changed by both"
   },
+  "modpack-history.changes.change-count": {
+    "message": "{count, plural, one {# change} other {# changes}}"
+  },
   "modpack-history.changes.change-disabled": {
     "message": "Disabled"
   },
@@ -5671,6 +5674,12 @@
   },
   "modpack-history.settings.reloading": {
     "message": "Checking for changes..."
+  },
+  "modpack-history.settings.send-to-players": {
+    "message": "Send to players"
+  },
+  "modpack-history.settings.sharing-failed": {
+    "message": "Could not change what players get"
   },
   "modpack-history.undo.baseline-missing": {
     "message": "The original modpack is not available right now."

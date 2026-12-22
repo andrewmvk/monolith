@@ -40,7 +40,9 @@ fn line_time(line: &str) -> Option<(i64, Option<u32>)> {
     let mut parts = clock.split(['.', ',']).next()?.split(':');
     let mut part = |limit: i64| {
         let part = parts.next().filter(|part| part.len() == 2)?;
-        part.parse().ok().filter(|value| (0..limit).contains(value))
+        part.parse::<i64>()
+            .ok()
+            .filter(|value| (0..limit).contains(value))
     };
     let (hours, minutes, seconds) = (part(24)?, part(60)?, part(60)?);
     let day = date.and_then(|date| {

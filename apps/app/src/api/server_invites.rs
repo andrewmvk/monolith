@@ -1,5 +1,6 @@
 use crate::api::Result;
 use crate::api::ssh_files::{OperationGuard, Operations, progress_callback};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use tauri::Runtime;
 use tauri::ipc::Channel;
@@ -31,6 +32,8 @@ pub fn init<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
             server_invite_publish,
             server_invite_config_plan,
             server_invite_config_apply,
+            server_invite_config_sharing,
+            server_invite_set_config_sharing,
         ])
         .build()
 }
@@ -167,6 +170,27 @@ pub async fn server_invite_config_apply(
 ) -> Result<ConfigReport> {
     Ok(
         theseus::server_invite::apply_config(instance_id, bundle, choices)
+            .await?,
+    )
+}
+
+/// Which files of a server players can be given, and whether they are.
+#[tauri::command]
+pub async fn server_invite_config_sharing(
+    server_id: &str,
+    paths: Vec<String>,
+) -> Result<BTreeMap<String, bool>> {
+    Ok(theseus::ssh_content::config_sharing(server_id, paths).await?)
+}
+
+#[tauri::command]
+pub async fn server_invite_set_config_sharing(
+    server_id: &str,
+    path: String,
+    shared: bool,
+) -> Result<()> {
+    Ok(
+        theseus::ssh_content::set_config_sharing(server_id, path, shared)
             .await?,
     )
 }

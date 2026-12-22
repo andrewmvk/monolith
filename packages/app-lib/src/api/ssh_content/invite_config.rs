@@ -10,10 +10,11 @@ use crate::ssh::content::pack::{is_generated_file, is_player_file};
 use crate::ssh::manager::Retry;
 use crate::ssh::remote_path::join;
 use crate::ssh::sftp::{EntryKind, SftpClient, is_disconnected};
+use crate::state::State;
 use crate::state::ssh_servers;
 use futures::StreamExt;
 use sqlx::SqlitePool;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 const MAX_LISTED_FILES: usize = 3000;
 const MAX_LISTED_FOLDERS: usize = 1000;
@@ -73,10 +74,7 @@ async fn list_config_files(client: &SftpClient) -> crate::Result<Vec<Listed>> {
 /// Whether players may get the file, from what its listing says. That it is
 /// text is checked when it is read.
 fn is_shareable(path: &str) -> bool {
-    let remote = remote_path(path);
-    is_config_path(path)
-        && is_player_file(&remote)
-        && !is_generated_file(&remote)
+    is_config_path(path) && is_sendable(&remote_path(path))
 }
 
 /// Splits the files to publish into those an update has room for and the paths
@@ -131,18 +129,66 @@ pub(crate) struct PublishedConfig {
     pub left_out: Vec<String>,
 }
 
+/// Whether a file of the server is one that players can be given.
+fn is_sendable(path: &str) -> bool {
+    is_player_file(path) && !is_generated_file(path)
+}
+
+/// Which of `paths` an invite or an update can give players, and whether the
+/// owner lets them have it.
+fn sharing_of(
+    publication: &ConfigPublication,
+    paths: Vec<String>,
+) -> BTreeMap<String, bool> {
+    paths
+        .into_iter()
+        .filter(|path| is_sendable(path))
+        .map(|path| {
+            let shared = !publication.private.contains(&path);
+            (path, shared)
+        })
+        .collect()
+}
+
+pub async fn config_sharing(
+    id: &str,
+    paths: Vec<String>,
+) -> crate::Result<BTreeMap<String, bool>> {
+    let state = State::get().await?;
+    let publication = load_publication(&state.pool, id).await?;
+    Ok(sharing_of(&publication, paths))
+}
+
+/// Chooses whether the invites and updates that follow give players the file.
+/// An invite or update that is already out stays as it is.
+pub async fn set_config_sharing(
+    id: &str,
+    path: String,
+    shared: bool,
+) -> crate::Result<()> {
+    let state = State::get().await?;
+    let mut publication = load_publication(&state.pool, id).await?;
+    if shared {
+        publication.private.remove(&path);
+    } else {
+        publication.private.insert(path);
+    }
+    store_publication(&state.pool, id, &publication).await
+}
+
 /// Packs the config files players get with an update: the ones in `changed`,
 /// and those that went out before. Without a modpack to compare with,
-/// `changed` is `None` and every config file is the owner's.
+/// `changed` is `None` and every config file is the owner's. A file the owner
+/// keeps to the server never goes out.
 pub(super) async fn build_published_bundle(
     id: &str,
     changed: Option<&BTreeSet<String>>,
-    published: &BTreeSet<String>,
+    publication: &ConfigPublication,
 ) -> crate::Result<PublishedConfig> {
     let changed = changed.map(config_paths);
     with_client(id, Retry::Safe, |client| {
         let changed = changed.as_ref();
-        async move { read_bundle(&client, changed, published).await }
+        async move { read_bundle(&client, changed, publication).await }
     })
     .await
 }
@@ -150,8 +196,9 @@ pub(super) async fn build_published_bundle(
 pub(crate) async fn read_bundle(
     client: &SftpClient,
     changed: Option<&BTreeSet<String>>,
-    published: &BTreeSet<String>,
+    publication: &ConfigPublication,
 ) -> crate::Result<PublishedConfig> {
+    let published = &publication.published;
     if changed.is_some_and(BTreeSet::is_empty) && published.is_empty() {
         return Ok(PublishedConfig {
             bundle: None,
@@ -162,6 +209,7 @@ pub(crate) async fn read_bundle(
     let (wanted, mut left_out) =
         within_limits(listed.into_iter().filter(|file| {
             is_shareable(&file.path)
+                && !publication.private.contains(&remote_path(&file.path))
                 && (published.contains(&file.path)
                     || changed
                         .is_none_or(|changed| changed.contains(&file.path)))
@@ -211,6 +259,27 @@ pub(super) async fn store_publication(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_files_players_can_get_have_a_choice() {
+        let publication = ConfigPublication {
+            private: ["config/bot.toml".to_owned()].into(),
+            ..ConfigPublication::default()
+        };
+        let paths = [
+            "config/bot.toml",
+            "config/sodium.toml",
+            "server.properties",
+            "kubejs/server_scripts/a.js",
+        ];
+        assert_eq!(
+            sharing_of(&publication, paths.map(str::to_owned).to_vec()),
+            BTreeMap::from([
+                ("config/bot.toml".to_owned(), false),
+                ("config/sodium.toml".to_owned(), true),
+            ])
+        );
+    }
 
     #[test]
     fn what_an_update_has_no_room_for_is_left_out() {

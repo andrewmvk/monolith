@@ -134,3 +134,23 @@ export function applyServerInviteConfig(
 		choices,
 	})
 }
+
+/** Which of `paths` of a server players can be given, and whether they are. */
+export function getServerConfigSharing(
+	serverId: string,
+	paths: string[],
+): Promise<Record<string, boolean>> {
+	return invoke('plugin:server-invites|server_invite_config_sharing', { serverId, paths })
+}
+
+export function setServerConfigSharing(
+	serverId: string,
+	path: string,
+	shared: boolean,
+): Promise<void> {
+	return invoke('plugin:server-invites|server_invite_set_config_sharing', {
+		serverId,
+		path,
+		shared,
+	})
+}

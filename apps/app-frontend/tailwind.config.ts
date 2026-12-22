@@ -9,6 +9,7 @@ const config: Config = {
 		'./src/layouts/**/*.vue',
 		'./src/pages/**/*.vue',
 		'./src/plugins/**/*.{js,ts}',
+		'./src/shared/**/*.{js,vue,ts}',
 		'./src/App.vue',
 		'./src/error.vue',
 		// monorepo - TODO: migrate this to its own package

@@ -337,12 +337,12 @@ tauri-utils = { git = "https://github.com/tauri-apps/tauri", rev = "7cc68e74ff69
 # Toasty's unused SQLite driver conflicts with SQLx's native SQLite bindings.
 toasty = { path = "packages/toasty" }
 
-[profile.dev.package.sqlx-macros]
-opt-level = 3
-
 # Hashing, compression and parsing in dependencies are far too slow unoptimized
 # for installing and reading modpacks while developing.
 [profile.dev.package."*"]
+opt-level = 3
+
+[profile.dev.package.sqlx-macros]
 opt-level = 3
 
 # Optimize for speed and reduce size on release builds

@@ -24,6 +24,14 @@ export const customizationsMessages = defineMessages({
 		defaultMessage:
 			'Installs new versions of the modpack while the game is not running, and keeps your changes. If a change of yours clashes with the update, nothing is installed and you are asked to review it.',
 	},
+	sendToPlayers: {
+		id: 'modpack-history.settings.send-to-players',
+		defaultMessage: 'Send to players',
+	},
+	sharingFailed: {
+		id: 'modpack-history.settings.sharing-failed',
+		defaultMessage: 'Could not change what players get',
+	},
 	emptyHeading: {
 		id: 'modpack-history.settings.empty-heading',
 		defaultMessage: 'No changes yet',

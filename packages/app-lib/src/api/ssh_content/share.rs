@@ -9,6 +9,7 @@ use super::identify::{
 use super::install::{download_meta, download_progress};
 use super::invite;
 use super::invite_base;
+use super::invite_config::load_publication;
 use super::refresh::{
     commit, commit_or_warn, level_name, load_server, lock, paths_at, put_entry,
     refresh, store_rows,
@@ -301,14 +302,21 @@ pub async fn export_pack(
     };
 
     let (items, manual) = invite::split_manual(items, &linked);
+    let private = if request.invite {
+        load_publication(&state.pool, id).await?.private
+    } else {
+        BTreeSet::new()
+    };
     let extras = if request.destination.is_some() {
         with_client(id, Retry::Safe, |client| {
             let selection = &selection;
             let level = level.as_str();
             let base = base.as_ref();
+            let private = &private;
             async move {
                 let mut extras =
                     collect_extras(&client, selection, level).await?;
+                extras.retain(|extra| !private.contains(&extra.path));
                 if let Some(base) = base {
                     extras.retain(|extra| {
                         base.changes.files.contains(&extra.path)

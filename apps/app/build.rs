@@ -365,6 +365,8 @@ fn main() {
                         "server_invite_publish",
                         "server_invite_config_plan",
                         "server_invite_config_apply",
+                        "server_invite_config_sharing",
+                        "server_invite_set_config_sharing",
                     ])
                     .default_permission(
                         DefaultPermissionRule::AllowAllCommands,

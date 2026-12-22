@@ -96,8 +96,27 @@
 				>
 					{{ row.version }}
 				</span>
-				<div v-if="$slots['row-action']" class="ml-auto shrink-0">
+				<div
+					v-if="$slots['row-action'] || row.children"
+					class="ml-auto flex shrink-0 items-center gap-3"
+				>
 					<slot name="row-action" :row="row" />
+					<Button
+						v-if="row.children"
+						type="quiet"
+						size="sm"
+						:aria-expanded="expanded.has(row.id)"
+						@click="toggleChanges(row.id)"
+					>
+						<span class="tabular-nums">
+							{{ formatMessage(messages.changeCount, { count: row.children.length }) }}
+						</span>
+						<ChevronDownIcon
+							class="transition-transform duration-200 motion-reduce:transition-none"
+							:class="{ 'rotate-180': expanded.has(row.id) }"
+							aria-hidden="true"
+						/>
+					</Button>
 				</div>
 				<div
 					v-if="(row.conflict || row.choosable) && row.configPath"
@@ -114,6 +133,33 @@
 						@update:model-value="setChoice(row.configPath, $event)"
 					/>
 				</div>
+				<div v-if="row.children && expanded.has(row.id)" class="w-full pl-[9.5px]">
+					<ul
+						role="list"
+						class="m-0 flex list-none flex-col gap-1 border-0 border-l border-solid border-surface-5 p-0 pl-[21.5px]"
+					>
+						<li
+							v-for="child in row.children"
+							:key="child.id"
+							class="flex min-h-9 items-center gap-3"
+						>
+							<div class="flex min-w-0 flex-1 flex-col gap-0.5">
+								<span class="text-sm text-contrast [overflow-wrap:anywhere]">
+									{{ child.name || changeLabel(child) }}
+								</span>
+								<span
+									v-if="child.detail"
+									class="line-clamp-2 text-xs text-secondary [overflow-wrap:anywhere]"
+								>
+									{{ child.detail }}
+								</span>
+							</div>
+							<div v-if="$slots['row-action']" class="shrink-0">
+								<slot name="row-action" :row="child" nested />
+							</div>
+						</li>
+					</ul>
+				</div>
 			</li>
 		</ul>
 		<div v-if="hiddenCount > 0" class="flex justify-center bg-surface-1 px-4 py-2">
@@ -127,6 +173,7 @@
 <script setup lang="ts">
 import {
 	BanIcon,
+	ChevronDownIcon,
 	CircleAlertIcon,
 	FileCogIcon,
 	GameIcon,
@@ -214,6 +261,10 @@ const messages = defineMessages({
 	},
 	gameVersion: { id: 'server-invites.changes.game-version', defaultMessage: 'Game version' },
 	loader: { id: 'server-invites.changes.loader', defaultMessage: 'Loader' },
+	changeCount: {
+		id: 'modpack-history.changes.change-count',
+		defaultMessage: '{count, plural, one {# change} other {# changes}}',
+	},
 	showMore: {
 		id: 'modpack-history.changes.show-more',
 		defaultMessage: 'Show {count, number} more',
@@ -260,6 +311,12 @@ watch(
 
 function showMore() {
 	shownCount.value += props.pageSize ?? 0
+}
+
+const expanded = ref(new Set<string>())
+
+function toggleChanges(rowId: string) {
+	if (!expanded.value.delete(rowId)) expanded.value.add(rowId)
 }
 
 const conflictPaths = computed(() =>

@@ -10,6 +10,9 @@ pub struct ConfigPublication {
     pub published: BTreeSet<String>,
     #[serde(default)]
     pub bundle_published: bool,
+    /// Files the owner does not give players, as paths on the server.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub private: BTreeSet<String>,
 }
 
 impl ConfigPublication {

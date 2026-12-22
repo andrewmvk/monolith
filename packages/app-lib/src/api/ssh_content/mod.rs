@@ -40,6 +40,7 @@ pub use self::invite::{
 };
 #[cfg(test)]
 pub(crate) use self::invite_config::{config_paths, read_bundle};
+pub use self::invite_config::{config_sharing, set_config_sharing};
 pub use self::list::{ListMode, list};
 pub(crate) use self::modpack::modpack_icon_url;
 pub use self::modpack::{

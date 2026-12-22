@@ -582,13 +582,10 @@ pub async fn publish_update(
         changed_files,
         ..
     } = export_pack(id, invite_request(None, true), progress, cancel).await?;
-    let mut publication = load_publication(&state.pool, id).await?;
-    let PublishedConfig { bundle, left_out } = build_published_bundle(
-        id,
-        changed_files.as_ref(),
-        &publication.published,
-    )
-    .await?;
+    let publication = load_publication(&state.pool, id).await?;
+    let PublishedConfig { bundle, left_out } =
+        build_published_bundle(id, changed_files.as_ref(), &publication)
+            .await?;
     let mut descriptor = descriptor
         .ok_or_else(|| input_error("nothing is selected to share"))?;
     descriptor.config_bundle =
@@ -604,6 +601,7 @@ pub async fn publish_update(
         bundle_change,
     )
     .await?;
+    let mut publication = load_publication(&state.pool, id).await?;
     publication.bundle_published = bundle.is_some();
     publication.published = bundle
         .iter()
