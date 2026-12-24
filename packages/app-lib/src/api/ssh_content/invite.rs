@@ -1,10 +1,3 @@
-//! Invites to a self-hosted server and the publication of their updates,
-//! made on top of the modpack export: an invite is a player-only pack with
-//! the CurseForge content linked, and an update is what such a pack holds,
-//! as a self-contained `update.json`. An invite never carries content and
-//! carries at most 10 MB of other files. When the server
-//! has a modpack the invite can name, it lists and carries only what the
-//! owner changed against it.
 use super::ProgressCallback;
 use super::invite_base::BaseExport;
 use super::invite_config::{
@@ -54,7 +47,6 @@ const INVITE_PATHS: [&str; 7] = [
     "kubejs",
 ];
 
-/// A CurseForge file of the server, with what CurseForge says about it.
 pub(super) struct CurseForgeEntry {
     project_id: String,
     version_id: String,
@@ -66,9 +58,6 @@ pub(super) struct CurseForgeEntry {
     file: Option<model::File>,
 }
 
-/// What the records of the server say about a file of the pack, kept when
-/// it was installed or looked up, so that sharing does not have to ask a
-/// site again.
 pub(super) struct StoredLinks {
     project_id: Option<String>,
     version_id: Option<String>,
@@ -76,13 +65,19 @@ pub(super) struct StoredLinks {
     dependency: bool,
 }
 
-/// The stored records of every file, by the path it has in the pack. A file
-/// counts as a dependency while a project it was installed for is still on
-/// the server.
 pub(super) fn stored_links(entries: &[Entry]) -> HashMap<String, StoredLinks> {
     let present: HashSet<&str> = entries
         .iter()
-        .filter_map(|entry| entry.row.project_id.as_deref())
+        .flat_map(|entry| entry.row.project_ids())
+        .collect();
+    let by_alias: HashMap<&str, &str> = entries
+        .iter()
+        .filter_map(|entry| {
+            Some((
+                entry.row.alias_project_id.as_deref()?,
+                entry.row.project_id.as_deref()?,
+            ))
+        })
         .collect();
     entries
         .iter()
@@ -93,7 +88,17 @@ pub(super) fn stored_links(entries: &[Entry]) -> HashMap<String, StoredLinks> {
                 StoredLinks {
                     project_id: row.project_id.clone(),
                     version_id: row.version_id.clone(),
-                    requires: row.requires.clone(),
+                    requires: row.requires.as_ref().map(|requires| {
+                        requires
+                            .iter()
+                            .map(|id| {
+                                by_alias
+                                    .get(id.as_str())
+                                    .map_or(id.as_str(), |known| *known)
+                                    .to_owned()
+                            })
+                            .collect()
+                    }),
                     dependency: row
                         .dependency_of
                         .iter()
@@ -104,8 +109,6 @@ pub(super) fn stored_links(entries: &[Entry]) -> HashMap<String, StoredLinks> {
         .collect()
 }
 
-/// The CurseForge files among the content of the server, by the path they
-/// have on it.
 pub(super) async fn curseforge_entries(
     entries: &[Entry],
 ) -> HashMap<String, CurseForgeEntry> {
@@ -145,8 +148,6 @@ pub(super) async fn curseforge_entries(
         .collect()
 }
 
-/// The entries that are known to be a file of CurseForge, with the id of
-/// that file. A file whose project was forgotten is none of them.
 fn curseforge_rows(entries: &[Entry]) -> Vec<(&Entry, u32)> {
     entries
         .iter()
@@ -161,8 +162,6 @@ fn curseforge_rows(entries: &[Entry]) -> Vec<(&Entry, u32)> {
         .collect()
 }
 
-/// The file CurseForge serves for the content, when it allows downloads
-/// from its hosts and it is the very file the server has.
 pub(super) fn hosted(entry: &CurseForgeEntry) -> Option<HostedFile> {
     let file = entry.file.as_ref()?;
     let url = file.download_url.as_deref().filter(|url| !url.is_empty())?;
@@ -185,8 +184,6 @@ pub(super) fn hosted(entry: &CurseForgeEntry) -> Option<HostedFile> {
     })
 }
 
-/// Takes the CurseForge content that cannot be linked out of the items:
-/// it is never carried in an invite, the players get it by hand.
 pub(super) fn split_manual(
     items: Vec<ExportItem>,
     linked: &HashMap<String, CurseForgeEntry>,
@@ -196,10 +193,8 @@ pub(super) fn split_manual(
     })
 }
 
-/// The content revision an invite or an update is made from: the revision of
-/// the manifest on the server, as it is after the last change was written.
-/// Asking for a new one raises the manifest past the revision published
-/// last, so that something can be published when nothing it tracks changed.
+/// A new revision is raised past the published one, so that an update can be
+/// published even when nothing tracked changed.
 pub(super) async fn settle_revision(
     server: &SshServer,
     new_revision: bool,
@@ -279,9 +274,6 @@ async fn manual_item(
     }
 }
 
-/// The items of an update for the files of a pack. What a file needs and
-/// whether it came in as a dependency is what the records of the server say;
-/// only a file with no record falls back to what its site says.
 fn link_items(
     files: &[PackFile],
     by_pack_path: &HashMap<&str, &CurseForgeEntry>,
@@ -342,8 +334,6 @@ fn link_items(
     items
 }
 
-/// The manifest an invite carries and the `update.json` of the same
-/// revision, from what the plan holds.
 pub(super) async fn describe(
     state: &State,
     server: &SshServer,
@@ -446,13 +436,9 @@ fn invite_request(
     }
 }
 
-/// Where the Play tab stands: what is published against what the server
-/// has now.
 #[derive(Debug, Clone, Serialize)]
 pub struct InviteState {
-    /// The revision of the content now.
     pub content_revision: u64,
-    /// The revision of the update published last, if one was.
     pub published_revision: Option<u64>,
     pub service_configured: bool,
 }
@@ -468,18 +454,12 @@ pub async fn invite_state(id: &str) -> crate::Result<InviteState> {
     })
 }
 
-/// What the owner is told after an invite was written.
 #[derive(Debug, Clone, Serialize)]
 pub struct InviteExport {
-    /// The name of the modpack the invite is built on, when it is: the
-    /// players' apps download it and the invite only holds the changes.
     pub modpack: Option<String>,
-    /// What the invite does not carry and the players will not get from it.
     pub left_out: Vec<LeftOut>,
 }
 
-/// Remembers the config files that an invite gives players, so that the
-/// updates that follow keep them as they are on the server.
 async fn remember_given(
     id: &str,
     changed: Option<&BTreeSet<String>>,
@@ -493,7 +473,6 @@ async fn remember_given(
     store_publication(&state.pool, id, &publication).await
 }
 
-/// Writes an invite for the server to `destination`.
 #[tracing::instrument(skip(progress, cancel))]
 pub async fn create_invite(
     id: &str,
@@ -518,8 +497,6 @@ pub async fn create_invite(
     })
 }
 
-/// Makes the owner's own copy of the server's pack and reads it as an
-/// invite, so the owner plays through the same path the players do.
 #[tracing::instrument(skip(progress, cancel))]
 pub async fn stage_own_invite(
     id: &str,
@@ -545,7 +522,6 @@ pub async fn stage_own_invite(
 pub struct PublishReport {
     pub revision: u64,
     pub config_files: usize,
-    /// Changed config files that the update has no room for or cannot carry.
     pub config_left_out: Vec<String>,
 }
 
@@ -561,7 +537,6 @@ async fn publish_key(state: &State, id: &str) -> crate::Result<PublishKey> {
     Ok(key)
 }
 
-/// Publishes the content of the server now as the update of its invite.
 #[tracing::instrument(skip(progress, cancel))]
 pub async fn publish_update(
     id: &str,

@@ -1,20 +1,7 @@
-//! The manifest kept on the server next to its content.
-//!
-//! It records, for every piece of content, which side it is meant for, so
-//! that every computer connecting to the same server sees the same flags and
-//! so that a share bundle can be built from it. It also carries what was
-//! learned about each file (the project and version it is, what it needs)
-//! and the modpack the server is linked to, so that a computer without that
-//! knowledge can restore it. The manifest is the only place the flags are
-//! kept: the local database only caches what was learned about the files.
-//!
-//! Everything the file says is untrusted input. Reading drops the values
-//! that do not validate instead of failing, so that one bad value never
-//! hides the rest.
-//!
-//! Format 1 grew optional fields without a new version: the parser ignores
-//! fields it does not know, so older copies of Monolith read the same file
-//! and only lose the extra fields when they rewrite it.
+//! The manifest is untrusted input: values that do not validate are dropped.
+//! Optional fields can be added without a new format, as unknown ones are
+//! ignored.
+
 use super::model::{ContentKind, SOURCE_CURSEFORGE, SOURCE_MODRINTH, Side};
 use crate::ErrorKind;
 use crate::curseforge;
@@ -39,8 +26,6 @@ fn default_true() -> bool {
     true
 }
 
-/// The site a piece of content was identified on. A value this version does
-/// not know is read as [`ManifestSource::Unknown`], whose ids are not used.
 #[derive(
     Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize,
 )]
@@ -54,8 +39,6 @@ pub enum ManifestSource {
 }
 
 impl ManifestSource {
-    /// The name the database stores, when this is a site content can be
-    /// identified on.
     pub fn as_db(self) -> Option<&'static str> {
         match self {
             Self::Modrinth => Some(SOURCE_MODRINTH),
@@ -72,7 +55,6 @@ impl ManifestSource {
         }
     }
 
-    /// Whether `id` is a valid project or version id of this site.
     fn accepts(self, id: &str) -> bool {
         match self {
             Self::Modrinth => is_modrinth_id(id),
@@ -82,13 +64,10 @@ impl ManifestSource {
     }
 }
 
-/// Whether `id` is the id of a project on Modrinth or CurseForge.
 fn is_project_id(id: &str) -> bool {
     is_modrinth_id(id) || curseforge::parse_id(id).is_some()
 }
 
-/// One piece of content. `path` is the path the file has when it is
-/// active, so it does not change when the content is disabled.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ManifestEntry {
     pub path: String,
@@ -97,33 +76,28 @@ pub struct ManifestEntry {
     pub sha1: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sha512: Option<String>,
-    /// The project the content is, with a `cf:` prefix for CurseForge.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alias_project_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version_id: Option<String>,
-    /// Where the content was identified.
     #[serde(default)]
     pub source: ManifestSource,
-    /// The projects the content needs. Absent when that was never recorded,
-    /// empty when it needs none.
+    /// Absent when never recorded, empty when the content needs none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub requires: Option<Vec<String>>,
-    /// The projects whose installation brought the content in.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub dependency_of: Vec<String>,
-    /// The content came with the modpack the server is linked to.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub from_modpack: bool,
     pub side: Side,
     #[serde(default = "default_true")]
     pub enabled: bool,
-    /// The user chose the side, so it is not derived from the project.
     #[serde(default)]
     pub locked: bool,
 }
 
-/// The modpack a server is linked to, as in the saved server.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ManifestModpack {
     pub source: SshModpackSource,
@@ -168,7 +142,6 @@ impl From<ManifestModpack> for SshServerModpack {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Manifest {
     pub format: u32,
-    /// Grows by one with every write.
     pub revision: u64,
     pub updated_at: DateTime<Utc>,
     #[serde(default)]
@@ -177,7 +150,6 @@ pub struct Manifest {
     pub loader_version: Option<String>,
     #[serde(default)]
     pub game_version: Option<String>,
-    /// The modpack the server is linked to, when it is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub modpack: Option<ManifestModpack>,
     pub entries: Vec<ManifestEntry>,
@@ -193,16 +165,12 @@ fn clean_hash(hash: &mut Option<String>, length: usize) {
             });
 }
 
-/// Keeps only valid project ids, at most [`MAX_LINKS`].
 fn clean_links(links: &mut Vec<String>) {
     links.retain(|id| is_project_id(id));
     links.truncate(MAX_LINKS);
 }
 
 impl ManifestEntry {
-    /// Drops what does not validate. An id that does not belong to the site
-    /// of the entry takes the whole identity with it, since the rest of it
-    /// cannot be trusted either.
     fn sanitize(&mut self) {
         clean_hash(&mut self.sha1, 40);
         clean_hash(&mut self.sha512, 128);
@@ -212,6 +180,7 @@ impl ManifestEntry {
         };
         if !belongs(&self.project_id) || !belongs(&self.version_id) {
             self.project_id = None;
+            self.alias_project_id = None;
             self.version_id = None;
             self.requires = None;
             self.dependency_of.clear();
@@ -220,11 +189,12 @@ impl ManifestEntry {
             clean_links(requires);
         }
         clean_links(&mut self.dependency_of);
+        self.alias_project_id =
+            self.alias_project_id.take().filter(|id| is_project_id(id));
     }
 }
 
 impl ManifestModpack {
-    /// A link whose ids belong to its source. A file has no ids.
     fn sanitized(mut self) -> Option<Self> {
         let source = match self.source {
             SshModpackSource::Modrinth => ManifestSource::Modrinth,
@@ -248,8 +218,6 @@ impl ManifestModpack {
 }
 
 impl Manifest {
-    /// Drops every value that does not validate. The loader and versions go
-    /// through the same rules as the ones the user types.
     fn sanitize(&mut self) {
         self.loader = validate_loader(self.loader.as_deref()).ok().flatten();
         self.game_version = validate_game_version(self.game_version.as_deref())
@@ -264,7 +232,6 @@ impl Manifest {
     }
 }
 
-/// What the server has at [`MANIFEST_PATH`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[allow(
     clippy::large_enum_variant,
@@ -272,10 +239,7 @@ impl Manifest {
 )]
 pub enum RemoteManifest {
     Missing,
-    /// A file that is not a manifest, such as a truncated or hand-edited one.
     Corrupt,
-    /// Written by a newer version of Monolith, which this one must not touch
-    /// and does not trust: what its fields mean may have changed.
     Unsupported,
     Present(Manifest),
 }
@@ -313,7 +277,6 @@ pub async fn read(client: &SftpClient) -> crate::Result<RemoteManifest> {
     }
 }
 
-/// Replaces the manifest atomically, creating its folder when needed.
 pub async fn write(
     client: &SftpClient,
     manifest: &Manifest,
@@ -349,6 +312,7 @@ impl ManifestEntry {
             sha1: None,
             sha512: None,
             project_id: None,
+            alias_project_id: None,
             version_id: None,
             source: ManifestSource::Modrinth,
             requires: None,

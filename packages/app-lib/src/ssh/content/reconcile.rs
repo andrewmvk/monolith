@@ -1,6 +1,3 @@
-//! Brings the files found on the server, what is remembered about them and
-//! the manifest together. These are pure functions: the caller reads and
-//! writes.
 use super::manifest::{Manifest, ManifestEntry, ManifestSource};
 use super::model::{EntryState, SOURCE_MODRINTH, derive_side};
 use super::pack_io::ImportedContent;
@@ -8,7 +5,6 @@ use super::scan::ScannedFile;
 use crate::state::ssh_content::ContentRow;
 use std::collections::{HashMap, HashSet};
 
-/// A file on the server together with what is remembered about it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
     pub file: ScannedFile,
@@ -18,22 +14,13 @@ pub struct Entry {
 #[derive(Debug, Default)]
 pub struct MergeOutcome {
     pub entries: Vec<Entry>,
-    /// Rows whose remembered facts are new or differ from what was stored.
     pub changed: Vec<ContentRow>,
-    /// Paths of stored rows whose files are gone.
     pub removed: Vec<String>,
-    /// Positions in `entries` of the files the manifest has no entry for.
     pub unrecorded: Vec<usize>,
 }
 
-/// A row for a file seen for the first time. Its side is what the kind
-/// suggests; the project it turns out to belong to may refine that later.
-///
-/// Nothing is known about the file but its name, and `.disabled` cannot tell
-/// content that is only for players (which the server must not load) from
-/// content that is switched off. A bare file with that name is taken as
-/// switched off: the side is kept, so switching it on restores it and
-/// nothing is lost. The manifest overrules this wherever it has an entry.
+/// `.disabled` cannot tell player-only content from switched off content, so
+/// a file with no manifest entry is taken as switched off.
 pub fn new_row(file: &ScannedFile) -> ContentRow {
     let state = EntryState::unrecorded(
         file.kind,
@@ -52,10 +39,6 @@ pub fn new_row(file: &ScannedFile) -> ContentRow {
     }
 }
 
-/// The entry of content that an import put on the server. A row that was
-/// already there keeps what is remembered of it, unless the file is another
-/// one. What the import read from the file is recorded, so that nothing has
-/// to be read from the server to tell what the file is.
 pub fn imported_entry(
     existing: Option<ContentRow>,
     item: &ImportedContent,
@@ -102,12 +85,7 @@ fn by_path(manifest: &Manifest) -> HashMap<&str, &ManifestEntry> {
         .collect()
 }
 
-/// Finds the files that are the stored rows under a new name: a file that
-/// is new and a row whose file is gone, of the same kind, size and
-/// modification time, which a rename keeps. Only one-to-one matches count,
-/// so that two identical files never swap their flags. Files the manifest
-/// has an entry for are not new. Returns the stored rows by the path they
-/// now have.
+/// Only one-to-one matches count, so identical files never swap their flags.
 fn find_renames(
     files: &[ScannedFile],
     stored: &HashMap<String, ContentRow>,
@@ -148,9 +126,6 @@ fn find_renames(
     renamed
 }
 
-/// Clears the projects in `gone` from the dependency links of every entry,
-/// for content that was removed or replaced and so no longer brings anything
-/// in. Returns the rows that changed.
 pub fn clear_parent_links(
     entries: &mut [Entry],
     gone: &HashSet<String>,
@@ -170,11 +145,8 @@ pub fn clear_parent_links(
     changed
 }
 
-/// Gives `row` the flags the manifest records for its file. The file name
-/// still decides whether the server uses the content, but it never turns
-/// content that is only for players into content that is switched off: a
-/// stopped file whose entry says `client` and `enabled` is exactly what such
-/// content looks like. A file without an entry is told by its name alone.
+/// A stopped file recorded as `client` and `enabled` is player-only content,
+/// not switched off content.
 fn apply_flags(
     row: &mut ContentRow,
     file: &ScannedFile,
@@ -202,11 +174,6 @@ fn apply_flags(
     row.from_modpack = remote.from_modpack;
 }
 
-/// Matches the stored rows with the files found, and gives each the flags
-/// the manifest records. A file whose size or modification time changed is a
-/// different file, so what was learned from its bytes is dropped, but its
-/// flags stay. A file that was renamed keeps the row and the flags of its old
-/// name, so renaming in the files tab does not lose the side it was given.
 pub fn merge_scan(
     files: Vec<ScannedFile>,
     rows: Vec<ContentRow>,
@@ -256,9 +223,14 @@ pub fn merge_scan(
         }
         outcome.entries.push(Entry { file, row });
     }
-    gone.extend(stored.values().filter_map(|row| row.project_id.clone()));
+    gone.extend(
+        stored
+            .values()
+            .flat_map(ContentRow::project_ids)
+            .map(str::to_owned),
+    );
     for entry in &outcome.entries {
-        if let Some(project) = &entry.row.project_id {
+        for project in entry.row.project_ids() {
             gone.remove(project);
         }
     }
@@ -271,9 +243,6 @@ pub fn merge_scan(
     outcome
 }
 
-/// Whether the file of `row` is the one `remote` recorded: both hashes were
-/// computed for the file as it is now, and are the recorded ones. Nothing
-/// the manifest says about what a file is can be trusted without this.
 fn is_recorded_file(
     row: &ContentRow,
     file: &ScannedFile,
@@ -286,10 +255,6 @@ fn is_recorded_file(
         && row.sha512 == remote.sha512
 }
 
-/// Gives `row` what the manifest knows about its file and the row lacks:
-/// the project and version, what it needs and what brought it in. Nothing
-/// the row has is replaced, and nothing is taken for a file that is not the
-/// one the manifest recorded. Returns whether the row changed.
 fn fill_from_manifest(
     row: &mut ContentRow,
     file: &ScannedFile,
@@ -311,6 +276,9 @@ fn fill_from_manifest(
         row.source = source.to_owned();
     }
     if row.project_id == remote.project_id && row.project_id.is_some() {
+        if row.alias_project_id.is_none() {
+            row.alias_project_id.clone_from(&remote.alias_project_id);
+        }
         if row.requires.is_none() {
             row.requires.clone_from(&remote.requires);
         }
@@ -321,8 +289,6 @@ fn fill_from_manifest(
     *row != before
 }
 
-/// Fills what the rows lack from the manifest, for the files that were
-/// hashed. Returns the indexes of the entries that changed.
 pub fn inherit_from_manifest(
     entries: &mut [Entry],
     manifest: &Manifest,
@@ -339,7 +305,6 @@ pub fn inherit_from_manifest(
     changed
 }
 
-/// The manifest entry that records `row`.
 pub fn manifest_entry(row: &ContentRow) -> ManifestEntry {
     ManifestEntry {
         path: row.path.clone(),
@@ -347,6 +312,7 @@ pub fn manifest_entry(row: &ContentRow) -> ManifestEntry {
         sha1: row.sha1.clone(),
         sha512: row.sha512.clone(),
         project_id: row.project_id.clone(),
+        alias_project_id: row.alias_project_id.clone(),
         version_id: row.version_id.clone(),
         source: ManifestSource::from_db(&row.source),
         requires: row.requires.clone(),
@@ -863,5 +829,39 @@ mod tests {
             );
         }
         assert!(restored.entries.iter().all(|entry| entry.row.side_locked));
+    }
+
+    #[test]
+    fn a_link_to_a_parent_survives_the_parent_changing_sites() {
+        let mut parent = stored("mods/parent.jar");
+        parent.project_id = Some("parentid".to_owned());
+        parent.alias_project_id = Some("cf:1".to_owned());
+        let mut library = stored("mods/library.jar");
+        library.dependency_of = vec!["cf:1".to_owned()];
+        let library_file = || file("mods/library.jar", false, 10, 100);
+        let parent_file = file("mods/parent.jar", false, 10, 100);
+
+        let kept = merge_scan(
+            vec![parent_file, library_file()],
+            vec![parent.clone(), library.clone()],
+            None,
+        );
+        assert_eq!(kept.entries[1].row.dependency_of, vec!["cf:1".to_owned()]);
+
+        let removed =
+            merge_scan(vec![library_file()], vec![parent, library], None);
+        assert!(removed.entries[0].row.dependency_of.is_empty());
+    }
+
+    #[test]
+    fn the_other_project_of_a_file_is_read_back_from_the_manifest() {
+        let mut row = recorded("mods/a.jar");
+        row.alias_project_id = Some("cf:2".to_owned());
+        let remote = manifest_entry(&row);
+        row.alias_project_id = None;
+        let file = file("mods/a.jar", false, 10, 100);
+
+        assert!(fill_from_manifest(&mut row, &file, &remote));
+        assert_eq!(row.alias_project_id.as_deref(), Some("cf:2"));
     }
 }
