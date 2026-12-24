@@ -1,22 +1,9 @@
 import type { Labrinth } from '@modrinth/api-client'
 
-/**
- * Resource packs and shaders are only for players: they are kept on the server for the pack
- * players download, and the server never loads them.
- */
 export type SshContentKind = 'mod' | 'plugin' | 'datapack' | 'resourcepack' | 'shader'
 
-/**
- * Where content is meant to be used: `server` is active on the server only, `client` is in the
- * pack players download but not active on the server, and `both` is both.
- */
 export type SshContentSide = 'server' | 'client' | 'both'
 
-/**
- * `local` is what the server has and what is already known about it. `full` also hashes new and
- * changed files, identifies them on Modrinth and checks for updates; CurseForge is only asked about
- * files it was not asked about in the last hour. `refresh` is `full` that asks about all of them.
- */
 export type SshContentListMode = 'local' | 'full' | 'refresh'
 
 export interface SshContentProject {
@@ -43,28 +30,20 @@ export interface SshContentOwner {
 	type: 'user' | 'organization'
 }
 
-/** One piece of content on a server. `path` is where its file is when active, and identifies it. */
 export interface SshContentItem {
 	path: string
-	/** The file's name when it is active. */
 	file_name: string
 	kind: SshContentKind
 	size: number
-	/** Seconds since the Unix epoch. */
 	modified: number
 	side: SshContentSide
-	/** The user chose the side, so it is not derived from the project. */
 	side_locked: boolean
-	/** Whether the content is switched on at all. */
 	enabled: boolean
-	/** Whether the file is active on the server. */
 	server_enabled: boolean
-	/** Whether the content is part of the pack players download. */
 	player_enabled: boolean
 	source: string
-	/** The project the content is known as (`cf:` prefixed for CurseForge), even without a site answer. */
 	project_id: string | null
-	/** The projects the content needs, as its version said when it was installed. */
+	alias_project_id: string | null
 	requires: string[]
 	project: SshContentProject | null
 	version: SshContentVersion | null
@@ -72,12 +51,9 @@ export interface SshContentItem {
 	environment: Labrinth.Projects.v3.Environment | null
 	has_update: boolean
 	update_version_id: string | null
-	/** What the file says about itself, for content that is not on Modrinth. */
 	embedded_name: string | null
 	embedded_version: string | null
-	/** The file's own icon, as a data URL. */
 	embedded_icon: string | null
-	/** The content came with the modpack the server is linked to. */
 	from_modpack: boolean
 }
 
@@ -118,17 +94,14 @@ export interface SshResolvePlan {
 export interface SshInstallItem {
 	project_id: string
 	version_id: string
-	/** Install although a file that declares the same mod id is already there. */
 	allow_duplicate?: boolean
 }
 
 export interface SshUpdateItem {
-	/** The path of the content to update. */
 	path: string
 	version_id: string
 }
 
-/** One entry of the export tree, which follows the layout of the modpack. */
 export interface SshPackExportCandidate {
 	path: string
 	type: 'directory' | 'file'
@@ -140,9 +113,7 @@ export interface SshPackExportCandidate {
 }
 
 export interface SshPackExportRequest {
-	/** Where to write the `.mrpack` on this computer. */
 	destination: string
-	/** Paths of the pack that are shared, as the export tree lists them. */
 	included: string[]
 	excluded: string[]
 	name: string | null
@@ -150,7 +121,6 @@ export interface SshPackExportRequest {
 	summary: string | null
 }
 
-/** What a `.mrpack` holds, shown before it is installed. */
 export interface SshPackPreview {
 	name: string
 	version_id: string
@@ -170,30 +140,22 @@ export type SshModpackSource =
 
 export interface SshModpackInstallRequest {
 	source: SshModpackSource
-	/** Also put the server jar of the pack's loader on the server, when that can be done. */
 	install_server: boolean
 }
 
-/** Why a loader cannot be installed on a server from here. */
 export type SshUnsupportedReason = 'needs_build' | 'not_offered' | 'unknown'
 
 export interface SshModpackInstallReport {
 	name: string
 	game_version: string
-	/** `vanilla` when the pack names no loader. */
 	loader: string
 	loader_version: string | null
 	content: number
 	files: number
 	server_jar: string | null
-	/** The installer of Forge, NeoForge or Quilt that was downloaded. */
 	installer_jar: string | null
-	/** Whether a start.sh was written for the server jar or the installer. */
 	start_script: boolean
-	/** The safety backup that was made before the server was cleared or the pack was merged in. */
 	backup: string | null
-	/** Set when the loader of the pack cannot be installed from here. */
 	loader_unsupported: SshUnsupportedReason | null
-	/** Files of a CurseForge pack that can only be downloaded from CurseForge, to add by hand. */
 	manual_downloads: { name: string; url: string }[]
 }

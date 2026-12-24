@@ -1,8 +1,7 @@
-//! Listing the content of a server.
 use super::identify::{
     CurseForgeMeta, backfill_requires, build_item, curseforge_metadata,
     derive_sides, find_curseforge_updates, find_updates, hash_missing,
-    identify, identify_curseforge, metadata,
+    identify, identify_curseforge, link_curseforge_aliases, metadata,
 };
 use super::refresh::{
     Refreshed, commit_or_warn, foreground, lock, paths_at, refresh, store_rows,
@@ -18,20 +17,11 @@ use tokio_util::sync::CancellationToken;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ListMode {
-    /// What the server has and what is already known about it. Nothing is
-    /// hashed, and Modrinth is only asked about content that is not cached.
     Local,
-    /// Also hashes new and changed files, identifies them on Modrinth and
-    /// checks for updates. Files that CurseForge was asked about within the
-    /// last hour keep their stored answer.
     Full,
-    /// Like `Full`, and asks CurseForge about every file again. This is what
-    /// the refresh button does.
     Refresh,
 }
 
-/// Lists the content of the server, in a [`ListMode`]. Opening the tab runs
-/// `Local` first to have something to show quickly and `Full` right after.
 #[tracing::instrument(skip(progress, cancel))]
 pub async fn list(
     id: &str,
@@ -60,8 +50,6 @@ pub async fn list(
     Ok(build(&refreshed, &meta, &curseforge_meta))
 }
 
-/// Hashes what is new, identifies it, looks for updates and records what was
-/// learned. Returns what is known about the projects and versions found.
 async fn learn(
     state: &State,
     id: &str,
@@ -90,6 +78,10 @@ async fn learn(
     changed.extend(hashed);
     changed.extend(
         backfill_requires(state, &mut refreshed.entries, &curseforge_meta)
+            .await,
+    );
+    changed.extend(
+        link_curseforge_aliases(&refreshed.server, &mut refreshed.entries)
             .await,
     );
     changed.extend(

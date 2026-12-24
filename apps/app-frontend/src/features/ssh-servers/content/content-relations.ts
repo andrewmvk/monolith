@@ -1,11 +1,8 @@
 import type { SshContentItem } from '@/platform/app-lib/ssh-content/types'
 import type { RelationEntry } from '@/shared/components/content-relations/types'
 
-/** The installed content a piece of content is tied to, from what was recorded when it was installed. */
 export interface ContentRelations {
-	/** Installed content that needs this one. */
 	requiredBy: SshContentItem[]
-	/** Installed content this one needs. */
 	requires: SshContentItem[]
 }
 
@@ -20,35 +17,31 @@ function contentItemTitle(item: SshContentItem) {
 	return item.project?.title ?? item.embedded_name ?? nameFromFile(item.file_name)
 }
 
-/**
- * Links every installed item with the installed items it needs and the ones that need it, by
- * `project_id` and `requires`. It is one pass over the list, so rows can look their links up.
- */
 export function buildContentRelations(items: SshContentItem[]): Map<string, ContentRelations> {
 	const byProject = new Map<string, SshContentItem[]>()
 	for (const item of items) {
-		if (!item.project_id) continue
-		const sameProject = byProject.get(item.project_id)
-		if (sameProject) sameProject.push(item)
-		else byProject.set(item.project_id, [item])
+		for (const projectId of [item.project_id, item.alias_project_id]) {
+			if (!projectId) continue
+			const sameProject = byProject.get(projectId)
+			if (sameProject) sameProject.push(item)
+			else byProject.set(projectId, [item])
+		}
 	}
 
 	const relations = new Map<string, ContentRelations>(
 		items.map((item) => [item.path, { requiredBy: [], requires: [] }]),
 	)
 	for (const item of items) {
-		for (const projectId of new Set(item.requires)) {
-			for (const target of byProject.get(projectId) ?? []) {
-				if (target.path === item.path) continue
-				relations.get(item.path)?.requires.push(target)
-				relations.get(target.path)?.requiredBy.push(item)
-			}
+		const targets = new Set(item.requires.flatMap((projectId) => byProject.get(projectId) ?? []))
+		for (const target of targets) {
+			if (target.path === item.path) continue
+			relations.get(item.path)?.requires.push(target)
+			relations.get(target.path)?.requiredBy.push(item)
 		}
 	}
 	return relations
 }
 
-/** Turns items into list entries without repeats, ordered by title so long lists can be scanned. */
 export function toRelationEntries(items: SshContentItem[]): RelationEntry[] {
 	const unique = new Map(items.map((item) => [item.path, item]))
 	return [...unique.values()]

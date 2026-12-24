@@ -1,18 +1,10 @@
-//! What is remembered about the content of saved SSH servers: what was
-//! learned by hashing each file. Rows disappear with their server. The flags
-//! of the content live in the manifest on the server, not here.
 use crate::ssh::content::model::{ContentKind, EntryState, Side};
 use sqlx::SqlitePool;
 
-/// The remembered facts about one content file. `size` and `modified` say
-/// which version of the file the hashes belong to.
-///
-/// `side`, `enabled`, `side_locked` and `from_modpack` are not stored. They
-/// come from the manifest on the server and from the file name each time the
-/// content is read.
+/// `side`, `enabled`, `side_locked` and `from_modpack` are not stored: they
+/// come from the manifest on the server.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct ContentRow {
-    /// The path the file has when active, relative to the remote root.
     pub path: String,
     pub kind: ContentKind,
     pub size: u64,
@@ -20,30 +12,22 @@ pub(crate) struct ContentRow {
     pub sha1: Option<String>,
     pub sha512: Option<String>,
     pub project_id: Option<String>,
+    pub alias_project_id: Option<String>,
     pub version_id: Option<String>,
-    /// A newer version of the project that fits the server, as last found.
     pub update_version_id: Option<String>,
     pub source: String,
     pub side: Side,
     pub enabled: bool,
-    /// The user chose the side, so it is not derived from the project.
     pub side_locked: bool,
-    /// The content came with the modpack the server is linked to.
     pub from_modpack: bool,
     pub embedded_name: Option<String>,
     pub embedded_version: Option<String>,
     pub embedded_icon: Option<Vec<u8>>,
-    /// The fingerprint CurseForge identifies the file by, when it was read.
     pub curseforge_fingerprint: Option<u32>,
-    /// The id the file declares for itself, which is the same whichever
-    /// site it was downloaded from, in lower case. Empty once the file was
-    /// opened and declared none; `None` until it was opened.
+    /// Empty when the file declares none, `None` until it was opened.
     pub mod_id: Option<String>,
-    /// The projects this content needs, as its version said when it was
-    /// installed or last looked up. `None` when that was never recorded.
+    /// `None` when never recorded.
     pub requires: Option<Vec<String>>,
-    /// The projects whose installation brought this content in as a
-    /// dependency. Empty when the user added it themselves.
     pub dependency_of: Vec<String>,
 }
 
@@ -68,12 +52,17 @@ impl ContentRow {
         self.enabled = state.enabled;
     }
 
-    /// The id the file declares for itself, when it declares one.
+    pub fn project_ids(&self) -> impl Iterator<Item = &str> {
+        self.project_id
+            .iter()
+            .chain(&self.alias_project_id)
+            .map(String::as_str)
+    }
+
     pub fn declared_id(&self) -> Option<&str> {
         self.mod_id.as_deref().filter(|id| !id.is_empty())
     }
 
-    /// Whether the hashes were computed for the file as it is now.
     pub fn hashes_match(&self, size: u64, modified: u64) -> bool {
         self.sha1.is_some()
             && self.sha512.is_some()
@@ -81,12 +70,11 @@ impl ContentRow {
             && self.modified == modified
     }
 
-    /// Forgets everything learned from the file's bytes, which no longer
-    /// apply. The flags stay.
     pub fn forget_contents(&mut self) {
         self.sha1 = None;
         self.sha512 = None;
         self.project_id = None;
+        self.alias_project_id = None;
         self.version_id = None;
         self.update_version_id = None;
         self.embedded_name = None;
@@ -107,6 +95,7 @@ struct ContentRowRaw {
     sha1: Option<String>,
     sha512: Option<String>,
     project_id: Option<String>,
+    alias_project_id: Option<String>,
     version_id: Option<String>,
     update_version_id: Option<String>,
     source: String,
@@ -129,6 +118,7 @@ impl From<ContentRowRaw> for ContentRow {
             sha1: row.sha1,
             sha512: row.sha512,
             project_id: row.project_id,
+            alias_project_id: row.alias_project_id,
             version_id: row.version_id,
             update_version_id: row.update_version_id,
             source: row.source,
@@ -174,7 +164,8 @@ pub(crate) async fn list(
 			curseforge_fingerprint,
 			mod_id,
 			requires,
-			dependency_of
+			dependency_of,
+			alias_project_id
 		FROM ssh_server_content
 		WHERE server_id = ?
 		ORDER BY path
@@ -187,7 +178,6 @@ pub(crate) async fn list(
     Ok(rows.into_iter().map(Into::into).collect())
 }
 
-/// Stores `row`, replacing the row of the same path.
 pub(crate) async fn upsert(
     server_id: &str,
     row: &ContentRow,
@@ -210,9 +200,10 @@ pub(crate) async fn upsert(
 			server_id, path, kind, size, modified, sha1, sha512, project_id,
 			version_id, update_version_id, source,
 			embedded_name, embedded_version, embedded_icon,
-			curseforge_fingerprint, mod_id, requires, dependency_of
+			curseforge_fingerprint, mod_id, requires, dependency_of,
+			alias_project_id
 		)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (server_id, path) DO UPDATE SET
 			kind = excluded.kind,
 			size = excluded.size,
@@ -229,7 +220,8 @@ pub(crate) async fn upsert(
 			curseforge_fingerprint = excluded.curseforge_fingerprint,
 			mod_id = excluded.mod_id,
 			requires = excluded.requires,
-			dependency_of = excluded.dependency_of
+			dependency_of = excluded.dependency_of,
+			alias_project_id = excluded.alias_project_id
 		",
         server_id,
         row.path,
@@ -249,6 +241,7 @@ pub(crate) async fn upsert(
         row.mod_id,
         requires,
         dependency_of,
+        row.alias_project_id,
     )
     .execute(executor)
     .await?;
@@ -302,6 +295,7 @@ mod tests {
             sha1: Some("a".repeat(40)),
             sha512: Some("b".repeat(128)),
             project_id: Some("project".to_owned()),
+            alias_project_id: Some("cf:1".to_owned()),
             version_id: Some("version".to_owned()),
             source: "modrinth".to_owned(),
             side: Side::Client,
@@ -333,6 +327,7 @@ mod tests {
         assert_eq!(rows[0].update_version_id, stored.update_version_id);
         assert_eq!(rows[0].sha1, stored.sha1);
         assert_eq!(rows[0].dependency_of, stored.dependency_of);
+        assert_eq!(rows[0].alias_project_id, stored.alias_project_id);
         assert!(!rows[0].side_locked && rows[0].enabled);
 
         delete("s1", "mods/a.jar", &pool).await.unwrap();

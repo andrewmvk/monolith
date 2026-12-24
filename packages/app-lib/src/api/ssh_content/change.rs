@@ -1,4 +1,3 @@
-//! Switching content on and off, choosing its side and deleting it.
 use super::refresh::{Refreshed, commit, foreground, lock, refresh};
 use crate::ErrorKind;
 use crate::api::ssh_files::with_client;
@@ -24,8 +23,6 @@ fn find<'a>(
         .ok_or_else(|| ErrorKind::SshPathNotFound(path.to_owned()).into())
 }
 
-/// Gives `entry` a new state, renaming its file when the server has to start
-/// or stop using it. The manifest records it when the change is committed.
 pub(super) async fn set_entry_state(
     client: &SftpClient,
     entry: &mut Entry,
@@ -46,9 +43,6 @@ pub(super) async fn set_entry_state(
     Ok(())
 }
 
-/// Deletes the file at `path` and forgets its row and its entry. Returns the
-/// paths whose manifest entries change: the one removed and those that lose
-/// a link to it.
 pub(super) async fn remove_entry_file(
     client: &SftpClient,
     pool: &SqlitePool,
@@ -60,7 +54,8 @@ pub(super) async fn remove_entry_file(
         .iter()
         .find(|entry| entry.file.path == path)
         .into_iter()
-        .filter_map(|entry| entry.row.project_id.clone())
+        .flat_map(|entry| entry.row.project_ids())
+        .map(str::to_owned)
         .collect();
     ops::remove(client, path).await?;
     ssh_content::delete(id, path, pool).await?;
@@ -85,9 +80,6 @@ async fn apply_state(
     set_entry_state(&client, entry, new_state, lock_side).await
 }
 
-/// Deletes the file of the entry at `path` and forgets its row. Returns the
-/// paths whose manifest entries change: the one removed and those that lose
-/// a link to it.
 pub(super) async fn remove_entry(
     state: &State,
     id: &str,
@@ -111,8 +103,6 @@ enum Change {
     Delete,
 }
 
-/// Applies `change` to each path in turn and records what was applied in the
-/// manifest once, even when a later path fails.
 async fn apply(
     id: &str,
     paths: Vec<String>,
@@ -159,8 +149,6 @@ async fn apply(
     result.and(committed)
 }
 
-/// Switches content on or off as a whole. The side it was meant for is
-/// kept, so switching it on again restores where it was used.
 #[tracing::instrument]
 pub async fn set_enabled(
     id: &str,
@@ -170,10 +158,6 @@ pub async fn set_enabled(
     apply(id, paths, Change::Enabled(enabled)).await
 }
 
-/// Chooses where content is used: active on the server, included in the
-/// pack players download, or both. Turning both off switches it off. The
-/// side counts as chosen by the user from now on. Resource packs and
-/// shaders are only for players, so `server` has no effect on them.
 #[tracing::instrument]
 pub async fn set_sides(
     id: &str,
@@ -184,7 +168,6 @@ pub async fn set_sides(
     apply(id, paths, Change::Sides { server, player }).await
 }
 
-/// Deletes the files of the content.
 #[tracing::instrument]
 pub async fn delete(id: &str, paths: Vec<String>) -> crate::Result<()> {
     apply(id, paths, Change::Delete).await

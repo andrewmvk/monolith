@@ -1,5 +1,3 @@
-//! Telling what a content file is: hashing it, looking it up on Modrinth and
-//! checking whether a newer version fits the server.
 use super::SshContentItem;
 use super::requires::{curseforge_requires, modrinth_requirements};
 use crate::ErrorKind;
@@ -35,21 +33,18 @@ use tokio_util::sync::CancellationToken;
 
 const HASH_CONCURRENCY: usize = 4;
 
-/// How long the CurseForge update check of a file is trusted before it is
-/// asked again, unless the user refreshes.
 const CURSEFORGE_CHECK_INTERVAL: Duration = Duration::from_secs(60 * 60);
 
-/// When each file was last checked for an update on CurseForge in this run
-/// of the app, by server, project, file, Minecraft version and loader.
 static CURSEFORGE_CHECKS: LazyLock<Mutex<HashMap<String, Instant>>> =
     LazyLock::new(Mutex::default);
 
-/// Loaders that can run the same plugins.
+static CURSEFORGE_HASHES: LazyLock<
+    Mutex<HashMap<String, (Instant, HashSet<String>)>>,
+> = LazyLock::new(Mutex::default);
+
 const PLUGIN_LOADERS: [&str; 4] = ["paper", "purpur", "spigot", "bukkit"];
 const MOD_LOADERS: [&str; 4] = ["fabric", "forge", "neoforge", "quilt"];
 
-/// The loaders Modrinth should match when looking for updates of content of
-/// `kind` on a server that runs `loader`, joined with `+`.
 pub(super) fn update_loaders(
     kind: ContentKind,
     loader: Option<&str>,
@@ -71,10 +66,6 @@ pub(super) fn update_loaders(
     }
 }
 
-/// Reads every file that has no valid hashes yet, a few at a time, and
-/// stores what it learns. Returns the indexes of the entries that were
-/// hashed. A file that cannot be read is skipped; a lost connection or a
-/// cancel stops it all.
 pub(super) async fn hash_missing(
     state: &State,
     id: &str,
@@ -150,9 +141,6 @@ pub(super) async fn hash_missing(
     Ok(hashed)
 }
 
-/// Looks the hashes up on Modrinth and stores which project and version
-/// each file is. A lookup that fails leaves what was known. Returns the
-/// indexes of the entries whose identity changed.
 pub(super) async fn identify(
     state: &State,
     entries: &mut [Entry],
@@ -193,6 +181,9 @@ pub(super) async fn identify(
         if entry.row.project_id.as_ref() != Some(project_id)
             || entry.row.version_id.as_ref() != Some(version_id)
         {
+            if is_curseforge_row(entry) {
+                entry.row.alias_project_id = entry.row.project_id.clone();
+            }
             entry.row.project_id = Some(project_id.clone());
             entry.row.version_id = Some(version_id.clone());
             entry.row.source = SOURCE_MODRINTH.to_owned();
@@ -202,13 +193,6 @@ pub(super) async fn identify(
     changed
 }
 
-/// Records what the content identified on Modrinth or CurseForge needs, for
-/// the rows that have no record of it yet because they were installed before
-/// that was kept or came from a manifest that lacked it. It uses what the
-/// sites already said about the versions, and asks Modrinth once, in one
-/// batch from the cache, for the versions it has not seen. A lookup that
-/// fails leaves the rows as they are, to be tried again. Returns the indexes
-/// of the entries that changed.
 pub(super) async fn backfill_requires(
     state: &State,
     entries: &mut [Entry],
@@ -256,8 +240,100 @@ pub(super) async fn backfill_requires(
     changed
 }
 
-/// What CurseForge says about the projects and files of the content that
-/// was identified on it.
+fn unmatched_curseforge_requirements(entries: &[Entry]) -> Vec<u32> {
+    let known: HashSet<&str> = entries
+        .iter()
+        .flat_map(|entry| entry.row.project_ids())
+        .collect();
+    entries
+        .iter()
+        .filter_map(|entry| entry.row.requires.as_ref())
+        .flatten()
+        .filter(|id| !known.contains(id.as_str()))
+        .filter_map(|id| curseforge::parse_id(id))
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .collect()
+}
+
+fn link_alias(
+    entries: &mut [Entry],
+    alias: &str,
+    sha1s: &HashSet<String>,
+) -> Vec<usize> {
+    let mut changed = Vec::new();
+    for (index, entry) in entries.iter_mut().enumerate() {
+        if is_curseforge_row(entry)
+            || entry.row.project_id.is_none()
+            || entry.row.alias_project_id.as_deref() == Some(alias)
+        {
+            continue;
+        }
+        if entry
+            .row
+            .sha1
+            .as_ref()
+            .is_some_and(|sha1| sha1s.contains(sha1))
+        {
+            entry.row.alias_project_id = Some(alias.to_owned());
+            changed.push(index);
+        }
+    }
+    changed
+}
+
+pub(super) async fn link_curseforge_aliases(
+    server: &SshServer,
+    entries: &mut [Entry],
+) -> Vec<usize> {
+    let missing = unmatched_curseforge_requirements(entries);
+    if missing.is_empty() {
+        return Vec::new();
+    }
+    let Ok(client) = curseforge::client::shared() else {
+        return Vec::new();
+    };
+    let game_version = server.game_version.as_deref();
+    let mut changed = Vec::new();
+    for mod_id in missing {
+        let key = format!("{mod_id}|{}", game_version.unwrap_or_default());
+        let cached = CURSEFORGE_HASHES
+            .lock()
+            .get(&key)
+            .filter(|(asked, _)| asked.elapsed() < CURSEFORGE_CHECK_INTERVAL)
+            .map(|(_, sha1s)| sha1s.clone());
+        let sha1s = match cached {
+            Some(sha1s) => sha1s,
+            None => {
+                let files = match client.get_files(mod_id, game_version).await {
+                    Ok(files) => files,
+                    Err(error) => {
+                        tracing::warn!(
+                            "could not load the files of a CurseForge project: {error}"
+                        );
+                        continue;
+                    }
+                };
+                let sha1s: HashSet<String> = files
+                    .iter()
+                    .filter_map(|file| file.hash(curseforge::model::HASH_SHA1))
+                    .map(str::to_ascii_lowercase)
+                    .collect();
+                CURSEFORGE_HASHES
+                    .lock()
+                    .insert(key, (Instant::now(), sha1s.clone()));
+                sha1s
+            }
+        };
+        changed.extend(link_alias(
+            entries,
+            &curseforge::prefixed_id(mod_id),
+            &sha1s,
+        ));
+    }
+    changed
+}
+
 #[derive(Default)]
 pub(super) struct CurseForgeMeta {
     projects: HashMap<String, CurseForgeMod>,
@@ -273,10 +349,6 @@ fn is_curseforge_row(entry: &Entry) -> bool {
             .is_some_and(curseforge::is_curseforge_id)
 }
 
-/// Asks CurseForge about the files neither the row nor Modrinth knows,
-/// by the fingerprints that were read with their hashes. A lookup that
-/// fails leaves what was known. Returns the indexes of the entries that
-/// were identified.
 pub(super) async fn identify_curseforge(entries: &mut [Entry]) -> Vec<usize> {
     let Ok(client) = curseforge::client::shared() else {
         return Vec::new();
@@ -325,7 +397,6 @@ pub(super) async fn identify_curseforge(entries: &mut [Entry]) -> Vec<usize> {
     changed
 }
 
-/// The projects and files CurseForge has for the content identified on it.
 pub(super) async fn curseforge_metadata(entries: &[Entry]) -> CurseForgeMeta {
     let rows: Vec<&Entry> = entries
         .iter()
@@ -375,11 +446,8 @@ pub(super) async fn curseforge_metadata(entries: &[Entry]) -> CurseForgeMeta {
     }
 }
 
-/// Finds a newer file of every project identified on CurseForge that fits
-/// the server's loader and game version. Returns the indexes of the entries
-/// whose update changed. A file that was checked within the last hour keeps
-/// its stored answer unless `force` is set, and so does a file whose check
-/// failed, so a rate limit never erases a known update.
+/// A failed check keeps the stored answer, so a rate limit never erases a
+/// known update.
 pub(super) async fn find_curseforge_updates(
     server: &SshServer,
     entries: &mut [Entry],
@@ -488,9 +556,6 @@ pub(super) async fn find_curseforge_updates(
     changed
 }
 
-/// Gives content that was just identified the side its project suggests,
-/// unless the user already chose one. The file name still decides whether
-/// the server uses it.
 pub(super) fn derive_sides(
     entries: &mut [Entry],
     identified: &[usize],
@@ -526,8 +591,6 @@ pub(super) fn derive_sides(
     }
 }
 
-/// The metadata of every project and version the entries are identified as.
-/// Whatever cannot be found is left out.
 pub(super) async fn metadata(
     state: &State,
     entries: &[Entry],
@@ -559,9 +622,6 @@ pub(super) async fn metadata(
     }
 }
 
-/// Finds a newer version of every identified file that fits the server's
-/// loader and game version. Returns the indexes of the entries whose update
-/// changed.
 pub(super) async fn find_updates(
     state: &State,
     server: &SshServer,
@@ -676,8 +736,6 @@ fn icon_data_url(icon: &[u8]) -> Option<String> {
     ))
 }
 
-/// The project and version of content identified on CurseForge, when
-/// CurseForge answered.
 fn curseforge_details(
     entry: &Entry,
     meta: &CurseForgeMeta,
@@ -736,7 +794,6 @@ fn curseforge_details(
     ))
 }
 
-/// What the content tab shows for one file.
 pub(super) fn build_item(
     entry: &Entry,
     meta: &ResolvedMetadata,
@@ -769,6 +826,7 @@ pub(super) fn build_item(
         player_enabled: state.player_enabled(),
         source: row.source.clone(),
         project_id: row.project_id.clone(),
+        alias_project_id: row.alias_project_id.clone(),
         requires: row.requires.clone().unwrap_or_default(),
         project: project
             .map(content_item_project)
@@ -808,6 +866,7 @@ pub(super) fn build_item(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ssh::content::reconcile::new_row;
 
     #[test]
     fn update_loaders_follow_the_kind_and_the_server() {
@@ -969,5 +1028,37 @@ mod tests {
                 .starts_with("data:image/jpeg;base64,")
         );
         assert!(icon_data_url(b"<svg/>").is_none());
+    }
+
+    fn identified(path: &str, project: &str, sha1: &str) -> Entry {
+        let file = ScannedFile {
+            kind: ContentKind::Mod,
+            path: path.to_owned(),
+            disabled: false,
+            size: 5,
+            modified: 7,
+        };
+        let mut row = new_row(&file);
+        row.project_id = Some(project.to_owned());
+        row.sha1 = Some(sha1.to_owned());
+        Entry { file, row }
+    }
+
+    #[test]
+    fn a_library_rewritten_to_modrinth_is_found_again_by_its_hash() {
+        let mut parent = identified("mods/tools.jar", "cf:1", "aa");
+        parent.row.source = SOURCE_CURSEFORGE.to_owned();
+        parent.row.requires = Some(vec!["cf:2".to_owned()]);
+        let mut entries =
+            vec![parent, identified("mods/lib.jar", "library", "bb")];
+        assert_eq!(unmatched_curseforge_requirements(&entries), vec![2]);
+
+        let sha1s = HashSet::from(["aa".to_owned(), "bb".to_owned()]);
+        assert_eq!(link_alias(&mut entries, "cf:2", &sha1s), vec![1]);
+
+        assert_eq!(entries[1].row.alias_project_id.as_deref(), Some("cf:2"));
+        assert_eq!(entries[1].row.project_id.as_deref(), Some("library"));
+        assert!(unmatched_curseforge_requirements(&entries).is_empty());
+        assert!(link_alias(&mut entries, "cf:2", &sha1s).is_empty());
     }
 }
